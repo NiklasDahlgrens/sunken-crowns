@@ -13,41 +13,61 @@ import {
   TRIAD_TOURNAMENTS,
   rollBoosterPack,
 } from './data/triad.js';
+import { getAllTownsfolk } from './data/townsfolk.js';
 import {
   WORLD_CITIES,
+  WORLD_SHOPS,
   QUESTS,
   WORLD_EVENTS,
   ACHIEVEMENTS,
+  formatRewards,
   getReputationRank,
 } from './data/worldData.js';
 
+const SAVE_SLOTS = [1, 2, 3];
 const SLOT_PREFIX = 'sunken_crowns_save_slot_';
 const ACTIVE_SLOT_KEY = 'sunken_crowns_active_slot';
-const LEGACY_SAVE_KEY = 'sunken_crowns_poc_save_v1';
+const LEGACY_SAVE_KEY = 'sunken_crowns_poc_save_v1'; // read as slot 1 while that slot is empty
+const SAVE_VERSION = 2;
 
-function createFreshHeroProgress(heroId, startLevel = 1) {
-  const def = HERO_DEFS[heroId];
-  return {
-    id: heroId,
-    level: startLevel,
-    exp: 0,
-    equip: { ...def.defaultEquip },
-  };
+const LEVEL_CAP = 12;
+const EXP_PER_LEVEL = 100;
+const START_LEVELS = { lucian: 2, elowen: 2, corvus: 3 }; // everyone else starts at level 1
+const START_GOLD = 65;
+const EQUIP_SLOTS = ['weapon', 'armor', 'accessory'];
+const MAX_UPGRADE = 3;
+const DECK_SIZE = 5;
+const CARD_MOD_REP = 110;
+const ELIXIR_DOSES = 6; // per hero and elixir; a blessing uses up doses of the same stat
+const CONTRACT_EVENT_MULT = 1.5;
+const MATCH_TALLY = { win: 'wins', draw: 'draws', lose: 'losses' };
+const COUNT_LIMIT = 999_999_999;
+
+const emptyStats = () => ({ maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 });
+
+function addStats(total, stats) {
+  for (const [stat, amount] of Object.entries(stats)) {
+    if (stat in total) total[stat] += amount;
+  }
+  return total;
+}
+
+// =========================================================================
+// A FRESH CAMPAIGN: everything that is stored in a save slot
+// =========================================================================
+function createFreshHeroProgress(heroId) {
+  return { id: heroId, level: START_LEVELS[heroId] || 1, exp: 0, equip: { ...HERO_DEFS[heroId].defaultEquip } };
 }
 
 function createFreshTriadState() {
-  const ownedCards = {};
-  for (const id of STARTER_TRIAD_CARDS) {
-    ownedCards[id] = 1;
-  }
   return {
-    ownedCards,
+    ownedCards: Object.fromEntries(STARTER_TRIAD_CARDS.map((id) => [id, 1])),
     deck: [...DEFAULT_TRIAD_DECK],
     beatenChallengers: [],
     wins: 0,
     losses: 0,
     draws: 0,
-    heroStatBonuses: {},
+    heroStatBonuses: {}, // heroId -> { stat: amount } from elixirs and blessings
   };
 }
 
@@ -75,104 +95,306 @@ function createFreshWorldState() {
   };
 }
 
-function sanitizeTournamentRun(raw) {
-  const cup = TRIAD_TOURNAMENTS.find((t) => t.id === raw?.id);
-  return cup && Number.isInteger(raw.round) && cup.rounds[raw.round] ? { id: cup.id, round: raw.round } : null;
+function createFreshCampaign() {
+  return {
+    gold: START_GOLD,
+    unlockedHeroes: ['tala'],
+    completedChapters: [],
+    seenRecruitChapters: [],
+    currentChapterId: 1,
+    heroes: Object.fromEntries(HERO_ORDER.map((id) => [id, createFreshHeroProgress(id)])),
+    inventory: [],
+    triad: createFreshTriadState(),
+    world: createFreshWorldState(),
+  };
 }
 
-function countCleared(completedChapters, filter) {
-  return CHAPTERS.filter((c) => filter(c) && (completedChapters || []).includes(c.id)).length;
+// =========================================================================
+// SAVE REPAIR: a save can be old, edited by hand or damaged, so nothing in it is taken on trust
+// =========================================================================
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const asRecord = (v) => (isRecord(v) ? v : {});
+const asList = (v) => (Array.isArray(v) ? v : []);
+const isCount = (v) => Number.isFinite(v) && v >= 0;
+const asCount = (v, fallback = 0) => (isCount(v) ? Math.min(COUNT_LIMIT, Math.floor(v)) : fallback);
+const has = (catalog, id) => typeof id === 'string' && Object.hasOwn(catalog, id);
+const isIdIn = (list) => (id) => list.some((entry) => entry.id === id);
+const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
+
+const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets];
+const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
+const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
+const isTownsperson = isIdIn(getAllTownsfolk());
+
+function isWearable(heroId, itemId) {
+  const item = ITEMS[itemId];
+  const def = HERO_DEFS[heroId];
+  if (!item || !def) return false;
+  if (item.slot === 'weapon') return def.weaponTypes.includes(item.itemType);
+  if (item.slot === 'armor') return def.armorTypes.includes(item.itemType);
+  return true;
 }
 
-function sanitizeContractRecords(raw) {
-  const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+/** Gear a hero may not wear goes back into the pack, and the hero gets the default for that slot. */
+function repairHero(heroId, raw, inventory) {
+  const fresh = createFreshHeroProgress(heroId);
+  const saved = asRecord(raw);
+  const level = Math.min(LEVEL_CAP, Math.max(1, asCount(saved.level, fresh.level)));
+  const exp = level < LEVEL_CAP ? Math.min(EXP_PER_LEVEL - 1, asCount(saved.exp)) : EXP_PER_LEVEL;
+  const equip = {};
+  for (const slot of EQUIP_SLOTS) {
+    const itemId = asRecord(saved.equip)[slot];
+    const isKnown = has(ITEMS, itemId);
+    if (isKnown && ITEMS[itemId].slot === slot && isWearable(heroId, itemId)) {
+      equip[slot] = itemId;
+      continue;
+    }
+    if (isKnown) inventory.push(itemId);
+    equip[slot] = itemId === null && slot !== 'weapon' ? null : fresh.equip[slot];
+  }
+  return { id: heroId, level, exp, equip };
+}
+
+const cardStrength = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum + rank, 0);
+
+/** Keeps every deck card the player still owns and fills the gaps with the strongest spare cards. */
+function repairDeck(deck, ownedCards) {
+  const spare = { ...ownedCards };
+  const take = (cardId) => {
+    if (!has(spare, cardId) || spare[cardId] < 1) return null;
+    spare[cardId] -= 1;
+    return cardId;
+  };
+  const takeStrongest = () => {
+    const free = Object.keys(spare).filter((id) => spare[id] > 0);
+    return take(free.sort((a, b) => cardStrength(b) - cardStrength(a))[0]);
+  };
+  const kept = Array.from({ length: DECK_SIZE }, (_, i) => take(asList(deck)[i]));
+  return kept.map((cardId) => cardId ?? takeStrongest());
+}
+
+function getMasteryTiers(ownedCards) {
+  const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
+  return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
+}
+
+function repairTriad(raw) {
+  const saved = asRecord(raw);
+  const ownedCards = {};
+  for (const [id, count] of Object.entries(asRecord(saved.ownedCards))) {
+    if (has(TRIAD_CARDS, id) && asCount(count) > 0) ownedCards[id] = asCount(count);
+  }
+  if (Object.keys(ownedCards).length < DECK_SIZE) {
+    for (const id of STARTER_TRIAD_CARDS) ownedCards[id] ??= 1;
+  }
+  const heroStatBonuses = {};
+  for (const heroId of HERO_ORDER) {
+    const stats = Object.entries(asRecord(asRecord(saved.heroStatBonuses)[heroId]))
+      .map(([stat, amount]) => [stat, asCount(amount)])
+      .filter(([stat, amount]) => has(emptyStats(), stat) && amount > 0);
+    if (stats.length > 0) heroStatBonuses[heroId] = Object.fromEntries(stats);
+  }
+  return {
+    ownedCards,
+    deck: repairDeck(saved.deck, ownedCards),
+    beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
+    wins: asCount(saved.wins),
+    losses: asCount(saved.losses),
+    draws: asCount(saved.draws),
+    heroStatBonuses,
+  };
+}
+
+function repairContracts(raw) {
   const records = {};
   for (const { id } of CONTRACTS) {
-    const r = raw?.[id];
-    if (!r) continue;
+    const saved = asRecord(raw)[id];
+    if (!isRecord(saved)) continue;
     records[id] = {
-      clears: count(r.clears),
-      veteranClears: count(r.veteranClears),
-      bestTurns: count(r.bestTurns) || null,
+      clears: asCount(saved.clears),
+      veteranClears: asCount(saved.veteranClears),
+      bestTurns: asCount(saved.bestTurns) || null,
     };
   }
   return records;
 }
 
+function repairTournamentRun(raw) {
+  const { id, round } = asRecord(raw);
+  const cup = TRIAD_TOURNAMENTS.find((t) => t.id === id);
+  return cup && Number.isInteger(round) && cup.rounds[round] ? { id, round } : null;
+}
+
+function repairWorld(raw, unlockedHeroes) {
+  const fresh = createFreshWorldState();
+  const saved = asRecord(raw);
+  const completedQuests = knownOnly(saved.completedQuests, (id) => has(QUESTS, id));
+  const activeQuests = Array.isArray(saved.activeQuests) ? saved.activeQuests : fresh.activeQuests;
+  const upgrades = Object.entries(asRecord(saved.itemUpgrades))
+    .filter(([id, level]) => has(ITEMS, id) && asCount(level) > 0)
+    .map(([id, level]) => [id, Math.min(MAX_UPGRADE, asCount(level))]);
+  return {
+    currentCityId: isIdIn(WORLD_CITIES)(saved.currentCityId) ? saved.currentCityId : fresh.currentCityId,
+    reputation: asCount(saved.reputation),
+    shards: asCount(saved.shards),
+    discoveredSecrets: knownOnly(saved.discoveredSecrets, isIdIn(ALL_SECRETS)),
+    keyItems: knownOnly(saved.keyItems, isIdIn(KEY_ITEMS)),
+    cardModUnlocked: saved.cardModUnlocked === true,
+    itemUpgrades: Object.fromEntries(upgrades),
+    activeQuests: knownOnly(activeQuests, (id) => has(QUESTS, id) && !completedQuests.includes(id)),
+    completedQuests,
+    achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
+    tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
+    packsOpened: asCount(saved.packsOpened),
+    cardsModded: asCount(saved.cardsModded),
+    activeEventId: isIdIn(WORLD_EVENTS)(saved.activeEventId) ? saved.activeEventId : fresh.activeEventId,
+    travelCount: asCount(saved.travelCount),
+    contracts: repairContracts(saved.contracts),
+    contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
+    townsfolkMet: knownOnly(saved.townsfolkMet, isTownsperson),
+    tournamentRun: repairTournamentRun(saved.tournamentRun),
+  };
+}
+
+/** Makes any parsed save playable: gaps get defaults, unknown ids go, broken numbers are repaired. */
+function repairCampaign(save) {
+  const isHero = (id) => has(HERO_DEFS, id);
+  const unlockedHeroes = [...new Set(['tala', ...knownOnly(save.unlockedHeroes, isHero)])];
+  const inventory = asList(save.inventory).filter((id) => has(ITEMS, id));
+  return {
+    gold: asCount(save.gold, START_GOLD),
+    unlockedHeroes,
+    completedChapters: knownOnly(save.completedChapters, isIdIn(CHAPTERS)),
+    seenRecruitChapters: knownOnly(save.seenRecruitChapters, isIdIn(CHAPTERS)),
+    currentChapterId: isIdIn(CHAPTERS)(save.currentChapterId) ? save.currentChapterId : 1,
+    heroes: Object.fromEntries(HERO_ORDER.map((id) => [id, repairHero(id, asRecord(save.heroes)[id], inventory)])),
+    inventory,
+    triad: repairTriad(save.triad),
+    world: repairWorld(save.world, unlockedHeroes),
+  };
+}
+
+const slotKey = (slot) => `${SLOT_PREFIX}${slot}`;
+
+/** null for an empty slot, { problem } for one that cannot be opened, else { campaign, savedAt }. */
+function readSlot(slot) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(slotKey(slot)) || (slot === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
+  } catch {}
+  if (!raw) return null;
+  try {
+    const save = JSON.parse(raw);
+    if (!isRecord(save)) return { problem: 'Unreadable save' };
+    if (save.version > SAVE_VERSION) return { problem: 'Save from a newer version' };
+    return { campaign: repairCampaign(save), savedAt: Number.isFinite(save.savedAt) ? save.savedAt : 0 };
+  } catch {
+    return { problem: 'Unreadable save' };
+  }
+}
+
+function readActiveSlot() {
+  try {
+    const slot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+    return SAVE_SLOTS.includes(slot) ? slot : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberActiveSlot(slot) {
+  try {
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  } catch {}
+}
+
+function countCleared(completedChapters, filter) {
+  return CHAPTERS.filter((c) => filter(c) && completedChapters.includes(c.id)).length;
+}
+
+function summarizeSlot({ campaign, savedAt }) {
+  const { gold, unlockedHeroes, completedChapters, triad, world } = campaign;
+  return {
+    exists: true,
+    loadable: true,
+    savedAt,
+    cityName: WORLD_CITIES.find((c) => c.id === world.currentCityId).name,
+    gold,
+    rep: world.reputation,
+    repTitle: getReputationRank(world.reputation).current.title,
+    cardsCount: getMasteryTiers(triad.ownedCards).uniqueCount,
+    heroesCount: unlockedHeroes.length,
+    chaptersCleared: countCleared(completedChapters, (c) => !c.isBounty),
+    bountiesCleared: countCleared(completedChapters, (c) => c.isBounty),
+    contractsCleared: Object.values(world.contracts).filter((r) => r.clears > 0).length,
+  };
+}
+
+function summarizeUnreadableSlot({ problem }) {
+  return {
+    exists: true,
+    loadable: false,
+    savedAt: 0,
+    cityName: problem,
+    gold: 0,
+    rep: 0,
+    repTitle: 'Kept as it is',
+    cardsCount: 0,
+    heroesCount: 0,
+    chaptersCleared: 0,
+    bountiesCleared: 0,
+    contractsCleared: 0,
+  };
+}
+
 export class CampaignState {
   constructor() {
-    this.activeSlot = 1;
-    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
-    this.pendingNotifications = [];
+    this.autosaveFailed = false;
+    this.activeSlot = readActiveSlot() ?? 1;
     this.reset(false);
-    try {
-      const savedSlot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
-      if (savedSlot >= 1 && savedSlot <= 3) this.activeSlot = savedSlot;
-    } catch {}
   }
 
   // =========================================================================
   // 3-SLOT SAVE SYSTEM + AUTO-SAVE
   // =========================================================================
-  getSlotKey(slot = this.activeSlot) {
-    return `${SLOT_PREFIX}${slot}`;
-  }
-
   hasSave() {
-    return this.getSaveSlotsSummary().some((s) => s.exists);
+    return this.getSaveSlotsSummary().some((s) => s.loadable);
   }
 
+  /** The slot that Continue opens: the one played last, or the newest save when that one is gone. */
   getMostRecentSlot() {
-    const slots = this.getSaveSlotsSummary().filter((s) => s.exists);
-    if (slots.length === 0) return null;
-    slots.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-    return slots[0].slot;
+    const slots = this.getSaveSlotsSummary().filter((s) => s.loadable);
+    const playedLast = slots.find((s) => s.slot === readActiveSlot());
+    return (playedLast || slots.sort((a, b) => b.savedAt - a.savedAt)[0])?.slot ?? null;
   }
 
+  /**
+   * One entry per slot. A slot whose content cannot be opened (damaged, or written by a newer version) still
+   * `exists`, so it is never treated as free, but it is not `loadable`; `cityName` then says what is wrong.
+   */
   getSaveSlotsSummary() {
-    const summaries = [];
-    for (let slot = 1; slot <= 3; slot++) {
-      try {
-        let raw = localStorage.getItem(this.getSlotKey(slot));
-        if (!raw && slot === 1) raw = localStorage.getItem(LEGACY_SAVE_KEY);
-        if (!raw) {
-          summaries.push({ slot, exists: false });
-          continue;
-        }
-        const data = JSON.parse(raw);
-        const cityId = data.world?.currentCityId || 'banaue_aerie';
-        const city = WORLD_CITIES.find((c) => c.id === cityId);
-        const rep = data.world?.reputation || 0;
-        const ownedObj = data.triad?.ownedCards || {};
-        const cardsCount = Object.entries(ownedObj).filter(([id, n]) => TRIAD_CARDS[id] && n > 0).length;
-        summaries.push({
-          slot,
-          exists: true,
-          slotIsActive: slot === this.activeSlot,
-          savedAt: data.savedAt || 0,
-          cityName: city?.name || 'Banaue Aerie',
-          gold: data.gold ?? 65,
-          rep,
-          repTitle: getReputationRank(rep).current.title,
-          cardsCount,
-          heroesCount: (data.unlockedHeroes || ['tala']).length,
-          chaptersCleared: countCleared(data.completedChapters, (c) => !c.isBounty),
-          bountiesCleared: countCleared(data.completedChapters, (c) => c.isBounty),
-          contractsCleared: Object.values(sanitizeContractRecords(data.world?.contracts)).filter((r) => r.clears > 0).length,
-        });
-      } catch {
-        summaries.push({ slot, exists: false });
-      }
-    }
-    return summaries;
+    return SAVE_SLOTS.map((slot) => {
+      const stored = readSlot(slot);
+      const slotIsActive = slot === this.activeSlot;
+      if (!stored) return { slot, slotIsActive, exists: false, loadable: false };
+      const summary = stored.problem ? summarizeUnreadableSlot(stored) : summarizeSlot(stored);
+      return { slot, slotIsActive, ...summary };
+    });
   }
 
-  /** Without a slot this is an autosave, which preview sessions skip. Naming a slot always saves. */
+  /** Without a slot this is an autosave, which preview sessions skip. Naming a slot saves and moves play there. */
   save(slot = null) {
     if (slot === null && !this.persist) return false;
+    const target = slot ?? this.activeSlot;
+    if (!this.writeSlot(target)) {
+      if (slot === null) this.reportFailedAutosave();
+      return false;
+    }
+    this.autosaveFailed = false;
     this.persist = true;
-    if (slot !== null) this.activeSlot = slot;
-    return this.writeSlot(this.activeSlot) && this.rememberActiveSlot();
+    this.activeSlot = target;
+    rememberActiveSlot(target);
+    return true;
   }
 
   /** Writes a backup into another slot. Play carries on, and autosaves stay, in the active slot. */
@@ -180,118 +402,54 @@ export class CampaignState {
     return this.writeSlot(slot);
   }
 
-  rememberActiveSlot() {
-    try {
-      localStorage.setItem(ACTIVE_SLOT_KEY, String(this.activeSlot));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   writeSlot(slot) {
+    const { gold, unlockedHeroes, completedChapters, seenRecruitChapters, currentChapterId } = this;
+    const { heroes, inventory, triad, world } = this;
     try {
-      const payload = {
-        version: 2,
-        savedAt: Date.now(),
-        gold: this.gold,
-        unlockedHeroes: this.unlockedHeroes,
-        completedChapters: this.completedChapters,
-        seenRecruitChapters: this.seenRecruitChapters,
-        currentChapterId: this.currentChapterId,
-        heroes: this.heroes,
-        inventory: this.inventory,
-        triad: this.triad,
-        world: this.world,
-      };
-      localStorage.setItem(this.getSlotKey(slot), JSON.stringify(payload));
+      localStorage.setItem(
+        slotKey(slot),
+        JSON.stringify({
+          version: SAVE_VERSION,
+          savedAt: Date.now(),
+          gold,
+          unlockedHeroes,
+          completedChapters,
+          seenRecruitChapters,
+          currentChapterId,
+          heroes,
+          inventory,
+          triad,
+          world,
+        })
+      );
       return true;
     } catch {
       return false;
     }
   }
 
+  /** Says it once, not after every purchase, and again only if saving worked in between. */
+  reportFailedAutosave() {
+    if (this.autosaveFailed) return;
+    this.autosaveFailed = true;
+    this.pushNote('⚠ Your progress could not be saved. Allow site data or free some space, then save again.');
+  }
+
+  /** Opens a slot, or the one Continue points to. Returns false, and changes nothing, when it cannot be opened. */
   load(slot = null) {
-    const targetSlot = slot || this.getMostRecentSlot() || this.activeSlot;
-    try {
-      let raw = localStorage.getItem(this.getSlotKey(targetSlot));
-      if (!raw && targetSlot === 1) raw = localStorage.getItem(LEGACY_SAVE_KEY);
-      if (!raw) return false;
-      const data = JSON.parse(raw);
-      this.activeSlot = targetSlot;
-      this.persist = true;
-
-      this.gold = typeof data.gold === 'number' ? data.gold : 65;
-      this.unlockedHeroes = Array.isArray(data.unlockedHeroes) && data.unlockedHeroes.length > 0
-        ? data.unlockedHeroes
-        : ['tala'];
-      this.completedChapters = Array.isArray(data.completedChapters) ? data.completedChapters : [];
-      this.seenRecruitChapters = Array.isArray(data.seenRecruitChapters) ? data.seenRecruitChapters : [];
-      this.currentChapterId = data.currentChapterId || 1;
-      this.heroes = {};
-      for (const id of HERO_ORDER) {
-        const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
-        this.heroes[id] = data.heroes?.[id] || createFreshHeroProgress(id, startLvl);
-      }
-      this.inventory = Array.isArray(data.inventory) ? data.inventory : [];
-
-      const freshTriad = createFreshTriadState();
-      if (data.triad) {
-        const mergedOwned = { ...(data.triad.ownedCards || {}) };
-        // Ensure at least 5 cards exist even if migrating from v1 save
-        if (Object.values(mergedOwned).reduce((a, b) => a + b, 0) < 5) {
-          for (const cid of STARTER_TRIAD_CARDS) {
-            mergedOwned[cid] = Math.max(1, mergedOwned[cid] || 0);
-          }
-        }
-        const validDeck =
-          Array.isArray(data.triad.deck) &&
-          data.triad.deck.length === 5 &&
-          data.triad.deck.every((cid) => TRIAD_CARDS[cid] && (mergedOwned[cid] || 0) > 0)
-            ? [...data.triad.deck]
-            : Object.keys(mergedOwned).filter((k) => mergedOwned[k] > 0).slice(0, 5);
-        this.triad = {
-          ownedCards: mergedOwned,
-          deck: validDeck.length === 5 ? validDeck : [...freshTriad.deck],
-          beatenChallengers: Array.isArray(data.triad.beatenChallengers) ? [...data.triad.beatenChallengers] : [],
-          wins: data.triad.wins || 0,
-          losses: data.triad.losses || 0,
-          draws: data.triad.draws || 0,
-          heroStatBonuses: data.triad.heroStatBonuses || {},
-        };
-      } else {
-        this.triad = freshTriad;
-      }
-
-      const freshWorld = createFreshWorldState();
-      this.world = data.world
-        ? {
-            ...freshWorld,
-            ...data.world,
-            discoveredSecrets: Array.isArray(data.world.discoveredSecrets) ? [...data.world.discoveredSecrets] : [],
-            keyItems: Array.isArray(data.world.keyItems) ? [...data.world.keyItems] : [],
-            itemUpgrades: { ...(data.world.itemUpgrades || {}) },
-            activeQuests: Array.isArray(data.world.activeQuests) ? [...data.world.activeQuests] : ['mq_first_steps'],
-            completedQuests: Array.isArray(data.world.completedQuests) ? [...data.world.completedQuests] : [],
-            achievements: Array.isArray(data.world.achievements) ? [...data.world.achievements] : [],
-            tournamentsWon: Array.isArray(data.world.tournamentsWon) ? [...data.world.tournamentsWon] : [],
-            contracts: sanitizeContractRecords(data.world.contracts),
-            contractParty: Array.isArray(data.world.contractParty) ? data.world.contractParty.filter((id) => HERO_DEFS[id]) : [],
-            townsfolkMet: Array.isArray(data.world.townsfolkMet) ? [...data.world.townsfolkMet] : [],
-            tournamentRun: sanitizeTournamentRun(data.world.tournamentRun),
-          }
-        : freshWorld;
-
-      localStorage.setItem(ACTIVE_SLOT_KEY, String(targetSlot));
-      return true;
-    } catch {
-      return false;
-    }
+    const target = slot ?? this.getMostRecentSlot();
+    const stored = readSlot(target);
+    if (!stored?.campaign) return false;
+    this.reset(false, target);
+    Object.assign(this, stored.campaign);
+    this.announceNewQuests(this.startAvailableQuests());
+    rememberActiveSlot(target);
+    return true;
   }
 
   deleteSlot(slot) {
     try {
-      localStorage.removeItem(this.getSlotKey(slot));
+      localStorage.removeItem(slotKey(slot));
       if (slot === 1) localStorage.removeItem(LEGACY_SAVE_KEY);
       return true;
     } catch {
@@ -302,40 +460,78 @@ export class CampaignState {
   // Start with almost nothing — earn everything through exploration, quests & Triad!
   reset(clearStorage = true, slot = this.activeSlot) {
     this.activeSlot = slot;
-    this.persist = true;
-    this.gold = 65;
-    this.unlockedHeroes = ['tala'];
-    this.completedChapters = [];
-    this.seenRecruitChapters = [];
-    this.currentChapterId = 1;
-    this.heroes = {};
-    for (const id of HERO_ORDER) {
-      const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
-      this.heroes[id] = createFreshHeroProgress(id, startLvl);
-    }
-    this.inventory = [];
-    this.triad = createFreshTriadState();
-    this.world = createFreshWorldState();
+    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
     this.pendingNotifications = [];
-    if (clearStorage) {
-      this.deleteSlot(slot);
-    }
+    Object.assign(this, createFreshCampaign());
+    if (clearStorage) this.deleteSlot(slot);
   }
 
   /** Starts a fresh campaign in a slot, replacing whatever was saved there. */
   startNewGame(slot = this.activeSlot) {
-    this.reset(true, slot);
-    this.save();
+    this.reset(false, slot);
+    return this.save();
   }
 
   popNotifications() {
-    const out = [...this.pendingNotifications];
+    const notes = this.pendingNotifications;
     this.pendingNotifications = [];
-    return out;
+    return notes;
   }
 
   pushNote(text, kind = 'info') {
     this.pendingNotifications.push({ text, kind });
+  }
+
+  /** Settles quests and feats after a change, then autosaves. */
+  commit() {
+    this.evaluateProgressionEvents();
+    this.save();
+  }
+
+  // =========================================================================
+  // REWARDS: quests, feats, secrets, battles, duels and cups all pay through here
+  // =========================================================================
+
+  /** Pays any mix of rewards at once and returns what was paid. Ids that do not exist are skipped. */
+  grantRewards({ gold = 0, shards = 0, rep = 0, item = null, items = [item], card = null }) {
+    const lootItems = items.filter((id) => has(ITEMS, id));
+    const trophyCard = has(TRIAD_CARDS, card) ? card : null;
+    this.gold += gold;
+    this.world.shards += shards;
+    this.inventory.push(...lootItems);
+    if (trophyCard) this.gainCard(trophyCard);
+    this.addReputation(rep);
+    return { goldEarned: gold, shardsEarned: shards, repEarned: rep, lootItems, trophyCard };
+  }
+
+  addReputation(amount) {
+    const rankBefore = getReputationRank(this.world.reputation).current.rank;
+    this.world.reputation += amount;
+    const { current } = getReputationRank(this.world.reputation);
+    if (current.rank > rankBefore) {
+      this.pushNote(`★ Reputation Rank Up: ${current.title}! (${current.perk})`, 'rank');
+    }
+    if (this.world.reputation >= CARD_MOD_REP && !this.world.cardModUnlocked) {
+      this.world.cardModUnlocked = true;
+      this.pushNote('✦ Unlocked FF8 Card-Mod Forge via Silver Tactician Reputation!', 'unlock');
+    }
+  }
+
+  /** Adds a copy of a card and announces the Deck Mastery it completes. Returns true for a new card. */
+  gainCard(cardId) {
+    const { ownedCards } = this.triad;
+    const tiersBefore = getMasteryTiers(ownedCards).unlockedTiers.length;
+    const isNew = !ownedCards[cardId];
+    ownedCards[cardId] = (ownedCards[cardId] || 0) + 1;
+    for (const tier of getMasteryTiers(ownedCards).unlockedTiers.slice(tiersBefore)) {
+      this.pushNote(`✦ Deck Mastery Unlocked: ${tier.name} (${tier.summary})!`, 'unlock');
+    }
+    return isNew;
+  }
+
+  addHeroBonus(heroId, stat, amount) {
+    const bonuses = (this.triad.heroStatBonuses[heroId] ??= {});
+    bonuses[stat] = (bonuses[stat] || 0) + amount;
   }
 
   // =========================================================================
@@ -356,82 +552,40 @@ export class CampaignState {
     return WORLD_EVENTS[0];
   }
 
+  /** The bonus the running world event gives in a city, or null when it is on elsewhere. */
+  getEventBonus(cityId) {
+    const evt = this.getActiveWorldEvent();
+    return evt.cityId === cityId ? evt.bonusType : null;
+  }
+
   rotateWorldEvent() {
-    const unlockedEvents = WORLD_EVENTS.filter((e) => this.isCityUnlocked(e.cityId));
-    if (unlockedEvents.length === 0) return;
-    const pool = unlockedEvents.filter((e) => e.id !== this.world.activeEventId);
-    const next = pool.length > 0
-      ? pool[Math.floor(Math.random() * pool.length)]
-      : unlockedEvents[0];
-    this.world.activeEventId = next.id;
+    const pool = WORLD_EVENTS.filter((e) => e.id !== this.world.activeEventId && this.isCityUnlocked(e.cityId));
+    if (pool.length > 0) this.world.activeEventId = pool[Math.floor(Math.random() * pool.length)].id;
   }
 
   travelToCity(cityId) {
     if (!this.isCityUnlocked(cityId)) return false;
-    if (this.world.currentCityId !== cityId) {
-      this.world.currentCityId = cityId;
-      this.world.travelCount = (this.world.travelCount || 0) + 1;
-      if (this.world.travelCount % 2 === 0) {
-        this.rotateWorldEvent();
-      }
-      // Auto-accept city main & featured bounty quests on arrival
-      if (cityId === 'port_solis') {
-        this.acceptQuest('mq_solis_leads', true);
-        this.acceptQuest('sq_corsair_bounty', true);
-      }
-      if (cityId === 'watchtower_outpost') this.acceptQuest('mq_watchtower_siege', true);
-      if (cityId === 'observatory_quarter') this.acceptQuest('mq_observatory_summit', true);
-      if (cityId === 'mist_hollow') {
-        this.acceptQuest('sq_mist_hollow_legend', true);
-        this.acceptQuest('sq_first_falconer_trial', true);
-      }
-      this.evaluateProgressionEvents();
-      this.save();
-    }
+    if (this.world.currentCityId === cityId) return true;
+    this.world.currentCityId = cityId;
+    this.world.travelCount += 1;
+    const isEventHere = this.getEventBonus(cityId) !== null; // then it stays on for whoever flew in for it
+    if (this.world.travelCount % 2 === 0 && !isEventHere) this.rotateWorldEvent();
+    this.commit();
     return true;
-  }
-
-  addReputation(amount) {
-    if (!amount) return;
-    const prevRank = getReputationRank(this.world.reputation).current.rank;
-    this.world.reputation += amount;
-    const newRank = getReputationRank(this.world.reputation).current;
-    if (newRank.rank > prevRank) {
-      this.pushNote(`★ Reputation Rank Up: ${newRank.title}! (${newRank.perk})`, 'rank');
-    }
-    if (this.world.reputation >= 110 && !this.world.cardModUnlocked) {
-      this.world.cardModUnlocked = true;
-      this.pushNote('✦ Unlocked FF8 Card-Mod Forge via Silver Tactician Reputation!', 'unlock');
-    }
   }
 
   recruitHero(heroId) {
-    if (!HERO_DEFS[heroId] || this.unlockedHeroes.includes(heroId)) return false;
+    if (!has(HERO_DEFS, heroId) || this.unlockedHeroes.includes(heroId)) return false;
     this.unlockedHeroes.push(heroId);
-    this.pushNote(`⚔ ${HERO_DEFS[heroId].name} joined your company!`, 'recruit');
-    this.evaluateProgressionEvents();
-    this.save();
-    return true;
-  }
-
-  acceptQuest(questId, silent = false) {
-    if (!QUESTS[questId]) return false;
-    if (this.world.completedQuests.includes(questId) || this.world.activeQuests.includes(questId)) {
-      return false;
-    }
-    this.world.activeQuests.push(questId);
-    if (!silent) {
-      this.pushNote(`📜 Quest Accepted: ${QUESTS[questId].title}`, 'quest');
-    }
-    this.evaluateProgressionEvents();
-    this.save();
+    this.pushNote(`⚔ ${HERO_DEFS[heroId].name} joined your company!`, 'unlock');
+    this.commit();
     return true;
   }
 
   /** Every secret hidden in a city: the original `secretSpot` first, then any `extraSecrets`. */
   getCitySecrets(cityId) {
     const city = WORLD_CITIES.find((c) => c.id === cityId);
-    return city ? [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean) : [];
+    return city ? listSecrets(city) : [];
   }
 
   discoverSecret(cityId, secretId = null) {
@@ -440,101 +594,86 @@ export class CampaignState {
     if (!sec || this.world.discoveredSecrets.includes(sec.id)) return null;
 
     this.world.discoveredSecrets.push(sec.id);
-    const r = sec.rewards || {};
-    if (r.gold) this.gold += r.gold;
-    if (r.shards) this.world.shards += r.shards;
-    if (r.rep) this.addReputation(r.rep);
-    if (r.card && TRIAD_CARDS[r.card]) {
-      this.triad.ownedCards[r.card] = (this.triad.ownedCards[r.card] || 0) + 1;
+    const { unlockCardMod, heroBlessing, ...rewards } = sec.rewards;
+    if (unlockCardMod) this.world.cardModUnlocked = true;
+    if (heroBlessing) {
+      const { heroId, ...stats } = heroBlessing;
+      for (const [stat, amount] of Object.entries(stats)) this.addHeroBonus(heroId, stat, amount);
     }
-    if (r.item && ITEMS[r.item]) this.inventory.push(r.item);
-    if (r.unlockCardMod) {
-      this.world.cardModUnlocked = true;
-    }
-    if (r.heroBlessing) {
-      const { heroId, ...stats } = r.heroBlessing;
-      if (!this.triad.heroStatBonuses[heroId]) this.triad.heroStatBonuses[heroId] = {};
-      for (const [k, v] of Object.entries(stats)) {
-        this.triad.heroStatBonuses[heroId][k] = (this.triad.heroStatBonuses[heroId][k] || 0) + v;
-      }
-    }
-    this.evaluateProgressionEvents();
-    this.save();
+    this.grantRewards(rewards);
+    this.commit();
     return sec;
   }
 
   /** Records the first chat with a townsperson. Returns true when it was the first one. */
   meetTownsfolk(personId) {
-    if (this.world.townsfolkMet.includes(personId)) return false;
+    if (!isTownsperson(personId) || this.world.townsfolkMet.includes(personId)) return false;
     this.world.townsfolkMet.push(personId);
-    this.evaluateProgressionEvents();
-    this.save();
+    this.commit();
     return true;
   }
 
+  hasQuest(questId) {
+    return this.world.activeQuests.includes(questId) || this.world.completedQuests.includes(questId);
+  }
+
+  acceptQuest(questId) {
+    if (!has(QUESTS, questId) || this.hasQuest(questId)) return false;
+    this.world.activeQuests.push(questId);
+    this.pushNote(`📜 Quest Accepted: ${QUESTS[questId].title}`, 'quest');
+    this.commit();
+    return true;
+  }
+
+  /**
+   * Starts quests, completes them and awards feats. A reward can meet the next goal (reputation, cards, gold),
+   * so this repeats until nothing changes any more.
+   */
   evaluateProgressionEvents() {
-    // 1. Auto-progress main quest chain
-    if (this.world.completedQuests.includes('mq_first_steps')) {
-      if (!this.world.completedQuests.includes('mq_bridge_liberation') && !this.world.activeQuests.includes('mq_bridge_liberation')) {
-        this.world.activeQuests.push('mq_bridge_liberation');
-      }
-    }
-    if (this.completedChapters.includes(1)) {
-      if (!this.world.completedQuests.includes('mq_solis_leads') && !this.world.activeQuests.includes('mq_solis_leads')) {
-        this.world.activeQuests.push('mq_solis_leads');
-      }
-    }
-    if (this.world.completedQuests.includes('mq_solis_leads')) {
-      if (!this.world.completedQuests.includes('mq_watchtower_siege') && !this.world.activeQuests.includes('mq_watchtower_siege')) {
-        this.world.activeQuests.push('mq_watchtower_siege');
-      }
-    }
-    if (this.completedChapters.includes(2)) {
-      if (!this.world.completedQuests.includes('mq_observatory_summit') && !this.world.activeQuests.includes('mq_observatory_summit')) {
-        this.world.activeQuests.push('mq_observatory_summit');
-      }
-    }
+    const started = [];
+    let changes = 0;
+    do {
+      const opened = this.startAvailableQuests();
+      started.push(...opened);
+      changes = opened.length + this.completeMetQuests() + this.awardMetAchievements();
+    } while (changes > 0);
+    this.announceNewQuests(started.filter((q) => this.world.activeQuests.includes(q.id)));
+  }
 
-    // 2. Complete any satisfied active quests!
-    let changed = true;
-    let guard = 0;
-    while (changed && guard < 10) {
-      changed = false;
-      guard++;
-      for (const qid of [...this.world.activeQuests]) {
-        const q = QUESTS[qid];
-        if (!q || this.world.completedQuests.includes(qid)) continue;
-        if (q.checkComplete(this)) {
-          this.world.activeQuests = this.world.activeQuests.filter((id) => id !== qid);
-          this.world.completedQuests.push(qid);
-          const rw = q.rewards || {};
-          if (rw.gold) this.gold += rw.gold;
-          if (rw.shards) this.world.shards += rw.shards;
-          if (rw.rep) this.addReputation(rw.rep);
-          if (rw.card && TRIAD_CARDS[rw.card]) {
-            this.triad.ownedCards[rw.card] = (this.triad.ownedCards[rw.card] || 0) + 1;
-          }
-          if (rw.item && ITEMS[rw.item]) {
-            this.inventory.push(rw.item);
-          }
-          this.pushNote(`✓ Quest Complete: ${q.title}! (+${rw.gold || 0} G${rw.rep ? `, +${rw.rep} Rep` : ''})`, 'quest');
-          changed = true;
-        }
-      }
-    }
+  /** Quests with a `startsWhen` enter the log by themselves; the others wait for someone to give them. */
+  startAvailableQuests() {
+    const opened = Object.values(QUESTS).filter((q) => !this.hasQuest(q.id) && q.startsWhen?.(this));
+    this.world.activeQuests.push(...opened.map((q) => q.id));
+    return opened;
+  }
 
-    // 3. Check all 14 Achievements & auto-award rewards!
-    for (const ach of ACHIEVEMENTS) {
-      if (this.world.achievements.includes(ach.id)) continue;
-      if (ach.check(this)) {
-        this.world.achievements.push(ach.id);
-        const rw = ach.rewards || {};
-        if (rw.gold) this.gold += rw.gold;
-        if (rw.shards) this.world.shards += rw.shards;
-        if (rw.rep) this.addReputation(rw.rep);
-        this.pushNote(`🏆 Achievement: ${ach.name} (${ach.rewardText})`, 'achievement');
-      }
+  announceNewQuests(quests) {
+    const lines =
+      quests.length > 2
+        ? [`📜 ${quests.length} new quests in your log!`]
+        : quests.map((q) => `📜 New Quest: ${q.title}`);
+    for (const line of lines) this.pushNote(line, 'quest');
+  }
+
+  completeMetQuests() {
+    const met = this.world.activeQuests.map((id) => QUESTS[id]).filter((q) => q.checkComplete(this));
+    for (const quest of met) {
+      this.world.activeQuests = this.world.activeQuests.filter((id) => id !== quest.id);
+      this.world.completedQuests.push(quest.id);
+      this.pushNote(`✓ Quest Complete: ${quest.title}! (${formatRewards(quest.rewards)})`, 'quest');
+      this.grantRewards(quest.rewards);
     }
+    return met.length;
+  }
+
+  awardMetAchievements() {
+    const met = ACHIEVEMENTS.filter((a) => !this.world.achievements.includes(a.id) && a.check(this));
+    for (const ach of met) {
+      this.world.achievements.push(ach.id);
+      this.pushNote(`🏆 Achievement: ${ach.name} (${ach.rewardText})`, 'achievement');
+      this.grantRewards(ach.rewards);
+    }
+    return met.length;
   }
 
   // =========================================================================
@@ -550,158 +689,91 @@ export class CampaignState {
   }
 
   unlockChapterHeroes(chapterId) {
-    const ch = this.getChapter(chapterId);
-    const newlyAdded = [];
-    for (const hid of ch.unlocksOnStart) {
-      if (!this.unlockedHeroes.includes(hid)) {
-        this.unlockedHeroes.push(hid);
-        newlyAdded.push(hid);
-      }
-    }
-    if (newlyAdded.length > 0) this.save();
+    const newlyAdded = this.getChapter(chapterId).unlocksOnStart.filter((id) => !this.unlockedHeroes.includes(id));
+    this.unlockedHeroes.push(...newlyAdded);
+    if (newlyAdded.length > 0) this.commit();
     return newlyAdded;
   }
 
   getUniqueTriadCardCount() {
-    return Object.entries(this.triad.ownedCards).filter(([id, cnt]) => TRIAD_CARDS[id] && cnt > 0).length;
+    return getMasteryTiers(this.triad.ownedCards).uniqueCount;
   }
 
   getTriadMasteryBonuses() {
-    const uniqueCount = this.getUniqueTriadCardCount();
-    const totals = { maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 };
-    const unlockedTiers = [];
-    for (const tier of DECK_MASTERY_TIERS) {
-      if (uniqueCount >= tier.needed) {
-        unlockedTiers.push(tier);
-        for (const [k, v] of Object.entries(tier.stats)) {
-          if (totals[k] !== undefined) totals[k] += v;
-        }
-      }
-    }
+    const { uniqueCount, unlockedTiers } = getMasteryTiers(this.triad.ownedCards);
+    const totals = emptyStats();
+    for (const tier of unlockedTiers) addStats(totals, tier.stats);
     return { uniqueCount, unlockedTiers, totals };
   }
 
   getItemUpgradeLevel(itemId) {
-    return this.world.itemUpgrades?.[itemId] || 0;
+    return this.world.itemUpgrades[itemId] || 0;
   }
 
   upgradeItem(itemId) {
     const item = ITEMS[itemId];
     if (!item || (item.slot !== 'weapon' && item.slot !== 'armor')) return false;
     const lvl = this.getItemUpgradeLevel(itemId);
-    if (lvl >= 3) return false;
+    if (lvl >= MAX_UPGRADE) return false;
     const cost = getUpgradeCost(lvl);
     if (this.gold < cost.gold || this.world.shards < cost.shards) return false;
     this.gold -= cost.gold;
     this.world.shards -= cost.shards;
     this.world.itemUpgrades[itemId] = lvl + 1;
     this.addReputation(15);
-    this.evaluateProgressionEvents();
-    this.save();
+    this.commit();
     return lvl + 1;
   }
 
   // Compute full effective stats (Base + Level Growths + Upgraded Gear + Triad Mastery + Card-Mod Elixirs!)
   getHeroComputedStats(heroId) {
-    const def = HERO_DEFS[heroId];
-    const prog = this.heroes[heroId];
-    const lvlUps = Math.max(0, (prog?.level || 1) - 1);
+    const { baseStats, growth } = HERO_DEFS[heroId];
+    const { level, equip } = this.heroes[heroId];
+    const base = addStats(emptyStats(), baseStats);
+    for (const [stat, perLevel] of Object.entries(growth)) base[stat] += perLevel * (level - 1);
 
-    const base = {
-      maxHp: def.baseStats.maxHp + def.growth.maxHp * lvlUps,
-      maxMp: def.baseStats.maxMp + def.growth.maxMp * lvlUps,
-      atk: def.baseStats.atk + def.growth.atk * lvlUps,
-      mag: def.baseStats.mag + def.growth.mag * lvlUps,
-      def: def.baseStats.def + def.growth.def * lvlUps,
-      res: def.baseStats.res + def.growth.res * lvlUps,
-      spd: def.baseStats.spd + def.growth.spd * lvlUps,
-      mov: def.baseStats.mov,
-      jmp: def.baseStats.jmp,
-      crit: def.baseStats.crit,
-    };
+    const triadBonus = this.getTriadMasteryBonuses().totals;
+    addStats(triadBonus, this.triad.heroStatBonuses[heroId] || {});
 
-    const bonus = { maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 };
-    if (prog?.equip) {
-      for (const slot of ['weapon', 'armor', 'accessory']) {
-        const itemId = prog.equip[slot];
-        if (!itemId || !ITEMS[itemId]) continue;
-        const upgStats = getUpgradedItemStats(itemId, this.getItemUpgradeLevel(itemId));
-        for (const [k, v] of Object.entries(upgStats)) {
-          if (bonus[k] !== undefined) bonus[k] += v;
-        }
-      }
+    const bonus = { ...triadBonus };
+    for (const itemId of Object.values(equip)) {
+      if (itemId) addStats(bonus, getUpgradedItemStats(itemId, this.getItemUpgradeLevel(itemId)));
     }
-
-    const triadBonus = { maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 };
-    const mastery = this.getTriadMasteryBonuses();
-    for (const [k, v] of Object.entries(mastery.totals)) {
-      triadBonus[k] += v;
-      bonus[k] += v;
-    }
-    const elixirMap = this.triad?.heroStatBonuses?.[heroId];
-    if (elixirMap) {
-      for (const [k, v] of Object.entries(elixirMap)) {
-        if (triadBonus[k] !== undefined) {
-          triadBonus[k] += v;
-          bonus[k] += v;
-        }
-      }
-    }
-
-    const total = {};
-    for (const k of Object.keys(base)) {
-      total[k] = base[k] + bonus[k];
-    }
-    return { base, bonus, triadBonus, total };
+    return { base, bonus, triadBonus, total: addStats({ ...base }, bonus) };
   }
 
+  isMaxLevel(heroId) {
+    return this.heroes[heroId].level >= LEVEL_CAP;
+  }
+
+  /** At the level cap the EXP bar stays full, however much more a hero earns. */
   grantExp(heroId, amount) {
     const prog = this.heroes[heroId];
-    const def = HERO_DEFS[heroId];
-    if (!prog || !def) return { leveledUp: false };
+    if (!prog) return { leveledUp: false };
+    const levelBefore = prog.level;
     prog.exp += amount;
-    let leveledUp = false;
-    while (prog.exp >= 100 && prog.level < 12) {
-      prog.exp -= 100;
+    while (prog.exp >= EXP_PER_LEVEL && !this.isMaxLevel(heroId)) {
+      prog.exp -= EXP_PER_LEVEL;
       prog.level += 1;
-      leveledUp = true;
     }
-    this.save();
-    return { leveledUp, newLevel: prog.level, gains: def.growth };
+    if (this.isMaxLevel(heroId)) prog.exp = EXP_PER_LEVEL;
+    this.commit();
+    return { leveledUp: prog.level > levelBefore, newLevel: prog.level, gains: HERO_DEFS[heroId].growth };
   }
 
   completeChapter(chapterId) {
-    const ch = this.getChapter(chapterId);
+    const ch = CHAPTERS.find((c) => c.id === chapterId);
+    if (!ch) return null;
     const firstClear = !this.completedChapters.includes(chapterId);
-    if (firstClear) {
-      this.completedChapters.push(chapterId);
-    }
-    const goldEarned = firstClear ? ch.rewards.gold : Math.round(ch.rewards.gold * 0.45);
-    const shardsEarned = firstClear ? ch.rewards.shards : 1;
-    const repEarned = firstClear ? ch.rewards.rep : 15;
-    this.gold += goldEarned;
-    this.world.shards += shardsEarned;
-    this.addReputation(repEarned);
-
-    const lootItems = [];
-    let trophyCard = null;
-    if (firstClear) {
-      for (const itemId of ch.rewards.items) {
-        this.inventory.push(itemId);
-        lootItems.push(itemId);
-      }
-      if (TRIAD_CARDS[ch.rewards.card]) {
-        trophyCard = ch.rewards.card;
-        this.triad.ownedCards[trophyCard] = (this.triad.ownedCards[trophyCard] || 0) + 1;
-      }
-    }
-
+    if (firstClear) this.completedChapters.push(chapterId);
+    const paid = this.grantRewards(
+      firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.45), shards: 1, rep: 15 }
+    );
     const nextChapter = getNextStoryChapter(chapterId);
     if (nextChapter) this.currentChapterId = nextChapter.id;
     this.rotateWorldEvent();
-    this.evaluateProgressionEvents();
-    this.save();
-    return { firstClear, goldEarned, shardsEarned, repEarned, lootItems, trophyCard };
+    this.commit();
+    return { firstClear, ...paid };
   }
 
   // =========================================================================
@@ -729,57 +801,47 @@ export class CampaignState {
     this.save();
   }
 
-  completeContract(contractId, { turns = null, veteran = false } = {}) {
+  /**
+   * What clearing a contract now would pay, world event included. Its gear and trophy card are one-time rewards
+   * of the first regular clear.
+   */
+  getContractRewards(contractId, { veteran = false } = {}) {
     const contract = getContract(contractId);
-    if (!contract) return null;
+    const record = this.getContractRecord(contractId);
+    const firstClear = (veteran ? record.veteranClears : record.clears) === 0;
+    const { gold = 0, shards = 0, rep = 0, items = [], card = null } = firstClear
+      ? contract.rewards
+      : contract.repeatRewards;
+    const mult = veteran ? VETERAN_REWARD_MULT : 1;
+    const eventMult = this.getEventBonus(contract.cityId) === 'contract_boost' ? CONTRACT_EVENT_MULT : 1;
+    return {
+      firstClear,
+      gold: Math.round(gold * mult * eventMult),
+      shards: Math.round(shards * mult),
+      rep: Math.round(rep * mult),
+      items: veteran ? [] : items,
+      card: veteran ? null : card,
+    };
+  }
+
+  completeContract(contractId, { turns = null, veteran = false } = {}) {
+    if (!getContract(contractId)) return null;
+    const { firstClear, ...rewards } = this.getContractRewards(contractId, { veteran });
     const record = { ...this.getContractRecord(contractId) };
-    const firstClear = veteran ? record.veteranClears === 0 : record.clears === 0;
     record[veteran ? 'veteranClears' : 'clears'] += 1;
     if (turns && (!record.bestTurns || turns < record.bestTurns)) record.bestTurns = turns;
     this.world.contracts[contractId] = record;
-
-    const base = firstClear ? contract.rewards : contract.repeatRewards;
-    const mult = veteran ? VETERAN_REWARD_MULT : 1;
-    const eventMult = this.getActiveWorldEvent()?.bonusType === 'contract_boost' ? 1.5 : 1;
-    const goldEarned = Math.round((base.gold || 0) * mult * eventMult);
-    const shardsEarned = Math.round((base.shards || 0) * mult);
-    const repEarned = Math.round((base.rep || 0) * mult);
-    this.gold += goldEarned;
-    this.world.shards += shardsEarned;
-    this.addReputation(repEarned);
-
-    // Unique gear and trophy cards are one-time rewards of the regular contract.
-    const lootItems = [];
-    let trophyCard = null;
-    if (firstClear && !veteran) {
-      for (const itemId of contract.rewards.items || []) {
-        if (!ITEMS[itemId]) continue;
-        this.inventory.push(itemId);
-        lootItems.push(itemId);
-      }
-      if (TRIAD_CARDS[contract.rewards.card]) {
-        trophyCard = contract.rewards.card;
-        this.triad.ownedCards[trophyCard] = (this.triad.ownedCards[trophyCard] || 0) + 1;
-      }
-    }
-
+    const paid = this.grantRewards(rewards);
     this.rotateWorldEvent();
-    this.evaluateProgressionEvents();
-    this.save();
-    return { firstClear, veteran, goldEarned, shardsEarned, repEarned, lootItems, trophyCard };
+    this.commit();
+    return { firstClear, veteran, ...paid };
   }
 
+  // =========================================================================
+  // EQUIPMENT
+  // =========================================================================
   canEquip(heroId, itemId) {
-    const item = ITEMS[itemId];
-    const def = HERO_DEFS[heroId];
-    if (!item || !def) return false;
-    if (item.slot === 'weapon') {
-      return Array.isArray(def.weaponTypes) ? def.weaponTypes.includes(item.itemType) : true;
-    }
-    if (item.slot === 'armor') {
-      return Array.isArray(def.armorTypes) ? def.armorTypes.includes(item.itemType) : true;
-    }
-    return true;
+    return isWearable(heroId, itemId);
   }
 
   getEligibleHeroes(itemId, onlyUnlocked = false) {
@@ -787,80 +849,64 @@ export class CampaignState {
     return pool.filter((hid) => this.canEquip(hid, itemId));
   }
 
+  scoreForHero(heroId, itemId) {
+    return itemId ? scoreItemForHero(itemId, HERO_DEFS[heroId], this.getItemUpgradeLevel(itemId)) : -1;
+  }
+
   // Returns clear upgrade advice for shops & locker rows ("▲ Upgrade for Tala" / "Best for Astrid")
   getItemUpgradeAdvice(itemId) {
     const item = ITEMS[itemId];
     if (!item) return null;
-    const upgLvl = this.getItemUpgradeLevel(itemId);
     const unlockedEligible = this.getEligibleHeroes(itemId, true);
-    const upgradedFor = [];
-    for (const hid of unlockedEligible) {
-      const def = HERO_DEFS[hid];
-      const curId = this.heroes[hid]?.equip?.[item.slot];
-      const curScore = curId ? scoreItemForHero(curId, def, this.getItemUpgradeLevel(curId)) : -1;
-      const newScore = scoreItemForHero(itemId, def, upgLvl);
-      if (newScore > curScore + 0.5) {
-        upgradedFor.push({ heroId: hid, name: def.name, gain: newScore - curScore });
-      }
-    }
-    upgradedFor.sort((a, b) => b.gain - a.gain);
-    return {
-      unlockedEligible,
-      allEligible: this.getEligibleHeroes(itemId, false),
-      upgradedFor,
-    };
+    const upgradedFor = unlockedEligible
+      .map((heroId) => ({
+        heroId,
+        name: HERO_DEFS[heroId].name,
+        gain: this.scoreForHero(heroId, itemId) - this.scoreForHero(heroId, this.heroes[heroId].equip[item.slot]),
+      }))
+      .filter(({ gain }) => gain > 0.5)
+      .sort((a, b) => b.gain - a.gain);
+    return { unlockedEligible, allEligible: this.getEligibleHeroes(itemId, false), upgradedFor };
   }
 
   autoEquipBest(heroId) {
-    const def = HERO_DEFS[heroId];
-    const prog = this.heroes[heroId];
-    if (!def || !prog) return [];
+    if (!has(HERO_DEFS, heroId)) return [];
     const changed = [];
-
-    for (const slot of ['weapon', 'armor', 'accessory']) {
-      const curId = prog.equip[slot];
-      let bestScore = curId ? scoreItemForHero(curId, def, this.getItemUpgradeLevel(curId)) : -1;
-      let bestInvIdx = -1;
-
-      this.inventory.forEach((invItemId, idx) => {
-        const it = ITEMS[invItemId];
-        if (!it || it.slot !== slot || !this.canEquip(heroId, invItemId)) return;
-        const sc = scoreItemForHero(invItemId, def, this.getItemUpgradeLevel(invItemId));
-        if (sc > bestScore + 0.01) {
-          bestScore = sc;
-          bestInvIdx = idx;
+    for (const slot of EQUIP_SLOTS) {
+      let bestScore = this.scoreForHero(heroId, this.heroes[heroId].equip[slot]);
+      let bestIndex = -1;
+      this.inventory.forEach((itemId, index) => {
+        if (ITEMS[itemId].slot !== slot || !this.canEquip(heroId, itemId)) return;
+        const score = this.scoreForHero(heroId, itemId);
+        if (score > bestScore + 0.01) {
+          bestScore = score;
+          bestIndex = index;
         }
       });
-
-      if (bestInvIdx !== -1) {
-        const chosenId = this.inventory[bestInvIdx];
-        this.equipItem(heroId, bestInvIdx);
-        changed.push(ITEMS[chosenId].name);
-      }
+      if (bestIndex === -1) continue;
+      changed.push(ITEMS[this.inventory[bestIndex]].name);
+      this.equipItem(heroId, bestIndex);
     }
     return changed;
   }
 
   equipItem(heroId, invIndex) {
     const itemId = this.inventory[invIndex];
-    const item = ITEMS[itemId];
-    if (!item || !this.canEquip(heroId, itemId)) return false;
-
-    const prog = this.heroes[heroId];
-    const prevId = prog.equip[item.slot];
+    if (!this.canEquip(heroId, itemId)) return false;
+    const { equip } = this.heroes[heroId];
+    const { slot } = ITEMS[itemId];
     this.inventory.splice(invIndex, 1);
-    if (prevId) this.inventory.push(prevId);
-    prog.equip[item.slot] = itemId;
-    this.save();
+    if (equip[slot]) this.inventory.push(equip[slot]);
+    equip[slot] = itemId;
+    this.commit();
     return true;
   }
 
   unequipSlot(heroId, slot) {
-    const prog = this.heroes[heroId];
-    const prevId = prog.equip[slot];
-    if (!prevId || slot === 'weapon') return false;
-    prog.equip[slot] = null;
-    this.inventory.push(prevId);
+    const { equip } = this.heroes[heroId];
+    if (!equip[slot] || slot === 'weapon') return false;
+    this.inventory.push(equip[slot]);
+    equip[slot] = null;
     this.save();
     return true;
   }
@@ -873,7 +919,7 @@ export class CampaignState {
     if (!item || this.gold < item.price) return false;
     this.gold -= item.price;
     this.inventory.push(itemId);
-    this.save();
+    this.commit();
     return true;
   }
 
@@ -881,10 +927,8 @@ export class CampaignState {
     const card = TRIAD_CARDS[cardId];
     if (!card || !card.price || this.gold < card.price) return false;
     this.gold -= card.price;
-    const isNew = !(this.triad.ownedCards[cardId] > 0);
-    this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
-    this.evaluateProgressionEvents();
-    this.save();
+    const isNew = this.gainCard(cardId);
+    this.commit();
     return { isNew, card };
   }
 
@@ -892,15 +936,9 @@ export class CampaignState {
     const pack = BOOSTER_PACKS[packId];
     if (!pack || this.gold < pack.price) return null;
     this.gold -= pack.price;
-    const pulls = rollBoosterPack(packId);
-    const results = pulls.map((cid) => {
-      const isNew = !(this.triad.ownedCards[cid] > 0);
-      this.triad.ownedCards[cid] = (this.triad.ownedCards[cid] || 0) + 1;
-      return { cardId: cid, isNew };
-    });
-    this.world.packsOpened = (this.world.packsOpened || 0) + 1;
-    this.evaluateProgressionEvents();
-    this.save();
+    const results = rollBoosterPack(packId).map((cardId) => ({ cardId, isNew: this.gainCard(cardId) }));
+    this.world.packsOpened += 1;
+    this.commit();
     return { pack, results };
   }
 
@@ -911,8 +949,7 @@ export class CampaignState {
     this.world.keyItems.push(keyItemSpec.id);
     this.addReputation(25);
     this.pushNote(`🗺 Obtained ${keyItemSpec.name}! Check the World Map!`, 'unlock');
-    this.evaluateProgressionEvents();
-    this.save();
+    this.commit();
     return true;
   }
 
@@ -920,85 +957,50 @@ export class CampaignState {
   // AERIE TRIAD DECK, CHALLENGERS, TOURNAMENTS & CARD-MOD
   // =========================================================================
   addTriadCard(cardId) {
-    if (!TRIAD_CARDS[cardId]) return false;
-    this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
-    this.evaluateProgressionEvents();
-    this.save();
+    if (!has(TRIAD_CARDS, cardId)) return false;
+    this.gainCard(cardId);
+    this.commit();
     return true;
   }
 
   setTriadDeck(cardIds) {
-    if (!Array.isArray(cardIds) || cardIds.length !== 5) return false;
-    const needed = {};
-    for (const id of cardIds) {
-      if (!TRIAD_CARDS[id]) return false;
-      needed[id] = (needed[id] || 0) + 1;
-      if ((this.triad.ownedCards[id] || 0) < needed[id]) return false;
-    }
+    if (!Array.isArray(cardIds) || cardIds.length !== DECK_SIZE) return false;
+    const copiesUsed = (id) => cardIds.filter((other) => other === id).length;
+    if (!cardIds.every((id) => has(TRIAD_CARDS, id) && this.triad.ownedCards[id] >= copiesUsed(id))) return false;
     this.triad.deck = [...cardIds];
     this.save();
     return true;
   }
 
   /**
-   * Records a finished match and pays its rewards. Call it once, when the last card lands; the spoil card of a win is
-   * claimed separately with addTriadCard(). World-event bonuses follow `cityId`, the city where the match is played.
+   * Records a finished match and pays its rewards. Call it once, when the last card lands; the spoil card of a
+   * win is claimed separately with addTriadCard(). World-event bonuses follow `cityId`, where the match is played.
    */
   recordTriadMatch(challengerId, outcome, { cityId } = {}) {
     const ch = TRIAD_CHALLENGERS.find((c) => c.id === challengerId);
-    if (!ch) return { goldEarned: 0, repEarned: 0, shardsEarned: 0, itemEarned: null, cardEarned: null, firstWin: false };
-
-    if (outcome === 'draw') {
-      this.triad.draws += 1;
-      this.gold += 20;
-      this.addReputation(5);
-      this.save();
-      return { goldEarned: 20, repEarned: 5, shardsEarned: 0, itemEarned: null, cardEarned: null, firstWin: false };
+    const firstWin = !!ch && outcome === 'win' && !this.triad.beatenChallengers.includes(ch.id);
+    let rewards = {};
+    if (ch) {
+      this.triad[MATCH_TALLY[outcome]] += 1;
+      rewards = this.getMatchRewards(ch, outcome, firstWin, cityId || ch.cityId);
     }
+    if (firstWin) this.triad.beatenChallengers.push(ch.id);
+    const { goldEarned, repEarned, shardsEarned, lootItems } = this.grantRewards(rewards);
+    this.commit();
+    return { goldEarned, repEarned, shardsEarned, itemEarned: lootItems[0] ?? null, cardEarned: null, firstWin };
+  }
 
-    if (outcome === 'lose') {
-      this.triad.losses += 1;
-      this.save();
-      return { goldEarned: 0, repEarned: 0, shardsEarned: 0, itemEarned: null, cardEarned: null, firstWin: false };
-    }
-
-    this.triad.wins += 1;
-    const firstWin = !this.triad.beatenChallengers.includes(challengerId);
-    const activeEvt = this.getActiveWorldEvent();
-    const inEventCity = activeEvt && activeEvt.cityId === (cityId || ch.cityId);
-
-    let goldEarned = firstWin ? ch.firstWinGold : ch.repeatWinGold;
-    let repEarned = firstWin ? (ch.firstWinRep || 25) : 10;
-    let shardsEarned = firstWin ? (ch.firstWinShards || 1) : 0;
-
-    if (inEventCity) {
-      if (activeEvt.bonusType === 'gold_boost' || activeEvt.bonusType === 'all_boost') {
-        goldEarned = Math.round(goldEarned * 1.4);
-      }
-      if (activeEvt.bonusType === 'rep_boost') {
-        repEarned = Math.round(repEarned * 1.5);
-      }
-      if (activeEvt.bonusType === 'shard_boost' || activeEvt.bonusType === 'all_boost') {
-        shardsEarned += 1;
-      }
-    }
-
-    this.gold += goldEarned;
-    this.world.shards += shardsEarned;
-
-    let itemEarned = null;
-    if (firstWin) {
-      this.triad.beatenChallengers.push(challengerId);
-      if (ch.firstWinItem && ITEMS[ch.firstWinItem]) {
-        this.inventory.push(ch.firstWinItem);
-        itemEarned = ch.firstWinItem;
-      }
-    }
-
-    this.addReputation(repEarned);
-    this.evaluateProgressionEvents();
-    this.save();
-    return { goldEarned, repEarned, shardsEarned, itemEarned, cardEarned: null, firstWin };
+  getMatchRewards(ch, outcome, firstWin, cityId) {
+    if (outcome === 'lose') return {};
+    if (outcome === 'draw') return { gold: 20, rep: 5 };
+    const rewards = firstWin
+      ? { gold: ch.firstWinGold, rep: ch.firstWinRep || 25, shards: ch.firstWinShards || 1, item: ch.firstWinItem }
+      : { gold: ch.repeatWinGold, rep: 10, shards: 0 };
+    const bonus = this.getEventBonus(cityId);
+    if (bonus === 'gold_boost' || bonus === 'all_boost') rewards.gold = Math.round(rewards.gold * 1.4);
+    if (bonus === 'rep_boost') rewards.rep = Math.round(rewards.rep * 1.5);
+    if (bonus === 'shard_boost' || bonus === 'all_boost') rewards.shards += 1;
+    return rewards;
   }
 
   // Cups. A paid run lives in the save, so a friendly duel or a reload between rounds never loses it.
@@ -1010,9 +1012,15 @@ export class CampaignState {
     return { tournament: TRIAD_TOURNAMENTS.find((t) => t.id === run.id), round: run.round };
   }
 
+  /**
+   * Pays the entry fee and starts round one. The cup in progress just goes on, without a second fee; any other cup
+   * is refused as 'busy' until that run ends, so a paid run is never thrown away by accident.
+   */
   enterTournament(tournamentId) {
     const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
     if (!t || (t.isUnlocked && !t.isUnlocked(this))) return { ok: false, reason: 'locked' };
+    const run = this.getTournamentRun();
+    if (run) return run.tournament.id === t.id ? { ok: true } : { ok: false, reason: 'busy' };
     if (this.world.reputation < t.minRep) return { ok: false, reason: 'rep' };
     if (this.gold < t.entryFee) return { ok: false, reason: 'gold' };
     this.gold -= t.entryFee;
@@ -1034,81 +1042,65 @@ export class CampaignState {
     }
     this.world.tournamentRun = null;
     if (outcome === 'win') {
-      return { status: 'champion', tournament, round, prize: this.recordTournamentWin(tournament.id) };
+      return { status: 'champion', tournament, round, prize: this.recordTournamentWin(tournament) };
     }
     this.save();
     return { status: 'eliminated', tournament, round };
   }
 
-  recordTournamentWin(tournamentId) {
-    const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
-    if (!t) return null;
-    const ownedBefore = new Set(Object.keys(this.triad.ownedCards).filter((id) => this.triad.ownedCards[id] > 0));
-    if (!this.world.tournamentsWon.includes(tournamentId)) {
-      this.world.tournamentsWon.push(tournamentId);
-    }
-    this.gold += t.prizeGold;
-    this.world.shards += t.prizeShards;
-    if (t.prizeCard && TRIAD_CARDS[t.prizeCard]) {
-      this.triad.ownedCards[t.prizeCard] = (this.triad.ownedCards[t.prizeCard] || 0) + 1;
-    }
-    const packPulls = t.prizePack ? rollBoosterPack(t.prizePack) : [];
-    for (const cid of packPulls) {
-      this.triad.ownedCards[cid] = (this.triad.ownedCards[cid] || 0) + 1;
-    }
-    this.addReputation(t.prizeRep);
-    this.evaluateProgressionEvents();
-    this.save();
-    const newCards = [...new Set([t.prizeCard, ...packPulls])].filter((id) => id && !ownedBefore.has(id));
-    return { tournament: t, packPulls, newCards };
+  recordTournamentWin(tournament) {
+    const { id, prizeGold, prizeShards, prizeRep, prizeCard, prizePack } = tournament;
+    const ownedBefore = { ...this.triad.ownedCards };
+    if (!this.world.tournamentsWon.includes(id)) this.world.tournamentsWon.push(id);
+    const packPulls = prizePack ? rollBoosterPack(prizePack) : [];
+    this.grantRewards({ gold: prizeGold, shards: prizeShards, rep: prizeRep, card: prizeCard });
+    for (const cardId of packPulls) this.gainCard(cardId);
+    this.commit();
+    const newCards = [...new Set([prizeCard, ...packPulls])].filter((cardId) => cardId && !ownedBefore[cardId]);
+    return { tournament, packPulls, newCards };
+  }
+
+  // The forge only takes duplicates: the last copy of a card always stays in the album.
+  canModCard(cardId) {
+    return this.world.cardModUnlocked && has(TRIAD_CARDS, cardId) && this.triad.ownedCards[cardId] > 1;
   }
 
   modCardToGold(cardId) {
-    if (!this.world.cardModUnlocked) return false;
-    const card = TRIAD_CARDS[cardId];
-    const count = this.triad.ownedCards[cardId] || 0;
-    if (!card || count <= 1) return false;
-    this.triad.ownedCards[cardId] = count - 1;
-    this.ensureDeckValidAfterMod(cardId);
-    this.gold += card.modGold;
-    this.world.cardsModded = (this.world.cardsModded || 0) + 1;
-    this.evaluateProgressionEvents();
-    this.save();
-    return card.modGold;
+    if (!this.canModCard(cardId)) return false;
+    const { modGold } = TRIAD_CARDS[cardId];
+    this.consumeDuplicate(cardId);
+    this.gold += modGold;
+    this.commit();
+    return modGold;
   }
 
   modCardToElixir(cardId, heroId) {
-    if (!this.world.cardModUnlocked) return null;
-    const card = TRIAD_CARDS[cardId];
-    const count = this.triad.ownedCards[cardId] || 0;
-    if (!card || count <= 1 || !HERO_DEFS[heroId]) return null;
-    const elixir = CARD_MOD_ELIXIRS[card.modElixir];
-    if (!elixir) return null;
-
-    this.triad.ownedCards[cardId] = count - 1;
-    this.ensureDeckValidAfterMod(cardId);
-
-    if (!this.triad.heroStatBonuses[heroId]) this.triad.heroStatBonuses[heroId] = {};
-    this.triad.heroStatBonuses[heroId][elixir.stat] =
-      (this.triad.heroStatBonuses[heroId][elixir.stat] || 0) + elixir.amount;
-    this.world.cardsModded = (this.world.cardsModded || 0) + 1;
-    this.evaluateProgressionEvents();
-    this.save();
+    if (!this.canModCard(cardId) || !has(HERO_DEFS, heroId)) return null;
+    const elixir = CARD_MOD_ELIXIRS[TRIAD_CARDS[cardId].modElixir];
+    if (!elixir || this.getElixirDosesLeft(heroId, elixir.id) === 0) return null;
+    this.consumeDuplicate(cardId);
+    this.addHeroBonus(heroId, elixir.stat, elixir.amount);
+    this.commit();
     return elixir;
   }
 
-  ensureDeckValidAfterMod(cardId) {
-    const maxAllowed = this.triad.ownedCards[cardId] || 0;
-    let seen = 0;
-    this.triad.deck = this.triad.deck.map((id) => {
-      if (id !== cardId) return id;
-      seen++;
-      if (seen <= maxAllowed) return id;
-      const alt = Object.keys(this.triad.ownedCards).find((k) => {
-        const used = this.triad.deck.filter((d) => d === k).length;
-        return (this.triad.ownedCards[k] || 0) > used;
-      });
-      return alt || id;
-    });
+  /** How many more doses of an elixir a hero can still take. */
+  getElixirDosesLeft(heroId, elixirId) {
+    const { stat, amount } = CARD_MOD_ELIXIRS[elixirId];
+    const taken = this.triad.heroStatBonuses[heroId]?.[stat] || 0;
+    return Math.max(0, Math.floor(ELIXIR_DOSES - taken / amount));
+  }
+
+  /** Uses up one spare copy. If the deck was playing it, the strongest spare card takes the seat. */
+  consumeDuplicate(cardId) {
+    this.triad.ownedCards[cardId] -= 1;
+    this.world.cardsModded += 1;
+    const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
+    const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
+    this.triad.deck = deck;
+    if (substitute) {
+      const [refined, next] = [TRIAD_CARDS[cardId].name, TRIAD_CARDS[substitute].name];
+      this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your deck.`);
+    }
   }
 }

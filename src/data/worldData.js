@@ -1,9 +1,15 @@
 // Sunken Crowns — Open-World Sky-Archipelago Cities, NPCs, Shops, Quests, Secrets, World Events & Achievements
 
+import { CHAPTERS } from './chapters.js';
+import { CONTRACTS, getCityContracts } from './contracts.js';
+import { ITEMS } from './items.js';
+import { getAllTownsfolk } from './townsfolk.js';
+import { TRIAD_CARDS, TRIAD_CARD_ORDER, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS } from './triad.js';
+
 export const REPUTATION_RANKS = [
   { rank: 1, minRep: 0, title: 'Sky-Wanderer', perk: 'Begin your journey in Banaue Aerie.' },
   { rank: 2, minRep: 45, title: 'Aerie Scout', perk: 'Unlocks Banaue Forge & expanded curio cards.' },
-  { rank: 3, minRep: 110, title: 'Silver Tactician', perk: 'Unlocks Port Solis Open Tournament & rare stock.' },
+  { rank: 3, minRep: 110, title: 'Silver Tactician', perk: 'Unlocks the Card-Mod Forge & rare stock.' },
   { rank: 4, minRep: 200, title: 'Solis Card Shark', perk: 'Unlocks Observatory Invitational & specialty relics.' },
   { rank: 5, minRep: 340, title: 'Sky-Marshal', perk: 'Whispers reveal the hidden isle of Mist-Hollow.' },
   { rank: 6, minRep: 520, title: 'Sovereign Grandmaster', perk: 'Legend of every tavern & citadel across the skies.' },
@@ -21,6 +27,19 @@ export function getReputationRank(rep = 0) {
   return { current, next };
 }
 
+/** '+90 G · +35 Rep · +1 Shard · Haribon card': every reward a quest, feat or secret pays, in one line. */
+export function formatRewards({ gold, rep, shards, card, item }) {
+  return [
+    gold && `+${gold} G`,
+    rep && `+${rep} Rep`,
+    shards && `+${shards} ${shards === 1 ? 'Shard' : 'Shards'}`,
+    card && `${TRIAD_CARDS[card].name} card`,
+    item && ITEMS[item].name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 // =========================================================================
 // SHOPS ACROSS THE ARCHIPELAGO (Card · Equipment · Specialty · Secret)
 // =========================================================================
@@ -32,7 +51,7 @@ export const WORLD_SHOPS = {
     kind: 'card',
     kindLabel: 'Card Shop',
     keeper: 'Mina',
-    spriteKey: 'elowen',
+    spriteKey: 'merchant',
     greeting: '“Fresh hand-painted Triad cards from travelers passing the arch! Build a stronger hand before challenging Kaelen.”',
     packs: [
       { id: 'aerie_pack', minRep: 0 },
@@ -41,9 +60,12 @@ export const WORLD_SHOPS = {
     cards: [
       { id: 'crimson_lancer', minRep: 0 },
       { id: 'imperial_archer', minRep: 0 },
+      { id: 'cloud_koi', minRep: 0 },
+      { id: 'sky_poacher', minRep: 30 },
       { id: 'haribon', minRep: 45 },
       { id: 'banaue_arch', minRep: 45 },
       { id: 'tala_card', minRep: 110 },
+      { id: 'haribon_matriarch', minRep: 340 },
     ],
     items: [],
   },
@@ -54,7 +76,7 @@ export const WORLD_SHOPS = {
     kind: 'equipment',
     kindLabel: 'Equipment Shop',
     keeper: 'Smith Gardo',
-    spriteKey: 'soldier',
+    spriteKey: 'smith',
     greeting: '“Imperial spears at our border? Take real highland iron—that worn scouting knife won’t cut plate.”',
     items: [
       { id: 'iron_kampilan', minRep: 0 },
@@ -77,7 +99,7 @@ export const WORLD_SHOPS = {
     kind: 'card',
     kindLabel: 'Card Shop',
     keeper: 'Sable',
-    spriteKey: 'kaelen',
+    spriteKey: 'sorceress',
     greeting: '“Welcome to Port Solis’s finest Triad vault! Rare singles, Collector Packs, and regional Same-rule tips.”',
     packs: [
       { id: 'aerie_pack', minRep: 0 },
@@ -87,7 +109,9 @@ export const WORLD_SHOPS = {
     cards: [
       { id: 'synod_mage', minRep: 0 },
       { id: 'solis_skiff', minRep: 0 },
+      { id: 'harbor_lighthouse', minRep: 0 },
       { id: 'ember_brazier', minRep: 60 },
+      { id: 'dock_reaver', minRep: 60 },
       { id: 'dusk_owl', minRep: 80 },
       { id: 'golden_rose_crest', minRep: 110 },
       { id: 'astrid_card', minRep: 150 },
@@ -101,7 +125,7 @@ export const WORLD_SHOPS = {
     kind: 'equipment',
     kindLabel: 'Equipment & Upgrades',
     keeper: 'Master Forger Ren',
-    spriteKey: 'astrid',
+    spriteKey: 'smith',
     greeting: '“Finest maritime steel in the sky-lanes—and bring Sky-Shards to my Anvil to reinforce your weapons up to +3!”',
     items: [
       { id: 'wind_kampilan', minRep: 0 },
@@ -110,6 +134,7 @@ export const WORLD_SHOPS = {
       { id: 'gale_ranger_jerkin', minRep: 0 },
       { id: 'highland_chainmail', minRep: 0 },
       { id: 'rose_plate_mail', minRep: 0 },
+      { id: 'harbor_brigandine', minRep: 0 },
       { id: 'sanctuary_cloak', minRep: 0 },
       { id: 'tempest_gunblade', minRep: 200 },
     ],
@@ -124,7 +149,7 @@ export const WORLD_SHOPS = {
     kind: 'specialty',
     kindLabel: 'Specialty Shop',
     keeper: 'Lysa',
-    spriteKey: 'elowen',
+    spriteKey: 'mist_arcanist',
     greeting: '“Rare tactical charms, gale-woven boots, and curios you won’t find at any ordinary armory.”',
     items: [
       { id: 'aegis_signet', minRep: 0 },
@@ -144,7 +169,7 @@ export const WORLD_SHOPS = {
     kind: 'secret',
     kindLabel: 'Secret Merchant',
     keeper: 'The Shadow Broker',
-    spriteKey: 'corvus',
+    spriteKey: 'reaver',
     greeting: '“‘North Wind Pays,’ eh? Keep your voice low. Everything here fell off an Imperial frigate—including charts to Mist-Hollow.”',
     specialKeyItem: {
       id: 'mist_hollow_chart',
@@ -172,7 +197,7 @@ export const WORLD_SHOPS = {
     kind: 'specialty',
     kindLabel: 'Specialty Armory',
     keeper: 'Quartermaster Hal',
-    spriteKey: 'lucian',
+    spriteKey: 'pikeman',
     greeting: '“Since you broke Malrik’s siege, the Dragoon caches are yours to draw from—plus an anvil for field repairs.”',
     items: [
       { id: 'dragon_talon_lance', minRep: 0 },
@@ -194,10 +219,11 @@ export const WORLD_SHOPS = {
     kind: 'specialty',
     kindLabel: 'High-Tier Salon Shop',
     keeper: 'Curator Vesper',
-    spriteKey: 'corvus',
+    spriteKey: 'curator',
     greeting: '“Observatory relics, Star-Woven vestments, and our prized Astral Booster Packs for Circle challengers.”',
     items: [
       { id: 'constellation_mantle', minRep: 0 },
+      { id: 'mistglass_staff', minRep: 0 },
       { id: 'sovereign_sunplate', minRep: 180 },
       { id: 'chrono_pocketwatch', minRep: 0 },
       { id: 'starlight_kampilan', minRep: 220 },
@@ -205,6 +231,7 @@ export const WORLD_SHOPS = {
     ],
     cards: [
       { id: 'elowen_card', minRep: 0 },
+      { id: 'lion_templar', minRep: 0 },
       { id: 'corvus_card', minRep: 220 },
       { id: 'morning_star_relic', minRep: 320 },
     ],
@@ -218,16 +245,18 @@ export const WORLD_SHOPS = {
     kind: 'secret',
     kindLabel: 'Mythic Secret Merchant',
     keeper: 'Veiled Archivist',
-    spriteKey: 'alaric',
+    spriteKey: 'archivist',
     greeting: '“Few find Mist-Hollow. Take only what your coin and courage can bear.”',
     items: [
       { id: 'starlight_kampilan', minRep: 0 },
       { id: 'ash_sovereign_staff', minRep: 0 },
+      { id: 'tideweave_robe', minRep: 0 },
       { id: 'astral_crown_signet', minRep: 0 },
       { id: 'first_falconer_crown', minRep: 340 },
     ],
     cards: [
       { id: 'morning_star_relic', minRep: 0 },
+      { id: 'mist_arcanist_card', minRep: 0 },
       { id: 'prince_alaric_card', minRep: 280 },
     ],
     packs: [{ id: 'observatory_pack', minRep: 0 }],
@@ -238,6 +267,18 @@ export const WORLD_SHOPS = {
 // =========================================================================
 // MAIN STORY QUESTS & SIDE QUESTS
 // =========================================================================
+const BOSS_CONTRACTS = ['ctr_reyna', 'ctr_hadrik', 'ctr_endless_night', 'ctr_lion_oath'];
+const CAPTAINS = ['reyna_table', 'hadrik_table', 'aldric_table', 'ysolde_table'];
+const TOWNSFOLK_TO_MEET = 12;
+
+const countVeteranContracts = (camp) => CONTRACTS.filter((c) => camp.getContractRecord(c.id).veteranClears > 0).length;
+const countSecondSecrets = (camp) =>
+  WORLD_CITIES.flatMap((city) => city.extraSecrets).filter((s) => camp.world.discoveredSecrets.includes(s.id)).length;
+
+/**
+ * A quest with `startsWhen(camp)` enters the log by itself as soon as that holds; the others are given by the spot
+ * that carries their id as `questId`. `checkComplete(camp)` decides when an active quest pays its `rewards`.
+ */
 export const QUESTS = {
   // === MAIN STORY QUESTS ===
   mq_first_steps: {
@@ -258,6 +299,7 @@ export const QUESTS = {
     summary: 'March to the South Arch Bridge and defeat Captain Varo (Chapter I) to recruit Astrid and reopen the Sky-Ferry to Port Solis.',
     objectiveText: 'Clear Chapter I: Bridge of the Sunken Anchor',
     rewards: { gold: 120, rep: 50, shards: 2 },
+    startsWhen: (camp) => camp.world.completedQuests.includes('mq_first_steps'),
     checkComplete: (camp) => camp.completedChapters.includes(1),
   },
   mq_solis_leads: {
@@ -268,6 +310,7 @@ export const QUESTS = {
     summary: 'Explore Port Solis! Defeat either Astrid or Rival Dorian at the Gilded Lantern to learn where Imperial inquisitors are draining the next Sky-Anchor.',
     objectiveText: 'Win a Triad match against Astrid or Dorian in Port Solis',
     rewards: { gold: 150, rep: 55, shards: 2 },
+    startsWhen: (camp) => camp.completedChapters.includes(1),
     checkComplete: (camp) =>
       camp.triad.beatenChallengers.includes('astrid_table') ||
       camp.triad.beatenChallengers.includes('dorian_rival_1'),
@@ -280,6 +323,8 @@ export const QUESTS = {
     summary: 'Travel to the Weeping Watchtower, rally Lucian and Elowen, and defeat Warden Malrik (Chapter II) to unlock the Observatory Quarter.',
     objectiveText: 'Clear Chapter II: The Weeping Watchtower',
     rewards: { gold: 180, rep: 70, shards: 2 },
+    startsWhen: (camp) =>
+      camp.world.completedQuests.includes('mq_solis_leads') || camp.world.currentCityId === 'watchtower_outpost',
     checkComplete: (camp) => camp.completedChapters.includes(2),
   },
   mq_observatory_summit: {
@@ -290,7 +335,30 @@ export const QUESTS = {
     summary: 'Speak with Corvus in the Observatory Quarter and ascend the Grand Citadel Stairs to defeat Prince Alaric Aurelius (Chapter III).',
     objectiveText: 'Clear Chapter III: Citadel of the Sun-Crowned',
     rewards: { gold: 320, rep: 120, shards: 4, card: 'tala_card' },
+    startsWhen: (camp) => camp.completedChapters.includes(2),
     checkComplete: (camp) => camp.completedChapters.includes(3),
+  },
+  mq_drowned_crown: {
+    id: 'mq_drowned_crown',
+    kind: 'main',
+    title: 'The Crown Beneath the Shrine',
+    cityId: 'mist_hollow',
+    summary: 'Word has come from Mist-Hollow: the Sky-Queen has a favor to ask, and nobody else to ask it of. Take the drowned stair beneath her shrine and bring Queen Ysolde home!',
+    objectiveText: 'Clear Chapter IV: The Drowned Crown in Mist-Hollow',
+    rewards: { gold: 500, rep: 150, shards: 5 },
+    startsWhen: (camp) => camp.isChapterUnlocked(7),
+    checkComplete: (camp) => camp.completedChapters.includes(7),
+  },
+  mq_lantern_feast: {
+    id: 'mq_lantern_feast',
+    kind: 'main',
+    title: 'The Feast of Lanterns',
+    cityId: 'banaue_aerie',
+    summary: 'Banaue has lit every lantern it owns, and the whole archipelago is coming to supper. Take your seat under the wind-bells and win the Sunken Crown Championship!',
+    objectiveText: 'Win the Sunken Crown Championship in Banaue Aerie',
+    rewards: { gold: 600, rep: 180, shards: 4 },
+    startsWhen: (camp) => camp.completedChapters.includes(7),
+    checkComplete: (camp) => camp.world.tournamentsWon.includes('sunken_crown_championship'),
   },
 
   // === SIDE QUESTS (Exploration, Rivals, Secret Merchants & Collectibles!) ===
@@ -346,6 +414,7 @@ export const QUESTS = {
     summary: 'Unlock the secret floating isle of Mist-Hollow (via the Shadow Broker’s Chart or Sky-Marshal Reputation) and dethrone the legendary Sky-Queen in Triad!',
     objectiveText: 'Discover Mist-Hollow & defeat The Sky-Queen in Triad',
     rewards: { gold: 500, rep: 150, shards: 5, card: 'sky_queen_card' },
+    startsWhen: (camp) => camp.world.currentCityId === 'mist_hollow',
     checkComplete: (camp) => camp.triad.beatenChallengers.includes('sky_queen_boss'),
   },
   sq_corsair_bounty: {
@@ -356,6 +425,7 @@ export const QUESTS = {
     summary: 'Privateer Captain Brass has blockaded Port Solis’s outer wooden piers. Board the jetties and clear Bounty I to claim the Harbor Guild reward!',
     objectiveText: 'Clear Bounty I: Corsair’s Cove Ambush in Port Solis',
     rewards: { gold: 160, rep: 55, shards: 2, item: 'eagle_eye_monocle' },
+    startsWhen: (camp) => camp.world.currentCityId === 'port_solis',
     checkComplete: (camp) => camp.completedChapters.includes(4),
   },
   sq_first_falconer_trial: {
@@ -366,7 +436,129 @@ export const QUESTS = {
     summary: 'At the misty summit of Mist-Hollow Shrine awaits the spectral echo of Banaue’s First Falconer. Conquer the Mythic Trial battle to prove Tala’s mastery!',
     objectiveText: 'Clear the Mythic Trial in Mist-Hollow Shrine',
     rewards: { gold: 600, rep: 180, shards: 6, card: 'first_falconer_card' },
+    startsWhen: (camp) => camp.world.currentCityId === 'mist_hollow',
     checkComplete: (camp) => camp.completedChapters.includes(6),
+  },
+  sq_runaway_kite: {
+    id: 'sq_runaway_kite',
+    kind: 'side',
+    title: 'The Runaway Kite',
+    cityId: 'banaue_aerie',
+    summary: 'Old Tomas’s granddaughter has lost her red kite, and the wind was blowing toward the falls. Search the edge of the meadow in Banaue before the next gust does!',
+    objectiveText: 'Find the red kite near the waterfall in Banaue Aerie',
+    rewards: { gold: 60, rep: 20, item: 'wind_bell_charm' },
+    checkComplete: (camp) => camp.world.discoveredSecrets.includes('secret_runaway_kite'),
+  },
+  sq_names_on_the_wind: {
+    id: 'sq_names_on_the_wind',
+    kind: 'side',
+    title: 'Names on the Wind',
+    cityId: 'banaue_aerie',
+    summary: 'A falconer knows her birds by name, and Elder Mateo thinks that she should know her neighbors, too. Stop for a chat with the people you meet along the way!',
+    objectiveText: `Chat with ${TOWNSFOLK_TO_MEET} different townspeople`,
+    rewards: { gold: 160, rep: 50, card: 'cloud_koi' },
+    startsWhen: (camp) => camp.world.townsfolkMet.length > 0,
+    checkComplete: (camp) => camp.world.townsfolkMet.length >= TOWNSFOLK_TO_MEET,
+  },
+  sq_first_contract: {
+    id: 'sq_first_contract',
+    kind: 'side',
+    title: 'Ink on the Bounty Board',
+    cityId: 'banaue_aerie',
+    summary: 'A Bounty Board stands in every city, and the ink on its notices is still wet. Pick a contract you like, choose your company and come back with good news!',
+    objectiveText: 'Clear any contract from a Bounty Board',
+    rewards: { gold: 110, rep: 30, shards: 1 },
+    startsWhen: (camp) => CONTRACTS.some((c) => camp.isContractUnlocked(c.id)),
+    checkComplete: (camp) => camp.getClearedContractCount() > 0,
+  },
+  sq_harbor_ledger: {
+    id: 'sq_harbor_ledger',
+    kind: 'side',
+    title: 'Clean Docks, Clear Ledger',
+    cityId: 'port_solis',
+    summary: 'The harbor master of Port Solis keeps a ledger of unpaid trouble, and you have just made her smile for the first time in years. Clear the rest of her board so that she can close the book!',
+    objectiveText: 'Clear every contract in Port Solis',
+    rewards: { gold: 280, rep: 70, shards: 2, card: 'harbor_lighthouse' },
+    startsWhen: (camp) => camp.isContractCleared('ctr_dock_smugglers'),
+    checkComplete: (camp) => getCityContracts('port_solis').every((c) => camp.isContractCleared(c.id)),
+  },
+  sq_veteran_ink: {
+    id: 'sq_veteran_ink',
+    kind: 'side',
+    title: 'Twice as Stubborn',
+    cityId: 'banaue_aerie',
+    summary: 'Some trouble comes back, and brings its older brothers. Veteran contracts are harder than the first time around, and pay for every bruise. Show the boards that Banaue does not tire!',
+    objectiveText: 'Clear any contract as a veteran contract',
+    rewards: { gold: 300, rep: 80, shards: 3 },
+    startsWhen: (camp) => camp.getClearedContractCount() >= 3,
+    checkComplete: (camp) => countVeteranContracts(camp) > 0,
+  },
+  sq_rens_masterpiece: {
+    id: 'sq_rens_masterpiece',
+    kind: 'side',
+    title: 'Ren’s Proving Steel',
+    cityId: 'port_solis',
+    summary: 'Master Forger Ren says that one good blade is luck, and three are a craft. Bring gold and Sky-Shards to any anvil and reinforce three different pieces of gear!',
+    objectiveText: 'Reinforce 3 different weapons or armors to +2',
+    rewards: { gold: 220, rep: 60, shards: 3 },
+    checkComplete: (camp) => Object.values(camp.world.itemUpgrades).filter((lvl) => lvl >= 2).length >= 3,
+  },
+  sq_second_look: {
+    id: 'sq_second_look',
+    kind: 'side',
+    title: 'Off the Painted Path',
+    cityId: 'banaue_aerie',
+    summary: 'Every city keeps a second secret where nobody bothers to look: at the edge of the falls, behind the forge, under the last stone of a cairn. You have found one. Find them all!',
+    objectiveText: 'Find the second secret in all five cities',
+    rewards: { gold: 350, rep: 90, shards: 4, card: 'lion_templar' },
+    startsWhen: (camp) => countSecondSecrets(camp) > 0,
+    checkComplete: (camp) => countSecondSecrets(camp) >= WORLD_CITIES.length,
+  },
+  sq_endless_night: {
+    id: 'sq_endless_night',
+    kind: 'side',
+    title: 'The Night That Would Not End',
+    cityId: 'observatory_quarter',
+    summary: 'The great orrery stands still, and the stars above the Observatory stand with it. Find out who is holding midnight in place, and give the city its morning back!',
+    objectiveText: 'Clear the contract “The Endless Night” in the Observatory Quarter',
+    rewards: { gold: 260, rep: 70, shards: 2, item: 'dawnsinger_crozier' },
+    startsWhen: (camp) => camp.isContractUnlocked('ctr_endless_night'),
+    checkComplete: (camp) => camp.isContractCleared('ctr_endless_night'),
+  },
+  sq_four_banners: {
+    id: 'sq_four_banners',
+    kind: 'side',
+    title: 'Four Names in Red Ink',
+    cityId: 'watchtower_outpost',
+    summary: 'Four notices are written in red ink: a corsair queen, a warlord, a sleepless magister and a knight who will not sit down. One has met you already. Pay a visit to the others!',
+    objectiveText: 'Defeat Reyna, Hadrik, Orsolo and Aldric in their contracts',
+    rewards: { gold: 480, rep: 120, shards: 4, card: 'haribon_matriarch' },
+    startsWhen: (camp) => BOSS_CONTRACTS.some((id) => camp.isContractCleared(id)),
+    checkComplete: (camp) => BOSS_CONTRACTS.every((id) => camp.isContractCleared(id)),
+  },
+  sq_captains_table: {
+    id: 'sq_captains_table',
+    kind: 'side',
+    title: 'Old Foes, New Hands',
+    cityId: 'port_solis',
+    summary: 'A beaten captain makes fine company. Reyna, Hadrik, Aldric and Ysolde each keep a chair free for you, and each of them plays by a house rule of their own.',
+    objectiveText: 'Beat Reyna, Hadrik, Aldric and Ysolde at Triad',
+    rewards: { gold: 420, rep: 130, shards: 3 },
+    startsWhen: (camp) => TRIAD_CHALLENGERS.some((c) => CAPTAINS.includes(c.id) && c.isUnlocked(camp)),
+    checkComplete: (camp) => CAPTAINS.every((id) => camp.triad.beatenChallengers.includes(id)),
+  },
+  sq_every_notice: {
+    id: 'sq_every_notice',
+    kind: 'side',
+    title: 'No Notice Left Unanswered',
+    cityId: 'banaue_aerie',
+    summary: 'The Bounty Boards are almost empty, and the clerks have begun to worry about their jobs. Finish every last bounty and contract in the archipelago!',
+    objectiveText: 'Clear every bounty and every contract',
+    rewards: { gold: 700, rep: 160, shards: 4, item: 'bounty_hunters_badge' },
+    startsWhen: (camp) => camp.getClearedContractCount() >= 6,
+    checkComplete: (camp) =>
+      CHAPTERS.every((c) => !c.isBounty || camp.completedChapters.includes(c.id)) &&
+      CONTRACTS.every((c) => camp.isContractCleared(c.id)),
   },
 };
 
@@ -395,14 +587,26 @@ export const WORLD_CITIES = [
       discoveryText: 'Tucked inside a hollowed cedar wind-bell you uncover a scout’s emergency purse, a humming Sky-Shard, and a faded sketch of a misty shrine beyond the clouds!',
       rewards: { gold: 55, shards: 1, rep: 15 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_runaway_kite',
+        name: 'Edge of the Falls',
+        x: 72.5,
+        y: 69.5,
+        hint: 'A scrap of red silk snaps in the wind where the meadow meets the falls…',
+        discoveryTitle: 'The Runaway Kite!',
+        discoveryText: 'It is Amihan’s red kite, soaked but whole. A purse and a note are tied to its tail: “Finder’s fee. Please don’t tell Elder Mateo how close I stood to the edge.”',
+        rewards: { gold: 40, rep: 15 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_banaue',
         kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
-        x: 50,
-        y: 72,
+        x: 51,
+        y: 72.5,
       },
       {
         id: 'spot_kaelen',
@@ -410,8 +614,8 @@ export const WORLD_CITIES = [
         name: 'Kaelen Vance',
         role: 'Sky-Corsair',
         spriteKey: 'kaelen',
-        x: 41,
-        y: 62,
+        x: 45.5,
+        y: 61.5,
         challengerId: 'kaelen_camp',
         questId: 'mq_first_steps',
         recruitHeroId: 'kaelen',
@@ -425,6 +629,9 @@ export const WORLD_CITIES = [
           if (!camp.completedChapters.includes(3)) {
             return '“Port Solis and the outer Sky-Anchors are buzzing about us, boss! Ready to see what’s waiting beyond the clouds?”';
           }
+          if (camp.completedChapters.includes(7)) {
+            return '“New islands, a feast, and nobody is shooting at us. I don’t trust it, boss. Deal me in anyway.”';
+          }
           return '“From a worn knife in Banaue to toppling the Sun-Crowned… not bad, boss. Still up for a card rematch?”';
         },
       },
@@ -433,16 +640,20 @@ export const WORLD_CITIES = [
         kind: 'npc',
         name: 'Old Tomas',
         role: 'Triad Mentor',
-        spriteKey: 'soldier',
+        spriteKey: 'fisher',
         x: 24,
         y: 74,
         challengerId: 'tomas_fisher',
+        questId: 'sq_runaway_kite',
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('tomas_fisher')) {
             return '“Humble 5-card starter deck, eh? Play an old fisherman first—higher touching numbers flip cards! Win, and take one of mine.”';
           }
           if (!camp.world.discoveredSecrets.includes('secret_wind_bell')) {
             return '“Nice game, Tala! By the way… I saw something glinting over by the left Wind-Bell Alcove this morning. Give it a look!”';
+          }
+          if (!camp.world.discoveredSecrets.includes('secret_runaway_kite')) {
+            return '“My granddaughter’s red kite got away from her. It came down somewhere near the falls, and my knees won’t hear of it. Would you look, Tala?”';
           }
           return '“Look at you—collecting cards across the archipelago! Always happy to play a relaxing hand.”';
         },
@@ -452,9 +663,9 @@ export const WORLD_CITIES = [
         kind: 'npc',
         name: 'Elder Mateo',
         role: 'Aerie Keeper',
-        spriteKey: 'elowen',
-        x: 23,
-        y: 34,
+        spriteKey: 'elder',
+        x: 18,
+        y: 36.8,
         challengerId: 'elder_mateo',
         challengerRequires: (camp) => camp.completedChapters.includes(1) || camp.triad.wins >= 2,
         challengerLockText: 'Win 2 Triad matches or clear the Bridge to challenge Elder Mateo (Same Rule)!',
@@ -465,6 +676,9 @@ export const WORLD_CITIES = [
           }
           if (!camp.triad.beatenChallengers.includes('elder_mateo')) {
             return '“You saved our crossing! Before you dive deeper into Port Solis, test your wits against my Same-rule deck.”';
+          }
+          if (camp.completedChapters.includes(7)) {
+            return '“The old songs always spoke of two crowns, child. I took the second one for a slip of the tongue. Come, the lanterns are lit.”';
           }
           return '“The Aerie stands tall thanks to your company. Remember—hidden shrines await those who seek out every card.”';
         },
@@ -484,8 +698,8 @@ export const WORLD_CITIES = [
         shopId: 'aerie_forge',
         name: 'Banaue Smithy',
         role: 'Equipment Shop',
-        x: 58,
-        y: 48,
+        x: 55,
+        y: 52,
         isUnlocked: (camp) => camp.triad.wins >= 1 || camp.completedChapters.includes(1) || camp.world.reputation >= 45,
         lockText: 'Smith Gardo is finishing repairs. Win 1 Triad match or reach Aerie Scout Rep to open!',
       },
@@ -495,10 +709,21 @@ export const WORLD_CITIES = [
         chapterId: 1,
         name: 'South Arch Bridge',
         role: 'Chapter I Battle',
-        x: 78,
-        y: 56,
+        x: 66,
+        y: 51.5,
         isUnlocked: (camp) => camp.unlockedHeroes.includes('kaelen'),
         lockText: 'Speak with Kaelen in Aerie Square before marching to the South Arch Bridge!',
+      },
+      {
+        id: 'spot_championship',
+        kind: 'tournament',
+        tournamentId: 'sunken_crown_championship',
+        name: 'Crown Championship',
+        role: 'Feast of Lanterns',
+        spriteKey: 'merchant',
+        x: 17,
+        y: 57,
+        isHiddenUntil: (camp) => camp.completedChapters.includes(7),
       },
     ],
   },
@@ -524,6 +749,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Slipping behind the timber crates reveals Vex the Smuggler’s illicit card table—and rumors of the Shadow Broker’s secret cellar!',
       rewards: { gold: 75, shards: 1, rep: 20 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_lookout_wall',
+        name: 'Lookout Wall',
+        x: 73,
+        y: 56.6,
+        hint: 'Something made of brass catches the evening sun on the low wall behind the forge…',
+        discoveryTitle: 'A Captain’s Spyglass!',
+        discoveryText: 'Somebody used to watch the harbor from this wall, and left in a hurry. The spyglass still points past the outer piers, at a smudge of gold on the horizon that no chart of Port Solis has a name for.',
+        rewards: { gold: 60, rep: 20, item: 'corsair_spyglass' },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_port',
@@ -531,16 +768,16 @@ export const WORLD_CITIES = [
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 28,
-        y: 58,
+        y: 59,
       },
       {
         id: 'spot_dorian_1',
         kind: 'npc',
         name: 'Dorian Hale',
         role: 'Rival Prodigy',
-        spriteKey: 'enemy_archer',
+        spriteKey: 'smuggler',
         x: 31,
-        y: 72,
+        y: 88,
         challengerId: 'dorian_rival_1',
         questId: 'sq_rival_arc',
         getDialogue: (camp) => {
@@ -556,9 +793,9 @@ export const WORLD_CITIES = [
         tournamentId: 'solis_open',
         name: 'Gilded Lantern Cup',
         role: 'Triad Tournament',
-        spriteKey: 'kaelen',
-        x: 17,
-        y: 50,
+        spriteKey: 'poacher',
+        x: 18.6,
+        y: 62,
       },
       {
         id: 'spot_astrid_solis',
@@ -566,8 +803,8 @@ export const WORLD_CITIES = [
         name: 'Astrid',
         role: 'Rose-Crest Paladin',
         spriteKey: 'astrid',
-        x: 41,
-        y: 60,
+        x: 58.3,
+        y: 58.8,
         challengerId: 'astrid_table',
         questId: 'mq_solis_leads',
         getDialogue: (camp) => {
@@ -586,8 +823,8 @@ export const WORLD_CITIES = [
         shopId: 'sable_cards',
         name: 'Sable’s Emporium',
         role: 'Card Shop',
-        x: 51,
-        y: 41,
+        x: 50,
+        y: 53,
       },
       {
         id: 'spot_foundry',
@@ -595,8 +832,9 @@ export const WORLD_CITIES = [
         shopId: 'solis_foundry',
         name: 'Solis Foundry',
         role: 'Gear & +3 Anvil',
-        x: 68,
-        y: 46,
+        questId: 'sq_rens_masterpiece',
+        x: 65.5,
+        y: 57.5,
       },
       {
         id: 'spot_lysa',
@@ -605,17 +843,17 @@ export const WORLD_CITIES = [
         name: 'Apothecary Lysa',
         role: 'Specialty Shop',
         questId: 'sq_dusk_bloom',
-        x: 52,
-        y: 80,
+        x: 43.5,
+        y: 87,
       },
       {
         id: 'spot_vex',
         kind: 'npc',
         name: 'Vex the Smuggler',
         role: 'Back-Alley Shark',
-        spriteKey: 'soldier',
-        x: 82,
-        y: 78,
+        spriteKey: 'hooded_sage',
+        x: 79.5,
+        y: 81.8,
         challengerId: 'dock_smuggler',
         questId: 'sq_smuggler_alley',
         isHiddenUntil: (camp) => camp.world.discoveredSecrets.includes('secret_dock_crate'),
@@ -632,8 +870,8 @@ export const WORLD_CITIES = [
         shopId: 'shadow_broker',
         name: 'Shadow Broker',
         role: 'Secret Merchant',
-        x: 89,
-        y: 47,
+        x: 88.3,
+        y: 81.5,
         isHiddenUntil: (camp) => camp.triad.beatenChallengers.includes('dock_smuggler'),
       },
       {
@@ -642,8 +880,25 @@ export const WORLD_CITIES = [
         chapterId: 4,
         name: 'Corsair’s Cove',
         role: 'Bounty I · Lv.3',
-        x: 83,
-        y: 63,
+        x: 82,
+        y: 64,
+      },
+      {
+        id: 'spot_reyna',
+        kind: 'npc',
+        name: 'Captain Reyna',
+        role: 'Corsair at Leisure',
+        spriteKey: 'smuggler',
+        x: 8,
+        y: 68,
+        challengerId: 'reyna_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_reyna'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('reyna_table')) {
+            return '“There she is, the falconer who sank my ship! Sit, sit. I kept you a chair, a drink and a very unfair house rule.”';
+          }
+          return '“Beaten at sea and at the table. If I didn’t like you so much, I would have to be furious. Another hand?”';
+        },
       },
     ],
   },
@@ -673,14 +928,26 @@ export const WORLD_CITIES = [
       discoveryText: 'Touching the Sky-Anchor crystal awakens the ancient art of Card Transmutation! You can now open the Card-Mod Forge to turn duplicate cards into permanent Hero Stat Elixirs or Gold!',
       rewards: { gold: 90, shards: 2, rep: 30, card: 'watchtower_anchor', unlockCardMod: true },
     },
+    extraSecrets: [
+      {
+        id: 'secret_dragoon_cairn',
+        name: 'Dragoon’s Cairn',
+        x: 5,
+        y: 50.5,
+        hint: 'Flat stones are stacked at the edge of the west cliff, and the topmost one is warm…',
+        discoveryTitle: 'A Dragoon’s Farewell!',
+        discoveryText: 'Under the top stone lies a tin of Sky-Shards and a letter: “Whoever climbs this far may spend these. I learned to fall here, and later to fly.” You put the stones back just as they were.',
+        rewards: { gold: 80, shards: 2, rep: 25 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_watchtower',
         kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
-        x: 14,
-        y: 80,
+        x: 13,
+        y: 81,
       },
       {
         id: 'spot_ch2_battle',
@@ -698,7 +965,7 @@ export const WORLD_CITIES = [
         role: 'Rogue Sky-Dragoon',
         spriteKey: 'lucian',
         x: 19,
-        y: 68,
+        y: 68.8,
         challengerId: 'lucian_table',
         challengerRequires: (camp) => camp.completedChapters.includes(2),
         challengerLockText: 'Clear Chapter II (Watchtower Gorge) to recruit & challenge Lucian!',
@@ -715,8 +982,8 @@ export const WORLD_CITIES = [
         name: 'Elowen',
         role: 'White Mage',
         spriteKey: 'elowen',
-        x: 34,
-        y: 52,
+        x: 30,
+        y: 55.5,
         challengerId: 'elowen_table',
         challengerRequires: (camp) => camp.completedChapters.includes(2),
         challengerLockText: 'Clear Chapter II to challenge Elowen & gather Dusk-Bloom herbs!',
@@ -733,8 +1000,8 @@ export const WORLD_CITIES = [
         shopId: 'watchtower_qm',
         name: 'Cliff Quartermaster',
         role: 'Specialty Armory',
-        x: 84,
-        y: 64,
+        x: 83.5,
+        y: 64.5,
         isUnlocked: (camp) => camp.completedChapters.includes(2),
         lockText: 'Liberate the Watchtower (Chapter II) to open the Dragoon supply cache!',
       },
@@ -744,10 +1011,27 @@ export const WORLD_CITIES = [
         chapterId: 5,
         name: 'Ashen Ridge Hunt',
         role: 'Bounty II · Lv.4',
-        x: 75,
+        x: 76,
         y: 42,
         isUnlocked: (camp) => camp.completedChapters.includes(2),
         lockText: 'Clear Watchtower Gorge (Chapter II) to unlock the Ashen Ridge Bounty!',
+      },
+      {
+        id: 'spot_hadrik',
+        kind: 'npc',
+        name: 'Warlord Hadrik',
+        role: 'Storm of the Canyon',
+        spriteKey: 'storm_halberdier',
+        x: 85,
+        y: 50,
+        challengerId: 'hadrik_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_hadrik'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('hadrik_table')) {
+            return '“Your Dragoons gave me tea and a chair with a view. Very cunning. Now sit, little eagle, and show me how you fight without the bird.”';
+          }
+          return '“Twice beaten, and the tea is still hot. I may stay for the winter. Deal!”';
+        },
       },
     ],
   },
@@ -773,14 +1057,26 @@ export const WORLD_CITIES = [
       discoveryText: 'Aligning the Morning Star gear unlocks Corvus’s hidden research drawer: +220 Gold, +3 Sky-Shards, and an old star-chart confirming Mist-Hollow’s altitude!',
       rewards: { gold: 220, shards: 3, rep: 40 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_lost_letters',
+        name: 'Forgotten Mailbag',
+        x: 86.5,
+        y: 94,
+        hint: 'A leather bag has been waiting under the bushes of the lower landing for a very long time…',
+        discoveryTitle: 'Eleven Letters, Thirty Years Late!',
+        discoveryText: 'Every one of them is marked “URGENT” and addressed to the Circle of Four. Between the last two lies a Triad card, pressed flat like a flower. You drop the letters off at the salon. Better late than never!',
+        rewards: { gold: 160, rep: 35, card: 'mist_arcanist_card' },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_observatory',
         kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
-        x: 54,
-        y: 80,
+        x: 47.5,
+        y: 75,
       },
       {
         id: 'spot_corvus',
@@ -788,15 +1084,21 @@ export const WORLD_CITIES = [
         name: 'Corvus',
         role: 'Observatory Master',
         spriteKey: 'corvus',
-        x: 24,
-        y: 58,
+        x: 26.5,
+        y: 72.5,
         challengerId: 'corvus_master',
         recruitHeroId: 'corvus',
         getDialogue: (camp) => {
           if (!camp.completedChapters.includes(3)) {
             return '“So you’re the falconer who shattered Malrik’s siphon. I know Alaric’s citadel—and his deck. Take my flame up the Grand Stairs, or test yourself against my Observatory hand first.”';
           }
-          return '“The sky breathes freely again, Tala. Now only one legend remains—have you discovered the hidden isle of Mist-Hollow?”';
+          if (!camp.isCityUnlocked('mist_hollow')) {
+            return '“The sky breathes freely again, Tala. Now only one legend remains—have you discovered the hidden isle of Mist-Hollow?”';
+          }
+          if (!camp.isContractCleared('ctr_endless_night')) {
+            return '“My old Magister has stopped the great orrery at midnight. There is a notice on the board, Tala. I would rather not go to him alone.”';
+          }
+          return '“The Magister wakes his students at four again, to show them the dawn. They complain bitterly. It is wonderful.”';
         },
       },
       {
@@ -804,9 +1106,9 @@ export const WORLD_CITIES = [
         kind: 'npc',
         name: 'Dorian Hale',
         role: 'Circle of Four',
-        spriteKey: 'enemy_archer',
-        x: 38,
-        y: 78,
+        spriteKey: 'smuggler',
+        x: 65.5,
+        y: 71,
         challengerId: 'dorian_rival_2',
         isHiddenUntil: (camp) => camp.triad.beatenChallengers.includes('dorian_rival_1'),
         getDialogue: (camp) => {
@@ -822,9 +1124,9 @@ export const WORLD_CITIES = [
         tournamentId: 'observatory_invitational',
         name: 'Grand Invitational',
         role: 'Elite Tournament',
-        spriteKey: 'corvus',
-        x: 41,
-        y: 52,
+        spriteKey: 'curator',
+        x: 36,
+        y: 64,
       },
       {
         id: 'spot_astral_shop',
@@ -832,8 +1134,8 @@ export const WORLD_CITIES = [
         shopId: 'astral_boutique',
         name: 'Astral Boutique',
         role: 'High-Tier Shop',
-        x: 72,
-        y: 74,
+        x: 45.5,
+        y: 63.8,
       },
       {
         id: 'spot_ch3_battle',
@@ -841,8 +1143,8 @@ export const WORLD_CITIES = [
         chapterId: 3,
         name: 'Grand Citadel Stairs',
         role: 'Chapter III Finale',
-        x: 78,
-        y: 44,
+        x: 74,
+        y: 43,
       },
     ],
   },
@@ -869,6 +1171,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Haribon perches atop the ancient stone and lets out a piercing cry. Warm starlight envelops Tala—permanently granting +2 ATK and +2 SPD plus 4 Sky-Shards!',
       rewards: { gold: 150, shards: 4, rep: 60, heroBlessing: { heroId: 'tala', atk: 2, spd: 2 } },
     },
+    extraSecrets: [
+      {
+        id: 'secret_second_name',
+        name: 'Foot of the Moon Gate',
+        x: 60.3,
+        y: 66.3,
+        hint: 'Two names are carved into the foot of the gate, and moss has covered one of them…',
+        discoveryTitle: 'The Second Name!',
+        discoveryText: 'You rub the moss away. “YSOLDE,” it says, in the same hand that carved the Sky-Queen’s own name, and below it: “Forgive me.” Between the stones lie three hundred years of small offerings, and one of them hums.',
+        rewards: { gold: 220, shards: 3, rep: 45 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_mist',
@@ -876,21 +1190,27 @@ export const WORLD_CITIES = [
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 33,
-        y: 84,
+        y: 86,
       },
       {
         id: 'spot_sky_queen',
         kind: 'npc',
         name: 'The Sky-Queen',
         role: 'Mythic Triad Legend',
-        spriteKey: 'alaric',
-        x: 67,
-        y: 47,
+        spriteKey: 'sky_queen',
+        x: 70,
+        y: 64,
         challengerId: 'sky_queen_boss',
         questId: 'sq_mist_hollow_legend',
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('sky_queen_boss')) {
             return '“You crossed the mist, Tala of Banaue. Every card you collected led to this altar. Challenge me for the mythic Sky-Queen card and the First Falconer’s Diadem!”';
+          }
+          if (camp.completedChapters.includes(7)) {
+            return '“She sleeps with her window open now, and she laughs at breakfast. Thank you, Tala. From both of us.”';
+          }
+          if (camp.completedChapters.includes(3)) {
+            return '“There is a stair beneath this shrine, and at the end of it a grief that wears my face. I cannot call her home. But you could, Tala.”';
           }
           return '“True Sovereign of the Skies. Return whenever you wish to test a new deck against eternity.”';
         },
@@ -901,8 +1221,8 @@ export const WORLD_CITIES = [
         shopId: 'veiled_archivist',
         name: 'Veiled Archivist',
         role: 'Secret Merchant',
-        x: 86,
-        y: 66,
+        x: 85,
+        y: 76,
       },
       {
         id: 'spot_trial_falconer',
@@ -910,8 +1230,8 @@ export const WORLD_CITIES = [
         chapterId: 6,
         name: 'First Falconer Altar',
         role: 'Mythic Trial · Lv.5',
-        x: 35,
-        y: 48,
+        x: 17,
+        y: 84,
         isUnlocked: (camp) => camp.completedChapters.includes(3),
         lockText: 'Clear Chapter III (Crown Citadel) to awaken the Mythic Trial!',
       },
@@ -921,9 +1241,60 @@ export const WORLD_CITIES = [
         tournamentId: 'mist_sovereign_cup',
         name: 'Sovereign Cup',
         role: 'Mythic Tournament',
-        spriteKey: 'alaric',
-        x: 52,
-        y: 64,
+        spriteKey: 'archivist',
+        x: 44.5,
+        y: 72.5,
+      },
+      {
+        id: 'spot_drowned_ch4',
+        kind: 'battle',
+        chapterId: 7,
+        name: 'Drowned Stair',
+        role: 'Chapter IV Battle',
+        x: 57.7,
+        y: 83.6,
+        isUnlocked: (camp) => camp.isChapterUnlocked(7),
+        lockText: 'Cold mist fills the stair, and far below a bell is ringing. Clear Chapter III (Crown Citadel) first!',
+      },
+      {
+        id: 'spot_aldric',
+        kind: 'npc',
+        name: 'Sir Aldric',
+        role: 'The Last Lion',
+        spriteKey: 'lion_knight',
+        x: 64.2,
+        y: 78,
+        challengerId: 'aldric_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_lion_oath'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('aldric_table')) {
+            return '“Forgive me if I do not rise, my lady. I have only just learned to sit. The old court played by candlelight. Will you indulge me?”';
+          }
+          if (!camp.completedChapters.includes(7)) {
+            return '“You play as you fight, with an open hand. If you ever go down that stair, tell her that her knight kept the gate.”';
+          }
+          return '“My queen came up those steps and asked if I was tired. Three hundred years, my lady, and I said no.”';
+        },
+      },
+      {
+        id: 'spot_ysolde',
+        kind: 'npc',
+        name: 'Ysolde',
+        role: 'The Queen at Peace',
+        spriteKey: 'drowned_queen',
+        x: 76,
+        y: 79,
+        challengerId: 'ysolde_table',
+        isHiddenUntil: (camp) => camp.completedChapters.includes(7),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('ysolde_table')) {
+            return '“The sun is warmer than I remembered. And I would so like to do something that does not matter at all. Cards, perhaps?”';
+          }
+          if (!camp.world.tournamentsWon.includes('sunken_crown_championship')) {
+            return '“Your village has asked me to its feast. I have not been asked anywhere in so long. Will you save me a seat?”';
+          }
+          return '“I lost a crown at your feast and slept until noon. Is this what the living do? I like it.”';
+        },
       },
     ],
   },
@@ -959,6 +1330,27 @@ export const WORLD_EVENTS = [
     cityId: 'observatory_quarter',
     title: 'Starlight Alignment in Observatory Quarter',
     desc: 'Observatory Triad victories award +40% Gold & +1 Sky-Shard!',
+    bonusType: 'all_boost',
+  },
+  {
+    id: 'evt_solis_payday',
+    cityId: 'port_solis',
+    title: 'Guild Payday in Port Solis',
+    desc: 'Contracts from the Port Solis Bounty Board pay +50% Gold!',
+    bonusType: 'contract_boost',
+  },
+  {
+    id: 'evt_watchtower_muster',
+    cityId: 'watchtower_outpost',
+    title: 'Grand Muster at Weeping Watchtower',
+    desc: 'Contracts from the Watchtower Bounty Board pay +50% Gold!',
+    bonusType: 'contract_boost',
+  },
+  {
+    id: 'evt_mist_lanterns',
+    cityId: 'mist_hollow',
+    title: 'Lantern Night in Mist-Hollow',
+    desc: 'Mist-Hollow Triad victories award +40% Gold & +1 Sky-Shard!',
     bonusType: 'all_boost',
   },
 ];
@@ -1002,10 +1394,10 @@ export const ACHIEVEMENTS = [
   {
     id: 'ach_full_album',
     name: 'Complete Sky-Album',
-    desc: 'Discover all 30 unique Aerie Triad cards!',
+    desc: `Discover all ${TRIAD_CARD_ORDER.length} unique Aerie Triad cards!`,
     rewardText: '+500 G · +100 Rep · +4 Shards',
     rewards: { gold: 500, rep: 100, shards: 4 },
-    check: (camp) => camp.getUniqueTriadCardCount() >= 30,
+    check: (camp) => camp.getUniqueTriadCardCount() >= TRIAD_CARD_ORDER.length,
   },
   {
     id: 'ach_pack_ripper',
@@ -1112,5 +1504,95 @@ export const ACHIEVEMENTS = [
     rewardText: '+250 G · +70 Rep · +2 Shards',
     rewards: { gold: 250, rep: 70, shards: 2 },
     check: (camp) => (camp.unlockedHeroes || []).length >= 6,
+  },
+  {
+    id: 'ach_contract_regular',
+    name: 'Regular at the Board',
+    desc: 'Clear 5 different contracts from the Bounty Boards.',
+    rewardText: '+150 G · +40 Rep · +1 Shard',
+    rewards: { gold: 150, rep: 40, shards: 1 },
+    check: (camp) => camp.getClearedContractCount() >= 5,
+  },
+  {
+    id: 'ach_contract_veteran',
+    name: 'Scars and Stories',
+    desc: 'Clear 3 different veteran contracts.',
+    rewardText: '+260 G · +70 Rep · +3 Shards',
+    rewards: { gold: 260, rep: 70, shards: 3 },
+    check: (camp) => countVeteranContracts(camp) >= 3,
+  },
+  {
+    id: 'ach_contract_swift',
+    name: 'Home Before Supper',
+    desc: 'Clear a contract within 12 hero turns.',
+    rewardText: '+120 G · +30 Rep · +1 Shard',
+    rewards: { gold: 120, rep: 30, shards: 1 },
+    check: (camp) => CONTRACTS.some(({ id }) => (camp.getContractRecord(id).bestTurns ?? Infinity) <= 12),
+  },
+  {
+    id: 'ach_all_townsfolk',
+    name: 'A Friend in Every Port',
+    desc: `Chat with all ${getAllTownsfolk().length} townspeople of the archipelago.`,
+    rewardText: '+200 G · +60 Rep · +2 Shards',
+    rewards: { gold: 200, rep: 60, shards: 2 },
+    check: (camp) => camp.world.townsfolkMet.length >= getAllTownsfolk().length,
+  },
+  {
+    id: 'ach_all_secrets',
+    name: 'No Stone Unturned',
+    desc: 'Find every hidden secret on every island.',
+    rewardText: '+300 G · +80 Rep · +3 Shards',
+    rewards: { gold: 300, rep: 80, shards: 3 },
+    check: (camp) =>
+      WORLD_CITIES.every((city) => camp.getCitySecrets(city.id).every((s) => camp.world.discoveredSecrets.includes(s.id))),
+  },
+  {
+    id: 'ach_max_level',
+    name: 'As High as Wings Go',
+    desc: 'Raise a hero to the highest level.',
+    rewardText: '+250 G · +60 Rep · +2 Shards',
+    rewards: { gold: 250, rep: 60, shards: 2 },
+    check: (camp) => camp.unlockedHeroes.some((id) => camp.isMaxLevel(id)),
+  },
+  {
+    id: 'ach_epic_outfit',
+    name: 'Dressed for a Legend',
+    desc: 'Let one hero wear an epic weapon, epic armor and an epic accessory.',
+    rewardText: '+220 G · +60 Rep · +2 Shards',
+    rewards: { gold: 220, rep: 60, shards: 2 },
+    check: (camp) =>
+      camp.unlockedHeroes.some((id) => Object.values(camp.heroes[id].equip).every((item) => ITEMS[item]?.rarity === 'epic')),
+  },
+  {
+    id: 'ach_frequent_flyer',
+    name: 'Frequent Flyer',
+    desc: 'Take the airship from city to city 20 times.',
+    rewardText: '+120 G · +30 Rep',
+    rewards: { gold: 120, rep: 30 },
+    check: (camp) => camp.world.travelCount >= 20,
+  },
+  {
+    id: 'ach_all_challengers',
+    name: 'Master of Every Table',
+    desc: `Beat all ${TRIAD_CHALLENGERS.length} Triad challengers of the archipelago.`,
+    rewardText: '+500 G · +120 Rep · +4 Shards',
+    rewards: { gold: 500, rep: 120, shards: 4 },
+    check: (camp) => TRIAD_CHALLENGERS.every((c) => camp.triad.beatenChallengers.includes(c.id)),
+  },
+  {
+    id: 'ach_all_cups',
+    name: 'A Full Trophy Shelf',
+    desc: `Win all ${TRIAD_TOURNAMENTS.length} Triad tournaments.`,
+    rewardText: '+400 G · +100 Rep · +4 Shards',
+    rewards: { gold: 400, rep: 100, shards: 4 },
+    check: (camp) => TRIAD_TOURNAMENTS.every((t) => camp.world.tournamentsWon.includes(t.id)),
+  },
+  {
+    id: 'ach_drowned_crown',
+    name: 'The Other Half of the Sky',
+    desc: 'Bring Queen Ysolde home in Chapter IV.',
+    rewardText: '+400 G · +120 Rep · +4 Shards',
+    rewards: { gold: 400, rep: 120, shards: 4 },
+    check: (camp) => camp.completedChapters.includes(7),
   },
 ];
