@@ -29,29 +29,49 @@
   <!-- =====================================================================
        TITLE SCREEN
        ===================================================================== -->
-  <section id="screen-title" class="show" aria-label="Title Screen">
+  <section id="screen-title" class="show booting" aria-label="Title Screen">
     <div class="title-card">
       <div class="title-crest">
         <span class="title-crest-line"></span>
-        <img id="title-hero-portrait" alt="Tala" />
+        <span class="title-portrait"><img src="./assets/art_tala.jpg" alt="Tala and her eagle Haribon" /></span>
         <span class="title-crest-line"></span>
       </div>
       <div class="title-kicker">HD-2D Tactical RPG · Playable PoC</div>
       <h1 class="title-logo">SUNKEN CROWNS</h1>
       <p class="title-sub">Tales of the Morning Star</p>
 
-      <div class="title-actions">
-        <button id="btn-new-campaign" class="btn-primary">⚔ Start Open-World Story Mode</button>
-        <button id="btn-continue-campaign" class="btn-secondary" disabled>
-          <span>
-            <span>📂 Continue Saved Adventure</span>
-            <small id="continue-meta">No saved adventure yet</small>
-          </span>
-        </button>
-      </div>
+      <!-- The start-up panel and the menu share one place, so the card keeps its shape when the game is ready. -->
+      <div class="title-deck">
+        <div class="title-boot">
+          <div class="boot-loading">
+            <div id="boot-bar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span></span>
+            </div>
+            <p>Raising the sky-islands…</p>
+          </div>
+          <div id="boot-error" role="alert" hidden>
+            <h2></h2>
+            <p></p>
+            <button class="btn-primary" onclick="location.reload()">↺ Try Again</button>
+          </div>
+          <noscript>Sunken Crowns runs on JavaScript. Please turn it on and reload the page.</noscript>
+        </div>
 
-      <div class="title-footer">
-        5 Walkable Sky-Islands · 6 Tactical Battles &amp; Bounties · 30 Collectible Triad Cards · Procedural JRPG Soundtrack
+        <div class="title-menu">
+          <div class="title-actions">
+            <button id="btn-new-campaign" class="btn-primary">⚔ Start Open-World Story Mode</button>
+            <button id="btn-continue-campaign" class="btn-secondary" disabled>
+              <span>
+                <span>📂 Continue Saved Adventure</span>
+                <small id="continue-meta">No saved adventure yet</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="title-footer">
+            5 Walkable Sky-Islands · 6 Tactical Battles &amp; Bounties · 30 Collectible Triad Cards · Procedural JRPG Soundtrack
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -210,6 +230,62 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    // The start-up screen has to work before any module loads, and most of all when one does not load.
+    window.bootScreen = (() => {
+      const title = document.getElementById('screen-title');
+      const bar = document.getElementById('boot-bar');
+      const errorBox = document.getElementById('boot-error');
+
+      /** `ratio` runs from 0 to 1; at 1 the game is ready and the menu takes over. */
+      function progress(ratio) {
+        const percent = Math.round(ratio * 100);
+        bar.setAttribute('aria-valuenow', percent);
+        bar.firstElementChild.style.width = `${percent}%`;
+        if (ratio >= 1) title.classList.remove('booting', 'failed');
+      }
+
+      async function explain(error) {
+        if (location.protocol === 'file:') {
+          return [
+            'These islands need a harbour',
+            'Browsers only load the game from a web server. Run “npm start” in the game folder and open the address it prints.',
+          ];
+        }
+        const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+        const three = await fetch(imports.three, { method: 'HEAD' }).catch(() => null);
+        if (!three) return ['The harbour went quiet', 'The web server no longer answers. Start it again, then try once more.'];
+        if (!three.ok) return ['Three.js is missing', 'Run “npm install” once in the game folder, then try again.'];
+        if (!document.createElement('canvas').getContext('webgl2')) {
+          return [
+            'Your browser cannot draw the islands',
+            'Sunken Crowns needs WebGL 2. Turn on hardware acceleration in the browser settings, or try a current Chrome, Edge, Firefox or Safari.',
+          ];
+        }
+        const lost = performance.getEntriesByType('resource').find((entry) => entry.responseStatus >= 400);
+        const file = (lost?.name || error?.target?.src || '').split('/').pop();
+        if (file) return ['A file was lost on the way', `“${file}” did not load. Check that the game folder is complete, then try again.`];
+        return ['The journey could not begin', error?.message || String(error)];
+      }
+
+      async function fail(error) {
+        if (!title.classList.contains('booting') || title.classList.contains('failed')) return;
+        title.classList.add('show', 'failed');
+        const [heading, text] = await explain(error);
+        errorBox.querySelector('h2').textContent = heading;
+        errorBox.querySelector('p').textContent = text;
+        errorBox.hidden = false;
+        errorBox.querySelector('button').focus();
+      }
+
+      // Captured, because a script that cannot be fetched reports to its own element and the event does not bubble.
+      window.addEventListener('error', (e) => {
+        if (e.target === window || e.target.tagName === 'SCRIPT') fail(e.error || e);
+      }, true);
+      window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+      return { progress, fail };
+    })();
+  </script>
   <script type="module" src="./src/game.js"></script>
 </body>
 </html>

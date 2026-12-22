@@ -1,5 +1,231 @@
 /* Sunken Crowns — Boot screen, title screen, camp frame, audio toggles and shared micro-interactions. Loaded after styles.css, which holds the design tokens. */
 
+/* =========================================================================
+   TITLE SCREEN & START-UP
+   ========================================================================= */
+#screen-title {
+  position: fixed;
+  inset: 0;
+  display: none;
+  justify-content: center;
+  align-items: flex-start;
+  /* Anchored from the top: the logo stays put when the menu below it grows. */
+  padding: max(20px, calc(50vh - 240px)) 24px 24px;
+  overflow-y: auto;
+  z-index: 30;
+  background: radial-gradient(circle at 50% 45%, rgba(15, 22, 38, 0.18) 0%, rgba(10, 15, 28, 0.62) 100%);
+}
+
+#screen-title.show {
+  display: flex;
+}
+
+/* A still sky covers the page until the 3D scene behind the title has drawn its first frame. */
+#screen-title::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(15, 22, 38, 0.18) 0%, rgba(10, 15, 28, 0.62) 100%),
+    linear-gradient(180deg, #3f8cc9 0%, #86bfe6 52%, #dbe7e8 100%);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+#screen-title.booting::before {
+  opacity: 1;
+}
+
+.title-card {
+  width: min(500px, 100%);
+  padding: 32px 34px 26px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, rgba(20, 28, 48, 0.94) 0%, rgba(12, 18, 32, 0.96) 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px rgba(255, 232, 168, 0.2);
+  text-align: center;
+}
+
+.title-crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.title-crest-line {
+  width: 56px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+.title-portrait {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2.5px solid var(--gold);
+  background: #f3e6cc;
+  box-shadow: 0 0 22px rgba(223, 179, 90, 0.42);
+  overflow: hidden;
+}
+
+/* The crop of Tala's painting that the game uses as her portrait. */
+.title-portrait img {
+  position: absolute;
+  left: -208%;
+  top: -4%;
+  width: 342%;
+}
+
+.title-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+
+.title-logo {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff5dc;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.55);
+}
+
+.title-sub {
+  margin: 6px 0 22px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.title-deck {
+  display: grid;
+}
+
+.title-boot,
+.title-menu {
+  grid-area: 1 / 1;
+}
+
+.title-menu {
+  transition: opacity 0.35s ease;
+}
+
+.booting .title-menu {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.title-boot {
+  display: none;
+  align-self: center;
+}
+
+.booting .title-boot {
+  display: block;
+}
+
+.failed .boot-loading {
+  display: none;
+}
+
+#boot-bar {
+  position: relative;
+  height: 8px;
+  margin: 0 auto;
+  width: min(320px, 100%);
+  border-radius: 99px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(6, 10, 20, 0.6);
+  overflow: hidden;
+}
+
+#boot-bar span {
+  display: block;
+  width: 0;
+  min-width: 8px;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c48f34, var(--gold-bright));
+  transition: width 0.2s ease;
+}
+
+/* Something moves even before the first file has arrived. */
+#boot-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 236, 180, 0.5) 50%, transparent 100%);
+  animation: bootDrift 1.3s ease-in-out infinite;
+}
+
+@keyframes bootDrift {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.boot-loading p,
+#boot-error p,
+.title-boot noscript {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+#boot-error h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  color: var(--gold-bright);
+}
+
+#boot-error p {
+  margin: 8px 0 16px;
+  user-select: text;
+}
+
+.title-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title-actions .btn-primary,
+.title-actions .btn-secondary {
+  width: 100%;
+  padding: 13px 20px;
+  font-size: 15px;
+}
+
+#continue-meta {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  margin-top: 2px;
+}
+
+.title-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
 .confirm-dialog {
   max-width: 420px;
   padding: 24px 28px;

@@ -89,7 +89,6 @@ export class GameUI {
     this.elBtnNew = document.getElementById('btn-new-campaign');
     this.elBtnContinue = document.getElementById('btn-continue-campaign');
     this.elContinueMeta = document.getElementById('continue-meta');
-    this.elTitlePortrait = document.getElementById('title-hero-portrait');
 
     this.elCamp = document.getElementById('screen-camp');
     this.elCampGold = document.getElementById('camp-gold');
@@ -335,13 +334,15 @@ export class GameUI {
   }
 
   // =========================================================================
-  // BOOT SCREEN
+  // START-UP (the screen itself lives in index.html, because it has to work without any module)
   // =========================================================================
-  /** `ratio` runs from 0 to 1 while the sprites are prepared; 1 closes the boot screen. */
-  setBootProgress() {}
+  /** `ratio` runs from 0 to 1 while the sprites are prepared; 1 opens the title menu. */
+  setBootProgress(ratio) {
+    window.bootScreen.progress(ratio);
+  }
 
   showBootError(error) {
-    this.showToast(`The game could not start: ${error.message}`);
+    window.bootScreen.fail(error);
   }
 
   // =========================================================================
@@ -362,12 +363,6 @@ export class GameUI {
     this.elCamp.classList.remove('show');
     this.elHud.classList.remove('show');
     this.elTitle.classList.add('show');
-
-    const talaUrl = this.getPortraitUrl('tala');
-    if (this.elTitlePortrait && talaUrl) {
-      this.elTitlePortrait.src = talaUrl;
-      this.elTitlePortrait.classList.add('ready');
-    }
 
     const hasSave = this.game.campaign.hasSave();
     if (this.elBtnContinue) {
