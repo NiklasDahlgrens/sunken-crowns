@@ -36,6 +36,8 @@
 * {
   box-sizing: border-box;
   user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(223, 179, 90, 0.42) transparent;
 }
 
 html, body {
@@ -60,6 +62,16 @@ button {
 button:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+/* `scale` instead of `transform`, so the feedback adds to whatever a button already does on hover. */
+button:active:not(:disabled) {
+  scale: 0.97;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--gold-bright);
+  outline-offset: 2px;
 }
 
 /* =========================================================================
@@ -180,6 +192,58 @@ button:disabled {
 /* =========================================================================
    SHARED BUTTONS & BADGES
    ========================================================================= */
+#icons {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--navy-deep);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--gold-bright);
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.icon-btn:hover {
+  background: var(--navy-hover);
+  border-color: var(--gold);
+}
+
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A switched-off button loses its gold and is struck through. */
+.icon-btn[aria-pressed='false'] {
+  color: #c3bdae;
+}
+
+.icon-btn[aria-pressed='false']::after {
+  content: '';
+  position: absolute;
+  width: 27px;
+  height: 2px;
+  background: #ff7a70;
+  box-shadow: 0 1.5px 0 #141c2e;
+  rotate: 45deg;
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -279,125 +343,6 @@ button:disabled {
 .muted {
   color: var(--text-muted);
   font-weight: 500;
-}
-
-/* =========================================================================
-   SCREEN 2: WAR-ROOM CAMP
-   ========================================================================= */
-#screen-camp {
-  position: fixed;
-  inset: 0;
-  display: none;
-  flex-direction: column;
-  z-index: 28;
-  background: rgba(11, 16, 28, 0.72);
-  backdrop-filter: blur(10px);
-  padding: 18px 24px 20px;
-}
-
-#screen-camp.show {
-  display: flex;
-}
-
-.camp-shell {
-  width: min(1240px, 100%);
-  height: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(180deg, rgba(20, 29, 48, 0.94) 0%, rgba(14, 20, 34, 0.96) 100%);
-  border: 1.5px solid var(--gold);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-}
-
-.camp-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 18px;
-  background: rgba(12, 18, 30, 0.85);
-  border-bottom: 1px solid var(--gold-dim);
-  flex-wrap: nowrap;
-}
-
-.camp-brand {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.camp-brand h1 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 20px;
-  letter-spacing: 0.05em;
-  color: var(--gold-bright);
-  white-space: nowrap;
-}
-
-#camp-progress {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.camp-tabs {
-  display: flex;
-  gap: 5px;
-  background: rgba(255, 255, 255, 0.05);
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
-}
-
-.camp-tab-btn {
-  padding: 7px 13px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text-muted);
-  white-space: nowrap;
-  transition: all 0.14s;
-}
-
-.camp-tab-btn:hover {
-  color: var(--text-light);
-}
-
-.camp-tab-btn.active {
-  background: linear-gradient(180deg, #e2b85f 0%, #bd8a2f 100%);
-  color: #1f140a;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-.camp-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.gold-readout {
-  padding: 6px 13px;
-  border-radius: 20px;
-  background: rgba(223, 179, 90, 0.16);
-  border: 1px solid var(--gold);
-  color: var(--gold-bright);
-  font-family: var(--font-mono);
-  font-weight: 800;
-  font-size: 14px;
-}
-
-#camp-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px 22px;
 }
 
 /* Badges, chips and reward pills */
@@ -1656,22 +1601,6 @@ button:disabled {
 /* =========================================================================
    RECRUITMENT & RESULT MODALS
    ========================================================================= */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(8, 12, 22, 0.68);
-  backdrop-filter: blur(8px);
-  z-index: 35;
-}
-
-.modal-backdrop.show {
-  display: flex;
-}
-
 .recruit-box,
 .result-box {
   width: min(560px, 100%);
@@ -1837,33 +1766,6 @@ button:disabled {
   justify-content: center;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-/* =========================================================================
-   TOAST NOTIFICATION
-   ========================================================================= */
-#toast {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translate(-50%, 16px);
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: rgba(16, 24, 42, 0.96);
-  border: 1.5px solid var(--gold);
-  color: var(--gold-bright);
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: var(--shadow-md);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
-  z-index: 45;
-}
-
-#toast.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 /* =========================================================================
@@ -3751,4 +3653,20 @@ button:disabled {
 
 .uc-passive b {
   color: var(--gold-bright);
+}
+
+/* =========================================================================
+   REDUCED MOTION: everything still changes, but without travelling, looping or flashing
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -21,6 +21,24 @@
   </script>
 </head>
 <body>
+  <!-- Line icons for the round buttons; they take the colour of the button. -->
+  <svg id="icons" aria-hidden="true">
+    <symbol id="icon-music" viewBox="0 0 24 24">
+      <path d="M9.5 17.5V6l9.5-2v11.5" />
+      <circle cx="7" cy="17.5" r="2.5" />
+      <circle cx="16.5" cy="15.5" r="2.5" />
+    </symbol>
+    <symbol id="icon-sound" viewBox="0 0 24 24">
+      <path d="M4 9.5v5h3.5L12.5 18.5v-13L7.5 9.5Z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.5a7.8 7.8 0 0 1 0 11" />
+    </symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24">
+      <path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9" />
+      <circle cx="15.2" cy="7" r="2.3" />
+      <circle cx="8.7" cy="17" r="2.3" />
+    </symbol>
+  </svg>
+
   <!-- Live 3D HD-2D Sunlit Miniature Diorama Viewport -->
   <div id="viewport"></div>
   <div id="tilt-shift"></div>
@@ -31,6 +49,12 @@
        TITLE SCREEN
        ===================================================================== -->
   <section id="screen-title" class="show booting" aria-label="Title Screen">
+    <div class="title-corner">
+      <button class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
+      <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
+      <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
+    </div>
+
     <div class="title-card">
       <div class="title-crest">
         <span class="title-crest-line"></span>
@@ -78,14 +102,14 @@
   </section>
 
   <!-- =====================================================================
-       WAR-ROOM CAMP (CHAPTERS · ROSTER & EQUIPMENT · ARMORY SHOP)
+       OPEN WORLD (CITY · WORLD MAP · PARTY & GEAR · DECK)
        ===================================================================== -->
-  <section id="screen-camp" aria-label="War-Room Camp">
+  <section id="screen-camp" aria-label="Open World">
     <div class="camp-shell">
       <header class="camp-topbar">
         <div class="camp-brand">
           <h1>✦ Sunken Crowns</h1>
-          <div id="camp-progress">Banaue Aerie · Sky-Wanderer · 0 Shards · 5/28 Cards</div>
+          <div id="camp-progress"></div>
         </div>
 
         <nav class="camp-tabs" aria-label="Explorer Sections">
@@ -96,8 +120,10 @@
         </nav>
 
         <div class="camp-right">
-          <span class="gold-readout">🪙 <span id="camp-gold">220 G</span></span>
-          <button id="btn-camp-music" class="btn-ghost" title="Toggle Soundtrack">🎵</button>
+          <span class="gold-readout">🪙 <span id="camp-gold"></span></span>
+          <button id="btn-camp-music" class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
+          <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
+          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
           <button id="btn-camp-title" class="btn-ghost">Title</button>
         </div>
       </header>
@@ -122,8 +148,8 @@
         <button id="btn-rot-r" class="hud-pill-btn" title="Rotate Camera Right (E)">↷ E</button>
         <button id="btn-danger" class="hud-pill-btn" title="Toggle Enemy Danger Zone (T)">⚠ Threat</button>
         <button id="btn-speed" class="hud-pill-btn" title="Toggle Battle Speed 1× / 2× (F)">⏩ 1×</button>
-        <button id="btn-music" class="hud-pill-btn" title="Toggle Soundtrack">🎵</button>
-        <button id="btn-mute" class="hud-pill-btn" title="Mute Audio">🔊</button>
+        <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
+        <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
       </div>
     </div>
 

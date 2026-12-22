@@ -11,7 +11,7 @@ import { getNextStoryChapter } from './data/chapters.js';
 import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
-import { settings } from './settings.js';
+import { BATTLE_SPEEDS, settings } from './settings.js';
 import { sfx } from './sfx.js';
 
 const STAT_META = [
@@ -25,6 +25,27 @@ const STAT_META = [
   ['mov', 'MOV'],
   ['jmp', 'JMP'],
   ['crit', 'CRIT'],
+];
+
+const MAX_TOASTS = 4;
+
+const KEY_HELP = [
+  ['In battle', [
+    ['WASD', 'Slide the view, like the arrow keys'],
+    ['Q / E', 'Turn the view; the mouse wheel zooms'],
+    ['C', 'Centre on the hero whose turn it is'],
+    ['T', 'Show every tile your foes can strike'],
+    ['F', 'Change the battle speed'],
+    ['1 – 4', 'Move, strike and use skills'],
+    ['Space', 'Wait, or go on with a conversation'],
+    ['Z', 'Take back a move, like a right-click'],
+  ]],
+  ['In the cities', [
+    ['WASD', 'Walk, like the arrow keys or a click'],
+    ['Shift', 'Run'],
+    ['E', 'Talk, enter and inspect'],
+    ['M', 'Open the sky map'],
+  ]],
 ];
 
 function esc(str) {
@@ -74,9 +95,7 @@ export class GameUI {
     this.typingFullText = '';
     this.typingCharIdx = 0;
 
-    // Recruit callback
     this.recruitCallback = null;
-    this.toastTimer = null;
 
     this.cacheEls();
     this.triad = new TriadController(this);
@@ -109,11 +128,8 @@ export class GameUI {
     this.elLabDrawer = document.getElementById('lab-drawer');
     this.elBtnLab = document.getElementById('btn-lab-toggle');
     this.elBtnStyleQuick = document.getElementById('btn-style-quick');
-    this.elBtnMute = document.getElementById('btn-mute');
     this.elBtnDanger = document.getElementById('btn-danger');
     this.elBtnSpeed = document.getElementById('btn-speed');
-    this.elBtnMusic = document.getElementById('btn-music');
-    this.elBtnCampMusic = document.getElementById('btn-camp-music');
     this.elTiltOverlay = document.getElementById('tilt-shift');
 
     this.elDialogue = document.getElementById('story-dialogue');
@@ -139,68 +155,191 @@ export class GameUI {
     return this.game.spriteBank?.[spriteKey]?.portraitUrl || '';
   }
 
-  showToast(msg) {
-    if (!this.elToast) return;
-    this.elToast.textContent = msg;
-    this.elToast.classList.add('show');
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      this.elToast.classList.remove('show');
-    }, 2400);
+  // =========================================================================
+  // TOASTS, DIALOGS & MODAL PANELS
+  // =========================================================================
+  /** Shows a short message. Messages stack, and a longer one stays longer. */
+  showToast(message) {
+    for (const note of [...this.elToast.children]) {
+      if (note.textContent === message) note.remove();
+    }
+    const note = document.createElement('div');
+    note.className = 'toast-note';
+    note.textContent = message;
+    this.elToast.append(note);
+    if (this.elToast.children.length > MAX_TOASTS) this.elToast.firstElementChild.remove();
+    setTimeout(() => {
+      note.classList.add('leaving');
+      setTimeout(() => note.remove(), 200);
+    }, Math.min(7000, 1700 + message.length * 45));
   }
 
-  /** Asks a yes/no question in the game's own dialog. Resolves to true only when the player confirms. */
-  confirm({ title, text, confirmLabel = 'Yes', cancelLabel = 'Cancel' }) {
+  /**
+   * Opens a modal <dialog> and resolves with the value of the button that closed it, or '' after Escape or a press
+   * outside. The browser keeps focus inside and gives it back afterwards.
+   */
+  openDialog(className, html) {
     const dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog';
-    dialog.innerHTML = `
-      <form method="dialog">
-        <h2></h2>
-        <p></p>
-        <div class="res-actions">
-          <button class="btn-ghost" value="cancel"></button>
-          <button class="btn-primary" value="confirm"></button>
-        </div>
-      </form>
-    `;
-    dialog.querySelector('h2').textContent = title;
-    dialog.querySelector('p').textContent = text;
-    dialog.querySelector('[value="cancel"]').textContent = cancelLabel;
-    dialog.querySelector('[value="confirm"]').textContent = confirmLabel;
+    dialog.className = `game-dialog ${className}`;
+    dialog.innerHTML = `<form method="dialog">${html}</form>`;
+    dialog.setAttribute('aria-label', dialog.querySelector('h2').textContent);
+    dialog.addEventListener('pointerdown', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
     document.body.append(dialog);
+    sfx.open();
     dialog.showModal();
     return new Promise((resolve) => {
       dialog.addEventListener('close', () => {
-        dialog.remove();
-        resolve(dialog.returnValue === 'confirm');
+        setTimeout(() => dialog.remove(), 200); // after the closing transition
+        resolve(dialog.returnValue);
       });
     });
   }
 
-  /** Sound and music buttons sit on several screens; all of them follow the shared settings. */
+  /** Asks a yes/no question in the game's own dialog. Resolves to true only when the player confirms. */
+  async confirm({ title, text, confirmLabel = 'Yes', cancelLabel = 'Cancel' }) {
+    const answer = await this.openDialog(
+      'confirm-dialog',
+      `<h2>${esc(title)}</h2>
+      <p>${esc(text)}</p>
+      <div class="dialog-actions">
+        <button class="btn-ghost" value="cancel">${esc(cancelLabel)}</button>
+        <button class="btn-primary" value="confirm">${esc(confirmLabel)}</button>
+      </div>`
+    );
+    if (answer === 'confirm') sfx.select();
+    else sfx.close();
+    return answer === 'confirm';
+  }
+
+  /** Shows a modal panel of the page. The screens behind it become inert, so focus cannot leave it. */
+  openPanel(panel) {
+    panel.classList.add('show');
+    this.setScreensInert(true);
+    panel.querySelector('.btn-primary').focus();
+  }
+
+  closePanel(panel) {
+    panel.classList.remove('show');
+    this.setScreensInert(false);
+  }
+
+  setScreensInert(inert) {
+    for (const screen of [this.elTitle, this.elCamp, this.elHud]) screen.inert = inert;
+  }
+
+  // =========================================================================
+  // AUDIO BUTTONS & SETTINGS
+  // =========================================================================
+  /** Every [data-audio-toggle="music" | "mute"] button, on any screen, shows and switches the shared settings. */
   bindAudioButtons() {
-    const musicButtons = [this.elBtnMusic, this.elBtnCampMusic].filter(Boolean);
+    const buttons = [...document.querySelectorAll('[data-audio-toggle]')];
     const sync = () => {
-      const muted = settings.get('muted');
-      const musicOn = settings.get('music') && !muted;
-      for (const btn of musicButtons) {
-        btn.textContent = musicOn ? '🎵' : '🎵✕';
-        btn.classList.toggle('active', musicOn);
+      const sound = !settings.get('muted');
+      const isOn = { mute: sound, music: sound && settings.get('music') };
+      for (const btn of buttons) {
+        const kind = btn.dataset.audioToggle;
+        btn.setAttribute('aria-pressed', isOn[kind]);
+        btn.title = `${kind === 'music' ? 'Music' : 'Sound'} is ${isOn[kind] ? 'on' : 'off'}`;
       }
-      this.elBtnMute.textContent = muted ? '🔇' : '🔊';
-      this.elBtnMute.title = muted ? 'Unmute Audio' : 'Mute Audio';
     };
-    const toggle = (key) => () => {
-      settings.toggle(key);
-      sfx.select();
-    };
-    musicButtons.forEach((btn) => btn.addEventListener('click', toggle('music')));
-    this.elBtnMute.addEventListener('click', toggle('muted'));
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.audioToggle === 'mute') {
+          settings.toggle('muted');
+        } else if (settings.get('muted')) {
+          // Asking for music while everything is silent means: let me hear it.
+          settings.set('music', true);
+          settings.set('muted', false);
+        } else {
+          settings.toggle('music');
+        }
+        sfx.select();
+      });
+    }
     settings.onChange(sync);
     sync();
   }
 
+  async openSettings() {
+    const switchRow = (key, label, checked) => `
+      <label class="set-row">
+        <span>${label}</span>
+        <input type="checkbox" role="switch" data-setting="${key}" ${checked ? 'checked' : ''} />
+      </label>`;
+    const volumeRow = (key, label) => {
+      const percent = Math.round(settings.get(key) * 100);
+      return `
+        <label class="set-row">
+          <span>${label}</span>
+          <input type="range" min="0" max="100" step="5" value="${percent}" data-setting="${key}" />
+          <output>${percent}%</output>
+        </label>`;
+    };
+    const speedPills = BATTLE_SPEEDS.map(
+      (speed) => `
+        <label class="set-pill">
+          <input type="radio" name="battle-speed" value="${speed}" data-setting="battleSpeed"
+            ${settings.get('battleSpeed') === speed ? 'checked' : ''} />
+          <span>${speed}×</span>
+        </label>`
+    ).join('');
+    const keyList = ([place, keys]) => `
+      <section>
+        <h3>${place}</h3>
+        <dl>${keys.map(([key, what]) => `<dt>${key}</dt><dd>${what}</dd>`).join('')}</dl>
+      </section>`;
+
+    const closed = this.openDialog(
+      'settings-dialog',
+      `<h2>Settings</h2>
+      <div class="set-columns">
+        <section>
+          <h3>Sound</h3>
+          ${switchRow('muted', 'Sound', !settings.get('muted'))}
+          ${switchRow('music', 'Music', settings.get('music'))}
+          ${volumeRow('musicVolume', 'Music volume')}
+          ${volumeRow('sfxVolume', 'Effects volume')}
+        </section>
+        <section>
+          <h3>Battle</h3>
+          <div class="set-row" role="radiogroup" aria-label="Battle speed">
+            <span>Battle speed</span>
+            <span class="set-pills">${speedPills}</span>
+          </div>
+          ${switchRow('screenShake', 'Screen shake', settings.get('screenShake'))}
+        </section>
+      </div>
+      <div class="set-columns set-keys">${KEY_HELP.map(keyList).join('')}</div>
+      <div class="dialog-actions">
+        <button class="btn-primary" value="done">Done</button>
+      </div>`
+    );
+    const dialog = document.querySelector('.settings-dialog[open]');
+    dialog.addEventListener('input', ({ target }) => {
+      const key = target.dataset.setting;
+      if (target.type === 'range') {
+        settings.set(key, Number(target.value) / 100);
+        target.nextElementSibling.textContent = `${target.value}%`;
+      } else if (target.type === 'radio') {
+        settings.set(key, Number(target.value));
+      } else {
+        // The switch reads "Sound", the setting is `muted`.
+        settings.set(key, key === 'muted' ? !target.checked : target.checked);
+      }
+    });
+    dialog.addEventListener('change', () => sfx.select()); // also lets the player hear the chosen volume
+    await closed;
+    sfx.close();
+  }
+
   bindStaticEvents() {
+    this.bindAudioButtons();
+    document.querySelectorAll('[data-open-settings]').forEach((btn) => {
+      btn.addEventListener('click', () => this.openSettings());
+    });
+
     // Title Screen buttons
     this.elBtnNew?.addEventListener('click', () => {
       sfx.select();
@@ -249,7 +388,15 @@ export class GameUI {
     this.elBtnDanger?.addEventListener('click', () => this.game.toggleDangerZone());
     this.elBtnSpeed?.addEventListener('click', () => this.game.toggleBattleSpeed());
 
-    this.bindAudioButtons();
+    // In a battle Space means Wait, so a clicked button must not keep the focus (captured: before it opens a dialog)…
+    this.elHud.addEventListener('click', (e) => {
+      if (e.detail > 0) document.activeElement.blur();
+    }, true);
+    // …while on a button that was reached with Tab, Space presses that button.
+    this.elHud.addEventListener('keydown', (e) => {
+      if (e.key === ' ') e.stopPropagation();
+    });
+    this.elResultModal.addEventListener('keydown', (e) => e.stopPropagation());
 
     // Quick Art Style cycle
     this.elBtnStyleQuick?.addEventListener('click', () => {
@@ -261,8 +408,7 @@ export class GameUI {
     // Art Style Lab drawer
     this.elBtnLab?.addEventListener('click', () => {
       sfx.select();
-      this.elLabDrawer.classList.toggle('open');
-      this.elBtnLab.classList.toggle('active', this.elLabDrawer.classList.contains('open'));
+      this.toggleLab(!this.elLabDrawer.classList.contains('open'));
     });
 
     document.querySelectorAll('[data-art]').forEach((btn) => {
@@ -322,15 +468,19 @@ export class GameUI {
       this.advanceDialogue();
     });
 
-    // Recruit modal continue
-    this.elRecruitContinue?.addEventListener('click', () => {
+    this.elRecruitContinue.addEventListener('click', () => {
       sfx.select();
-      this.elRecruitModal.classList.remove('show');
-      this.elHud?.classList.remove('cutscene-mode');
+      this.closePanel(this.elRecruitModal);
+      this.elHud.classList.remove('cutscene-mode');
       const cb = this.recruitCallback;
       this.recruitCallback = null;
-      if (cb) cb();
+      cb?.();
     });
+  }
+
+  toggleLab(open) {
+    this.elLabDrawer.classList.toggle('open', open);
+    this.elBtnLab.classList.toggle('active', open);
   }
 
   // =========================================================================
@@ -348,13 +498,16 @@ export class GameUI {
   // =========================================================================
   // SCREEN TRANSITIONS
   // =========================================================================
+  /** Closes whatever lies over the screens. A conversation that was running ends here without its follow-up. */
   hideAllModals() {
     this.stopTyping();
-    this.elDialogue?.classList.remove('show', 'rival');
-    this.elRecruitModal?.classList.remove('show');
-    this.elResultModal?.classList.remove('show');
-    this.elLabDrawer?.classList.remove('open');
-    this.elBtnLab?.classList.remove('active');
+    this.dialogueCallback = null;
+    this.recruitCallback = null;
+    this.elDialogue.classList.remove('show', 'rival');
+    this.elHud.classList.remove('cutscene-mode');
+    this.closePanel(this.elRecruitModal);
+    this.closePanel(this.elResultModal);
+    this.toggleLab(false);
     this.hideForecast();
   }
 
@@ -850,7 +1003,7 @@ export class GameUI {
         `;
       })
       .join('');
-    this.elRecruitModal.classList.add('show');
+    this.openPanel(this.elRecruitModal);
     sfx.levelUp();
   }
 
@@ -1225,21 +1378,21 @@ export class GameUI {
         }
       </div>
     `;
-    this.elResultModal.classList.add('show');
+    this.openPanel(this.elResultModal);
 
     this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
       sfx.select();
-      this.elResultModal.classList.remove('show');
+      this.closePanel(this.elResultModal);
       this.game.openCamp();
     });
     this.elResultBox.querySelector('#btn-res-next')?.addEventListener('click', () => {
       sfx.select();
-      this.elResultModal.classList.remove('show');
+      this.closePanel(this.elResultModal);
       this.game.startChapter(nextCh.id);
     });
     this.elResultBox.querySelector('#btn-res-replay')?.addEventListener('click', () => {
       sfx.select();
-      this.elResultModal.classList.remove('show');
+      this.closePanel(this.elResultModal);
       this.game.restartEncounter();
     });
   }
@@ -1255,16 +1408,16 @@ export class GameUI {
         <button class="btn-secondary" id="btn-res-camp">⛺ War-Room Camp</button>
       </div>
     `;
-    this.elResultModal.classList.add('show');
+    this.openPanel(this.elResultModal);
 
     this.elResultBox.querySelector('#btn-res-retry')?.addEventListener('click', () => {
       sfx.select();
-      this.elResultModal.classList.remove('show');
+      this.closePanel(this.elResultModal);
       this.game.restartEncounter();
     });
     this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
       sfx.select();
-      this.elResultModal.classList.remove('show');
+      this.closePanel(this.elResultModal);
       this.game.openCamp();
     });
   }
