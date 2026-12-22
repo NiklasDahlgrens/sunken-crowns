@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { closeWorldModal, onScreen, openPreview, openTitle, worldModal } from '../steps.mjs';
+
+const CITY_ROUTES = ['world_banaue', 'world_solis', 'world_watchtower', 'world_observatory', 'world_mist'];
+
+export default {
+  async title({ page, url, shot }) {
+    await openTitle(page, url);
+    await shot('title');
+    assert.equal(await page.eval(`document.querySelector('#btn-continue-campaign').disabled`), true);
+
+    await page.click('#btn-new-campaign');
+    await page.waitFor(onScreen('camp'));
+    await page.eval(() => window.__tactics.ui.skipDialogue());
+    await page.waitFor(`!window.__tactics.dialogueActive`);
+    const state = () =>
+      page.eval(() => {
+        const { gold, unlockedHeroes, activeSlot, world } = window.__tactics.campaign;
+        return { gold, unlockedHeroes, activeSlot, city: world.currentCityId };
+      });
+    const started = await state();
+    assert.deepEqual(started.unlockedHeroes, ['tala'], 'a new story starts with Tala alone');
+
+    await openTitle(page, url, { withSave: true });
+    await page.click('#btn-continue-campaign');
+    await page.waitFor(onScreen('camp'));
+    assert.deepEqual(await state(), started, 'Continue restores the saved story');
+  },
+
+  /** A player of the first public version comes back: their save opens and every screen works with it. */
+  async oldSaves({ page, url, shot }) {
+    for (const name of ['before-slots', 'midgame', 'finished']) {
+      const raw = await readFile(new URL(`../../fixtures/saves/${name}.json`, import.meta.url), 'utf8');
+      const key = name === 'before-slots' ? 'sunken_crowns_poc_save_v1' : 'sunken_crowns_save_slot_1';
+      await page.goto(`${url}/`);
+      await page.waitFor(onScreen('title'));
+      await page.eval((slot, data) => {
+        localStorage.clear();
+        localStorage.setItem(slot, data);
+      }, key, raw);
+      await openTitle(page, url, { withSave: true });
+      await page.click('#btn-continue-campaign');
+      await page.waitFor(onScreen('camp'));
+      const { gold, completedChapters } = JSON.parse(raw);
+      const opened = await page.eval(() => {
+        const { campaign } = window.__tactics;
+        return { gold: campaign.gold, completedChapters: campaign.completedChapters };
+      });
+      assert.deepEqual(opened, { gold, completedChapters });
+      for (const tab of ['map', 'party', 'deck', 'city']) {
+        await page.click(`[data-camp-tab="${tab}"]`);
+        await page.sleep(150);
+        await shot(`save-${name}-${tab}`);
+      }
+    }
+  },
+
+  async cities({ page, url, shot }) {
+    for (const route of CITY_ROUTES) {
+      await openPreview(page, url, route);
+      await page.waitFor(`!!document.querySelector('#city-walk-canvas')`);
+      const position = () => page.eval(() => ({ ...window.__tactics.ui.worldUI.walkEngine.player }));
+      const before = await position();
+      for (const key of ['d', 'a', 'w', 's']) {
+        await page.keyDown(key);
+        await page.sleep(160);
+        await page.keyUp(key);
+      }
+      const after = await position();
+      assert.notDeepEqual([after.x, after.y], [before.x, before.y], `${route}: Tala walks`);
+      await shot(route);
+
+      const spots = await page.eval(() => {
+        const { campaign } = window.__tactics;
+        return campaign.getCurrentCity().spots
+          .filter((s) => s.kind !== 'battle' && !(s.isHiddenUntil && !s.isHiddenUntil(campaign)))
+          .filter((s) => !s.isUnlocked || s.isUnlocked(campaign))
+          .map((s) => s.id);
+      });
+      for (const id of spots) {
+        await page.eval((spotId) => {
+          const { campaign, ui } = window.__tactics;
+          ui.worldUI.handleSpotInteraction(campaign.getCurrentCity().spots.find((s) => s.id === spotId));
+        }, id);
+        await page.waitFor(`${worldModal}?.innerText.trim().length > 20`);
+        await closeWorldModal(page);
+      }
+      for (const button of ['#btn-open-quests', '#btn-open-feats', '#btn-open-saves']) {
+        await page.click(button);
+        await page.waitFor(`!!${worldModal}`);
+        await closeWorldModal(page);
+      }
+    }
+  },
+
+  async map({ page, url, shot }) {
+    await openPreview(page, url, 'world_mist');
+    const cities = await page.eval(async () => (await import('/src/data/worldData.js')).WORLD_CITIES.map((c) => c.id));
+    for (const id of cities) {
+      await page.click('[data-camp-tab="map"]');
+      await page.waitFor(`!!document.querySelector('[data-map-city="${id}"]')`);
+      await page.click(`[data-map-city="${id}"]`);
+      if (id === cities[0]) await shot('map');
+      await page.click('[data-travel-to], #btn-enter-current-city');
+      await page.waitFor(
+        `window.__tactics.campaign.world.currentCityId === '${id}' && !!document.querySelector('#city-walk-canvas')`
+      );
+    }
+  },
+
+  async shops({ page, url, shot }) {
+    await openPreview(page, url, 'world_mist');
+    const shops = await page.eval(async () => {
+      const { campaign } = window.__tactics;
+      campaign.gold = 90000;
+      campaign.world.reputation = 900;
+      campaign.world.shards = 90;
+      return Object.keys((await import('/src/data/worldData.js')).WORLD_SHOPS);
+    });
+    // Gold alone proves nothing here, because a purchase can complete a quest that pays more than it cost.
+    const owned = () => page.eval(() => {
+      const { inventory, triad, world } = window.__tactics.campaign;
+      const cards = Object.values(triad.ownedCards).reduce((sum, n) => sum + n, 0);
+      return inventory.length + cards + world.keyItems.length;
+    });
+    const openShop = (shopId, tab = 'buy') =>
+      page.eval((data) => {
+        const { worldUI } = window.__tactics.ui;
+        worldUI.modal = { kind: 'shop', data };
+        worldUI.render();
+      }, { shopId, tab });
+
+    for (const shopId of shops) {
+      for (const goods of ['[data-buy-pack]', '[data-buy-card]', '[data-buy-item]', '[data-buy-key]']) {
+        await openShop(shopId);
+        await page.waitFor(`!!${worldModal}`);
+        if (!(await page.eval(`!!document.querySelector('${goods}:not([disabled])')`))) continue;
+        const before = await owned();
+        await page.click(`${goods}:not([disabled])`);
+        assert.ok((await owned()) > before, `${shopId}: ${goods} delivers`);
+      }
+      await shot(`shop-${shopId}`);
+    }
+
+    const smithy = await page.eval(async () => {
+      const { WORLD_SHOPS } = await import('/src/data/worldData.js');
+      return Object.values(WORLD_SHOPS).find((s) => s.hasUpgradeAnvil).id;
+    });
+    await openShop(smithy, 'anvil');
+    await page.click('[data-upgrade-item]:not([disabled])');
+    await page.waitFor(`Object.values(window.__tactics.campaign.world.itemUpgrades).some((level) => level > 0)`);
+    await shot('anvil');
+  },
+
+  async party({ page, url, shot }) {
+    await openPreview(page, url, 'world_observatory');
+    await page.eval(async () => {
+      const { ITEMS } = await import('/src/data/items.js');
+      window.__tactics.campaign.inventory = Object.keys(ITEMS);
+    });
+    await page.click('[data-camp-tab="party"]');
+    const heroes = await page.eval(() => window.__tactics.campaign.unlockedHeroes);
+    for (const id of heroes) {
+      await page.click(`[data-select-hero="${id}"]`);
+      const gear = () => page.eval((hero) => ({ ...window.__tactics.campaign.heroes[hero].equip }), id);
+      await page.click('#btn-auto-equip');
+      const best = await gear();
+      assert.ok(best.weapon && best.armor, `${id} wears a weapon and armor`);
+      await page.click('[data-unequip]');
+      assert.notDeepEqual(await gear(), best, `${id} takes a piece off`);
+      await page.click('[data-equip-idx]:not([disabled])');
+    }
+    await shot('party');
+  },
+
+  /** Sound and speed choices belong to the player, not to a save: they are still there after a reload. */
+  async settings({ page, url }) {
+    const stored = () =>
+      page.eval(async () => {
+        const { settings } = await import('/src/settings.js');
+        return Object.fromEntries(['muted', 'music', 'battleSpeed'].map((key) => [key, settings.get(key)]));
+      });
+    await openPreview(page, url, 'ch2');
+    const before = await stored();
+    await page.eval(() => window.__tactics.ui.skipDialogue());
+    await page.waitFor(`!window.__tactics.dialogueActive`);
+    for (const button of ['#btn-mute', '#btn-music', '#btn-speed']) await page.click(button);
+    const changed = await stored();
+    assert.deepEqual(changed, { muted: !before.muted, music: !before.music, battleSpeed: 1.5 });
+    await openPreview(page, url, 'ch2');
+    assert.deepEqual(await stored(), changed, 'the choices survive a reload');
+    assert.equal(await page.eval(() => window.__tactics.timeline.speed), 1.5);
+  },
+};
