@@ -6,12 +6,12 @@
 //
 // CITY_LAYOUTS[cityId] = {
 //   image,      the painting
-//   spawn,      where Tala stands on her first visit
+//   spawn,      where Tala stands on her first visit; `facing: 'left'` lets her party arrive from the right
 //   ground,     polygons that together form the walkable ground
 //   holes,      solid things standing on that ground
 //   covers,     { base, shape }: painted things a figure can walk behind. Whoever stands above `base` (the y where
 //               the thing touches the ground) is hidden inside `shape`; the painting itself is never drawn again.
-//   mood,       { motes: [colors], shade }: drifting specks, and the "r, g, b" of the soft vignette
+//   shade,      "r, g, b" of the soft vignette that frames the stage
 //   sky,        { birds, eagle, y: [from, to] }: how many birds pass, and whether Haribon soars by
 //   glows,      [{ x, y, r, color }] slow breathing halos; r is percent of the painting's width
 //   lamps,      [x, y] of every painted lantern that is lit
@@ -21,8 +21,6 @@
 
 /** How many percent across cost as much walking as one percent down. */
 export const DEPTH_STRETCH = 1.3;
-
-const GOLD_MOTES = ['#fff8cc', '#ffffff', '#ffe9a8'];
 
 export const CITY_LAYOUTS = {
   // =========================================================================
@@ -94,7 +92,7 @@ export const CITY_LAYOUTS = {
       { base: 70.6, shape: [[63.8, 68.6], [65.4, 65.8], [68.4, 65.8], [70.4, 68.4], [69.2, 70.8], [65, 70.6]] },
       { base: 79, shape: [[54.6, 74.4], [55.4, 72], [57.4, 70.6], [59.6, 71.2], [61, 73], [62, 76], [61.6, 78.6], [58.6, 79]] },
     ],
-    mood: { motes: GOLD_MOTES, shade: '10, 16, 30' },
+    shade: '10, 16, 30',
     sky: { birds: 5, eagle: true, y: [9, 26] },
     glows: [
       { x: 42, y: 34, r: 7.6, color: 'rgba(255, 224, 130, 0.22)' },
@@ -115,6 +113,7 @@ export const CITY_LAYOUTS = {
       { kind: 'petal', area: [0, 8, 60, 88], colors: ['#ffd6e4', '#fff3f7', '#cfe8a2'] },
       { kind: 'butterfly', area: [2, 50, 26, 64], colors: ['#ffd166', '#a8dcff'] },
       { kind: 'butterfly', area: [44, 60, 70, 80], colors: ['#ffffff', '#ffb3c7'] },
+      { kind: 'mote', colors: ['#fff8cc', '#ffffff', '#ffe9a8'] },
     ],
   },
 
@@ -123,7 +122,7 @@ export const CITY_LAYOUTS = {
   // =========================================================================
   port_solis: {
     image: './assets/city_solis.jpg',
-    spawn: { x: 55, y: 64 },
+    spawn: { x: 53, y: 65, facing: 'left' }, // up the stairs from the harbor
     ground: [
       [
         [0.5, 69.4], [0.5, 66.4], [7, 66.6], [13.4, 64.2], [20.4, 61.9], [24, 59.8], [28.4, 57.8], [30, 54],
@@ -187,7 +186,7 @@ export const CITY_LAYOUTS = {
       { base: 84, shape: [[81.4, 79.6], [82.4, 79.5], [82.6, 84], [81.4, 84]] },
       { base: 86, shape: [[87.8, 81], [88.9, 81.2], [88.9, 86], [87.8, 86]] },
     ],
-    mood: { motes: ['#ffe9a8', '#ffd27a', '#ffffff'], shade: '46, 20, 22' },
+    shade: '46, 20, 22',
     sky: { birds: 7, eagle: false, y: [10, 28] },
     glows: [
       { x: 18, y: 46, r: 8.8, color: 'rgba(255, 214, 108, 0.26)' },
@@ -197,12 +196,13 @@ export const CITY_LAYOUTS = {
     lamps: [[2.4, 51], [16.2, 48.4], [21.6, 47.2], [29.5, 36.4], [59.3, 45.6], [97, 60.4]],
     fires: [[64.6, 50.6]],
     emitters: [
-      { kind: 'smoke', x: 68.7, y: 28, dark: true },
+      { kind: 'smoke', x: 68.7, y: 28, colors: ['#9b8a88'] },
       { kind: 'smoke', x: 6.2, y: 8.4 },
       { kind: 'cloud', area: [62, 8, 104, 26] },
       { kind: 'cloud', area: [88, 80, 104, 98] },
       { kind: 'glint', shape: [[84, 64], [91, 74], [97, 80], [100, 74], [100, 98], [84, 98], [83, 87], [79, 86], [76, 90], [77, 84], [90.6, 87], [92, 78]] },
       { kind: 'petal', area: [0, 40, 48, 92], colors: ['#ffb7c5', '#fff0d0'] },
+      { kind: 'mote', colors: ['#ffe9a8', '#ffd27a', '#ffffff'] },
     ],
   },
 
@@ -211,7 +211,7 @@ export const CITY_LAYOUTS = {
   // =========================================================================
   watchtower_outpost: {
     image: './assets/city_watchtower.jpg',
-    spawn: { x: 17, y: 81 },
+    spawn: { x: 18, y: 84.5 },
     ground: [
       [
         [1, 98], [1, 93.5], [5, 91], [8, 88.8], [10.2, 85.5], [10.4, 82.5], [9.2, 77.5], [8.6, 73.4], [10, 71.8],
@@ -287,7 +287,7 @@ export const CITY_LAYOUTS = {
       { base: 67.4, shape: [[78.4, 64.6], [80, 64.6], [79.6, 67.4], [78.8, 67.4]] },
       { base: 85.2, shape: [[79, 80.2], [84.4, 82.6], [84.4, 87.2], [79.4, 85.4]] },
     ],
-    mood: { motes: ['#ffb84d', '#ff8a4d', '#ffe2a8'], shade: '26, 14, 34' },
+    shade: '26, 14, 34',
     sky: { birds: 3, eagle: false, y: [8, 22] },
     glows: [
       { x: 64.4, y: 15.5, r: 13, color: 'rgba(104, 244, 255, 0.34)' },
@@ -306,6 +306,7 @@ export const CITY_LAYOUTS = {
       { kind: 'spray', x: 49.5, y: 95, w: 12 },
       { kind: 'cloud', area: [0, 6, 60, 20] },
       { kind: 'shard', x: 64.4, y: 16, w: 5, h: 18 },
+      { kind: 'cinder', colors: ['#ffb84d', '#ff8a4d', '#ffe2a8'] },
     ],
   },
 
@@ -361,7 +362,7 @@ export const CITY_LAYOUTS = {
       { base: 95, shape: [[76.8, 79.6], [77.8, 79.6], [77.8, 88], [78.6, 88.4], [78.4, 94.6], [76.6, 94.4], [76.6, 88]] },
       { base: 101, shape: [[86, 101], [87.4, 95], [88.4, 92.6], [91, 88.4], [94, 86], [97, 90], [96, 101]] },
     ],
-    mood: { motes: ['#ffe68a', '#8ad4ff', '#ffffff'], shade: '18, 12, 40' },
+    shade: '18, 12, 40',
     sky: { birds: 0, eagle: false, y: [6, 20] },
     glows: [
       { x: 55.7, y: 66, r: 8.4, color: 'rgba(255, 224, 128, 0.26)' },
@@ -381,6 +382,7 @@ export const CITY_LAYOUTS = {
       { kind: 'cloud', area: [86, 60, 104, 92] },
       { kind: 'cloud', area: [0, 90, 60, 101] },
       { kind: 'firefly', area: [60, 60, 96, 92] },
+      { kind: 'mote', colors: ['#ffe68a', '#8ad4ff', '#ffffff'] },
     ],
   },
 
@@ -421,7 +423,7 @@ export const CITY_LAYOUTS = {
       { base: 63.6, shape: [[61, 40], [67, 40], [67.2, 58], [67.6, 62.4], [64, 63.4], [60.4, 62.6]] },
       { base: 101, shape: [[0, 84], [3, 84], [5, 88], [8, 92], [13, 97], [14, 101], [0, 101]] },
     ],
-    mood: { motes: ['#fff5c4', '#9cf7e8', '#ffffff'], shade: '18, 30, 40' },
+    shade: '18, 30, 40',
     sky: { birds: 0, eagle: true, y: [12, 24] },
     glows: [
       { x: 16, y: 46, r: 8.4, color: 'rgba(255, 236, 152, 0.28)' },
@@ -437,6 +439,7 @@ export const CITY_LAYOUTS = {
       { kind: 'petal', area: [0, 10, 100, 92], colors: ['#ffd98a', '#ffe9b8', '#ffc4a0'] },
       { kind: 'firefly', area: [2, 74, 50, 98] },
       { kind: 'firefly', area: [48, 50, 90, 84] },
+      { kind: 'mote', colors: ['#fff5c4', '#9cf7e8', '#ffffff'] },
     ],
   },
 };
