@@ -51,6 +51,7 @@ export class InkOutlinePass extends Pass {
       magFilter: THREE.NearestFilter,
       depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
     });
+    worldUniforms.uTerrainDepth.value = this.outlineTarget.depthTexture;
 
     this.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -87,6 +88,7 @@ export class InkOutlinePass extends Pass {
     const { uPixel, uTexel } = this.material.uniforms;
     uPixel.value.set(this.lineScale / width, this.lineScale / height);
     uTexel.value.set(Math.max(1, this.lineScale) / width, Math.max(1, this.lineScale) / height);
+    worldUniforms.uDepthScale.value.set(1 / width, 1 / height, this.camera.far - this.camera.near);
   }
 
   render(renderer, writeBuffer) {

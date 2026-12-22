@@ -13,6 +13,8 @@ export const worldUniforms = {
   uAmbience: { value: new THREE.Color(1, 1, 1) }, // light on what no lamp reaches: clouds, spray, distant isles
   uBeam: { value: new THREE.Color(0, 0, 0) }, // light of the sunbeams
   uSky: { value: null }, // the painted backdrop, for things that dissolve into it
+  uTerrainDepth: { value: null }, // depth of everything inked; the ink pass draws it ahead of the scene
+  uDepthScale: { value: new THREE.Vector3() }, // size of a texel in it, and the distance its values span
 };
 
 export const WIND_GLSL = /* glsl */ `

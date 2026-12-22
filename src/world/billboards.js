@@ -21,12 +21,23 @@ const CAMERA_AXES_GLSL = /* glsl */ `
   vec3 cameraUp() { return vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); }
 `;
 
+const SOFT_EDGE_GLSL = /* glsl */ `
+  uniform sampler2D uTerrainDepth;
+  uniform vec3 uDepthScale;
+
+  /** 0 where a veil touches the terrain, 1 from \`reach\` in front of it. Hides where the two intersect. */
+  float softEdge(float reach) {
+    float behind = texture2D(uTerrainDepth, gl_FragCoord.xy * uDepthScale.xy).r;
+    return clamp((behind - gl_FragCoord.z) * uDepthScale.z / reach, 0.0, 1.0);
+  }
+`;
+
 /** Material for createBillboards. Create it once per kind: maps come and go, the shader stays compiled. */
 export function billboardMaterial({ vertexShader, fragmentShader, uniforms = {}, ...options }) {
   return new THREE.ShaderMaterial({
     uniforms: { ...worldUniforms, ...uniforms },
     vertexShader: `${CAMERA_AXES_GLSL}\n${vertexShader}`,
-    fragmentShader,
+    fragmentShader: `${SOFT_EDGE_GLSL}\n${fragmentShader}`,
     ...COVERING_BLEND,
     ...options,
   });

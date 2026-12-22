@@ -45,10 +45,12 @@ const particleMaterial = billboardMaterial({
       vTwinkle = sin(uTime * 2.1 + look.y * 7.0);
       vec3 border = smoothstep(vec3(0.0), vec3(0.12), inBox) * smoothstep(vec3(1.0), vec3(0.88), inBox);
       vTint = tint * vec4(1.0, 1.0, 1.0, border.x * border.y * border.z);
-      vec2 corner = position.xy * look.x;
-      if (look.z == ${SHAPES.wisp}.0) corner.y *= 0.34;
+      bool isWisp = look.z == ${SHAPES.wisp}.0;
+      vec2 corner = position.xy * look.x * vec2(1.0, isWisp ? 0.34 : 1.0);
       p += cameraRight() * corner.x + cameraUp() * corner.y;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      vec4 view = viewMatrix * vec4(p, 1.0);
+      if (isWisp) view.z += 1.2; // mist lies over the ground, not in it
+      gl_Position = projectionMatrix * view;
     }
   `,
   fragmentShader: /* glsl */ `
@@ -89,7 +91,7 @@ const particleMaterial = billboardMaterial({
       } else { // wisp: a long breath of mist
         vec2 thread = vec2(vPlace.x * 0.16 + vKind.y, vPlace.y * 0.1);
         float veil = texture2D(uNoise, thread + uDrift * vec2(0.008, 0.002)).r;
-        cover = pow(max(0.0, 1.0 - dot(p, p)), 1.4) * smoothstep(0.28, 0.72, veil) * 0.62;
+        cover = pow(max(0.0, 1.0 - dot(p, p)), 1.4) * smoothstep(0.28, 0.72, veil) * 0.62 * softEdge(1.4);
         color *= uAmbience;
       }
       gl_FragColor = vec4(color * (cover + light), cover) * vTint.a;

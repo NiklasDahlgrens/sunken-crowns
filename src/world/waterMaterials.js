@@ -233,7 +233,7 @@ export const mistMaterial = billboardMaterial({
     void main() {
       float wisp = texture2D(uNoise, vPlace * 0.09 + vAge.y + vAge.x * 0.05).r;
       float puff = smoothstep(1.0, 0.15, length(vPlace) + (wisp - 0.5) * 1.1);
-      float alpha = puff * vStrength;
+      float alpha = puff * vStrength * softEdge(0.4);
       gl_FragColor = vec4(uFoam * uAmbience * alpha, alpha);
     }
   `,
