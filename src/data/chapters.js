@@ -1018,7 +1018,7 @@ export const CHAPTERS = [
         title: 'Keeper of Mist-Hollow',
         spriteKey: 'sky_queen',
         side: 'left',
-        line: 'When the first crown sank, I could not carry both my sorrow and the sky, so I let one of them fall. She wears my face, Tala. Be kind to it.',
+        line: 'When the first crown sank, I could not carry both my sorrow and the sky, so I let one of them fall. She is half of me, Tala. Be kind to her.',
       },
       {
         speaker: 'Queen Ysolde',
