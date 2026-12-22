@@ -284,10 +284,10 @@ export class WorldExplorerUI {
   renderExplorer(camp) {
     const city = camp.getCurrentCity();
     const scene = this.mode === 'city' ? `city:${city.id}` : 'map';
-    if (!this.frame?.isConnected || this.frame.dataset.scene !== scene || this.shownWorld !== camp.world) {
-      this.buildFrame(scene, city);
-      this.shownWorld = camp.world;
-    }
+    const isOtherAdventure = this.shownWorld !== camp.world;
+    if (isOtherAdventure) this.waitingNotices = [];
+    if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, city);
+    this.shownWorld = camp.world;
     swapHTML(this.getPart('hud'), this.buildHudHTML(camp));
     if (this.mode === 'map') {
       swapHTML(this.getPart('map'), this.buildMapHTML(camp));
@@ -1080,7 +1080,7 @@ export class WorldExplorerUI {
     return `
       <article class="bounty-poster ${isOpen ? '' : 'locked'}">
         <div class="bp-foes">${this.buildFoesHTML(bounty.enemies)}</div>
-        <div class="bp-text">
+        <div>
           <div class="bp-code">${esc(bounty.code)} · ${esc(bounty.subtitle)}</div>
           <h3>${esc(bounty.title)}</h3>
           <p>${esc(bounty.summary)}</p>

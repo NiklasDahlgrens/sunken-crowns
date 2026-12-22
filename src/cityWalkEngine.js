@@ -119,7 +119,7 @@ function measurePixels(image) {
 }
 
 /** Uncleared battles that can be fought right now: the city's contracts first, then its bounty. */
-export function getOpenNotices(campaign, cityId) {
+function getOpenNotices(campaign, cityId) {
   const contracts = getCityContracts(cityId).filter(
     (c) => campaign.isContractUnlocked(c.id) && !campaign.isContractCleared(c.id)
   );
@@ -924,7 +924,7 @@ export class CityWalkEngine {
     this.cameraX = 0;
     this.cameraY = 0;
     this.frameId = 0;
-    this.awaitsFigures = false; // some sprites are not ready yet
+    this.awaited = []; // people whose sprite is still being cut out of its sheet
     this.paused = false;
     this.tick = this.tick.bind(this);
 
@@ -1306,7 +1306,7 @@ export class CityWalkEngine {
       puff.y += puff.vy * dt;
     }
     this.moveCamera(Math.min(1, dt * 5));
-    if (this.awaitsFigures) this.arrangeSigns(); // plates hang above the heads, so they need the figures' height
+    if (this.awaited.some((figure) => this.getSprite(figure))) this.arrangeSigns(); // plates hang above the heads
     if (isHeld) return;
     this.updateNear();
     this.updateVoices(dt);
@@ -1645,7 +1645,7 @@ export class CityWalkEngine {
     for (const actor of this.actors) if (actor.speech) actor.speech.bubble = null;
     const owners = this.targets.filter((t) => t.kind === 'npc' || t.kind === 'beacon').sort((a, b) => b.y - a.y);
     for (const owner of owners) this.measureBody(owner);
-    this.awaitsFigures = owners.some((o) => this.game.spriteBank[o.spriteKey] && !this.getSprite(o));
+    this.awaited = owners.filter((o) => o instanceof Figure && !this.getSprite(o));
     const placed = [];
     for (const owner of owners) {
       const { plate } = owner;
