@@ -1007,9 +1007,10 @@ export const CHAPTERS = [
       { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 11 },
       { archetype: 'drowned_guard', gx: 5, gz: 4, level: 9 },
       { archetype: 'drowned_guard', gx: 6, gz: 4, level: 9 },
-      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 9, hold: 5 },
-      { archetype: 'mist_arcanist', gx: 8, gz: 2, level: 9 },
-      { archetype: 'tide_sorceress', gx: 10, gz: 3, level: 9, hold: 5 },
+      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 9 },
+      { archetype: 'mist_arcanist', gx: 10, gz: 3, level: 9 },
+      { archetype: 'tide_sorceress', gx: 3, gz: 2, level: 9 },
+      { archetype: 'tide_sorceress', gx: 8, gz: 2, level: 9 },
     ],
     introDialogue: [
       {

@@ -31,7 +31,7 @@ function standingProps(map) {
     .flatMap(([kind, value]) => [value].flat().map((prop) => ({ kind, ...prop })));
 }
 
-/** The tiles a prop stands on: one, or two when it is centred between them. */
+/** The tiles a prop stands on: one, or two when it is centered between them. */
 function footTiles({ gx, gz }) {
   const span = (value) => [...new Set([Math.floor(value), Math.ceil(value)])];
   return span(gx).flatMap((x) => span(gz).map((z) => [x, z]));
@@ -77,6 +77,14 @@ for (const [key, map] of Object.entries(BATTLE_MAPS)) {
     eachCell(map, (cell, gx, gz) => {
       if (cell.blocked) assert.ok(covered.has(tileKey(gx, gz)), `nothing stands on blocked tile ${gx},${gz}`);
     });
+  });
+
+  // +x and +z point toward the viewer.
+  test(`${key}: no scenery stands in front of whoever takes its tile`, () => {
+    const grid = createGrid(map);
+    for (const { kind, gx, gz, ox = 0, oz = 0 } of standingProps(map)) {
+      if (grid.isWalkable(gx, gz)) assert.ok(ox + oz < 0.1, `${kind} at ${gx},${gz}`);
+    }
   });
 
   test(`${key}: every tile can be reached with JMP 1`, () => {

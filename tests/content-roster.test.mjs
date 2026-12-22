@@ -14,14 +14,14 @@ const EFFECTS = [
 ];
 const PASSIVES = Object.values(HERO_DEFS).map((hero) => hero.passive.id);
 
-// Lowest and highest value at level 1.
+// Lowest and highest value at level 1. Those who only appear late in the campaign sit at the upper end.
 const REGULAR = {
-  maxHp: [56, 104], maxMp: [16, 46], atk: [8, 22], mag: [6, 23], def: [6, 15], res: [6, 14],
-  spd: [10, 13], mov: [3, 4], jmp: [1, 2], crit: [5, 12],
+  maxHp: [56, 120], maxMp: [16, 46], atk: [8, 24], mag: [6, 25], def: [6, 16], res: [6, 15],
+  spd: [10, 17], mov: [3, 4], jmp: [1, 2], crit: [5, 12],
 };
 const BOSS = {
-  maxHp: [96, 215], maxMp: [24, 96], atk: [12, 34], mag: [10, 32], def: [10, 17], res: [8, 18],
-  spd: [11, 15], mov: [3, 4], jmp: [1, 2], crit: [10, 18],
+  maxHp: [96, 290], maxMp: [24, 96], atk: [12, 34], mag: [10, 32], def: [10, 17], res: [8, 18],
+  spd: [11, 18], mov: [3, 4], jmp: [1, 2], crit: [10, 18],
 };
 
 const within = (value, [lowest, highest]) => value >= lowest && value <= highest;

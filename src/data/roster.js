@@ -803,7 +803,7 @@ export const ENEMY_ARCHETYPES = {
     name: 'Lion Templar',
     role: 'Oath-Bound Shield',
     spriteKey: 'lion_knight',
-    stats: { maxHp: 96, maxMp: 24, atk: 21, mag: 10, def: 15, res: 8, spd: 11, mov: 3, jmp: 1, crit: 6 },
+    stats: { maxHp: 112, maxMp: 24, atk: 24, mag: 10, def: 16, res: 10, spd: 15, mov: 3, jmp: 1, crit: 6 },
     basicSkill: 'basic_melee',
     skills: ['lions_guard'],
     passive: {
@@ -818,7 +818,7 @@ export const ENEMY_ARCHETYPES = {
     name: 'Mist Arcanist',
     role: 'Fog-Lantern Mage',
     spriteKey: 'mist_arcanist',
-    stats: { maxHp: 64, maxMp: 38, atk: 9, mag: 21, def: 7, res: 14, spd: 12, mov: 3, jmp: 1, crit: 8 },
+    stats: { maxHp: 80, maxMp: 38, atk: 9, mag: 23, def: 8, res: 15, spd: 16, mov: 3, jmp: 1, crit: 8 },
     basicSkill: 'basic_staff',
     skills: ['mist_shackle'],
     barks: ['Lose your way.', 'The mist remembers you.', 'Slowly, now. Slowly.'],
@@ -828,7 +828,7 @@ export const ENEMY_ARCHETYPES = {
     name: 'Synod Acolyte',
     role: 'Vigil Keeper',
     spriteKey: 'hooded_sage',
-    stats: { maxHp: 62, maxMp: 40, atk: 8, mag: 19, def: 7, res: 14, spd: 12, mov: 3, jmp: 1, crit: 5 },
+    stats: { maxHp: 78, maxMp: 40, atk: 8, mag: 20, def: 8, res: 15, spd: 15, mov: 3, jmp: 1, crit: 5 },
     basicSkill: 'basic_staff',
     skills: ['vesper_mend'],
     passive: {
@@ -853,7 +853,7 @@ export const ENEMY_ARCHETYPES = {
     name: 'Drowned Guard',
     role: 'Sentinel of the Deep',
     spriteKey: 'drowned_guard',
-    stats: { maxHp: 104, maxMp: 24, atk: 21, mag: 8, def: 12, res: 10, spd: 10, mov: 3, jmp: 1, crit: 5 },
+    stats: { maxHp: 120, maxMp: 24, atk: 24, mag: 8, def: 13, res: 12, spd: 14, mov: 3, jmp: 1, crit: 5 },
     basicSkill: 'basic_melee',
     skills: ['undertow'],
     barks: ['…still at my post…', 'Who opened the gate?', 'The water is patient.'],
@@ -863,7 +863,7 @@ export const ENEMY_ARCHETYPES = {
     name: 'Tide Sorceress',
     role: 'Voice of the Drowned Court',
     spriteKey: 'sorceress',
-    stats: { maxHp: 72, maxMp: 46, atk: 9, mag: 23, def: 7, res: 14, spd: 13, mov: 3, jmp: 1, crit: 9 },
+    stats: { maxHp: 88, maxMp: 46, atk: 9, mag: 25, def: 8, res: 15, spd: 17, mov: 3, jmp: 1, crit: 9 },
     basicSkill: 'basic_staff',
     skills: ['tidal_surge', 'deep_siphon'],
     barks: ['Come in, the water is lovely.', 'Every tide returns.', 'You look warm…'],
@@ -875,7 +875,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'Corsair Queen',
     spriteKey: 'smuggler',
     isBoss: true,
-    stats: { maxHp: 136, maxMp: 40, atk: 25, mag: 12, def: 11, res: 11, spd: 15, mov: 4, jmp: 2, crit: 16 },
+    stats: { maxHp: 150, maxMp: 40, atk: 25, mag: 12, def: 11, res: 11, spd: 17, mov: 4, jmp: 2, crit: 16 },
     basicSkill: 'basic_bow',
     skills: ['broadside', 'parting_shot'],
     passive: {
@@ -899,7 +899,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'Storm of the Gorge',
     spriteKey: 'storm_halberdier',
     isBoss: true,
-    stats: { maxHp: 168, maxMp: 40, atk: 28, mag: 12, def: 15, res: 10, spd: 13, mov: 3, jmp: 2, crit: 12 },
+    stats: { maxHp: 190, maxMp: 40, atk: 28, mag: 12, def: 15, res: 10, spd: 15, mov: 3, jmp: 2, crit: 12 },
     basicSkill: 'basic_lance',
     skills: ['thunder_thrust', 'stormbreak'],
     passive: {
@@ -922,7 +922,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'Keeper of the Great Orrery',
     spriteKey: 'arcanist',
     isBoss: true,
-    stats: { maxHp: 172, maxMp: 66, atk: 12, mag: 30, def: 11, res: 18, spd: 15, mov: 3, jmp: 1, crit: 12 },
+    stats: { maxHp: 215, maxMp: 66, atk: 12, mag: 30, def: 11, res: 18, spd: 18, mov: 3, jmp: 1, crit: 12 },
     basicSkill: 'basic_staff',
     skills: ['falling_stars', 'midnight_toll'],
     phases: [
@@ -940,7 +940,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'Last Knight of the Old Crown',
     spriteKey: 'lion_knight',
     isBoss: true,
-    stats: { maxHp: 205, maxMp: 46, atk: 31, mag: 18, def: 17, res: 13, spd: 14, mov: 3, jmp: 1, crit: 14 },
+    stats: { maxHp: 260, maxMp: 46, atk: 31, mag: 18, def: 17, res: 13, spd: 18, mov: 3, jmp: 1, crit: 14 },
     basicSkill: 'basic_melee',
     skills: ['oathkeepers_verdict', 'lion_standard'],
     passive: {
@@ -950,10 +950,11 @@ export const ENEMY_ARCHETYPES = {
     },
     phases: [
       {
-        hpBelow: 0.5,
+        hpBelow: 0.55,
         name: 'Three Hundred Winters',
-        line: 'I have stood here three hundred winters. I no longer know how to step aside.',
+        line: 'Furl the standard, my lions. What is left of this watch, I will stand alone.',
         stats: { atk: 5, spd: 3 },
+        skills: ['oathkeepers_verdict'],
       },
     ],
     barks: ['None shall pass.', 'I gave my word.', 'Well struck, falconer.'],
@@ -963,7 +964,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'The Drowned Queen',
     spriteKey: 'drowned_queen',
     isBoss: true,
-    stats: { maxHp: 215, maxMp: 96, atk: 16, mag: 32, def: 14, res: 18, spd: 15, mov: 3, jmp: 1, crit: 12 },
+    stats: { maxHp: 290, maxMp: 96, atk: 16, mag: 32, def: 14, res: 18, spd: 18, mov: 3, jmp: 1, crit: 12 },
     basicSkill: 'basic_staff',
     skills: ['sunken_bell', 'tidal_surge', 'deep_siphon'],
     phases: [

@@ -5,7 +5,7 @@
 //   g grass   s stone   w wood   ~ water   * shrine   o stepping stone in shallow water   .. open sky
 //   ^ v < >   stairs climbing north, south, west or east (the tile has the height of their foot)
 //   #         taken up by scenery, nobody can stand there
-// Neighbouring tiles connect when their heights differ by no more than a unit's JMP: 1 for most, 2 for the nimble.
+// Neighboring tiles connect when their heights differ by no more than a unit's JMP: 1 for most, 2 for the nimble.
 
 const MARKS = {
   g: { t: 'grass' },
@@ -89,7 +89,7 @@ export const BATTLE_MAPS = {
       lanterns: [
         { gx: 3, gz: 6, h: 2, ox: 0.38, oz: -0.38 },
         { gx: 8, gz: 6, h: 2, ox: -0.38, oz: -0.38 },
-        { gx: 6, gz: 2, h: 3, ox: 0.38, oz: 0.38 },
+        { gx: 6, gz: 2, h: 3, ox: -0.38, oz: 0.38 },
       ],
       banners: [
         { gx: 3, gz: 0, h: 3, ox: -0.3, oz: -0.36 },
@@ -129,6 +129,7 @@ export const BATTLE_MAPS = {
         { gx: 1, gz: 0, h: 5, ox: 0, oz: 0, s: 0.95 },
         { gx: 0, gz: 1, h: 5, ox: 0, oz: 0, s: 1.1 },
         { gx: 0, gz: 3, h: 5, ox: 0, oz: 0, s: 0.9 },
+        { gx: 9, gz: 7, h: 1, ox: 0.28, oz: -0.26, s: 0.8 },
       ],
       pillars: [
         { gx: 0, gz: 2, h: 5, ox: 0, oz: 0, s: 0.9, broken: true },
@@ -137,7 +138,7 @@ export const BATTLE_MAPS = {
       ],
       crates: [{ gx: 3, gz: 4, h: 2, ox: 0, oz: 0, s: 1.1 }],
       braziers: [
-        { gx: 4, gz: 4, h: 1, ox: 0.38, oz: 0.36 },
+        { gx: 4, gz: 4, h: 1, ox: 0.38, oz: -0.36 },
         { gx: 4, gz: 2, h: 2, ox: 0.36, oz: -0.36 },
         { gx: 8, gz: 2, h: 3, ox: 0.36, oz: -0.36 },
       ],
@@ -174,8 +175,8 @@ export const BATTLE_MAPS = {
       ],
       lanterns: [
         { gx: 3, gz: 1, h: 4, ox: -0.38, oz: 0.36 },
-        { gx: 7, gz: 1, h: 4, ox: 0.38, oz: 0.36 },
-        { gx: 2, gz: 6, h: 2, ox: 0.38, oz: 0.36 },
+        { gx: 7, gz: 1, h: 4, ox: 0.38, oz: -0.36 },
+        { gx: 2, gz: 6, h: 2, ox: 0.38, oz: -0.36 },
         { gx: 8, gz: 6, h: 2, ox: -0.38, oz: 0.36 },
       ],
       trees: [
@@ -214,8 +215,8 @@ export const BATTLE_MAPS = {
     props: {
       statue: { gx: 3.5, gz: 0, h: 3, kind: 'queen' },
       lanterns: [
-        { gx: 2, gz: 1, h: 3, ox: 0.38, oz: 0.38 },
-        { gx: 4, gz: 5, h: 2, ox: 0.38, oz: 0.38 },
+        { gx: 2, gz: 1, h: 3, ox: -0.38, oz: 0.38 },
+        { gx: 4, gz: 5, h: 2, ox: 0.38, oz: -0.38 },
         { gx: 3, gz: 7, h: 2, ox: -0.38, oz: -0.36 },
         { gx: 0, gz: 5, h: 3, ox: -0.36, oz: -0.36 },
       ],
@@ -225,7 +226,7 @@ export const BATTLE_MAPS = {
       ],
       pines: [{ gx: 7, gz: 4, h: 3, ox: 0.26, oz: -0.22, s: 0.85 }],
       pillars: [
-        { gx: 5, gz: 1, h: 3, ox: 0.3, oz: 0.3, s: 0.55, broken: true },
+        { gx: 5, gz: 1, h: 3, ox: 0.32, oz: -0.3, s: 0.55, broken: true },
         { gx: 3, gz: 5, h: 2, ox: -0.34, oz: 0.3, s: 0.5, broken: true },
       ],
     },
@@ -260,7 +261,7 @@ export const BATTLE_MAPS = {
         { gx: 1, gz: 6, h: 3, ox: 0, oz: 0, s: 1.1, broken: true },
         { gx: 10, gz: 6, h: 3, ox: 0, oz: 0, s: 1.1, broken: true },
         { gx: 3, gz: 1, h: 4, ox: -0.3, oz: 0.3, s: 0.6 },
-        { gx: 8, gz: 1, h: 4, ox: 0.3, oz: 0.3, s: 0.6 },
+        { gx: 8, gz: 1, h: 4, ox: 0.3, oz: -0.3, s: 0.6 },
       ],
       crystals: [
         { gx: 3, gz: 0, h: 4, ox: -0.3, oz: -0.3, s: 1 },
