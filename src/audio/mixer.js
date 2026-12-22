@@ -7,7 +7,7 @@ import { createRandom } from './synth.js';
 
 const GESTURES = ['pointerdown', 'pointerup', 'keydown'];
 const FADE = 0.015; // seconds: immediate to the ear, but without a click
-const FULL = 0.82; // level behind the compressor: even three heavy blows at once must not clip
+const FULL = 0.72; // level behind the compressor: even three heavy blows at once must not clip
 const HALL = 1.5; // seconds of echo behind the music
 const ROOM = 0.7; // and behind the effects
 
