@@ -1,7 +1,10 @@
 // Sunken Crowns — Open-World Sky-Archipelago Cities, NPCs, Shops, Quests, Secrets, World Events & Achievements
 
+import { CHAPTERS } from './chapters.js';
+import { CONTRACTS, getCityContracts } from './contracts.js';
 import { ITEMS } from './items.js';
-import { TRIAD_CARDS } from './triad.js';
+import { getAllTownsfolk } from './townsfolk.js';
+import { TRIAD_CARDS, TRIAD_CARD_ORDER, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS } from './triad.js';
 
 export const REPUTATION_RANKS = [
   { rank: 1, minRep: 0, title: 'Sky-Wanderer', perk: 'Begin your journey in Banaue Aerie.' },
@@ -264,6 +267,18 @@ export const WORLD_SHOPS = {
 // =========================================================================
 // MAIN STORY QUESTS & SIDE QUESTS
 // =========================================================================
+const BOSS_CONTRACTS = ['ctr_reyna', 'ctr_hadrik', 'ctr_endless_night', 'ctr_lion_oath'];
+const CAPTAINS = ['reyna_table', 'hadrik_table', 'aldric_table', 'ysolde_table'];
+const TOWNSFOLK_TO_MEET = 12;
+
+const countVeteranContracts = (camp) => CONTRACTS.filter((c) => camp.getContractRecord(c.id).veteranClears > 0).length;
+const countSecondSecrets = (camp) =>
+  WORLD_CITIES.flatMap((city) => city.extraSecrets).filter((s) => camp.world.discoveredSecrets.includes(s.id)).length;
+
+/**
+ * A quest with `startsWhen(camp)` enters the log by itself as soon as that holds; the others are given by the spot
+ * that carries their id as `questId`. `checkComplete(camp)` decides when an active quest pays its `rewards`.
+ */
 export const QUESTS = {
   // === MAIN STORY QUESTS ===
   mq_first_steps: {
@@ -322,6 +337,17 @@ export const QUESTS = {
     rewards: { gold: 320, rep: 120, shards: 4, card: 'tala_card' },
     startsWhen: (camp) => camp.completedChapters.includes(2),
     checkComplete: (camp) => camp.completedChapters.includes(3),
+  },
+  mq_drowned_crown: {
+    id: 'mq_drowned_crown',
+    kind: 'main',
+    title: 'The Crown Beneath the Shrine',
+    cityId: 'mist_hollow',
+    summary: 'The Sky-Queen has asked for a favor that she could ask of nobody else. Take the drowned stair beneath Mist-Hollow Shrine and bring Queen Ysolde home!',
+    objectiveText: 'Clear Chapter IV: The Drowned Crown in Mist-Hollow',
+    rewards: { gold: 500, rep: 150, shards: 5 },
+    startsWhen: (camp) => camp.isChapterUnlocked(7),
+    checkComplete: (camp) => camp.completedChapters.includes(7),
   },
 
   // === SIDE QUESTS (Exploration, Rivals, Secret Merchants & Collectibles!) ===
@@ -401,6 +427,138 @@ export const QUESTS = {
     rewards: { gold: 600, rep: 180, shards: 6, card: 'first_falconer_card' },
     startsWhen: (camp) => camp.world.currentCityId === 'mist_hollow',
     checkComplete: (camp) => camp.completedChapters.includes(6),
+  },
+  sq_runaway_kite: {
+    id: 'sq_runaway_kite',
+    kind: 'side',
+    title: 'The Runaway Kite',
+    cityId: 'banaue_aerie',
+    summary: 'Old Tomas’s granddaughter has lost her red kite, and the wind was blowing toward the falls. Search the edge of the meadow in Banaue before the next gust does!',
+    objectiveText: 'Find the red kite near the waterfall in Banaue Aerie',
+    rewards: { gold: 60, rep: 20, item: 'wind_bell_charm' },
+    checkComplete: (camp) => camp.world.discoveredSecrets.includes('secret_runaway_kite'),
+  },
+  sq_names_on_the_wind: {
+    id: 'sq_names_on_the_wind',
+    kind: 'side',
+    title: 'Names on the Wind',
+    cityId: 'banaue_aerie',
+    summary: 'A falconer knows her birds by name, and Elder Mateo thinks that she should know her neighbors, too. Stop for a chat with the people you meet along the way!',
+    objectiveText: `Chat with ${TOWNSFOLK_TO_MEET} different townspeople`,
+    rewards: { gold: 160, rep: 50, card: 'cloud_koi' },
+    startsWhen: (camp) => camp.world.townsfolkMet.length > 0,
+    checkComplete: (camp) => camp.world.townsfolkMet.length >= TOWNSFOLK_TO_MEET,
+  },
+  sq_first_contract: {
+    id: 'sq_first_contract',
+    kind: 'side',
+    title: 'Ink on the Bounty Board',
+    cityId: 'banaue_aerie',
+    summary: 'A Bounty Board stands in every city, and the ink on its notices is still wet. Pick a contract you like, choose your company and come back with good news!',
+    objectiveText: 'Clear any contract from a Bounty Board',
+    rewards: { gold: 110, rep: 30, shards: 1 },
+    startsWhen: (camp) => CONTRACTS.some((c) => camp.isContractUnlocked(c.id)),
+    checkComplete: (camp) => camp.getClearedContractCount() > 0,
+  },
+  sq_harbor_ledger: {
+    id: 'sq_harbor_ledger',
+    kind: 'side',
+    title: 'Clean Docks, Clear Ledger',
+    cityId: 'port_solis',
+    summary: 'The harbor master of Port Solis keeps a ledger of unpaid trouble, and you have just made her smile for the first time in years. Clear the rest of her board so that she can close the book!',
+    objectiveText: 'Clear every contract in Port Solis',
+    rewards: { gold: 280, rep: 70, shards: 2, card: 'harbor_lighthouse' },
+    startsWhen: (camp) => camp.isContractCleared('ctr_dock_smugglers'),
+    checkComplete: (camp) => getCityContracts('port_solis').every((c) => camp.isContractCleared(c.id)),
+  },
+  sq_veteran_ink: {
+    id: 'sq_veteran_ink',
+    kind: 'side',
+    title: 'Twice as Stubborn',
+    cityId: 'banaue_aerie',
+    summary: 'Some trouble comes back, and brings its older brothers. Veteran contracts are harder than the first time around, and pay for every bruise. Show the boards that Banaue does not tire!',
+    objectiveText: 'Clear any contract as a veteran contract',
+    rewards: { gold: 300, rep: 80, shards: 3 },
+    startsWhen: (camp) => camp.getClearedContractCount() >= 3,
+    checkComplete: (camp) => countVeteranContracts(camp) > 0,
+  },
+  sq_rens_masterpiece: {
+    id: 'sq_rens_masterpiece',
+    kind: 'side',
+    title: 'Ren’s Proving Steel',
+    cityId: 'port_solis',
+    summary: 'Master Forger Ren says that one good blade is luck, and three are a craft. Bring gold and Sky-Shards to any anvil and reinforce three different pieces of gear!',
+    objectiveText: 'Reinforce 3 different weapons or armors to +2',
+    rewards: { gold: 220, rep: 60, shards: 3 },
+    checkComplete: (camp) => Object.values(camp.world.itemUpgrades).filter((lvl) => lvl >= 2).length >= 3,
+  },
+  sq_second_look: {
+    id: 'sq_second_look',
+    kind: 'side',
+    title: 'Off the Painted Path',
+    cityId: 'banaue_aerie',
+    summary: 'Every city keeps a second secret where nobody bothers to look: at the edge of the falls, behind the forge, under the last stone of a cairn. You have found one. Find them all!',
+    objectiveText: 'Find the second secret in all five cities',
+    rewards: { gold: 350, rep: 90, shards: 4, card: 'lion_templar' },
+    startsWhen: (camp) => countSecondSecrets(camp) > 0,
+    checkComplete: (camp) => countSecondSecrets(camp) >= WORLD_CITIES.length,
+  },
+  sq_endless_night: {
+    id: 'sq_endless_night',
+    kind: 'side',
+    title: 'The Night That Would Not End',
+    cityId: 'observatory_quarter',
+    summary: 'The great orrery stands still, and the stars above the Observatory stand with it. Find out who is holding midnight in place, and give the city its morning back!',
+    objectiveText: 'Clear the contract “The Endless Night” in the Observatory Quarter',
+    rewards: { gold: 260, rep: 70, shards: 2, item: 'dawnsinger_crozier' },
+    startsWhen: (camp) => camp.isContractUnlocked('ctr_endless_night'),
+    checkComplete: (camp) => camp.isContractCleared('ctr_endless_night'),
+  },
+  sq_four_banners: {
+    id: 'sq_four_banners',
+    kind: 'side',
+    title: 'Four Names in Red Ink',
+    cityId: 'watchtower_outpost',
+    summary: 'Four notices are written in red ink: a corsair queen, a warlord, a sleepless magister and a knight who will not sit down. One has met you already. Pay a visit to the others!',
+    objectiveText: 'Defeat Reyna, Hadrik, Orsolo and Aldric in their contracts',
+    rewards: { gold: 480, rep: 120, shards: 4, card: 'haribon_matriarch' },
+    startsWhen: (camp) => BOSS_CONTRACTS.some((id) => camp.isContractCleared(id)),
+    checkComplete: (camp) => BOSS_CONTRACTS.every((id) => camp.isContractCleared(id)),
+  },
+  sq_captains_table: {
+    id: 'sq_captains_table',
+    kind: 'side',
+    title: 'Old Foes, New Hands',
+    cityId: 'port_solis',
+    summary: 'A beaten captain makes fine company. Reyna, Hadrik, Aldric and Ysolde each keep a chair free for you, and each of them plays by a house rule of their own.',
+    objectiveText: 'Beat Reyna, Hadrik, Aldric and Ysolde at Triad',
+    rewards: { gold: 420, rep: 130, shards: 3 },
+    startsWhen: (camp) => TRIAD_CHALLENGERS.some((c) => CAPTAINS.includes(c.id) && c.isUnlocked(camp)),
+    checkComplete: (camp) => CAPTAINS.every((id) => camp.triad.beatenChallengers.includes(id)),
+  },
+  sq_lantern_feast: {
+    id: 'sq_lantern_feast',
+    kind: 'side',
+    title: 'The Feast of Lanterns',
+    cityId: 'banaue_aerie',
+    summary: 'Banaue has lit every lantern it owns, and the whole archipelago is coming to supper. Take your seat under the wind-bells and win the Sunken Crown Championship!',
+    objectiveText: 'Win the Sunken Crown Championship in Banaue Aerie',
+    rewards: { gold: 600, rep: 180, shards: 4 },
+    startsWhen: (camp) => camp.completedChapters.includes(7),
+    checkComplete: (camp) => camp.world.tournamentsWon.includes('sunken_crown_championship'),
+  },
+  sq_every_notice: {
+    id: 'sq_every_notice',
+    kind: 'side',
+    title: 'No Notice Left Unanswered',
+    cityId: 'banaue_aerie',
+    summary: 'The Bounty Boards are almost empty, and the clerks have begun to worry about their jobs. Finish every last bounty and contract in the archipelago!',
+    objectiveText: 'Clear every bounty and every contract',
+    rewards: { gold: 700, rep: 160, shards: 4, item: 'bounty_hunters_badge' },
+    startsWhen: (camp) => camp.getClearedContractCount() >= 6,
+    checkComplete: (camp) =>
+      CHAPTERS.every((c) => !c.isBounty || camp.completedChapters.includes(c.id)) &&
+      CONTRACTS.every((c) => camp.isContractCleared(c.id)),
   },
 };
 
@@ -486,6 +644,7 @@ export const WORLD_CITIES = [
         x: 24,
         y: 74,
         challengerId: 'tomas_fisher',
+        questId: 'sq_runaway_kite',
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('tomas_fisher')) {
             return '“Humble 5-card starter deck, eh? Play an old fisherman first—higher touching numbers flip cards! Win, and take one of mine.”';
@@ -673,6 +832,7 @@ export const WORLD_CITIES = [
         shopId: 'solis_foundry',
         name: 'Solis Foundry',
         role: 'Gear & +3 Anvil',
+        questId: 'sq_rens_masterpiece',
         x: 65.5,
         y: 57.5,
       },
@@ -1172,6 +1332,27 @@ export const WORLD_EVENTS = [
     desc: 'Observatory Triad victories award +40% Gold & +1 Sky-Shard!',
     bonusType: 'all_boost',
   },
+  {
+    id: 'evt_solis_payday',
+    cityId: 'port_solis',
+    title: 'Guild Payday in Port Solis',
+    desc: 'Contracts from the Port Solis Bounty Board pay +50% Gold!',
+    bonusType: 'contract_boost',
+  },
+  {
+    id: 'evt_watchtower_muster',
+    cityId: 'watchtower_outpost',
+    title: 'Grand Muster at Weeping Watchtower',
+    desc: 'Contracts from the Watchtower Bounty Board pay +50% Gold!',
+    bonusType: 'contract_boost',
+  },
+  {
+    id: 'evt_mist_lanterns',
+    cityId: 'mist_hollow',
+    title: 'Lantern Night in Mist-Hollow',
+    desc: 'Mist-Hollow Triad victories award +40% Gold & +1 Sky-Shard!',
+    bonusType: 'all_boost',
+  },
 ];
 
 // =========================================================================
@@ -1213,10 +1394,10 @@ export const ACHIEVEMENTS = [
   {
     id: 'ach_full_album',
     name: 'Complete Sky-Album',
-    desc: 'Discover all 30 unique Aerie Triad cards!',
+    desc: `Discover all ${TRIAD_CARD_ORDER.length} unique Aerie Triad cards!`,
     rewardText: '+500 G · +100 Rep · +4 Shards',
     rewards: { gold: 500, rep: 100, shards: 4 },
-    check: (camp) => camp.getUniqueTriadCardCount() >= 30,
+    check: (camp) => camp.getUniqueTriadCardCount() >= TRIAD_CARD_ORDER.length,
   },
   {
     id: 'ach_pack_ripper',
@@ -1323,5 +1504,95 @@ export const ACHIEVEMENTS = [
     rewardText: '+250 G · +70 Rep · +2 Shards',
     rewards: { gold: 250, rep: 70, shards: 2 },
     check: (camp) => (camp.unlockedHeroes || []).length >= 6,
+  },
+  {
+    id: 'ach_contract_regular',
+    name: 'Regular at the Board',
+    desc: 'Clear 5 different contracts from the Bounty Boards.',
+    rewardText: '+150 G · +40 Rep · +1 Shard',
+    rewards: { gold: 150, rep: 40, shards: 1 },
+    check: (camp) => camp.getClearedContractCount() >= 5,
+  },
+  {
+    id: 'ach_contract_veteran',
+    name: 'Scars and Stories',
+    desc: 'Clear 3 different veteran contracts.',
+    rewardText: '+260 G · +70 Rep · +3 Shards',
+    rewards: { gold: 260, rep: 70, shards: 3 },
+    check: (camp) => countVeteranContracts(camp) >= 3,
+  },
+  {
+    id: 'ach_contract_swift',
+    name: 'Home Before Supper',
+    desc: 'Clear a contract within 12 hero turns.',
+    rewardText: '+120 G · +30 Rep · +1 Shard',
+    rewards: { gold: 120, rep: 30, shards: 1 },
+    check: (camp) => CONTRACTS.some(({ id }) => (camp.getContractRecord(id).bestTurns ?? Infinity) <= 12),
+  },
+  {
+    id: 'ach_all_townsfolk',
+    name: 'A Friend in Every Port',
+    desc: `Chat with all ${getAllTownsfolk().length} townspeople of the archipelago.`,
+    rewardText: '+200 G · +60 Rep · +2 Shards',
+    rewards: { gold: 200, rep: 60, shards: 2 },
+    check: (camp) => camp.world.townsfolkMet.length >= getAllTownsfolk().length,
+  },
+  {
+    id: 'ach_all_secrets',
+    name: 'No Stone Unturned',
+    desc: 'Find every hidden secret on every island.',
+    rewardText: '+300 G · +80 Rep · +3 Shards',
+    rewards: { gold: 300, rep: 80, shards: 3 },
+    check: (camp) =>
+      WORLD_CITIES.every((city) => camp.getCitySecrets(city.id).every((s) => camp.world.discoveredSecrets.includes(s.id))),
+  },
+  {
+    id: 'ach_max_level',
+    name: 'As High as Wings Go',
+    desc: 'Raise a hero to the highest level.',
+    rewardText: '+250 G · +60 Rep · +2 Shards',
+    rewards: { gold: 250, rep: 60, shards: 2 },
+    check: (camp) => camp.unlockedHeroes.some((id) => camp.isMaxLevel(id)),
+  },
+  {
+    id: 'ach_epic_outfit',
+    name: 'Dressed for a Legend',
+    desc: 'Let one hero wear an epic weapon, epic armor and an epic accessory.',
+    rewardText: '+220 G · +60 Rep · +2 Shards',
+    rewards: { gold: 220, rep: 60, shards: 2 },
+    check: (camp) =>
+      camp.unlockedHeroes.some((id) => Object.values(camp.heroes[id].equip).every((item) => ITEMS[item]?.rarity === 'epic')),
+  },
+  {
+    id: 'ach_frequent_flyer',
+    name: 'Frequent Flyer',
+    desc: 'Take the airship from city to city 20 times.',
+    rewardText: '+120 G · +30 Rep',
+    rewards: { gold: 120, rep: 30 },
+    check: (camp) => camp.world.travelCount >= 20,
+  },
+  {
+    id: 'ach_all_challengers',
+    name: 'Master of Every Table',
+    desc: `Beat all ${TRIAD_CHALLENGERS.length} Triad challengers of the archipelago.`,
+    rewardText: '+500 G · +120 Rep · +4 Shards',
+    rewards: { gold: 500, rep: 120, shards: 4 },
+    check: (camp) => TRIAD_CHALLENGERS.every((c) => camp.triad.beatenChallengers.includes(c.id)),
+  },
+  {
+    id: 'ach_all_cups',
+    name: 'A Full Trophy Shelf',
+    desc: `Win all ${TRIAD_TOURNAMENTS.length} Triad tournaments.`,
+    rewardText: '+400 G · +100 Rep · +4 Shards',
+    rewards: { gold: 400, rep: 100, shards: 4 },
+    check: (camp) => TRIAD_TOURNAMENTS.every((t) => camp.world.tournamentsWon.includes(t.id)),
+  },
+  {
+    id: 'ach_drowned_crown',
+    name: 'The Other Half of the Sky',
+    desc: 'Bring Queen Ysolde home in Chapter IV.',
+    rewardText: '+400 G · +120 Rep · +4 Shards',
+    rewards: { gold: 400, rep: 120, shards: 4 },
+    check: (camp) => camp.completedChapters.includes(7),
   },
 ];
