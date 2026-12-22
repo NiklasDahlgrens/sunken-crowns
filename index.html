@@ -140,31 +140,40 @@
        BATTLE HUD
        ===================================================================== -->
   <section id="battle-hud" aria-label="Battle HUD">
-    <!-- Top-Left: Chapter & Utility Controls -->
+    <!-- Top-Left: Battle, Objective & Controls -->
     <div class="hud-top-left">
       <div class="chapter-pill">
-        <div id="hud-chapter-badge">CHAPTER I · Bridge of the Sunken Anchor</div>
-        <div id="hud-objective">Defeat Captain Varo and the Imperial Bridge Garrison</div>
+        <div class="cp-head">
+          <span id="hud-chapter-badge"></span>
+          <span id="hud-contract-marks"></span>
+        </div>
+        <div id="hud-objective"></div>
+        <div id="hud-turn-count" hidden></div>
       </div>
-      <div class="hud-mini-controls">
-        <button id="btn-camp" class="hud-pill-btn" title="Return to City & Open World">🗺 World</button>
-        <button id="btn-rot-l" class="hud-pill-btn" title="Rotate Camera Left (Q)">↶ Q</button>
-        <button id="btn-rot-r" class="hud-pill-btn" title="Rotate Camera Right (E)">↷ E</button>
-        <button id="btn-danger" class="hud-pill-btn" title="Toggle Enemy Danger Zone (T)">⚠ Threat</button>
-        <button id="btn-speed" class="hud-pill-btn" title="Toggle Battle Speed 1× / 2× (F)">⏩ 1×</button>
+      <div class="hud-mini-controls" role="toolbar" aria-label="Battle Controls">
+        <button id="btn-camp" class="hud-pill-btn" title="Leave the battle for the open world">🗺 World</button>
+        <button id="btn-rot-l" class="hud-pill-btn" title="Turn the view to the left" aria-label="Turn left">↶ <kbd>Q</kbd></button>
+        <button id="btn-rot-r" class="hud-pill-btn" title="Turn the view to the right" aria-label="Turn right">↷ <kbd>E</kbd></button>
+        <button id="btn-danger" class="hud-pill-btn" title="Show every tile your foes can strike">⚠ Threat <kbd>T</kbd></button>
+        <button id="btn-speed" class="hud-pill-btn" title="Change the battle speed">⏩ <span id="hud-speed"></span> <kbd>F</kbd></button>
         <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
         <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
       </div>
+      <div class="hud-key-hint"><kbd>WASD</kbd> slide the view · <kbd>C</kbd> back to the hero</div>
     </div>
 
     <!-- Top-Center: CT Speed Turn Timeline -->
     <div id="turn-strip" aria-label="Turn Order Timeline"></div>
 
-    <!-- Top-Right: Art Style Switcher & Lab -->
+    <!-- Top-Right: Art Style, Restart, Settings & Boss HP -->
     <div class="hud-top-right">
-      <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style">⚜ Hybrid HD-2D</button>
-      <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
-      <button id="btn-reset" class="hud-pill-btn" title="Restart Current Battle">↺ Restart</button>
+      <div class="hud-options">
+        <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style"></button>
+        <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
+        <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
+        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
+      </div>
+      <div id="boss-bars"></div>
     </div>
 
     <!-- Collapsible Art Style Lab Drawer -->
@@ -179,12 +188,7 @@
       </div>
       <div>
         <div class="lab-section-title">Lighting Mood</div>
-        <div class="lab-btn-row four">
-          <button class="lab-btn active" data-light="day">Sunlit Day</button>
-          <button class="lab-btn" data-light="golden">Golden Dusk</button>
-          <button class="lab-btn" data-light="dawn">Crisp Dawn</button>
-          <button class="lab-btn" data-light="storybook">Storybook</button>
-        </div>
+        <div id="lab-lights" class="lab-btn-row four"></div>
       </div>
       <div>
         <div class="lab-section-title">Sprite Scale</div>
@@ -216,6 +220,9 @@
       <div id="skill-info-bar"></div>
       <div id="action-buttons"></div>
     </div>
+
+    <!-- Boss Phase Announcement -->
+    <div id="phase-banner" role="status"></div>
 
     <!-- Floating Hover Combat Forecast -->
     <div id="forecast-tip"></div>
