@@ -112,7 +112,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
 }
 
 async function openPage({ send, listeners, width, height }) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
 
@@ -137,6 +137,7 @@ async function openPage({ send, listeners, width, height }) {
     }
   });
   await Promise.all([call('Page.enable'), call('Runtime.enable'), call('Network.enable')]);
+  await call('Emulation.setFocusEmulationEnabled', { enabled: true });
   await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
   const page = {
@@ -209,6 +210,7 @@ async function openPage({ send, listeners, width, height }) {
       await page.keyDown(key);
       await page.keyUp(key);
     },
+    close: () => send('Target.closeTarget', { targetId }),
   };
   return page;
 }
