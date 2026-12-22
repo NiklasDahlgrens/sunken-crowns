@@ -1727,8 +1727,17 @@ export class CityWalkEngine {
       this.drawSign(plate, target.x * this.unitX - plate.w / 2, this.getLabelTop(target, plate));
       return;
     }
+    const x = (sign.left + sign.right - plate.w) / 2;
     const y = sign.top > home.top ? sign.top : sign.bottom - plate.h; // a lit plate is higher and grows into free space
-    this.drawSign(plate, (sign.left + sign.right - plate.w) / 2, y);
+    this.ctx.globalAlpha = 1 - 0.75 * this.getShareOverTala(x, y, plate);
+    this.drawSign(plate, x, y);
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** From 0, clear of Tala, to 1, right across her: she shines through the signs she walks behind. */
+  getShareOverTala(x, y, { w, h }) {
+    const { left, right, top, bottom } = this.player.body;
+    return clamp(Math.min(x + w - left, right - x, y + h - top, bottom - y) / 16, 0, 1);
   }
 
   /** Where a label starts that hangs above someone's head without hiding Tala's. */
