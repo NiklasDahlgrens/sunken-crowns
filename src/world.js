@@ -92,6 +92,22 @@ export class DioramaWorld {
     return !!(c && c.t !== 'water' && !c.blocked);
   }
 
+  /** Where a unit stands on a tile. */
+  standPosition(gx, gz) {
+    const cell = this.getCell(gx, gz);
+    const position = this.gridToWorld(gx, gz, cell ? cell.h : 1);
+    if (cell?.stair) position.y += 0.2;
+    return position;
+  }
+
+  /** The tile under a raycaster's ray, as { gx, gz }, or null. */
+  pickTile(raycaster) {
+    const hit = raycaster.intersectObjects(this.pickableMeshes, false)[0];
+    if (!hit) return null;
+    const { gx, gz } = hit.object.userData;
+    return { gx, gz };
+  }
+
   getTerrainInfo(gx, gz) {
     const c = this.getCell(gx, gz);
     if (!c) return { label: 'Void', bonus: '' };

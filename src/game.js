@@ -1,85 +1,23 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { createTextures } from './textures.js';
-import { loadAllSpriteBanks } from './sprites.js';
-import { InkOutlinePass } from './inkPass.js';
-import { DioramaWorld } from './world.js';
-import { sfx } from './sfx.js';
-import { HERO_DEFS, ENEMY_ARCHETYPES, SKILLS } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, getBounty } from './data/bounties.js';
+import { SKILLS } from './data/roster.js';
+import { planEnemyTurn } from './battle/ai.js';
+import { BattleEffects } from './battle/effects.js';
+import { TileOverlays } from './battle/overlays.js';
+import * as rules from './battle/rules.js';
+import { Timeline } from './battle/timeline.js';
+import { UnitView } from './battle/unitView.js';
+import { LIGHTING_PRESETS } from './lighting.js';
+import { music } from './music.js';
+import { settings } from './settings.js';
+import { sfx } from './sfx.js';
+import { loadAllSpriteBanks } from './sprites.js';
+import { Stage } from './stage.js';
 import { CampaignState } from './state.js';
+import { createTextures } from './textures.js';
 import { GameUI } from './ui.js';
-
-function makeSkyTexture(topHex, midHex, botHex, cloudRgba) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, topHex);
-  g.addColorStop(0.5, midHex);
-  g.addColorStop(1, botHex);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-
-  const sunGlow = ctx.createRadialGradient(430, 60, 10, 430, 60, 320);
-  sunGlow.addColorStop(0, 'rgba(255, 252, 224, 0.36)');
-  sunGlow.addColorStop(0.5, 'rgba(255, 246, 206, 0.12)');
-  sunGlow.addColorStop(1, 'rgba(255, 246, 206, 0)');
-  ctx.fillStyle = sunGlow;
-  ctx.fillRect(0, 0, 512, 512);
-
-  [
-    [60, 460, 140, 70], [160, 490, 120, 60], [450, 460, 150, 75],
-    [370, 495, 110, 55], [40, 170, 95, 45], [475, 230, 95, 45],
-  ].forEach(([x, y, rx, ry]) => {
-    const cg = ctx.createRadialGradient(x, y - 10, 8, x, y, rx);
-    cg.addColorStop(0, cloudRgba);
-    cg.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-const LIGHTING_PRESETS = {
-  storybook: {
-    skyStops: ['#477eb8', '#9ec9e8', '#f5e8cc', 'rgba(255, 248, 232, 0.82)'],
-    sunColor: 0xffe4ad, sunIntensity: 2.35, sunPos: [12, 13, 5],
-    fillColor: 0x82a4e8, fillIntensity: 0.42,
-    hemiSky: 0xd6e6ff, hemiGround: 0x5c4430, hemiIntensity: 0.56,
-    spriteTint: 0xfffaf0, bloomStrength: 0.2,
-  },
-  day: {
-    skyStops: ['#3592de', '#6dbff5', '#cbeeff', 'rgba(255, 255, 255, 0.78)'],
-    sunColor: 0xfff0c4, sunIntensity: 2.3, sunPos: [10, 16, 6],
-    fillColor: 0x6cb5ff, fillIntensity: 0.34,
-    hemiSky: 0xaadfff, hemiGround: 0x5c4634, hemiIntensity: 0.56,
-    spriteTint: 0xffffff, bloomStrength: 0.22,
-  },
-  golden: {
-    skyStops: ['#3d639e', '#c97f5c', '#ffd48a', 'rgba(255, 236, 198, 0.75)'],
-    sunColor: 0xffbc5e, sunIntensity: 2.6, sunPos: [14, 10, 4],
-    fillColor: 0x8294de, fillIntensity: 0.34,
-    hemiSky: 0xffd096, hemiGround: 0x4f3636, hemiIntensity: 0.52,
-    spriteTint: 0xfff0db, bloomStrength: 0.26,
-  },
-  dawn: {
-    skyStops: ['#385898', '#7aa4de', '#f2dfd4', 'rgba(255, 244, 236, 0.74)'],
-    sunColor: 0xffe2ea, sunIntensity: 2.15, sunPos: [-9, 14, 8],
-    fillColor: 0x9ac6ff, fillIntensity: 0.4,
-    hemiSky: 0xcce4ff, hemiGround: 0x504c68, hemiIntensity: 0.62,
-    spriteTint: 0xf4f7ff, bloomStrength: 0.22,
-  },
-};
+import { DioramaWorld } from './world.js';
 
 const FULL_COMPANY = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
 
@@ -105,94 +43,20 @@ const PREVIEW_ROUTES = {
 
 export class SunkenCrownsGame {
   constructor() {
-    this.container = document.getElementById('viewport');
-    this.floatLayer = document.getElementById('float-layer');
-
-    // Campaign & Progression State
     this.campaign = new CampaignState();
     this.screen = 'title'; // 'title' | 'camp' | 'battle'
-    this.encounter = null; // { kind: 'chapter' | 'bounty', def, party, veteran }
-    this.activeChapter = CHAPTERS[0]; // definition of the battle on screen (chapter or bounty)
-    this.playerTurns = 0;
-    this.battleSessionId = 0;
 
-    // WebGL Renderer
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
-    this.container.appendChild(this.renderer.domElement);
-
-    // Scene & Orthographic Isometric Camera
-    this.scene = new THREE.Scene();
-    this.frustumSize = 10.4;
-    this.zoom = 1.02;
-    this.targetZoom = 1.02;
-    const aspect = window.innerWidth / window.innerHeight;
-    this.camera = new THREE.OrthographicCamera(
-      (-this.frustumSize * aspect) / 2,
-      (this.frustumSize * aspect) / 2,
-      this.frustumSize / 2,
-      -this.frustumSize / 2,
-      0.1,
-      100
-    );
-
-    this.cameraYaw = Math.PI * 0.25;
-    this.targetYaw = Math.PI * 0.25;
-    this.cameraDist = 22;
-    this.cameraPitch = 0.58;
-    this.cameraTarget = new THREE.Vector3(0, 0.95, 0);
-    this.targetFocus = new THREE.Vector3(0, 0.95, 0);
-    this.shakeTime = 0;
-    this.shakeIntensity = 0;
-    this.updateCameraTransform();
-
-    // Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xaadfff, 0x5c4634, 0.56);
-    this.scene.add(this.hemiLight);
-
-    this.sunLight = new THREE.DirectionalLight(0xfff0c4, 2.3);
-    this.sunLight.position.set(10, 16, 6);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 42;
-    const sBounds = 8.8;
-    this.sunLight.shadow.camera.left = -sBounds;
-    this.sunLight.shadow.camera.right = sBounds;
-    this.sunLight.shadow.camera.top = sBounds;
-    this.sunLight.shadow.camera.bottom = -sBounds;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.04;
-    this.scene.add(this.sunLight);
-
-    this.fillLight = new THREE.DirectionalLight(0x6cb5ff, 0.34);
-    this.fillLight.position.set(-10, 8, -8);
-    this.scene.add(this.fillLight);
-
-    this.spellLight = new THREE.PointLight(0x66f4ff, 0, 5.8, 1.5);
-    this.scene.add(this.spellLight);
-
-    this.skyTextures = {};
-    for (const [key, p] of Object.entries(LIGHTING_PRESETS)) {
-      this.skyTextures[key] = makeSkyTexture(...p.skyStops);
-    }
-
-    // Core Groups
+    this.stage = new Stage(document.getElementById('viewport'));
+    this.timeline = new Timeline();
     this.textures = createTextures();
-    this.spriteBanks = null;
-    this.spriteBank = null;
-    this.world = null;
-
-    this.overlayGroup = new THREE.Group();
-    this.scene.add(this.overlayGroup);
-    this.tileOverlays = [];
-
+    this.effects = new BattleEffects({
+      stage: this.stage,
+      textures: this.textures,
+      timeline: this.timeline,
+      floatLayer: document.getElementById('float-layer'),
+    });
+    this.overlays = new TileOverlays(this.stage.scene);
+    this.unitsGroup = new THREE.Group();
     this.cursorMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.96, 0.96),
       new THREE.MeshBasicMaterial({
@@ -204,16 +68,12 @@ export class SunkenCrownsGame {
     );
     this.cursorMesh.rotation.x = -Math.PI / 2;
     this.cursorMesh.visible = false;
-    this.scene.add(this.cursorMesh);
+    this.stage.scene.add(this.unitsGroup, this.cursorMesh);
 
-    this.unitsGroup = new THREE.Group();
-    this.scene.add(this.unitsGroup);
-    this.vfxGroup = new THREE.Group();
-    this.scene.add(this.vfxGroup);
-    this.vfxList = [];
-    this.units = [];
+    this.spriteBanks = null; // art mode -> sprite bank
+    this.spriteBank = null;
+    this.world = null;
 
-    // Art Style Config
     this.styleConfig = {
       artMode: 'hybrid',
       lighting: 'day',
@@ -224,33 +84,17 @@ export class SunkenCrownsGame {
       inkOutlines: true,
     };
 
-    // Post-processing Composer
-    const dpr = Math.min(window.devicePixelRatio, 2);
-    this.composer = new EffectComposer(this.renderer);
-    this.inkPass = new InkOutlinePass(
-      this.scene,
-      this.camera,
-      [this.unitsGroup, this.overlayGroup, this.cursorMesh, this.vfxGroup],
-      Math.floor(window.innerWidth * dpr),
-      Math.floor(window.innerHeight * dpr)
-    );
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.22,
-      0.44,
-      0.92
-    );
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.inkPass);
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(this.outputPass);
-
-    // Battle State
+    // Battle state
+    this.encounter = null; // { kind: 'chapter' | 'bounty', def, party, veteran }
+    this.activeChapter = CHAPTERS[0]; // definition of the battle on screen (chapter or bounty)
+    this.battleSessionId = 0; // changes whenever a battle starts or is left; UI callbacks compare it
+    this.units = [];
+    this.playerTurns = 0;
     this.activeUnit = null;
     this.inspectedUnit = null;
     this.commandMode = 'move'; // 'move' | 'skill'
     this.selectedSkillId = null;
-    this.moveSnapshot = null; // enables Undo Move!
+    this.moveSnapshot = null; // where the active hero stood before moving, for Undo
     this.reachableMap = new Map();
     this.skillTargetSet = new Set();
     this.hoveredTile = null;
@@ -258,29 +102,36 @@ export class SunkenCrownsGame {
     this.battleEnded = false;
     this.dialogueActive = false;
 
-    // Input
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
-    this.keys = new Set();
-    this.clock = new THREE.Clock();
     this.elapsed = 0;
+    this.lastFrameAt = 0;
+
+    this.timeline.speed = settings.get('battleSpeed');
+    settings.onChange((key, value) => {
+      if (key === 'battleSpeed') this.timeline.speed = value;
+    });
 
     this.ui = new GameUI(this);
     this.bindInputEvents();
     this.initAsync();
   }
 
+  get inkPass() {
+    return this.stage.inkPass;
+  }
+
   async initAsync() {
     this.spriteBanks = await loadAllSpriteBanks();
     this.spriteBank = this.spriteBanks[this.styleConfig.artMode];
-    // Load Chapter 1 diorama cleanly as the live animated Title Screen backdrop!
-    this.loadMap(CHAPTERS[0].map);
+    this.loadMap(CHAPTERS[0].map); // the title screen floats over the first battlefield
     this.applyArtMode(this.styleConfig.artMode, true);
     const params = new URLSearchParams(window.location.search);
     if (!this.openPreview(params.get('preview'), params)) {
       this.ui.showTitle();
+      music.play('title');
     }
-    this.animate();
+    requestAnimationFrame((now) => this.animate(now));
   }
 
   openPreview(route, params) {
@@ -305,30 +156,27 @@ export class SunkenCrownsGame {
   }
 
   // =========================================================================
-  // MAP LOADING & CHAPTER DEPLOYMENT
+  // SCREENS & ENCOUNTERS
   // =========================================================================
   loadMap(mapDef) {
-    if (this.world) {
-      this.world.dispose();
-      this.world = null;
+    if (this.world?.mapDef !== mapDef) {
+      this.world?.dispose();
+      this.world = new DioramaWorld(this.stage.scene, this.textures, mapDef);
+      this.stage.setUnoutlinedGroups([
+        this.unitsGroup,
+        this.overlays.group,
+        this.cursorMesh,
+        this.effects.group,
+        ...this.world.getNonTerrainGroups(),
+      ]);
     }
-    this.world = new DioramaWorld(this.scene, this.textures, mapDef);
-    this.world.foliageGroup.visible = this.styleConfig.artMode === 'uo';
-    this.world.cloudGroup.visible = this.styleConfig.atmosphere;
-    this.world.sunbeams.visible = this.styleConfig.atmosphere;
-    this.world.dustGroup.visible = this.styleConfig.atmosphere;
-    this.inkPass.nonTerrainGroups = [
-      this.unitsGroup,
-      this.overlayGroup,
-      this.cursorMesh,
-      this.vfxGroup,
-      ...this.world.getNonTerrainGroups(),
-    ];
-    this.applyLighting(
-      this.styleConfig.artMode === 'uo' ? 'storybook' : mapDef.defaultLighting || 'day'
-    );
-    this.targetFocus.set(0, 0.95, 0);
-    this.cameraTarget.set(0, 0.95, 0);
+    const { artMode, atmosphere } = this.styleConfig;
+    this.world.foliageGroup.visible = artMode === 'uo';
+    this.world.cloudGroup.visible = atmosphere;
+    this.world.sunbeams.visible = atmosphere;
+    this.world.dustGroup.visible = atmosphere;
+    this.applyLighting(this.getDefaultLighting());
+    this.stage.resetCamera();
   }
 
   startNewCampaign() {
@@ -366,13 +214,23 @@ export class SunkenCrownsGame {
   }
 
   openCamp(initialMode = 'city') {
+    this.leaveBattle();
+    this.screen = 'camp';
+    this.stage.resetCamera();
+    this.stage.needsRender = true;
+    this.ui.showCamp(initialMode);
+  }
+
+  /** Stops everything that is still running in a battle: turns, tweens, effects and pending UI callbacks. */
+  leaveBattle() {
     this.battleSessionId++;
+    this.timeline.cancelAll();
+    this.effects.clear();
+    this.overlays.clear();
+    this.cursorMesh.visible = false;
     this.busy = false;
     this.dialogueActive = false;
-    this.screen = 'camp';
-    this.clearOverlays();
     this.ui.hideForecast();
-    this.ui.showCamp(initialMode);
   }
 
   startChapter(chapterId) {
@@ -404,384 +262,118 @@ export class SunkenCrownsGame {
   }
 
   startEncounter(encounter) {
-    const ch = encounter.def;
-    this.encounter = encounter;
-    this.activeChapter = ch;
-    this.playerTurns = 0;
-
-    this.battleSessionId++;
+    this.leaveBattle();
     const session = this.battleSessionId;
+    const { def } = encounter;
+    this.encounter = encounter;
+    this.activeChapter = def;
+    this.playerTurns = 0;
     this.screen = 'battle';
-    this.busy = false;
     this.battleEnded = false;
     this.activeUnit = null;
     this.inspectedUnit = null;
     this.moveSnapshot = null;
 
-    this.clearBattleEntities();
-    this.loadMap(ch.map);
-    this.spawnEncounterUnits(encounter);
-    this.ui.showBattleHUD(ch);
-
-    // Show chapter title banner + optional "New Ally Joined" celebration + pre-battle story cutscene!
-    const startGameplay = () => {
-      if (this.battleSessionId !== session) return;
-      this.dialogueActive = false;
-      this.advanceTurn(session);
-    };
-
-    const runIntroDialogue = () => {
-      if (this.battleSessionId !== session) return;
-      if (ch.introDialogue && ch.introDialogue.length > 0) {
-        this.dialogueActive = true;
-        this.ui.playDialogue(ch.introDialogue, startGameplay);
-      } else {
-        startGameplay();
-      }
-    };
-
-    // Show newly joined hero celebration modal on first arrival in each chapter!
-    const hasSeenRecruit = encounter.kind !== 'chapter' || this.campaign.seenRecruitChapters.includes(ch.id);
-    const recruitsToShow = !hasSeenRecruit && ch.newlyRecruited?.length > 0 ? ch.newlyRecruited : [];
-    if (recruitsToShow.length > 0) {
-      this.campaign.seenRecruitChapters.push(ch.id);
-      this.campaign.save();
-      this.dialogueActive = true;
-      this.ui.playDialogue(ch.introDialogue, () => {
-        if (this.battleSessionId !== session) return;
-        this.ui.showRecruitBanner(recruitsToShow, startGameplay);
-      });
-    } else {
-      runIntroDialogue();
-    }
-  }
-
-  clearBattleEntities() {
-    while (this.unitsGroup.children.length > 0) {
-      this.unitsGroup.remove(this.unitsGroup.children[0]);
-    }
+    this.units.forEach((u) => u.view.dispose());
     this.units = [];
-    this.vfxList.forEach((v) => this.vfxGroup.remove(v.mesh));
-    this.vfxList = [];
-    this.clearOverlays();
-    this.ui.hideForecast();
-  }
+    this.loadMap(def.map);
+    this.spawnUnits(encounter);
+    this.ui.showBattleHUD(def);
+    music.play(this.units.some((u) => u.isBoss) ? 'boss' : 'battle');
 
-  spawnEncounterUnits({ def: ch, party, veteran }) {
-    // Chapters place each hero on a fixed tile; bounties fill their deploy tiles with the chosen party.
-    const heroSpawns = party ? party.map((id, i) => ({ id, ...ch.deploySpots[i] })) : ch.heroSpawns;
-    heroSpawns.forEach((sp) => {
-      if (!this.campaign.unlockedHeroes.includes(sp.id)) return;
-      const def = HERO_DEFS[sp.id];
-      const { total } = this.campaign.getHeroComputedStats(sp.id);
-      const prog = this.campaign.heroes[sp.id];
-      const entity = this.createUnitEntity({
-        id: sp.id,
-        heroId: sp.id,
-        name: def.name,
-        role: def.role,
-        spriteKey: def.spriteKey,
-        team: 'player',
-        level: prog.level,
-        gx: sp.gx,
-        gz: sp.gz,
-        dir: { x: 0, z: -1 }, // facing north toward enemies
-        stats: { ...total },
-        basicSkill: def.basicSkill,
-        skills: [...def.skills],
-        barks: def.barks,
-        isBoss: false,
-        ct: 0, // Pure speed-based CT initiative (identical start for heroes & enemies)
-      });
-      this.units.push(entity);
-    });
-
-    // Spawn enemies scaled cleanly by chapter level
-    ch.enemies.forEach((en, idx) => {
-      const arch = ENEMY_ARCHETYPES[en.archetype];
-      const level = (en.level || 1) + (veteran ? VETERAN_LEVELS : 0);
-      const lvlBonus = level - 1;
-      const stats = {
-        maxHp: arch.stats.maxHp + lvlBonus * 10,
-        maxMp: arch.stats.maxMp + lvlBonus * 3,
-        atk: arch.stats.atk + lvlBonus * 2,
-        mag: arch.stats.mag + lvlBonus * 2,
-        def: arch.stats.def + lvlBonus,
-        res: arch.stats.res + lvlBonus,
-        spd: arch.stats.spd,
-        mov: arch.stats.mov,
-        jmp: arch.stats.jmp,
-        crit: arch.stats.crit,
-      };
-      const entity = this.createUnitEntity({
-        id: `enemy_${idx}_${en.archetype}`,
-        heroId: null,
-        name: arch.name,
-        role: arch.role,
-        spriteKey: arch.spriteKey,
-        team: 'enemy',
-        level,
-        gx: en.gx,
-        gz: en.gz,
-        dir: { x: 0, z: 1 }, // facing south toward heroes
-        stats,
-        basicSkill: arch.basicSkill,
-        skills: [...arch.skills],
-        barks: arch.barks,
-        isBoss: !!arch.isBoss,
-        ct: 0, // Pure speed-based CT initiative (identical start for heroes & enemies)
-      });
-      this.units.push(entity);
-    });
-  }
-
-  createUnitEntity(cfg) {
-    const cell = this.world.getCell(cfg.gx, cfg.gz);
-    const group = new THREE.Group();
-    const pos = this.world.gridToWorld(cfg.gx, cfg.gz, cell ? cell.h : 1);
-    if (cell?.stair) pos.y += 0.2;
-    group.position.copy(pos);
-
-    const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.82, 0.82),
-      new THREE.MeshBasicMaterial({ map: this.textures.shadowTex, transparent: true, depthWrite: false })
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.018;
-    group.add(shadow);
-
-    const ringColor = cfg.team === 'player' ? 0x56f0e4 : cfg.isBoss ? 0xffcf4d : 0xff6257;
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.34, 0.4, 24),
-      new THREE.MeshBasicMaterial({
-        color: ringColor,
-        transparent: true,
-        opacity: 0.48,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.022;
-    group.add(ring);
-
-    // Sleek tactical 4-way facing chevron on the ground ring (for Flanking / Backstab clarity!)
-    const facingMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.55, 0.55),
-      new THREE.MeshBasicMaterial({
-        map: this.textures.facingChevronTex,
-        transparent: true,
-        opacity: 0.72,
-        toneMapped: false,
-        depthWrite: false,
-      })
-    );
-    facingMesh.rotation.x = -Math.PI / 2;
-    facingMesh.position.y = 0.026;
-    group.add(facingMesh);
-
-    const facingSide = cfg.team === 'player' ? 'right' : 'left';
-    const mat = new THREE.MeshBasicMaterial({
-      map: this.spriteBank[cfg.spriteKey][facingSide].idle0,
-      transparent: true,
-      alphaTest: 0.45,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-      color: new THREE.Color(LIGHTING_PRESETS[this.styleConfig.lighting].spriteTint),
-    });
-
-    const pitchComp = 1 / Math.cos(this.cameraPitch * 0.72);
-    const bossBoost = cfg.isBoss ? 1.1 : cfg.id === 'astrid' || cfg.id === 'lucian' ? 1.03 : 1.0;
-    const baseSize = 1.06 * this.styleConfig.spriteScale * bossBoost;
-    const spriteH = baseSize * pitchComp;
-    const spriteW = baseSize;
-    const geo = new THREE.PlaneGeometry(spriteW, spriteH);
-    geo.translate(0, spriteH * 0.5, 0);
-    const spriteMesh = new THREE.Mesh(geo, mat);
-    spriteMesh.position.y = 0.01;
-    spriteMesh.rotation.order = 'YXZ';
-    group.add(spriteMesh);
-
-    // Subtle floating aura motes for casters & Prince Alaric
-    const auraCubes = [];
-    if (cfg.spriteKey === 'corvus' || cfg.spriteKey === 'elowen' || cfg.spriteKey === 'alaric') {
-      const cols =
-        cfg.spriteKey === 'corvus'
-          ? [0xff6b3d, 0xffd65c, 0xff3b3b]
-          : cfg.spriteKey === 'elowen'
-          ? [0xffe999, 0xfff8dc, 0x7ef5d8]
-          : [0xffe478, 0xfff8dc, 0xffb84a];
-      for (let i = 0; i < 7; i++) {
-        const sz = i % 3 === 0 ? 0.078 : 0.052;
-        const cube = new THREE.Mesh(
-          new THREE.BoxGeometry(sz, sz, sz),
-          new THREE.MeshBasicMaterial({ color: cols[i % cols.length], toneMapped: false, transparent: true, opacity: 0.9 })
-        );
-        group.add(cube);
-        auraCubes.push({
-          mesh: cube,
-          angle: (i / 7) * Math.PI * 2,
-          radius: 0.34 + (i % 3) * 0.09,
-          yBase: 0.32 + (i % 4) * 0.19,
-          speed: 0.8 + (i % 3) * 0.28,
-        });
-      }
-    }
-
-    // Floating overhead micro HP bar
-    const hpGroup = new THREE.Group();
-    hpGroup.position.y = spriteH + 0.08;
-    hpGroup.rotation.order = 'YXZ';
-    const bgBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.64, 0.085),
-      new THREE.MeshBasicMaterial({ color: 0x1a1410, side: THREE.DoubleSide })
-    );
-    const fillBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.58, 0.05),
-      new THREE.MeshBasicMaterial({
-        color: cfg.team === 'player' ? 0x4ee094 : cfg.isBoss ? 0xf5c042 : 0xee554a,
-        side: THREE.DoubleSide,
-      })
-    );
-    fillBar.position.z = 0.005;
-    hpGroup.add(bgBar, fillBar);
-    group.add(hpGroup);
-
-    this.unitsGroup.add(group);
-
-    const entity = {
-      ...cfg,
-      hp: cfg.stats.maxHp,
-      mp: cfg.stats.maxMp,
-      alive: true,
-      moved: false,
-      acted: false,
-      facing: facingSide,
-      statuses: { marked: 0, aegis: 0, burn: 0 },
-      animState: 'idle',
-      animPhase: Math.random() * 6,
-      group,
-      spriteMesh,
-      spriteMat: mat,
-      ring,
-      facingMesh,
-      hpGroup,
-      fillBar,
-      auraCubes,
+    const ifCurrent = (fn) => () => {
+      if (this.battleSessionId === session) fn();
     };
-    this.updateFacingChevron(entity);
-    return entity;
+    const startGameplay = ifCurrent(() => {
+      this.dialogueActive = false;
+      this.advanceTurn();
+    });
+
+    // Newly joined heroes are celebrated the first time their chapter is played.
+    const recruits =
+      encounter.kind === 'chapter' && !this.campaign.seenRecruitChapters.includes(def.id)
+        ? def.newlyRecruited || []
+        : [];
+    if (recruits.length > 0) {
+      this.campaign.seenRecruitChapters.push(def.id);
+      this.campaign.save();
+    }
+    const afterIntro =
+      recruits.length > 0 ? ifCurrent(() => this.ui.showRecruitBanner(recruits, startGameplay)) : startGameplay;
+    if (def.introDialogue?.length > 0) {
+      this.dialogueActive = true;
+      this.ui.playDialogue(def.introDialogue, afterIntro);
+    } else {
+      afterIntro();
+    }
   }
 
-  updateFacingChevron(u) {
-    // Rotate flat plane chevron to point cleanly along u.dir (N/S/E/W)
-    const angle = Math.atan2(u.dir.x, -u.dir.z);
-    u.facingMesh.rotation.set(-Math.PI / 2, 0, -angle);
-    u.facingMesh.position.set(u.dir.x * 0.24, 0.026, u.dir.z * 0.24);
+  spawnUnits({ def, party, veteran }) {
+    // Chapters place each hero on a fixed tile; bounties fill their deploy tiles with the chosen party.
+    const heroSpawns = party ? party.map((id, i) => ({ id, ...def.deploySpots[i] })) : def.heroSpawns;
+    heroSpawns
+      .filter(({ id }) => this.campaign.unlockedHeroes.includes(id))
+      .forEach(({ id, gx, gz }) => {
+        const { total: stats } = this.campaign.getHeroComputedStats(id);
+        this.addUnit(rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz }));
+      });
+    def.enemies.forEach((spawn, i) => this.addUnit(rules.createEnemyUnit(spawn, i, veteran ? VETERAN_LEVELS : 0)));
   }
 
+  addUnit(unit) {
+    unit.view = new UnitView(unit, {
+      position: this.world.standPosition(unit.gx, unit.gz),
+      sprites: this.spriteBank,
+      textures: this.textures,
+      tint: LIGHTING_PRESETS[this.styleConfig.lighting].spriteTint,
+      scale: this.styleConfig.spriteScale,
+      cameraPitch: this.stage.pitch,
+    });
+    this.unitsGroup.add(unit.view.group);
+    this.units.push(unit);
+  }
+
+  // =========================================================================
+  // BATTLE QUERIES (shared by the HUD, the forecast and input handling)
+  // =========================================================================
   getUnitAt(gx, gz) {
-    return this.units.find((u) => u.alive && u.gx === gx && u.gz === gz) || null;
-  }
-
-  // =========================================================================
-  // CT (PURE SPEED-BASED INITIATIVE) TURN SYSTEM
-  // =========================================================================
-  compareTurnReady(a, b) {
-    if (b.ct !== a.ct) return b.ct - a.ct;
-    if (b.spd !== a.spd) return b.spd - a.spd;
-    if (a.team !== b.team) return a.team === 'player' ? -1 : 1;
-    return a.id.localeCompare(b.id);
+    return rules.getUnitAt(this.units, gx, gz);
   }
 
   getUpcomingTurnQueue(count = 8) {
-    const alive = this.units.filter((u) => u.alive);
-    if (alive.length === 0) return [];
-    const sim = alive.map((u) => ({
-      id: u.id,
-      team: u.team,
-      unit: u,
-      ct: u.ct,
-      spd: u.stats.spd,
-    }));
-    const result = [];
-
-    if (this.activeUnit && this.activeUnit.alive) {
-      result.push(this.activeUnit);
-    }
-
-    let guard = 0;
-    while (result.length < count && guard < 400) {
-      guard++;
-      const ready = sim.filter((s) => s.ct >= 100);
-      if (ready.length > 0) {
-        ready.sort((a, b) => this.compareTurnReady(a, b));
-        const next = ready[0];
-        next.ct = Math.max(0, next.ct - 100);
-        result.push(next.unit);
-      } else {
-        sim.forEach((s) => (s.ct += s.spd));
-      }
-    }
-    return result.slice(0, count);
+    return rules.forecastTurnOrder(this.units, this.activeUnit, count);
   }
 
-  async advanceTurn(session) {
-    if (this.battleSessionId !== session || this.battleEnded || this.screen !== 'battle') return;
-    if (this.checkBattleOutcome(session)) return;
+  computeSkillTiles(unit, skill) {
+    return rules.computeSkillTiles(this.world, unit, skill);
+  }
 
-    const alive = this.units.filter((u) => u.alive);
-    if (alive.length === 0) return;
+  getSkillAffectedCoords(attacker, skill, gx, gz) {
+    return rules.getSkillAffectedCoords(attacker, skill, gx, gz);
+  }
 
-    // Tick CT by each unit's Speed until at least one unit reaches 100
-    let guard = 0;
-    while (!alive.some((u) => u.ct >= 100) && guard < 200) {
-      guard++;
-      alive.forEach((u) => (u.ct += u.stats.spd));
-    }
+  computeCombatOutcome(attacker, skill, target, options) {
+    return rules.computeCombatOutcome(this.world, attacker, skill, target, options);
+  }
 
-    const ready = alive
-      .filter((u) => u.ct >= 100)
-      .map((u) => ({ id: u.id, team: u.team, ct: u.ct, spd: u.stats.spd, unit: u }));
-    ready.sort((a, b) => this.compareTurnReady(a, b));
-    const unit = ready[0].unit;
-    unit.ct = Math.max(0, unit.ct - 100);
-
+  // =========================================================================
+  // TURN FLOW
+  // =========================================================================
+  async advanceTurn() {
+    if (this.checkBattleOutcome()) return;
+    const unit = rules.advanceClock(this.units);
+    if (!unit) return;
     this.activeUnit = unit;
     this.inspectedUnit = unit;
-    unit.moved = false;
-    unit.acted = false;
     this.moveSnapshot = null;
-
-    // Gentle camera pan to focus on the acting unit!
     this.focusCameraOnUnit(unit);
 
-    // Start-of-turn MP regen, Shrine healing & Burn status ticks
-    unit.mp = Math.min(unit.stats.maxMp, unit.mp + 6);
-    if (unit.statuses.aegis > 0) unit.statuses.aegis--;
-
-    const cell = this.world.getCell(unit.gx, unit.gz);
-    if (cell?.t === 'shrine' && unit.hp < unit.stats.maxHp) {
-      const heal = 8;
-      unit.hp = Math.min(unit.stats.maxHp, unit.hp + heal);
-      this.updateUnitHpBar(unit);
-      this.spawnFloatingText(unit.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)), `+${heal}`, 'SHRINE', 'heal');
-    }
-
-    if (unit.statuses.burn > 0) {
-      unit.statuses.burn--;
-      const burnDmg = 10;
-      unit.hp = Math.max(0, unit.hp - burnDmg);
-      this.updateUnitHpBar(unit);
-      this.spawnFloatingText(unit.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)), `-${burnDmg}`, 'BURN', 'dmg');
-      await this.sleep(360);
-      if (this.battleSessionId !== session) return;
-      if (unit.hp <= 0) {
-        this.handleUnitKO(unit);
-        await this.sleep(280);
-        this.advanceTurn(session);
-        return;
-      }
+    const events = rules.startTurn(this.world, unit);
+    await this.playEvents(events);
+    if (!unit.alive) {
+      await this.timeline.wait(0.28);
+      this.advanceTurn();
+      return;
     }
 
     if (unit.team === 'player') {
@@ -789,1204 +381,450 @@ export class SunkenCrownsGame {
       this.setCommandMode('move');
       this.ui.updateBattleHUD();
     } else {
-      this.clearOverlays();
+      this.overlays.clear();
       this.ui.updateBattleHUD();
-      await this.runEnemyTurn(unit, session);
+      await this.runEnemyTurn(unit);
     }
   }
 
+  async runEnemyTurn(enemy) {
+    this.busy = true;
+    await this.timeline.wait(0.36);
+    const plan = planEnemyTurn({ grid: this.world, units: this.units, unit: enemy });
+    if (plan?.path.length > 1) {
+      await this.moveUnitAlongPath(enemy, plan.path);
+      await this.timeline.wait(0.14);
+    }
+    if (plan?.skill) await this.executeSkill(enemy, plan.skill, plan.tx, plan.tz);
+    if (this.battleEnded) return;
+    this.busy = true;
+    await this.timeline.wait(0.22);
+    this.busy = false;
+    this.advanceTurn();
+  }
+
   focusCameraOnUnit(unit) {
-    if (!unit) return;
-    const p = unit.group.position;
-    // Keep focus gently clamped near island center so the whole diorama stays beautifully framed!
-    this.targetFocus.set(
-      THREE.MathUtils.clamp(p.x * 0.32, -1.8, 1.8),
-      0.95 + Math.max(0, (p.y - 0.8) * 0.25),
-      THREE.MathUtils.clamp(p.z * 0.32, -1.5, 1.5)
-    );
+    if (unit) this.stage.focusOn(unit.view.group.position);
+  }
+
+  checkBattleOutcome() {
+    if (this.battleEnded) return true;
+    const result = rules.getBattleResult(this.units);
+    if (!result) return false;
+    this.battleEnded = true;
+    this.overlays.clear();
+    this.ui.hideForecast();
+    music.play(result);
+    if (result === 'victory') this.finishVictory();
+    else this.ui.showDefeatModal(this.activeChapter);
+    return true;
+  }
+
+  finishVictory() {
+    const { def, kind, veteran } = this.encounter;
+    const session = this.battleSessionId;
+    sfx.victory();
+    const rewardInfo =
+      kind === 'bounty'
+        ? this.campaign.completeBounty(def.id, { turns: this.playerTurns, veteran })
+        : this.campaign.completeChapter(def.id);
+    const showRewards = () => {
+      if (this.battleSessionId !== session) return;
+      this.dialogueActive = false;
+      this.ui.showVictoryModal(def, rewardInfo);
+    };
+    if (def.victoryDialogue?.length > 0) {
+      this.dialogueActive = true;
+      this.ui.playDialogue(def.victoryDialogue, showRewards);
+    } else {
+      showRewards();
+    }
   }
 
   // =========================================================================
-  // COMMAND MODES, PATHFINDING, UNDO MOVE & TACTICAL FORECAST
+  // PLAYER COMMANDS
   // =========================================================================
-  setCommandMode(mode, skillId = null) {
+  /** The hero whose turn it is, when the player may give orders right now. */
+  getCommandableUnit() {
     const u = this.activeUnit;
-    if (!u || u.team !== 'player' || this.busy || this.dialogueActive) return;
+    const ready = u?.team === 'player' && u.alive && !this.busy && !this.dialogueActive && !this.battleEnded;
+    return ready && this.screen === 'battle' ? u : null;
+  }
 
+  setCommandMode(mode, skillId = null) {
+    const u = this.getCommandableUnit();
+    if (!u) return;
     if (mode === 'move' && u.moved) {
-      // Auto-fallback to basic skill if already moved
       mode = 'skill';
       skillId = u.basicSkill;
     }
     if (mode === 'skill') {
-      const sk = SKILLS[skillId || u.basicSkill];
-      if (!sk || u.acted || u.mp < sk.mpCost) return;
-      this.selectedSkillId = sk.id;
+      const skill = SKILLS[skillId || u.basicSkill];
+      if (!skill || u.acted || u.mp < skill.mpCost) return;
+      this.selectedSkillId = skill.id;
     } else {
       this.selectedSkillId = null;
     }
-
     this.commandMode = mode;
     this.inspectedUnit = u;
-    this.rebuildRanges();
+    this.reachableMap = u.moved ? new Map() : rules.computeReachable(this.world, this.units, u);
+    this.skillTargetSet = u.acted ? new Set() : this.computeSkillTiles(u, this.getSelectedSkill());
     this.renderOverlays();
     this.ui.updateBattleHUD();
   }
 
+  getSelectedSkill() {
+    return SKILLS[this.selectedSkillId || this.activeUnit.basicSkill];
+  }
+
   undoMove() {
-    const u = this.activeUnit;
-    if (!u || u.team !== 'player' || !this.moveSnapshot || u.acted || this.busy) return;
+    const u = this.getCommandableUnit();
+    if (!u || !this.moveSnapshot || u.acted) return;
     sfx.undo();
-    u.gx = this.moveSnapshot.gx;
-    u.gz = this.moveSnapshot.gz;
-    u.dir = { ...this.moveSnapshot.dir };
-    u.group.position.copy(this.moveSnapshot.pos);
-    this.updateFacingChevron(u);
-    u.moved = false;
+    const { gx, gz, dir } = this.moveSnapshot;
+    Object.assign(u, { gx, gz, dir, moved: false });
     this.moveSnapshot = null;
+    u.view.group.position.copy(this.world.standPosition(gx, gz));
+    u.view.updateChevron();
+    this.focusCameraOnUnit(u);
     this.setCommandMode('move');
   }
 
   endActiveUnitTurn() {
-    const u = this.activeUnit;
-    if (!u || u.team !== 'player' || this.busy || this.dialogueActive) return;
+    const u = this.getCommandableUnit();
+    if (!u) return;
     sfx.select();
-    // Classic FFT Wait bonus: waiting without acting saves 20 CT so your next turn comes faster!
-    if (!u.acted) {
-      u.ct = Math.min(40, u.ct + (u.moved ? 12 : 24));
-    }
+    rules.applyWaitBonus(u);
     this.moveSnapshot = null;
-    this.clearOverlays();
+    this.overlays.clear();
     this.ui.hideForecast();
-    this.advanceTurn(this.battleSessionId);
-  }
-
-  rebuildRanges() {
-    this.reachableMap.clear();
-    this.skillTargetSet.clear();
-    const u = this.activeUnit;
-    if (!u || !u.alive || u.team !== 'player') return;
-
-    if (!u.moved) {
-      this.reachableMap = this.computeReachable(u);
-    }
-    if (!u.acted) {
-      const sk = SKILLS[this.selectedSkillId || u.basicSkill];
-      this.skillTargetSet = this.computeSkillTiles(u, sk);
-    }
-  }
-
-  computeReachable(unit) {
-    const startKey = `${unit.gx},${unit.gz}`;
-    const visited = new Map();
-    visited.set(startKey, { dist: 0, path: [{ gx: unit.gx, gz: unit.gz }] });
-    const queue = [{ gx: unit.gx, gz: unit.gz, dist: 0 }];
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-
-    while (queue.length > 0) {
-      const cur = queue.shift();
-      const curCell = this.world.getCell(cur.gx, cur.gz);
-      const curEntry = visited.get(`${cur.gx},${cur.gz}`);
-      if (cur.dist >= unit.stats.mov) continue;
-
-      for (const [dx, dz] of dirs) {
-        const nx = cur.gx + dx, nz = cur.gz + dz;
-        if (!this.world.isWalkable(nx, nz)) continue;
-        const nextCell = this.world.getCell(nx, nz);
-        if (Math.abs(nextCell.h - curCell.h) > unit.stats.jmp) continue;
-
-        const occ = this.getUnitAt(nx, nz);
-        if (occ && occ.team !== unit.team) continue;
-
-        const key = `${nx},${nz}`;
-        const nd = cur.dist + 1;
-        if (!visited.has(key) || visited.get(key).dist > nd) {
-          visited.set(key, { dist: nd, path: [...curEntry.path, { gx: nx, gz: nz }] });
-          queue.push({ gx: nx, gz: nz, dist: nd });
-        }
-      }
-    }
-
-    const result = new Map();
-    for (const [key, val] of visited.entries()) {
-      const last = val.path[val.path.length - 1];
-      if (last.gx === unit.gx && last.gz === unit.gz) continue;
-      if (this.getUnitAt(last.gx, last.gz)) continue;
-      result.set(key, val.path);
-    }
-    return result;
-  }
-
-  computeSkillTiles(unit, skill) {
-    const set = new Set();
-    if (!skill) return set;
-    for (let gz = 0; gz < this.world.d; gz++) {
-      for (let gx = 0; gx < this.world.w; gx++) {
-        if (!this.world.isWalkable(gx, gz)) continue;
-        const d = Math.abs(gx - unit.gx) + Math.abs(gz - unit.gz);
-        if (d < skill.minRange || d > skill.maxRange) continue;
-        if (skill.linePierce && gx !== unit.gx && gz !== unit.gz) continue;
-        set.add(`${gx},${gz}`);
-      }
-    }
-    return set;
-  }
-
-  getSkillAffectedCoords(attacker, skill, gx, gz) {
-    if (skill.aoe) {
-      return [[gx, gz], [gx + 1, gz], [gx - 1, gz], [gx, gz + 1], [gx, gz - 1]];
-    }
-    if (skill.linePierce) {
-      const dx = Math.sign(gx - attacker.gx);
-      const dz = Math.sign(gz - attacker.gz);
-      const coords = [];
-      for (let step = 1; step <= skill.maxRange; step++) {
-        coords.push([attacker.gx + dx * step, attacker.gz + dz * step]);
-      }
-      return coords;
-    }
-    return [[gx, gz]];
-  }
-
-  // Deterministic tactical damage / heal preview (used by both Hover Forecast & actual combat!)
-  computeCombatOutcome(attacker, skill, target, { isSplash = false } = {}) {
-    if (skill.target === 'ally') {
-      const heal = Math.round(attacker.stats.mag * skill.power + 10);
-      return {
-        isHeal: true,
-        amount: heal,
-        critChance: 0,
-        tags: [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'],
-      };
-    }
-
-    const aCell = this.world.getCell(attacker.gx, attacker.gz);
-    const tCell = this.world.getCell(target.gx, target.gz);
-    const isMagic = skill.scale === 'mag';
-
-    const offStat = isMagic ? attacker.stats.mag : attacker.stats.atk;
-    let defStat = isMagic ? target.stats.res : target.stats.def;
-    if (skill.pierceDef) defStat = Math.round(defStat * (1 - skill.pierceDef));
-
-    // Terrain defense bonus
-    let terrainMult = 1.0;
-    if (tCell?.t === 'stone' || tCell?.t === 'shrine') terrainMult = 0.9;
-    else if (tCell?.t === 'bridge') terrainMult = 0.95;
-
-    let raw = Math.max(6, offStat * 1.48 * skill.power - defStat * 0.72) * terrainMult;
-    if (isSplash) raw *= 0.76;
-
-    const tags = [];
-    let critChance = attacker.stats.crit + (skill.bonusCrit || 0);
-
-    // Elevation modifier
-    const elevDiff = (aCell?.h || 0) - (tCell?.h || 0);
-    if (elevDiff > 0 && !isMagic) {
-      raw *= 1.2;
-      tags.push('▲ HIGH GROUND +20%');
-    } else if (elevDiff < 0 && !isMagic && !skill.ignoreLowGround) {
-      raw *= 0.85;
-      tags.push('▼ LOW GROUND -15%');
-    }
-
-    // Flanking / Backstab facing bonus (physical & melee/close-range attacks!)
-    if (!isMagic && !skill.aoe) {
-      const toAtkX = attacker.gx - target.gx;
-      const toAtkZ = attacker.gz - target.gz;
-      const len = Math.hypot(toAtkX, toAtkZ) || 1;
-      const dot = (toAtkX / len) * target.dir.x + (toAtkZ / len) * target.dir.z;
-      if (dot < -0.35) {
-        raw *= 1.3;
-        critChance += 15;
-        tags.push('✦ BACKSTAB +30%');
-      } else if (Math.abs(dot) <= 0.35) {
-        raw *= 1.15;
-        critChance += 6;
-        tags.push('✦ FLANK +15%');
-      }
-    }
-
-    // Status modifiers
-    if (target.statuses.marked > 0) {
-      raw *= 1.25;
-      tags.push('MARKED +25%');
-    }
-    if (target.statuses.aegis > 0) {
-      raw *= 0.75;
-      tags.push('AEGIS -25%');
-    }
-    if (skill.inflict === 'marked') tags.push('INFLICTS MARK');
-    if (skill.inflict === 'burn') tags.push('INFLICTS BURN');
-    if (skill.knockback) tags.push('KNOCKBACK');
-    if (skill.delayCt) tags.push('DELAY TURN');
-
-    const dmg = Math.max(4, Math.round(raw));
-    return {
-      isHeal: false,
-      amount: dmg,
-      critChance: Math.min(95, Math.max(5, Math.round(critChance))),
-      tags,
-    };
-  }
-
-  // =========================================================================
-  // TILE OVERLAYS
-  // =========================================================================
-  clearOverlays() {
-    while (this.overlayGroup.children.length > 0) {
-      this.overlayGroup.remove(this.overlayGroup.children[0]);
-    }
-    this.tileOverlays = [];
-  }
-
-  addTileOverlay(gx, gz, tex, opacity = 0.9, yOff = 0.025) {
-    const cell = this.world.getCell(gx, gz);
-    if (!cell) return;
-    const p = this.world.gridToWorld(gx, gz, cell.h);
-    const stairBoost = cell.stair ? 0.22 : 0;
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      transparent: true,
-      opacity,
-      toneMapped: false,
-      depthWrite: false,
-    });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), mat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(p.x, p.y + yOff + stairBoost, p.z);
-    this.overlayGroup.add(m);
-    this.tileOverlays.push({ mesh: m, baseOpacity: opacity });
+    this.advanceTurn();
   }
 
   renderOverlays() {
-    this.clearOverlays();
-    const u = this.activeUnit;
-    if (!u || !u.alive || u.team !== 'player' || this.screen !== 'battle' || this.dialogueActive) return;
-
-    const op = this.styleConfig.gridOpacity;
-    const isUO = this.styleConfig.artMode === 'uo';
-    const moveTex = isUO ? this.textures.uoMoveTile : this.textures.moveTile;
-    const atkTex = isUO ? this.textures.uoAttackTile : this.textures.attackTile;
-    const aoeTex = isUO ? this.textures.uoAoeTile : this.textures.aoeTile;
-    const healTex = isUO ? this.textures.uoHealTile : this.textures.healTile;
+    this.overlays.clear();
+    const u = this.getCommandableUnit();
+    if (!u) return;
+    const opacity = this.styleConfig.gridOpacity;
+    const painted = this.styleConfig.artMode === 'uo';
+    const tex = {
+      move: painted ? this.textures.uoMoveTile : this.textures.moveTile,
+      attack: painted ? this.textures.uoAttackTile : this.textures.attackTile,
+      splash: painted ? this.textures.uoAoeTile : this.textures.aoeTile,
+      heal: painted ? this.textures.uoHealTile : this.textures.healTile,
+    };
+    const addKeys = (keys, texture, yOffset) => {
+      for (const key of keys) {
+        const [gx, gz] = rules.parseTileKey(key);
+        this.overlays.add(this.world, gx, gz, texture, opacity, yOffset);
+      }
+    };
 
     if (this.commandMode === 'move' && !u.moved) {
-      for (const key of this.reachableMap.keys()) {
-        const [gx, gz] = key.split(',').map(Number);
-        this.addTileOverlay(gx, gz, moveTex, op, 0.026);
-      }
-      // Also highlight immediately strikeable enemies in gold so quick-attack works effortlessly!
+      addKeys(this.reachableMap.keys(), tex.move, 0.026);
+      // Foes the basic attack already reaches glow too, so they can be struck without leaving move mode.
       if (!u.acted) {
-        const basic = SKILLS[u.basicSkill];
-        const basicTiles = this.computeSkillTiles(u, basic);
-        for (const key of basicTiles) {
-          const [gx, gz] = key.split(',').map(Number);
-          const occ = this.getUnitAt(gx, gz);
-          if (occ && occ.team === 'enemy') {
-            this.addTileOverlay(gx, gz, atkTex, op, 0.034);
-          }
-        }
+        const strikeable = [...this.computeSkillTiles(u, SKILLS[u.basicSkill])].filter(
+          (key) => this.getUnitAt(...rules.parseTileKey(key))?.team === 'enemy'
+        );
+        addKeys(strikeable, tex.attack, 0.034);
       }
     } else if (this.commandMode === 'skill' && !u.acted) {
-      const sk = SKILLS[this.selectedSkillId || u.basicSkill];
-      const baseTex = sk.target === 'ally' ? healTex : atkTex;
-      for (const key of this.skillTargetSet) {
-        const [gx, gz] = key.split(',').map(Number);
-        this.addTileOverlay(gx, gz, baseTex, op, 0.028);
-      }
-
-      // Live AoE / Line-Pierce splash preview on hover!
-      if ((sk.aoe || sk.linePierce) && this.hoveredTile && this.skillTargetSet.has(`${this.hoveredTile.gx},${this.hoveredTile.gz}`)) {
-        const splash = this.getSkillAffectedCoords(u, sk, this.hoveredTile.gx, this.hoveredTile.gz);
-        splash.forEach(([sx, sz]) => {
-          if (this.world.isWalkable(sx, sz)) {
-            this.addTileOverlay(sx, sz, sk.target === 'ally' ? healTex : aoeTex, Math.min(1, op + 0.1), 0.04);
-          }
-        });
+      const skill = this.getSelectedSkill();
+      const isHeal = skill.target === 'ally';
+      addKeys(this.skillTargetSet, isHeal ? tex.heal : tex.attack, 0.028);
+      const hover = this.hoveredTile;
+      if ((skill.aoe || skill.linePierce) && hover && this.skillTargetSet.has(rules.tileKey(hover.gx, hover.gz))) {
+        for (const [gx, gz] of rules.getSkillAffectedCoords(u, skill, hover.gx, hover.gz)) {
+          if (!this.world.isWalkable(gx, gz)) continue;
+          this.overlays.add(this.world, gx, gz, isHeal ? tex.heal : tex.splash, Math.min(1, opacity + 0.1), 0.04);
+        }
       }
     }
   }
 
   // =========================================================================
-  // FLUID ANIMATIONS, COMBAT EXECUTION & PROGRESSION
+  // CARRYING OUT MOVES & SKILLS
   // =========================================================================
-  faceUnitToward(unit, tx, tz) {
-    const dx = tx - unit.gx;
-    const dz = tz - unit.gz;
-    if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) {
-      unit.dir = { x: Math.sign(dx), z: 0 };
-    } else if (dz !== 0) {
-      unit.dir = { x: 0, z: Math.sign(dz) };
-    }
-    this.updateFacingChevron(unit);
-
-    const uPos = this.world.gridToWorld(unit.gx, unit.gz, 0);
-    const tPos = this.world.gridToWorld(tx, tz, 0);
-    const camRight = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
-    const dot = tPos.sub(uPos).dot(camRight);
-    if (Math.abs(dot) > 0.01) unit.facing = dot >= 0 ? 'right' : 'left';
+  faceUnitToward(unit, gx, gz) {
+    rules.faceToward(unit, gx, gz);
+    unit.view.updateChevron();
+    const offset = this.world.gridToWorld(gx, gz).sub(this.world.gridToWorld(unit.gx, unit.gz));
+    unit.view.faceScreen(this.stage.screenRightness(offset));
   }
 
-  async moveUnitAlongPath(unit, path, saveUndo = false) {
+  async moveUnitAlongPath(unit, path) {
     this.busy = true;
-    this.clearOverlays();
+    this.overlays.clear();
     this.ui.hideForecast();
-
-    if (saveUndo) {
-      this.moveSnapshot = {
-        gx: unit.gx,
-        gz: unit.gz,
-        dir: { ...unit.dir },
-        pos: unit.group.position.clone(),
-      };
-    }
-
     for (let i = 1; i < path.length; i++) {
-      const from = path[i - 1], to = path[i];
-      const fromCell = this.world.getCell(from.gx, from.gz);
-      const toCell = this.world.getCell(to.gx, to.gz);
-      const p0 = this.world.gridToWorld(from.gx, from.gz, fromCell.h);
-      if (fromCell.stair) p0.y += 0.2;
-      const p1 = this.world.gridToWorld(to.gx, to.gz, toCell.h);
-      if (toCell.stair) p1.y += 0.2;
-
+      const from = path[i - 1];
+      const to = path[i];
       this.faceUnitToward(unit, to.gx, to.gz);
       sfx.step();
-
-      const dur = 165;
-      const start = performance.now();
-      await new Promise((resolve) => {
-        const anim = (now) => {
-          const t = Math.min(1, (now - start) / dur);
-          // Smooth ease-in-out hop across elevation
-          const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-          unit.group.position.lerpVectors(p0, p1, ease);
-          const hopH = 0.34 + Math.abs(toCell.h - fromCell.h) * 0.16;
-          unit.group.position.y += Math.sin(t * Math.PI) * hopH;
-          const air = Math.sin(t * Math.PI);
-          unit.spriteMesh.scale.set(1 - air * 0.06, 1 + air * 0.08, 1);
-          if (t < 1) requestAnimationFrame(anim);
-          else resolve();
-        };
-        requestAnimationFrame(anim);
-      });
-
+      const rise = Math.abs(this.world.getCell(to.gx, to.gz).h - this.world.getCell(from.gx, from.gz).h);
+      await this.effects.hop(
+        unit.view,
+        this.world.standPosition(from.gx, from.gz),
+        this.world.standPosition(to.gx, to.gz),
+        rise
+      );
       unit.gx = to.gx;
       unit.gz = to.gz;
-      unit.group.position.copy(p1);
-      unit.spriteMesh.scale.set(1, 1, 1);
     }
-
     unit.moved = true;
     this.focusCameraOnUnit(unit);
     this.busy = false;
   }
 
-  async slideUnitTo(unit, gx, gz) {
-    const cell = this.world.getCell(gx, gz);
-    const p0 = unit.group.position.clone();
-    const p1 = this.world.gridToWorld(gx, gz, cell.h);
-    if (cell.stair) p1.y += 0.2;
-    unit.gx = gx;
-    unit.gz = gz;
-    const start = performance.now();
-    const dur = 210;
-    await new Promise((resolve) => {
-      const anim = (now) => {
-        const t = Math.min(1, (now - start) / dur);
-        const ease = 1 - Math.pow(1 - t, 3);
-        unit.group.position.lerpVectors(p0, p1, ease);
-        unit.group.position.y += Math.sin(t * Math.PI) * 0.22;
-        if (t < 1) requestAnimationFrame(anim);
-        else resolve();
-      };
-      requestAnimationFrame(anim);
-    });
-    unit.group.position.copy(p1);
-  }
-
-  async executeSkill(attacker, skill, targetGx, targetGz, session) {
+  async executeSkill(attacker, skill, gx, gz) {
     this.busy = true;
-    this.moveSnapshot = null; // once you act, move is committed!
-    this.clearOverlays();
+    this.moveSnapshot = null; // acting commits the move
+    this.overlays.clear();
     this.ui.hideForecast();
-    this.faceUnitToward(attacker, targetGx, targetGz);
+    this.faceUnitToward(attacker, gx, gz);
+    attacker.view.setPose('action');
+    this.effects.bark(attacker);
+    await this.effects.playSkill(
+      attacker,
+      skill,
+      this.world.standPosition(attacker.gx, attacker.gz),
+      this.world.standPosition(gx, gz)
+    );
 
-    attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
-    attacker.animState = 'action';
-    this.spawnBattleBark(attacker);
+    const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
+    await this.playEvents(events);
+    attacker.view.setPose('idle');
+    if (exp > 0 && attacker.heroId) await this.grantExp(attacker, exp);
 
-    const atkCell = this.world.getCell(attacker.gx, attacker.gz);
-    const tgtCell = this.world.getCell(targetGx, targetGz);
-    const startPos = this.world.gridToWorld(attacker.gx, attacker.gz, atkCell.h);
-    if (atkCell.stair) startPos.y += 0.2;
-    const tgtPos = this.world.gridToWorld(targetGx, targetGz, tgtCell.h);
-    if (tgtCell.stair) tgtPos.y += 0.2;
-
-    // Signature VFX choreography per skill
-    await this.playSkillVFX(attacker, skill, startPos, tgtPos);
-    if (this.battleSessionId !== session) return;
-
-    const coords = this.getSkillAffectedCoords(attacker, skill, targetGx, targetGz);
-    const damaged = [];
-    let expEarned = 0;
-
-    // Astrid's Oath Cleave adjacent ally splash heal
-    if (skill.allySplashHeal) {
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => {
-        const ally = this.getUnitAt(attacker.gx + dx, attacker.gz + dz);
-        if (ally && ally.team === attacker.team && ally.hp < ally.stats.maxHp) {
-          ally.hp = Math.min(ally.stats.maxHp, ally.hp + skill.allySplashHeal);
-          this.updateUnitHpBar(ally);
-          this.spawnFloatingText(ally.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)), `+${skill.allySplashHeal}`, 'ROSE OATH', 'heal');
-        }
-      });
-    }
-
-    if (skill.selfBuff === 'aegis') {
-      attacker.statuses.aegis = 2;
-      this.spawnFloatingText(attacker.group.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 'AEGIS', 'GUARD UP', 'buff');
-    }
-
-    for (let idx = 0; idx < coords.length; idx++) {
-      const [hx, hz] = coords[idx];
-      const uHere = this.getUnitAt(hx, hz);
-      if (!uHere) continue;
-
-      if (skill.target === 'ally') {
-        if (uHere.team !== attacker.team) continue;
-        const preview = this.computeCombatOutcome(attacker, skill, uHere);
-        uHere.hp = Math.min(uHere.stats.maxHp, uHere.hp + preview.amount);
-        if (skill.cleanse) {
-          uHere.statuses.burn = 0;
-          uHere.statuses.marked = 0;
-        }
-        if (skill.grantBuff === 'aegis') uHere.statuses.aegis = 2;
-        this.updateUnitHpBar(uHere);
-        this.spawnFloatingText(
-          uHere.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)),
-          `+${preview.amount}`,
-          skill.grantBuff === 'aegis' ? 'AEGIS WARD' : 'SANCTUARY',
-          'heal'
-        );
-        expEarned = Math.max(expEarned, 26);
-        continue;
-      }
-
-      if (uHere.team === attacker.team) continue;
-
-      const preview = this.computeCombatOutcome(attacker, skill, uHere, { isSplash: skill.aoe && idx > 0 });
-      const isCrit = Math.random() * 100 < preview.critChance;
-      const finalDmg = isCrit ? Math.round(preview.amount * 1.4) : preview.amount;
-
-      uHere.hp = Math.max(0, uHere.hp - finalDmg);
-      uHere.animState = 'hit';
-      this.updateUnitHpBar(uHere);
-
-      if (uHere.statuses.marked > 0 && skill.inflict !== 'marked') uHere.statuses.marked = 0;
-      if (skill.inflict === 'marked') uHere.statuses.marked = 2;
-      if (skill.inflict === 'burn') uHere.statuses.burn = 2;
-      if (skill.delayCt) uHere.ct = Math.max(0, uHere.ct - skill.delayCt);
-
-      const tag = isCrit
-        ? '★ CRITICAL!'
-        : preview.tags.length > 0
-        ? preview.tags[0]
-        : '';
-      this.spawnFloatingText(
-        uHere.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)),
-        `-${finalDmg}`,
-        tag,
-        isCrit ? 'crit' : 'dmg'
-      );
-
-      if (isCrit) sfx.crit();
-      else sfx.hit();
-
-      // Smooth knockback slide if applicable and tile behind is open!
-      if (uHere.hp > 0 && skill.knockback) {
-        const kx = uHere.gx + Math.sign(uHere.gx - attacker.gx);
-        const kz = uHere.gz + Math.sign(uHere.gz - attacker.gz);
-        const tCell = this.world.getCell(uHere.gx, uHere.gz);
-        if (this.world.isWalkable(kx, kz) && !this.getUnitAt(kx, kz)) {
-          const destCell = this.world.getCell(kx, kz);
-          if (destCell.h <= tCell.h + 1) {
-            await this.slideUnitTo(uHere, kx, kz);
-          }
-        }
-      }
-
-      damaged.push(uHere);
-      expEarned += uHere.hp <= 0 ? 48 : 24;
-    }
-
-    await this.sleep(240);
-    if (this.battleSessionId !== session) return;
-
-    attacker.animState = 'idle';
-    damaged.forEach((v) => {
-      v.animState = 'idle';
-      if (v.hp <= 0) this.handleUnitKO(v);
-    });
-
-    // Grant EXP & check for celebratory in-battle Level-Up!
-    if (attacker.team === 'player' && attacker.heroId && expEarned > 0) {
-      const res = this.campaign.grantExp(attacker.heroId, Math.min(75, expEarned));
-      if (res.leveledUp) {
-        sfx.levelUp();
-        const { total } = this.campaign.getHeroComputedStats(attacker.heroId);
-        const hpGain = total.maxHp - attacker.stats.maxHp;
-        attacker.level = res.newLevel;
-        attacker.stats = { ...total };
-        attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(15, hpGain));
-        attacker.mp = attacker.stats.maxMp;
-        this.updateUnitHpBar(attacker);
-        this.spawnPixelBurst(attacker.group.position.clone().add(new THREE.Vector3(0, 0.85, 0)), [0xffe478, 0xffffff, 0x78f5ff], 26, 0.9);
-        this.spawnFloatingText(
-          attacker.group.position.clone().add(new THREE.Vector3(0, 1.85, 0)),
-          `LEVEL ${res.newLevel}!`,
-          '★ LEVEL UP',
-          'levelup'
-        );
-        await this.sleep(480);
-      }
-    }
-
-    attacker.acted = true;
     this.busy = false;
     this.ui.updateBattleHUD();
-
-    if (this.checkBattleOutcome(session)) return;
-
-    // If hero both moved & acted, auto-advance to next unit smoothly!
-    if (attacker.team === 'player') {
-      if (attacker.moved && attacker.acted) {
-        await this.sleep(200);
-        this.advanceTurn(session);
-      } else {
-        this.setCommandMode('move');
-      }
-    }
-  }
-
-  handleUnitKO(v) {
-    v.alive = false;
-    v.group.visible = false;
-    const vp = v.group.position.clone().add(new THREE.Vector3(0, 0.6, 0));
-    this.spawnPixelBurst(vp, [0xffdf85, 0xffffff, v.team === 'enemy' ? 0xe65045 : 0x5ef0e4], 22, 0.9);
-  }
-
-  async playSkillVFX(attacker, skill, startPos, tgtPos) {
-    const vfx = skill.vfx;
-    if (vfx === 'flare' || vfx === 'frost') {
-      sfx.spell();
-      const isFire = vfx === 'flare';
-      this.flashSpellLight(startPos, isFire ? 0xff6b3d : 0x6ef8ff, 4.4);
-      const runeDone = this.spawnGroundRune(tgtPos, isFire ? this.textures.fireRuneTex : this.textures.runeCircleTex);
-      await this.sleep(200);
-      this.flashSpellLight(tgtPos, isFire ? 0xff5a2e : 0x5ef8ff, 7.4);
-      this.triggerShake(0.14, 0.18);
-      this.spawnPixelBurst(
-        tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
-        isFire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff],
-        28,
-        1.05
-      );
-      await runeDone;
-    } else if (vfx === 'sanctuary' || vfx === 'holy_ray') {
-      sfx.heal();
-      this.flashSpellLight(startPos, 0xffe999, 4.0);
-      const runeDone = this.spawnGroundRune(tgtPos, this.textures.sanctuaryRuneTex);
-      await this.sleep(180);
-      this.flashSpellLight(tgtPos, 0xffe88c, 6.2);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.88);
-      await runeDone;
-    } else if (vfx === 'hawk') {
-      sfx.hawk();
-      await this.launchProjectile(
-        startPos.clone().add(new THREE.Vector3(0, 1.0, 0)),
-        tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
-        0xffe48a,
-        1.55,
-        0.16
-      );
-      this.flashSpellLight(tgtPos, 0xffe28a, 4.8);
-      this.triggerShake(0.1, 0.14);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
-    } else if (vfx === 'dragoon_jump') {
-      sfx.jump();
-      const origPos = attacker.group.position.clone();
-      const peak = startPos.clone().lerp(tgtPos, 0.5).add(new THREE.Vector3(0, 2.8, 0));
-      const t0 = performance.now();
-      const dur = 330;
-      await new Promise((resolve) => {
-        const anim = (now) => {
-          const k = Math.min(1, (now - t0) / dur);
-          if (k < 0.5) attacker.group.position.lerpVectors(origPos, peak, k * 2);
-          else attacker.group.position.lerpVectors(peak, tgtPos.clone().add(new THREE.Vector3(0, 0.35, 0)), (k - 0.5) * 2);
-          if (k < 1) requestAnimationFrame(anim);
-          else resolve();
-        };
-        requestAnimationFrame(anim);
-      });
-      this.spawnSlashArc(tgtPos);
-      this.flashSpellLight(tgtPos, 0x6ec6ff, 5.8);
-      this.triggerShake(0.16, 0.2);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
-      await this.sleep(130);
-      attacker.group.position.copy(origPos);
-    } else if (vfx === 'gunblade') {
-      sfx.gunblade();
-      this.spawnSlashArc(tgtPos);
-      await this.launchProjectile(
-        startPos.clone().add(new THREE.Vector3(0, 0.74, 0)),
-        tgtPos.clone().add(new THREE.Vector3(0, 0.66, 0)),
-        0xff8848,
-        0.55,
-        0.09
-      );
-      this.flashSpellLight(tgtPos, 0xff6247, 5.5);
-      this.triggerShake(0.12, 0.14);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
-    } else if (vfx === 'arrow' || vfx === 'bolt') {
-      sfx.select();
-      await this.launchProjectile(
-        startPos.clone().add(new THREE.Vector3(0, 0.78, 0)),
-        tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)),
-        vfx === 'bolt' ? 0x7ef5ff : 0xffe699,
-        0.95,
-        0.075
-      );
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xfff2a6, 0xffffff], 12, 0.55);
+    if (this.checkBattleOutcome()) return;
+    if (attacker.team !== 'player') return;
+    if (attacker.moved) {
+      await this.timeline.wait(0.2);
+      this.advanceTurn();
     } else {
-      sfx.slash();
-      const orig = attacker.group.position.clone();
-      attacker.group.position.lerp(tgtPos, 0.28);
-      this.spawnSlashArc(tgtPos);
-      this.flashSpellLight(tgtPos, vfx === 'solar_slash' ? 0xffe066 : vfx === 'wind_slash' ? 0x6ef8e8 : 0xffe494, 5.0);
-      this.triggerShake(0.11, 0.15);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
-      await this.sleep(160);
-      attacker.group.position.copy(orig);
+      this.setCommandMode('move');
     }
   }
 
-  // =========================================================================
-  // SMART ENEMY AI
-  // =========================================================================
-  async runEnemyTurn(enemy, session) {
-    try {
-      await this.sleep(360);
-      if (this.battleSessionId !== session || !enemy.alive) return;
-
-      const heroes = this.units.filter((u) => u.alive && u.team === 'player');
-      if (heroes.length === 0) return;
-
-      // Choose usable skills (prefer special if MP allows!)
-      const usableSkills = [
-        ...enemy.skills.map((id) => SKILLS[id]).filter((s) => s && enemy.mp >= s.mpCost),
-        SKILLS[enemy.basicSkill],
-      ];
-
-      const reach = this.computeReachable(enemy);
-      const candidatePositions = [
-        { gx: enemy.gx, gz: enemy.gz, path: [{ gx: enemy.gx, gz: enemy.gz }] },
-        ...Array.from(reach.entries()).map(([k, path]) => {
-          const [gx, gz] = k.split(',').map(Number);
-          return { gx, gz, path };
-        }),
-      ];
-
-      let bestPlan = null;
-      let bestScore = -9999;
-
-      for (const pos of candidatePositions) {
-        const origGx = enemy.gx, origGz = enemy.gz;
-        enemy.gx = pos.gx;
-        enemy.gz = pos.gz;
-        const posCell = this.world.getCell(pos.gx, pos.gz);
-
-        for (const sk of usableSkills) {
-          const tiles = this.computeSkillTiles(enemy, sk);
-          for (const key of tiles) {
-            const [tx, tz] = key.split(',').map(Number);
-            const coords = this.getSkillAffectedCoords(enemy, sk, tx, tz);
-            let totalDmg = 0;
-            let kills = 0;
-            coords.forEach(([cx, cz], i) => {
-              const h = this.getUnitAt(cx, cz);
-              if (h && h.team === 'player') {
-                const prev = this.computeCombatOutcome(enemy, sk, h, { isSplash: sk.aoe && i > 0 });
-                totalDmg += prev.amount;
-                if (prev.amount >= h.hp) kills++;
-              }
-            });
-            if (totalDmg > 0) {
-              const score = totalDmg + kills * 45 + (posCell?.h || 0) * 4 + (sk.mpCost > 0 ? 8 : 0);
-              if (score > bestScore) {
-                bestScore = score;
-                bestPlan = { path: pos.path, skill: sk, tx, tz };
-              }
-            }
-          }
-        }
-        enemy.gx = origGx;
-        enemy.gz = origGz;
+  /** Shows what the rules decided: numbers, HP bars, knockback and knock-outs. */
+  async playEvents(events) {
+    if (events.length === 0) return;
+    const struck = new Set();
+    for (const event of events) {
+      const { unit } = event;
+      const head = unit.view.group.position.clone();
+      head.y += 1.45;
+      if (event.type === 'heal') {
+        const label = { shrine: 'SHRINE', splash: 'ROSE OATH' }[event.source];
+        unit.view.showHp(event.hp);
+        this.effects.floatText(head, `+${event.amount}`, label || (event.buff ? 'AEGIS WARD' : 'SANCTUARY'), 'heal');
+      } else if (event.type === 'buff') {
+        this.effects.floatText(head, 'AEGIS', 'GUARD UP', 'buff');
+      } else if (event.type === 'damage') {
+        const tag = event.source === 'burn' ? 'BURN' : event.crit ? '★ CRITICAL!' : event.tags[0];
+        unit.view.showHp(event.hp);
+        unit.view.setPose('hit');
+        this.effects.floatText(head, `-${event.amount}`, tag, event.crit ? 'crit' : 'dmg');
+        if (event.crit) sfx.crit();
+        else sfx.hit();
+        struck.add(event);
+      } else if (event.type === 'knockback') {
+        await this.effects.knockback(unit.view, this.world.standPosition(event.to.gx, event.to.gz));
       }
-
-      if (bestPlan) {
-        if (bestPlan.path.length > 1) {
-          await this.moveUnitAlongPath(enemy, bestPlan.path, false);
-          await this.sleep(140);
-        }
-        if (this.battleSessionId !== session) return;
-        await this.executeSkill(enemy, bestPlan.skill, bestPlan.tx, bestPlan.tz, session);
-      } else {
-        // March smartly toward nearest hero (seeking high ground along the way!)
-        heroes.sort(
-          (a, b) =>
-            Math.abs(a.gx - enemy.gx) + Math.abs(a.gz - enemy.gz) -
-            (Math.abs(b.gx - enemy.gx) + Math.abs(b.gz - enemy.gz))
-        );
-        const target = heroes[0];
-        let bestPath = null;
-        let bestDist = Math.abs(target.gx - enemy.gx) + Math.abs(target.gz - enemy.gz);
-        for (const [, path] of reach.entries()) {
-          const end = path[path.length - 1];
-          const d = Math.abs(end.gx - target.gx) + Math.abs(end.gz - target.gz);
-          if (d < bestDist) {
-            bestDist = d;
-            bestPath = path;
-          }
-        }
-        if (bestPath) {
-          await this.moveUnitAlongPath(enemy, bestPath, false);
-        }
-      }
-
-      if (this.battleSessionId !== session || this.battleEnded) return;
-      await this.sleep(220);
-      this.advanceTurn(session);
-    } finally {
-      this.busy = false;
+    }
+    await this.timeline.wait(0.24);
+    for (const { unit, killed } of struck) {
+      unit.view.setPose('idle');
+      if (killed) this.effects.knockOut(unit);
     }
   }
 
-  checkBattleOutcome(session) {
-    if (this.battleEnded) return true;
-    const enemiesLeft = this.units.some((u) => u.alive && u.team === 'enemy');
-    const heroesLeft = this.units.some((u) => u.alive && u.team === 'player');
-    if (!enemiesLeft) {
-      this.battleEnded = true;
-      this.clearOverlays();
-      this.ui.hideForecast();
-      sfx.victory();
-      const ch = this.activeChapter;
-      const rewardInfo =
-        this.encounter.kind === 'bounty'
-          ? this.campaign.completeBounty(ch.id, { turns: this.playerTurns, veteran: this.encounter.veteran })
-          : this.campaign.completeChapter(ch.id);
-      const showVictory = () => {
-        if (this.battleSessionId !== session) return;
-        this.ui.showVictoryModal(ch, rewardInfo);
-      };
-      if (ch.victoryDialogue && ch.victoryDialogue.length > 0) {
-        this.dialogueActive = true;
-        this.ui.playDialogue(ch.victoryDialogue, () => {
-          this.dialogueActive = false;
-          showVictory();
-        });
-      } else {
-        showVictory();
-      }
-      return true;
-    }
-    if (!heroesLeft) {
-      this.battleEnded = true;
-      this.clearOverlays();
-      this.ui.hideForecast();
-      this.ui.showDefeatModal(this.activeChapter);
-      return true;
-    }
-    return false;
+  async grantExp(hero, exp) {
+    const { leveledUp, newLevel } = this.campaign.grantExp(hero.heroId, exp);
+    if (!leveledUp) return;
+    sfx.levelUp();
+    const { total } = this.campaign.getHeroComputedStats(hero.heroId);
+    const hpGain = Math.max(15, total.maxHp - hero.stats.maxHp);
+    hero.level = newLevel;
+    hero.stats = { ...total };
+    hero.hp = Math.min(total.maxHp, hero.hp + hpGain);
+    hero.mp = total.maxMp;
+    hero.view.showHp(hero.hp);
+    const chest = hero.view.group.position.clone();
+    chest.y += 0.85;
+    this.effects.burst(chest, [0xffe478, 0xffffff, 0x78f5ff], 26, 0.9);
+    chest.y += 1;
+    this.effects.floatText(chest, `LEVEL ${newLevel}!`, '★ LEVEL UP', 'levelup');
+    await this.timeline.wait(0.48);
   }
 
   // =========================================================================
-  // VFX HELPERS
-  // =========================================================================
-  updateUnitHpBar(u) {
-    const ratio = Math.max(0, u.hp / u.stats.maxHp);
-    u.fillBar.scale.x = Math.max(0.001, ratio);
-    u.fillBar.position.x = -0.29 * (1 - ratio);
-  }
-
-  flashSpellLight(pos, colorHex, intensity = 5.0) {
-    this.spellLight.position.set(pos.x, pos.y + 0.85, pos.z);
-    this.spellLight.color.setHex(colorHex);
-    this.spellLight.intensity = intensity;
-  }
-
-  triggerShake(intensity = 0.12, duration = 0.16) {
-    this.shakeIntensity = intensity;
-    this.shakeTime = duration;
-  }
-
-  spawnPixelBurst(origin, colors, count, spread) {
-    for (let i = 0; i < count; i++) {
-      const sz = 0.075 + Math.random() * 0.085;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(sz, sz, sz),
-        new THREE.MeshBasicMaterial({ color: colors[i % colors.length], toneMapped: false, transparent: true, opacity: 1 })
-      );
-      mesh.position.copy(origin);
-      this.vfxGroup.add(mesh);
-      const a = Math.random() * Math.PI * 2;
-      const spd = (0.85 + Math.random() * 1.9) * spread;
-      this.vfxList.push({
-        mesh,
-        vel: new THREE.Vector3(Math.cos(a) * spd, 1.35 + Math.random() * 2.1, Math.sin(a) * spd),
-        life: 0,
-        maxLife: 0.45 + Math.random() * 0.3,
-        gravity: 4.8,
-      });
-    }
-  }
-
-  async launchProjectile(from, to, colorHex, arcHeight = 1.0, thickness = 0.08) {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(thickness, thickness, 0.46),
-      new THREE.MeshBasicMaterial({ color: colorHex, toneMapped: false })
-    );
-    this.vfxGroup.add(mesh);
-    const dur = 260;
-    const start = performance.now();
-    await new Promise((resolve) => {
-      const step = (now) => {
-        const t = Math.min(1, (now - start) / dur);
-        const pos = new THREE.Vector3().lerpVectors(from, to, t);
-        pos.y += Math.sin(t * Math.PI) * arcHeight;
-        mesh.position.copy(pos);
-        const nt = Math.min(1, t + 0.05);
-        const npos = new THREE.Vector3().lerpVectors(from, to, nt);
-        npos.y += Math.sin(nt * Math.PI) * arcHeight;
-        mesh.lookAt(npos);
-        if (t < 1) requestAnimationFrame(step);
-        else resolve();
-      };
-      requestAnimationFrame(step);
-    });
-    this.vfxGroup.remove(mesh);
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-  }
-
-  async spawnGroundRune(pos, tex) {
-    const rune = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 1.75),
-      new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        opacity: 0.95,
-        toneMapped: false,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    rune.rotation.x = -Math.PI / 2;
-    rune.position.set(pos.x, pos.y + 0.055, pos.z);
-    this.vfxGroup.add(rune);
-    const dur = 400;
-    const start = performance.now();
-    await new Promise((resolve) => {
-      const step = (now) => {
-        const t = Math.min(1, (now - start) / dur);
-        rune.scale.setScalar(0.35 + Math.sin(t * Math.PI * 0.65) * 0.85);
-        rune.rotation.z = t * Math.PI * 1.4;
-        rune.material.opacity = t < 0.7 ? 0.95 : (1 - t) / 0.3;
-        if (t < 1) requestAnimationFrame(step);
-        else resolve();
-      };
-      requestAnimationFrame(step);
-    });
-    this.vfxGroup.remove(rune);
-    rune.geometry.dispose();
-    rune.material.dispose();
-  }
-
-  spawnSlashArc(pos) {
-    const slash = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.15, 1.15),
-      new THREE.MeshBasicMaterial({
-        map: this.textures.slashArcTex,
-        transparent: true,
-        opacity: 0.96,
-        toneMapped: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    slash.position.set(pos.x, pos.y + 0.72, pos.z);
-    slash.rotation.set(-0.2, this.cameraYaw, -0.6);
-    this.vfxGroup.add(slash);
-    const start = performance.now();
-    const anim = (now) => {
-      const t = Math.min(1, (now - start) / 210);
-      slash.rotation.z = -0.8 + t * 2.1;
-      slash.scale.setScalar(0.75 + t * 0.55);
-      slash.material.opacity = 1 - t;
-      if (t < 1) requestAnimationFrame(anim);
-      else {
-        this.vfxGroup.remove(slash);
-        slash.geometry.dispose();
-        slash.material.dispose();
-      }
-    };
-    requestAnimationFrame(anim);
-  }
-
-  spawnFloatingText(worldPos, text, subtag = '', kind = 'dmg') {
-    const proj = worldPos.clone().project(this.camera);
-    const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
-    const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
-    const el = document.createElement('div');
-    el.className = `dmg-float ${kind}`;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.innerHTML = `${subtag ? `<span class="dmg-tag">${subtag}</span>` : ''}<span>${text}</span>`;
-    this.floatLayer.appendChild(el);
-    setTimeout(() => el.remove(), kind === 'levelup' ? 1400 : 980);
-  }
-
-  spawnBattleBark(unit) {
-    if (!unit.barks || unit.barks.length === 0) return;
-    const text = unit.barks[Math.floor(Math.random() * unit.barks.length)];
-    const proj = unit.group.position.clone().add(new THREE.Vector3(0, 1.65, 0)).project(this.camera);
-    const el = document.createElement('div');
-    el.className = 'bark-float';
-    el.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
-    el.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
-    el.textContent = `"${text}"`;
-    this.floatLayer.appendChild(el);
-    setTimeout(() => el.remove(), 1260);
-  }
-
-  // =========================================================================
-  // INPUT HANDLING & BOARD PICKING
+  // INPUT
   // =========================================================================
   pickTileFromPointer(clientX, clientY) {
     if (!this.world) return null;
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(this.world.pickableMeshes, false);
-    if (hits.length > 0 && hits[0].object.userData.isTile) {
-      return { gx: hits[0].object.userData.gx, gz: hits[0].object.userData.gz };
-    }
-    return null;
+    const rect = this.stage.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((clientY - rect.top) / rect.height) * 2
+    );
+    this.raycaster.setFromCamera(this.pointer, this.stage.camera);
+    return this.world.pickTile(this.raycaster);
   }
 
   async handleBoardClick(tile) {
-    if (this.screen !== 'battle' || this.dialogueActive || this.busy || this.battleEnded || !tile) return;
-    const u = this.activeUnit;
-    if (!u || u.team !== 'player') return;
+    const u = this.getCommandableUnit();
+    if (!u || !tile) return;
+    const key = rules.tileKey(tile.gx, tile.gz);
+    const clicked = this.getUnitAt(tile.gx, tile.gz);
+    const hits = (skill) => rules.getSkillTargets(this.units, u, skill, tile.gx, tile.gz).length > 0;
 
-    const key = `${tile.gx},${tile.gz}`;
-    const clickedUnit = this.getUnitAt(tile.gx, tile.gz);
-
-    // 1. In Skill mode -> fire selected skill on any valid highlighted tile!
+    // Skill mode: fire at any highlighted tile that would affect someone.
     if (this.commandMode === 'skill' && !u.acted && this.skillTargetSet.has(key)) {
-      const sk = SKILLS[this.selectedSkillId || u.basicSkill];
-      const validClick =
-        sk.aoe ||
-        sk.linePierce ||
-        (sk.target === 'ally' && clickedUnit && clickedUnit.team === 'player') ||
-        (sk.target === 'enemy' && clickedUnit && clickedUnit.team === 'enemy');
-      if (validClick) {
-        await this.executeSkill(u, sk, tile.gx, tile.gz, this.battleSessionId);
-        return;
-      }
+      const skill = this.getSelectedSkill();
+      if (hits(skill)) return this.executeSkill(u, skill, tile.gx, tile.gz);
     }
-
-    // 2. Quick-attack an adjacent/in-range enemy even while in Move mode!
-    if (this.commandMode === 'move' && !u.acted && clickedUnit && clickedUnit.team === 'enemy') {
+    // Move mode: striking a foe in reach of the basic attack needs no extra click.
+    if (this.commandMode === 'move' && !u.acted && clicked?.team === 'enemy') {
       const basic = SKILLS[u.basicSkill];
-      if (this.computeSkillTiles(u, basic).has(key)) {
-        await this.executeSkill(u, basic, tile.gx, tile.gz, this.battleSessionId);
-        return;
-      }
+      if (this.computeSkillTiles(u, basic).has(key)) return this.executeSkill(u, basic, tile.gx, tile.gz);
     }
-
-    // 3. Move along BFS path when clicking a teal Move tile!
     if (this.commandMode === 'move' && !u.moved && this.reachableMap.has(key)) {
-      const path = this.reachableMap.get(key);
-      await this.moveUnitAlongPath(u, path, true);
-      if (!u.acted) {
-        this.setCommandMode('skill', u.basicSkill);
-      } else {
-        this.advanceTurn(this.battleSessionId);
-      }
+      this.moveSnapshot = { gx: u.gx, gz: u.gz, dir: { ...u.dir } };
+      await this.moveUnitAlongPath(u, this.reachableMap.get(key));
+      if (u.acted) this.advanceTurn();
+      else this.setCommandMode('skill', u.basicSkill);
       return;
     }
-
-    // 4. Inspect any other unit on click (without losing active turn!)
-    if (clickedUnit) {
+    if (clicked) {
       sfx.select();
-      this.inspectedUnit = clickedUnit;
+      this.inspectedUnit = clicked;
       this.ui.updateBattleHUD();
     }
   }
 
+  /** Right-click and Escape: take back the move, or leave skill mode. */
+  stepBack() {
+    const u = this.getCommandableUnit();
+    if (!u) return;
+    if (this.moveSnapshot && !u.acted) this.undoMove();
+    else if (this.commandMode === 'skill' && !u.moved) this.setCommandMode('move');
+  }
+
+  updateHover(clientX, clientY) {
+    if (this.screen !== 'battle' || this.dialogueActive) {
+      this.cursorMesh.visible = false;
+      this.ui.hideForecast();
+      return;
+    }
+    const tile = this.pickTileFromPointer(clientX, clientY);
+    const changed = tile?.gx !== this.hoveredTile?.gx || tile?.gz !== this.hoveredTile?.gz;
+    this.hoveredTile = tile;
+    this.cursorMesh.visible = !!tile;
+    if (tile) {
+      const cell = this.world.getCell(tile.gx, tile.gz);
+      this.cursorMesh.position.copy(this.world.gridToWorld(tile.gx, tile.gz, cell.h));
+      this.cursorMesh.position.y += 0.042 + (cell.stair ? 0.22 : 0);
+      if (changed) this.ui.updateTerrainBadge(tile);
+    }
+    if (changed && this.commandMode === 'skill') this.renderOverlays();
+    this.ui.updateForecast(tile, clientX, clientY);
+  }
+
   bindInputEvents() {
-    window.addEventListener('resize', () => {
-      const aspect = window.innerWidth / window.innerHeight;
-      this.camera.left = (-this.frustumSize * aspect) / 2;
-      this.camera.right = (this.frustumSize * aspect) / 2;
-      this.camera.top = this.frustumSize / 2;
-      this.camera.bottom = -this.frustumSize / 2;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.composer.setSize(window.innerWidth, window.innerHeight);
-      const dpr = Math.min(window.devicePixelRatio, 2);
-      this.inkPass.setSize(Math.floor(window.innerWidth * dpr), Math.floor(window.innerHeight * dpr));
-    });
-
-    this.renderer.domElement.addEventListener('pointermove', (e) => {
-      if (this.screen !== 'battle' || this.dialogueActive) {
-        this.cursorMesh.visible = false;
-        this.ui.hideForecast();
-        return;
-      }
-      const tile = this.pickTileFromPointer(e.clientX, e.clientY);
-      const changed = tile?.gx !== this.hoveredTile?.gx || tile?.gz !== this.hoveredTile?.gz;
-      this.hoveredTile = tile;
-      if (tile && this.world) {
-        const cell = this.world.getCell(tile.gx, tile.gz);
-        const p = this.world.gridToWorld(tile.gx, tile.gz, cell.h);
-        this.cursorMesh.position.set(p.x, p.y + 0.042 + (cell.stair ? 0.22 : 0), p.z);
-        this.cursorMesh.visible = true;
-        this.ui.updateTerrainBadge(tile);
-      } else {
-        this.cursorMesh.visible = false;
-      }
-      if (changed && this.commandMode === 'skill') {
-        this.renderOverlays();
-      }
-      this.ui.updateForecast(tile, e.clientX, e.clientY);
-    });
-
-    this.renderer.domElement.addEventListener('click', (e) => {
-      if (this.screen !== 'battle') return;
-      const tile = this.pickTileFromPointer(e.clientX, e.clientY);
-      this.handleBoardClick(tile);
-    });
-
-    // Right-click in battle acts as quick Undo Move or switch back to Move mode!
-    this.renderer.domElement.addEventListener('contextmenu', (e) => {
+    const canvas = this.stage.renderer.domElement;
+    canvas.addEventListener('pointermove', (e) => this.updateHover(e.clientX, e.clientY));
+    canvas.addEventListener('click', (e) => this.handleBoardClick(this.pickTileFromPointer(e.clientX, e.clientY)));
+    canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (this.screen !== 'battle' || this.busy || this.dialogueActive) return;
-      if (this.moveSnapshot && !this.activeUnit?.acted) {
-        this.undoMove();
-      } else if (this.commandMode === 'skill' && !this.activeUnit?.moved) {
-        this.setCommandMode('move');
-      }
+      this.stepBack();
     });
-
-    this.renderer.domElement.addEventListener(
+    canvas.addEventListener(
       'wheel',
       (e) => {
         if (this.screen === 'camp') return;
         e.preventDefault();
-        this.targetZoom = Math.max(0.75, Math.min(1.6, this.targetZoom - e.deltaY * 0.0008));
+        this.stage.zoomBy(-e.deltaY * 0.0008);
       },
       { passive: false }
     );
+    window.addEventListener('keydown', (e) => this.handleKey(e));
+  }
 
-    window.addEventListener('keydown', (e) => {
-      this.keys.add(e.key.toLowerCase());
-      if (this.dialogueActive) {
-        if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault();
-          const recruitModal = document.getElementById('recruit-modal');
-          if (recruitModal?.classList.contains('show')) {
-            document.getElementById('btn-recruit-continue')?.click();
-          } else {
-            this.ui.advanceDialogue();
-          }
-        }
-        return;
+  handleKey(e) {
+    if (this.dialogueActive) {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      if (document.getElementById('recruit-modal')?.classList.contains('show')) {
+        document.getElementById('btn-recruit-continue')?.click();
+      } else {
+        this.ui.advanceDialogue();
       }
-      if (this.screen !== 'battle') return;
-      if (e.key === 'q' || e.key === 'Q') this.rotateCamera(-1);
-      if (e.key === 'e' || e.key === 'E') this.rotateCamera(1);
-      if (e.key === '1') this.setCommandMode('move');
-      if (e.key === '2' && this.activeUnit) this.setCommandMode('skill', this.activeUnit.basicSkill);
-      if (e.key === '3' && this.activeUnit?.skills[0]) this.setCommandMode('skill', this.activeUnit.skills[0]);
-      if (e.key === '4' && this.activeUnit?.skills[1]) this.setCommandMode('skill', this.activeUnit.skills[1]);
-      if (e.key === 'z' || e.key === 'Z') this.undoMove();
-      if (e.key === 'Escape') {
+      return;
+    }
+    if (this.screen !== 'battle') return;
+    const u = this.activeUnit;
+    switch (e.key.toLowerCase()) {
+      case 'q':
+        this.rotateCamera(-1);
+        break;
+      case 'e':
+        this.rotateCamera(1);
+        break;
+      case '1':
+        this.setCommandMode('move');
+        break;
+      case '2':
+        if (u) this.setCommandMode('skill', u.basicSkill);
+        break;
+      case '3':
+        if (u?.skills[0]) this.setCommandMode('skill', u.skills[0]);
+        break;
+      case '4':
+        if (u?.skills[1]) this.setCommandMode('skill', u.skills[1]);
+        break;
+      case 'z':
+        this.undoMove();
+        break;
+      case ' ':
+        e.preventDefault();
+        this.endActiveUnitTurn();
+        break;
+      case 'escape': {
         const lab = document.getElementById('lab-drawer');
         if (lab?.classList.contains('open')) {
           lab.classList.remove('open');
           document.getElementById('btn-lab-toggle')?.classList.remove('active');
-        } else if (this.moveSnapshot && !this.activeUnit?.acted) {
-          this.undoMove();
-        } else if (this.commandMode === 'skill' && !this.activeUnit?.moved) {
-          this.setCommandMode('move');
+        } else {
+          this.stepBack();
         }
+        break;
       }
-      if (e.key === ' ') {
-        e.preventDefault();
-        this.endActiveUnitTurn();
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.key.toLowerCase());
-    });
-  }
-
-  // =========================================================================
-  // CAMERA & ART STYLE LAB CONTROLS
-  // =========================================================================
-  rotateCamera(deltaQuarterTurns) {
-    sfx.rotate();
-    this.targetYaw += deltaQuarterTurns * (Math.PI / 2);
-  }
-
-  updateCameraTransform() {
-    const cosP = Math.cos(this.cameraPitch);
-    const sinP = Math.sin(this.cameraPitch);
-    let sx = 0, sy = 0;
-    if (this.shakeTime > 0) {
-      sx = (Math.random() - 0.5) * this.shakeIntensity;
-      sy = (Math.random() - 0.5) * this.shakeIntensity;
+      default:
     }
-    this.camera.position.set(
-      this.cameraTarget.x + Math.sin(this.cameraYaw) * cosP * this.cameraDist + sx,
-      this.cameraTarget.y + sinP * this.cameraDist + sy,
-      this.cameraTarget.z + Math.cos(this.cameraYaw) * cosP * this.cameraDist
-    );
-    this.camera.lookAt(this.cameraTarget);
-    this.camera.zoom = this.zoom;
-    this.camera.updateProjectionMatrix();
+  }
+
+  // =========================================================================
+  // CAMERA & ART STYLE LAB
+  // =========================================================================
+  rotateCamera(quarterTurns) {
+    sfx.rotate();
+    this.stage.rotate(quarterTurns);
+  }
+
+  getDefaultLighting() {
+    if (this.styleConfig.artMode === 'uo') return 'storybook';
+    return this.world.mapDef.defaultLighting || 'day';
   }
 
   applyLighting(presetKey) {
+    if (!LIGHTING_PRESETS[presetKey]) presetKey = 'day';
     this.styleConfig.lighting = presetKey;
-    const p = LIGHTING_PRESETS[presetKey] || LIGHTING_PRESETS.day;
-    this.scene.background = this.skyTextures[presetKey] || this.skyTextures.day;
-    this.sunLight.color.setHex(p.sunColor);
-    this.sunLight.intensity = p.sunIntensity;
-    this.sunLight.position.set(...p.sunPos);
-    this.fillLight.color.setHex(p.fillColor);
-    this.fillLight.intensity = p.fillIntensity;
-    this.hemiLight.color.setHex(p.hemiSky);
-    this.hemiLight.groundColor.setHex(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity;
-    this.bloomPass.strength = p.bloomStrength;
-    this.units.forEach((u) => u.spriteMat.color.setHex(p.spriteTint));
+    this.stage.applyLighting(presetKey);
+    this.units.forEach((u) => u.view.setTint(LIGHTING_PRESETS[presetKey].spriteTint));
     document.querySelectorAll('[data-light]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.light === presetKey);
     });
@@ -1996,24 +834,18 @@ export class SunkenCrownsGame {
     this.styleConfig.artMode = modeKey;
     const isHybrid = modeKey === 'hybrid';
     const isUO = modeKey === 'uo';
-    if (this.spriteBanks) this.spriteBank = this.spriteBanks[modeKey];
+    this.spriteBank = this.spriteBanks[modeKey];
 
     document.body.classList.toggle('theme-uo', isHybrid || isUO);
-    if (this.world) this.world.foliageGroup.visible = isUO;
+    this.world.foliageGroup.visible = isUO;
     this.inkPass.canvasGrain = isUO ? 0.03 : 0.0;
     this.inkPass.vignetteStrength = isUO ? 0.26 : isHybrid ? 0.08 : 0.0;
     this.inkPass.painterlyGrade = isUO ? 1.0 : isHybrid ? 0.16 : 0.0;
     this.inkPass.tiltShift = this.styleConfig.tiltShift ? (isUO ? 0.45 : 1.0) : 0.0;
     this.inkPass.inkStrength = this.styleConfig.inkOutlines ? (isUO ? 0.65 : 0.72) : 0.0;
 
-    this.applyLighting(isUO ? 'storybook' : this.activeChapter?.map?.defaultLighting || 'day');
-
-    this.units.forEach((u) => {
-      if (this.spriteBank?.[u.spriteKey]) {
-        u.spriteMat.map = this.spriteBank[u.spriteKey][u.facing].idle0;
-        u.spriteMat.needsUpdate = true;
-      }
-    });
+    this.applyLighting(this.getDefaultLighting());
+    this.units.forEach((u) => u.view.setSprites(this.spriteBank));
 
     const quickBtn = document.getElementById('btn-style-quick');
     if (quickBtn) {
@@ -2030,114 +862,33 @@ export class SunkenCrownsGame {
 
   applySpriteScale(scale) {
     this.styleConfig.spriteScale = scale;
-    const pitchComp = 1 / Math.cos(this.cameraPitch * 0.72);
-    this.units.forEach((u) => {
-      const bossBoost = u.isBoss ? 1.1 : u.id === 'astrid' || u.id === 'lucian' ? 1.03 : 1.0;
-      const baseSize = 1.06 * scale * bossBoost;
-      const spriteH = baseSize * pitchComp;
-      u.spriteMesh.geometry.dispose();
-      const geo = new THREE.PlaneGeometry(baseSize, spriteH);
-      geo.translate(0, spriteH * 0.5, 0);
-      u.spriteMesh.geometry = geo;
-      u.hpGroup.position.y = spriteH + 0.08;
-    });
-  }
-
-  sleep(ms) {
-    return new Promise((r) => setTimeout(r, ms));
+    this.units.forEach((u) => u.view.setScale(scale));
   }
 
   // =========================================================================
-  // MAIN RENDER LOOP
+  // MAIN LOOP
   // =========================================================================
-  animate() {
-    requestAnimationFrame(() => this.animate());
-    const dt = Math.min(0.05, this.clock.getDelta());
+  animate(now) {
+    requestAnimationFrame((next) => this.animate(next));
+    const dt = Math.min(0.05, (now - this.lastFrameAt) / 1000);
+    this.lastFrameAt = now;
+    // The camp covers the diorama with a blurred panel, so one still frame behind it is enough.
+    if (this.screen === 'camp' && !this.stage.needsRender) return;
     this.elapsed += dt;
 
-    // Gentle idle orbit on Title Screen so the floating diorama looks magical behind the logo!
-    if (this.screen === 'title') {
-      this.targetYaw += dt * 0.1;
-    }
-
-    // Smooth camera yaw, zoom & target focus interpolation
-    const yawDiff = this.targetYaw - this.cameraYaw;
-    this.cameraYaw += Math.abs(yawDiff) > 0.0005 ? yawDiff * Math.min(1, dt * 8.0) : yawDiff;
-    this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 10);
-    this.cameraTarget.lerp(this.targetFocus, Math.min(1, dt * 4.5));
-
-    if (this.spellLight.intensity > 0.02) {
-      this.spellLight.intensity = Math.max(0, this.spellLight.intensity - dt * 11.0);
-    }
-    if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
-
-    this.updateCameraTransform();
-    if (this.world) this.world.update(this.elapsed, dt, this.cameraYaw);
-
-    const pulse = 0.86 + Math.sin(this.elapsed * 3.6) * 0.14;
-    this.tileOverlays.forEach((o) => (o.mesh.material.opacity = o.baseOpacity * pulse));
-
-    const spriteTint = new THREE.Color(LIGHTING_PRESETS[this.styleConfig.lighting].spriteTint);
-    this.units.forEach((u) => {
-      if (!u.alive) return;
-      u.spriteMesh.rotation.set(-0.18, this.cameraYaw, 0);
-      u.hpGroup.rotation.set(-0.18, this.cameraYaw, 0);
-
-      const frameKey = u.animState === 'hit' ? 'hit' : 'idle0';
-      const tex = this.spriteBank[u.spriteKey]?.[u.facing]?.[frameKey];
-      if (tex && u.spriteMat.map !== tex) {
-        u.spriteMat.map = tex;
-        u.spriteMat.needsUpdate = true;
-      }
-
-      u.spriteMat.color.copy(spriteTint);
-
-      const breath = Math.sin(this.elapsed * 3.8 + u.animPhase);
-      if (u.animState === 'action') u.spriteMesh.scale.set(1.08, 1.08, 1);
-      else if (u.animState === 'hit') u.spriteMesh.scale.set(0.92, 1.08, 1);
-      else if (!this.busy) u.spriteMesh.scale.set(1 - breath * 0.015, 1 + breath * 0.025, 1);
-
-      const isActive = u === this.activeUnit;
-      u.ring.scale.setScalar(isActive ? 1.18 + Math.sin(this.elapsed * 6) * 0.08 : 0.92);
-      u.ring.material.opacity = isActive ? 0.96 : 0.36;
-      u.ring.material.color.setHex(
-        isActive ? 0xffe478 : u.team === 'player' ? 0x56f0e4 : u.isBoss ? 0xffcf4d : 0xff6257
-      );
-
-      if (u.auraCubes.length > 0) {
-        u.auraCubes.forEach((ac, idx) => {
-          const a = ac.angle + this.elapsed * ac.speed;
-          ac.mesh.position.set(
-            Math.cos(a) * ac.radius,
-            ac.yBase + Math.sin(this.elapsed * 2.8 + idx) * 0.14,
-            Math.sin(a) * ac.radius
-          );
-          ac.mesh.rotation.x = this.elapsed * 1.4 + idx;
-          ac.mesh.rotation.y = this.elapsed * 1.8 + idx;
-        });
-      }
-    });
-
-    for (let i = this.vfxList.length - 1; i >= 0; i--) {
-      const v = this.vfxList[i];
-      v.life += dt;
-      if (v.life >= v.maxLife) {
-        this.vfxGroup.remove(v.mesh);
-        v.mesh.geometry.dispose();
-        v.mesh.material.dispose();
-        this.vfxList.splice(i, 1);
-        continue;
-      }
-      v.vel.y -= v.gravity * dt;
-      v.mesh.position.addScaledVector(v.vel, dt);
-      v.mesh.rotation.x += dt * 4;
-      v.mesh.rotation.y += dt * 5;
-      const k = 1 - v.life / v.maxLife;
-      v.mesh.material.opacity = k;
-      v.mesh.scale.setScalar(0.5 + k * 0.7);
-    }
-
-    this.composer.render();
+    if (this.screen === 'title') this.stage.targetYaw += dt * 0.1; // slow orbit behind the logo
+    this.effects.update(this.timeline.update(dt));
+    this.stage.update(dt);
+    this.world.update(this.elapsed, dt, this.stage.yaw);
+    this.overlays.update(this.elapsed);
+    this.units.forEach((u) =>
+      u.view.update(this.elapsed, {
+        yaw: this.stage.yaw,
+        isActive: u === this.activeUnit,
+        isIdle: !this.busy,
+      })
+    );
+    this.stage.render();
   }
 }
 
