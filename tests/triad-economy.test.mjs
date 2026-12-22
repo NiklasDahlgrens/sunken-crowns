@@ -19,7 +19,8 @@ test('a card always refines for less than it costs', () => {
 
 test('a pack of spares refines for clearly less than the pack costs', () => {
   for (const pack of Object.values(BOOSTER_PACKS)) {
-    assert.ok(averageRefund(pack) < pack.price * 0.85, `${pack.id}: ${averageRefund(pack).toFixed(0)} of ${pack.price}`);
+    const refund = averageRefund(pack);
+    assert.ok(refund < pack.price * 0.85, `${pack.id}: ${refund.toFixed(0)} of ${pack.price}`);
   }
 });
 
