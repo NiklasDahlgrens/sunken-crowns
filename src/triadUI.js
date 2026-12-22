@@ -721,10 +721,10 @@ export class TriadController {
     const { triad, world } = this.camp;
     const won = world.tournamentsWon.includes(cup.id);
     const open = this.isOpen(cup);
-    let status = 'Open';
-    if (won) status = '✓ Champion';
-    else if (!open) status = 'Not yet open';
-    else if (world.reputation < cup.minRep) status = `${cup.minRep} Rep needed`;
+    let [badge, status] = ['open', 'Open'];
+    if (won) [badge, status] = ['clear', '✓ Champion'];
+    else if (!open) [badge, status] = ['lock', 'Not yet open'];
+    else if (world.reputation < cup.minRep) [badge, status] = ['lock', `${cup.minRep} Rep needed`];
     const about = open ? cup.rulesLabel : cup.lockText || 'Beyond the islands you know';
     const prizeClass = triad.ownedCards[cup.prizeCard] > 0 ? 'owned' : 'new';
     const prize = open ? cardName(cup.prizeCard) : '???';
@@ -736,7 +736,7 @@ export class TriadController {
           <span>${esc(cityName(cup.cityId))} · ${esc(about)}</span>
           <div class="chip-row"><span class="chall-card-chip ${prizeClass}">Prize: ${esc(prize)}</span></div>
         </div>
-        <span class="badge ${won ? 'badge-clear' : open ? 'badge-open' : 'badge-lock'}">${status}</span>
+        <span class="badge badge-${badge}">${status}</span>
       </div>
     `;
   }
