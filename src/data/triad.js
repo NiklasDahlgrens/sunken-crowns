@@ -1,4 +1,4 @@
-// Aerie Triad — 28-Card FF8 Triple Triad Collection, Booster Packs, World Challengers, Tournaments & Pure Rules Engine
+// Aerie Triad — FF8 Triple Triad Collection, Booster Packs, World Challengers, Tournaments & Pure Rules Engine
 
 export const ELEMENTS = {
   wind: { id: 'wind', label: 'Wind', icon: '✦', color: '#5ef0e0' },
@@ -9,9 +9,9 @@ export const ELEMENTS = {
 };
 
 // Ranks: [Top, Right, Bottom, Left], 1..10 (10 displays as 'A')
-// 28 Cards across 5 Tiers — you start with 5 humble Lv.1 cards and earn EVERYTHING!
+// Five levels — you start with 5 humble Lv.1 cards and earn EVERYTHING!
 export const TRIAD_CARDS = {
-  // === LEVEL 1: HUMBLE STARTER & VILLAGE CARDS (5 Starter Cards!) ===
+  // === LEVEL 1: HUMBLE STARTER & VILLAGE CARDS ===
   village_sparrow: {
     id: 'village_sparrow',
     name: 'Terrace Sparrow',
@@ -22,7 +22,7 @@ export const TRIAD_CARDS = {
     emblem: 'feather',
     accent: '#82f0e4',
     price: 35,
-    modGold: 45,
+    modGold: 10,
     modElixir: 'swift_tonic',
     flavor: 'Nests beneath the eaves of Banaue Aerie’s watch-posts.',
   },
@@ -36,7 +36,7 @@ export const TRIAD_CARDS = {
     emblem: 'spear',
     accent: '#c9b386',
     price: 35,
-    modGold: 45,
+    modGold: 10,
     modElixir: 'might_tonic',
     flavor: 'Stands dawn guard along the terraced border trails.',
   },
@@ -50,7 +50,7 @@ export const TRIAD_CARDS = {
     emblem: 'paw',
     accent: '#d4a36a',
     price: 40,
-    modGold: 45,
+    modGold: 12,
     modElixir: 'vital_tonic',
     flavor: 'Loyal mountain tracker with keen ears for approaching boots.',
   },
@@ -64,7 +64,7 @@ export const TRIAD_CARDS = {
     emblem: 'shield',
     accent: '#b89462',
     price: 40,
-    modGold: 45,
+    modGold: 12,
     modElixir: 'vital_tonic',
     flavor: 'Carved ironwood shield lacquered in Banaue gold.',
   },
@@ -78,7 +78,7 @@ export const TRIAD_CARDS = {
     emblem: 'lantern',
     accent: '#ffe38a',
     price: 40,
-    modGold: 45,
+    modGold: 12,
     modElixir: 'arcane_tonic',
     flavor: 'Drawn to sanctuary braziers on clear mountain nights.',
   },
@@ -91,7 +91,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'soldier',
     price: 75,
-    modGold: 65,
+    modGold: 22,
     modElixir: 'vital_tonic',
     flavor: 'Shield-wall regular of the Imperial Bridge Garrison.',
   },
@@ -104,9 +104,36 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'enemy_archer',
     price: 80,
-    modGold: 65,
+    modGold: 24,
     modElixir: 'swift_tonic',
     flavor: 'Scouts the high sandstone ledges with heavy crossbows.',
+  },
+  cloud_koi: {
+    id: 'cloud_koi',
+    name: 'Cloud Koi',
+    level: 1,
+    element: 'water',
+    ranks: [3, 4, 2, 2],
+    artType: 'emblem',
+    emblem: 'koi',
+    accent: '#7fd8ff',
+    price: 40,
+    modGold: 12,
+    modElixir: 'arcane_tonic',
+    flavor: 'It swims the updrafts and has never once seen a river.',
+  },
+  sky_poacher: {
+    id: 'sky_poacher',
+    name: 'Sky Poacher',
+    level: 1,
+    element: 'earth',
+    ranks: [4, 2, 5, 3],
+    artType: 'portrait',
+    spriteKey: 'poacher',
+    price: 75,
+    modGold: 22,
+    modElixir: 'might_tonic',
+    flavor: 'Follows the eagle paths with a net and a bad conscience.',
   },
 
   // === LEVEL 2: ARCHIPELAGO CREATURES, LANDMARKS & PORT CARDS ===
@@ -119,7 +146,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'enemy_mage',
     price: 110,
-    modGold: 85,
+    modGold: 33,
     modElixir: 'arcane_tonic',
     flavor: 'Channels amber fire runes in service of the Sun Crown.',
   },
@@ -133,7 +160,7 @@ export const TRIAD_CARDS = {
     emblem: 'eagle',
     accent: '#49e3d4',
     price: 135,
-    modGold: 95,
+    modGold: 40,
     modElixir: 'swift_tonic',
     flavor: 'Tala’s crested Philippine eagle—swift eyes above the clouds.',
   },
@@ -147,7 +174,7 @@ export const TRIAD_CARDS = {
     emblem: 'crystal',
     accent: '#76e6ff',
     price: 135,
-    modGold: 95,
+    modGold: 40,
     modElixir: 'vital_tonic',
     flavor: 'Humming prism keeping the borderland islands aloft.',
   },
@@ -161,7 +188,7 @@ export const TRIAD_CARDS = {
     emblem: 'arch',
     accent: '#d9b56c',
     price: 130,
-    modGold: 95,
+    modGold: 39,
     modElixir: 'vital_tonic',
     flavor: 'Ancient stone viaduct spanning the sunlit gorge.',
   },
@@ -175,7 +202,7 @@ export const TRIAD_CARDS = {
     emblem: 'sail',
     accent: '#78d2ff',
     price: 145,
-    modGold: 100,
+    modGold: 43,
     modElixir: 'swift_tonic',
     flavor: 'Fast merchant clipper riding the Port Solis trade gusts.',
   },
@@ -189,7 +216,7 @@ export const TRIAD_CARDS = {
     emblem: 'flame',
     accent: '#ff8a4c',
     price: 145,
-    modGold: 100,
+    modGold: 43,
     modElixir: 'might_tonic',
     flavor: 'Iron beacon lit when Imperial sails breach the horizon.',
   },
@@ -203,9 +230,36 @@ export const TRIAD_CARDS = {
     emblem: 'moon',
     accent: '#b6a8ff',
     price: 150,
-    modGold: 100,
+    modGold: 45,
     modElixir: 'arcane_tonic',
     flavor: 'Silent hunter gliding between the weeping cliff bridges.',
+  },
+  harbor_lighthouse: {
+    id: 'harbor_lighthouse',
+    name: 'Harbor Lighthouse',
+    level: 2,
+    element: 'light',
+    ranks: [6, 4, 4, 5],
+    artType: 'emblem',
+    emblem: 'lighthouse',
+    accent: '#ffe9a8',
+    price: 145,
+    modGold: 43,
+    modElixir: 'vital_tonic',
+    flavor: 'Every ship in Solis has made it one promise.',
+  },
+  dock_reaver: {
+    id: 'dock_reaver',
+    name: 'Dock Reaver',
+    level: 2,
+    element: 'water',
+    ranks: [3, 6, 5, 5],
+    artType: 'portrait',
+    spriteKey: 'reaver',
+    price: 140,
+    modGold: 42,
+    modElixir: 'might_tonic',
+    flavor: 'Unloads cargo that was never on the manifest.',
   },
 
   // === LEVEL 3: HEROES, COMMANDERS & PORT CHAMPIONS ===
@@ -218,7 +272,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'tala',
     price: 260,
-    modGold: 140,
+    modGold: 78,
     modElixir: 'swift_tonic',
     flavor: 'Scout-captain of Banaue Aerie and keeper of the Morning Star.',
   },
@@ -231,7 +285,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'kaelen',
     price: 260,
-    modGold: 140,
+    modGold: 78,
     modElixir: 'might_tonic',
     flavor: 'A lucky coin, a flintlock saber, and a grin under fire.',
   },
@@ -244,7 +298,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'astrid',
     price: 270,
-    modGold: 140,
+    modGold: 81,
     modElixir: 'vital_tonic',
     flavor: 'Rose-Crest Paladin who chose her conscience over the Crown.',
   },
@@ -258,7 +312,7 @@ export const TRIAD_CARDS = {
     emblem: 'halberd',
     accent: '#e06358',
     price: 240,
-    modGold: 130,
+    modGold: 72,
     modElixir: 'might_tonic',
     flavor: 'Iron-headed warden of the border bridge.',
   },
@@ -272,7 +326,7 @@ export const TRIAD_CARDS = {
     emblem: 'rose',
     accent: '#f5cb62',
     price: 250,
-    modGold: 135,
+    modGold: 75,
     modElixir: 'vital_tonic',
     flavor: 'Chivalric seal of Astrid’s old borderland order.',
   },
@@ -286,9 +340,48 @@ export const TRIAD_CARDS = {
     emblem: 'compass',
     accent: '#5ef0e0',
     price: 280,
-    modGold: 145,
+    modGold: 84,
     modElixir: 'swift_tonic',
     flavor: 'Points not to north, but toward forgotten floating shrines.',
+  },
+  lion_templar: {
+    id: 'lion_templar',
+    name: 'Lion Templar',
+    level: 3,
+    element: 'earth',
+    ranks: [6, 7, 7, 4],
+    artType: 'portrait',
+    spriteKey: 'lion_knight',
+    price: 255,
+    modGold: 76,
+    modElixir: 'vital_tonic',
+    flavor: 'Sworn to a crown that sank before his grandfather was born.',
+  },
+  mist_arcanist_card: {
+    id: 'mist_arcanist_card',
+    name: 'Mist Arcanist',
+    level: 3,
+    element: 'water',
+    ranks: [7, 4, 6, 8],
+    artType: 'portrait',
+    spriteKey: 'mist_arcanist',
+    price: 265,
+    modGold: 79,
+    modElixir: 'arcane_tonic',
+    flavor: 'Speaks softly. The fog does the rest.',
+  },
+  captain_reyna: {
+    id: 'captain_reyna',
+    name: 'Captain Reyna',
+    level: 3,
+    element: 'fire',
+    ranks: [8, 6, 4, 7],
+    artType: 'portrait',
+    spriteKey: 'smuggler',
+    price: 280,
+    modGold: 84,
+    modElixir: 'swift_tonic',
+    flavor: 'Corsair queen of the lower docks, and a gracious loser.',
   },
 
   // === LEVEL 4: RARE HEROES, RIVALS & OBSERVATORY MASTERS ===
@@ -301,7 +394,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'lucian',
     price: 390,
-    modGold: 185,
+    modGold: 117,
     modElixir: 'might_tonic',
     flavor: 'Plunges from the twilight clouds to pierce heavy plate.',
   },
@@ -314,7 +407,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'elowen',
     price: 390,
-    modGold: 185,
+    modGold: 117,
     modElixir: 'arcane_tonic',
     flavor: 'Carries a steady sanctuary lantern into the darkest skirmish.',
   },
@@ -328,7 +421,7 @@ export const TRIAD_CARDS = {
     emblem: 'shield',
     accent: '#c97f42',
     price: 370,
-    modGold: 180,
+    modGold: 111,
     modElixir: 'vital_tonic',
     flavor: 'Inquisitor tasked with draining the outer Sky-Anchors.',
   },
@@ -341,7 +434,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'corvus',
     price: 420,
-    modGold: 200,
+    modGold: 126,
     modElixir: 'arcane_tonic',
     flavor: 'Scorched hands and forbidden observatory constellations.',
   },
@@ -355,9 +448,63 @@ export const TRIAD_CARDS = {
     emblem: 'crown',
     accent: '#ff7a6b',
     price: 440,
-    modGold: 210,
+    modGold: 132,
     modElixir: 'swift_tonic',
     flavor: 'Signature trick card of Port Solis’s brash Triad prodigy.',
+  },
+  corsair_flagship: {
+    id: 'corsair_flagship',
+    name: 'Gilded Frigate',
+    level: 4,
+    element: 'wind',
+    ranks: [7, 8, 6, 7],
+    artType: 'emblem',
+    emblem: 'sail',
+    accent: '#ffd966',
+    price: 410,
+    modGold: 123,
+    modElixir: 'swift_tonic',
+    flavor: 'Trophy card won by clearing the Corsair’s Cove Bounty at Port Solis.',
+  },
+  warlord_hadrik: {
+    id: 'warlord_hadrik',
+    name: 'Warlord Hadrik',
+    level: 4,
+    element: 'earth',
+    ranks: [9, 6, 5, 8],
+    artType: 'portrait',
+    spriteKey: 'storm_halberdier',
+    price: 410,
+    modGold: 123,
+    modElixir: 'might_tonic',
+    flavor: 'He counts his victories in thunderstorms.',
+  },
+  sir_aldric_card: {
+    id: 'sir_aldric_card',
+    name: 'Sir Aldric, Last Lion',
+    level: 4,
+    element: 'light',
+    ranks: [7, 8, 9, 5],
+    artType: 'portrait',
+    spriteKey: 'lion_knight',
+    price: 430,
+    modGold: 129,
+    modElixir: 'vital_tonic',
+    flavor: 'He kept the oath long after there was anyone to keep it to.',
+  },
+  haribon_matriarch: {
+    id: 'haribon_matriarch',
+    name: 'Haribon Matriarch',
+    level: 4,
+    element: 'wind',
+    ranks: [9, 7, 5, 7],
+    artType: 'emblem',
+    emblem: 'matriarch',
+    accent: '#f3e6cc',
+    price: 440,
+    modGold: 132,
+    modElixir: 'swift_tonic',
+    flavor: 'The oldest eagle of the terraces. She chose Tala’s first.',
   },
 
   // === LEVEL 5: LEGENDARY & MYTHIC ARCHIPELAGO CARDS ===
@@ -371,7 +518,7 @@ export const TRIAD_CARDS = {
     emblem: 'star',
     accent: '#ffe378',
     price: 620,
-    modGold: 260,
+    modGold: 186,
     modElixir: 'swift_tonic',
     flavor: 'Legendary emblem of free skies across the archipelago.',
   },
@@ -384,7 +531,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'alaric',
     price: 680,
-    modGold: 280,
+    modGold: 204,
     modElixir: 'might_tonic',
     flavor: 'The Sun-Crowned Usurper whose golden halo commands the spire.',
   },
@@ -398,23 +545,9 @@ export const TRIAD_CARDS = {
     emblem: 'halo',
     accent: '#fff0a6',
     price: 900,
-    modGold: 340,
+    modGold: 270,
     modElixir: 'swift_tonic',
     flavor: 'Mythic card of Mist-Hollow’s unbeaten Triad Sovereign.',
-  },
-  corsair_flagship: {
-    id: 'corsair_flagship',
-    name: 'Gilded Frigate',
-    level: 4,
-    element: 'wind',
-    ranks: [7, 8, 6, 7],
-    artType: 'emblem',
-    emblem: 'sail',
-    accent: '#ffd966',
-    price: 410,
-    modGold: 195,
-    modElixir: 'swift_tonic',
-    flavor: 'Trophy card won by clearing the Corsair’s Cove Bounty at Port Solis.',
   },
   first_falconer_card: {
     id: 'first_falconer_card',
@@ -426,142 +559,9 @@ export const TRIAD_CARDS = {
     emblem: 'eagle',
     accent: '#ffe88a',
     price: 920,
-    modGold: 350,
+    modGold: 276,
     modElixir: 'might_tonic',
     flavor: 'Legendary founder of Banaue Aerie—claimed in the Mythic Trial of Mist-Hollow.',
-  },
-  cloud_koi: {
-    id: 'cloud_koi',
-    name: 'Cloud Koi',
-    level: 1,
-    element: 'water',
-    ranks: [3, 4, 2, 2],
-    artType: 'emblem',
-    emblem: 'feather',
-    accent: '#7fd8ff',
-    price: 40,
-    modGold: 45,
-    modElixir: 'arcane_tonic',
-    flavor: 'It swims the updrafts and has never once seen a river.',
-  },
-  sky_poacher: {
-    id: 'sky_poacher',
-    name: 'Sky Poacher',
-    level: 1,
-    element: 'earth',
-    ranks: [4, 2, 5, 3],
-    artType: 'portrait',
-    spriteKey: 'poacher',
-    price: 75,
-    modGold: 65,
-    modElixir: 'might_tonic',
-    flavor: 'Follows the eagle paths with a net and a bad conscience.',
-  },
-  harbor_lighthouse: {
-    id: 'harbor_lighthouse',
-    name: 'Harbor Lighthouse',
-    level: 2,
-    element: 'light',
-    ranks: [6, 4, 4, 5],
-    artType: 'emblem',
-    emblem: 'lantern',
-    accent: '#ffe9a8',
-    price: 145,
-    modGold: 95,
-    modElixir: 'vital_tonic',
-    flavor: 'Every ship in Solis has made it one promise.',
-  },
-  dock_reaver: {
-    id: 'dock_reaver',
-    name: 'Dock Reaver',
-    level: 2,
-    element: 'water',
-    ranks: [3, 6, 5, 5],
-    artType: 'portrait',
-    spriteKey: 'reaver',
-    price: 140,
-    modGold: 95,
-    modElixir: 'might_tonic',
-    flavor: 'Unloads cargo that was never on the manifest.',
-  },
-  lion_templar: {
-    id: 'lion_templar',
-    name: 'Lion Templar',
-    level: 3,
-    element: 'earth',
-    ranks: [6, 7, 7, 4],
-    artType: 'portrait',
-    spriteKey: 'lion_knight',
-    price: 255,
-    modGold: 135,
-    modElixir: 'vital_tonic',
-    flavor: 'Sworn to a crown that sank before his grandfather was born.',
-  },
-  mist_arcanist_card: {
-    id: 'mist_arcanist_card',
-    name: 'Mist Arcanist',
-    level: 3,
-    element: 'water',
-    ranks: [7, 4, 6, 8],
-    artType: 'portrait',
-    spriteKey: 'mist_arcanist',
-    price: 265,
-    modGold: 140,
-    modElixir: 'arcane_tonic',
-    flavor: 'Speaks softly. The fog does the rest.',
-  },
-  captain_reyna: {
-    id: 'captain_reyna',
-    name: 'Captain Reyna',
-    level: 3,
-    element: 'fire',
-    ranks: [8, 6, 4, 7],
-    artType: 'portrait',
-    spriteKey: 'smuggler',
-    price: 280,
-    modGold: 145,
-    modElixir: 'swift_tonic',
-    flavor: 'Corsair queen of the lower docks, and a gracious loser.',
-  },
-  warlord_hadrik: {
-    id: 'warlord_hadrik',
-    name: 'Warlord Hadrik',
-    level: 4,
-    element: 'earth',
-    ranks: [9, 6, 5, 8],
-    artType: 'portrait',
-    spriteKey: 'storm_halberdier',
-    price: 410,
-    modGold: 195,
-    modElixir: 'might_tonic',
-    flavor: 'He counts his victories in thunderstorms.',
-  },
-  sir_aldric_card: {
-    id: 'sir_aldric_card',
-    name: 'Sir Aldric, Last Lion',
-    level: 4,
-    element: 'light',
-    ranks: [7, 8, 9, 5],
-    artType: 'portrait',
-    spriteKey: 'lion_knight',
-    price: 430,
-    modGold: 205,
-    modElixir: 'vital_tonic',
-    flavor: 'He kept the oath long after there was anyone to keep it to.',
-  },
-  haribon_matriarch: {
-    id: 'haribon_matriarch',
-    name: 'Haribon Matriarch',
-    level: 4,
-    element: 'wind',
-    ranks: [9, 7, 5, 7],
-    artType: 'emblem',
-    emblem: 'eagle',
-    accent: '#8ff5e4',
-    price: 440,
-    modGold: 205,
-    modElixir: 'swift_tonic',
-    flavor: 'The oldest eagle of the terraces. She chose Tala’s first.',
   },
   drowned_queen_card: {
     id: 'drowned_queen_card',
@@ -572,7 +572,7 @@ export const TRIAD_CARDS = {
     artType: 'portrait',
     spriteKey: 'drowned_queen',
     price: 760,
-    modGold: 300,
+    modGold: 228,
     modElixir: 'arcane_tonic',
     flavor: 'Grief that learned to wear a crown, and then to set it down.',
   },
@@ -583,10 +583,10 @@ export const TRIAD_CARDS = {
     element: 'water',
     ranks: [10, 8, 7, 10],
     artType: 'emblem',
-    emblem: 'crown',
+    emblem: 'tidecrown',
     accent: '#7fe6ff',
     price: 880,
-    modGold: 330,
+    modGold: 264,
     modElixir: 'vital_tonic',
     flavor: 'Raised from the mist by a steady hand of cards.',
   },
@@ -622,6 +622,8 @@ export const BOOSTER_PACKS = {
       { id: 'lantern_moth', w: 14 },
       { id: 'crimson_lancer', w: 14 },
       { id: 'imperial_archer', w: 14 },
+      { id: 'cloud_koi', w: 14 },
+      { id: 'sky_poacher', w: 14 },
       { id: 'haribon', w: 10 },
       { id: 'banaue_arch', w: 10 },
       { id: 'watchtower_anchor', w: 8 },
@@ -643,6 +645,8 @@ export const BOOSTER_PACKS = {
       { id: 'solis_skiff', w: 15 },
       { id: 'ember_brazier', w: 14 },
       { id: 'dusk_owl', w: 14 },
+      { id: 'harbor_lighthouse', w: 14 },
+      { id: 'dock_reaver', w: 14 },
       { id: 'kaelen_card', w: 7 },
       { id: 'astrid_card', w: 7 },
       { id: 'golden_rose_crest', w: 8 },
@@ -663,24 +667,27 @@ export const BOOSTER_PACKS = {
       { id: 'astrid_card', w: 10 },
       { id: 'golden_rose_crest', w: 10 },
       { id: 'smuggler_compass', w: 10 },
+      { id: 'lion_templar', w: 10 },
+      { id: 'mist_arcanist_card', w: 10 },
       { id: 'lucian_card', w: 12 },
       { id: 'elowen_card', w: 12 },
       { id: 'warden_malrik', w: 11 },
       { id: 'corvus_card', w: 10 },
       { id: 'dorian_ace', w: 8 },
+      { id: 'haribon_matriarch', w: 6 },
       { id: 'morning_star_relic', w: 4 },
       { id: 'prince_alaric_card', w: 2 },
     ],
   },
 };
 
-export function rollBoosterPack(packId) {
+export function rollBoosterPack(packId, random = Math.random) {
   const pack = BOOSTER_PACKS[packId];
   if (!pack) return [];
   const totalW = pack.pool.reduce((s, p) => s + p.w, 0);
   const pulls = [];
   for (let i = 0; i < pack.count; i++) {
-    let r = Math.random() * totalW;
+    let r = random() * totalW;
     let picked = pack.pool[0].id;
     for (const entry of pack.pool) {
       r -= entry.w;
@@ -730,7 +737,7 @@ export const CARD_MOD_ELIXIRS = {
   },
 };
 
-// Company-Wide Permanent Stat Blessings for Collecting Unique Cards (out of 28!)
+// Company-Wide Permanent Stat Blessings for Collecting Unique Cards — the last one asks for the whole album!
 export const DECK_MASTERY_TIERS = [
   {
     id: 'tier_1',
@@ -767,6 +774,20 @@ export const DECK_MASTERY_TIERS = [
     stats: { mov: 1, atk: 3, mag: 3, spd: 1 },
     summary: '+1 MOV · +3 ATK/MAG · +1 SPD to all heroes',
   },
+  {
+    id: 'tier_6',
+    needed: 36,
+    name: 'Keeper of the Long Table',
+    stats: { maxHp: 8, def: 1, res: 1 },
+    summary: '+8 HP · +1 DEF · +1 RES to all heroes',
+  },
+  {
+    id: 'tier_7',
+    needed: TRIAD_CARD_ORDER.length,
+    name: 'Every Story Told',
+    stats: { atk: 1, mag: 1, crit: 3 },
+    summary: '+1 ATK · +1 MAG · +3% CRIT to all heroes',
+  },
 ];
 
 // =========================================================================
@@ -779,13 +800,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'banaue_aerie',
     name: 'Old Tomas',
     title: 'Terrace Fisherman',
-    spriteKey: 'soldier',
+    spriteKey: 'fisher',
     difficulty: 1,
     rules: { same: false, plus: false, elemental: false },
     rulesLabel: 'Banaue · Basic Capture',
     quote: '“Care for a friendly hand while the morning mist clears? Good practice before you cross the bridge!”',
     winQuote: '“Sharp eye, Tala! Take whichever card caught your fancy—and check the Wind-Bell Alcove sometime.”',
     loseQuote: '“Heh, old fishermen still know a trick or two! Try putting your highest edge facing the center.”',
+    drawQuote: '“Five and five! The river keeps half and gives half. Fair is fair.”',
     deck: ['haribon', 'crimson_lancer', 'village_sparrow', 'militia_spear', 'wood_buckler'],
     firstWinGold: 65,
     repeatWinGold: 30,
@@ -805,7 +827,8 @@ export const TRIAD_CHALLENGERS = [
     quote: '“Think you can beat a sky-corsair at cards, boss? Win and I’ll hand over my lucky feather charm.”',
     winQuote: '“Alright, alright—you read my hand clean! Take your pick of my cards.”',
     loseQuote: '“Haha! Never bet against a sky-corsair. Run it back whenever you want.”',
-    deck: ['kaelen_card', 'imperial_archer', 'banaue_arch', 'terrace_hound', 'lantern_moth'],
+    drawQuote: '“A tie? My coin just landed on its edge. Go on, one more!”',
+    deck: ['kaelen_card', 'imperial_archer', 'village_sparrow', 'terrace_hound', 'lantern_moth'],
     firstWinGold: 95,
     repeatWinGold: 45,
     firstWinRep: 25,
@@ -817,13 +840,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'banaue_aerie',
     name: 'Elder Mateo',
     title: 'Aerie Keeper',
-    spriteKey: 'elowen',
+    spriteKey: 'elder',
     difficulty: 2,
     rules: { same: true, plus: false, elemental: false },
     rulesLabel: 'Banaue · Same + Combo',
     quote: '“Before you sail to Port Solis, learn the Same rule—two matching edges turn the tide in an instant.”',
     winQuote: '“You’ve mastered the old Aerie ways, Tala. Carry my blessing across the archipelago.”',
     loseQuote: '“Match two adjacent ranks at once to trigger a Same flip—you’ll need it in Port Solis.”',
+    drawQuote: '“Balance. The terraces were built on it, Tala. Shall we disturb it once more?”',
     deck: ['tala_card', 'haribon', 'watchtower_anchor', 'banaue_arch', 'lantern_moth'],
     firstWinGold: 130,
     repeatWinGold: 55,
@@ -845,6 +869,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“Knightly officers train strategy over Triad boards. Watch out for matching Same ranks!”',
     winQuote: '“Well played! A sharp flanking mind serves us on both board and bridge.”',
     loseQuote: '“A steady defense wins the table. Try matching two edges at once for a Same flip!”',
+    drawQuote: '“An honorable stand-off. Neither of us left a gate open.”',
     deck: ['astrid_card', 'golden_rose_crest', 'captain_varo', 'synod_mage', 'banaue_arch'],
     firstWinGold: 170,
     repeatWinGold: 70,
@@ -857,13 +882,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'port_solis',
     name: 'Dorian Hale',
     title: 'Rival Card Prodigy',
-    spriteKey: 'enemy_archer',
+    spriteKey: 'smuggler',
     difficulty: 2,
     rules: { same: true, plus: false, elemental: false },
     rulesLabel: 'Port Solis · Same + Combo',
     quote: '“A mountain falconer at the Gilded Lantern? Cute. Let’s see if your little deck survives Port Solis!”',
     winQuote: '“W-what?! Lucky draw! Don’t get comfortable, Tala—I’ll rebuild my deck and crush you at the Observatory!”',
     loseQuote: '“Too slow, Aerie girl! Go buy a few packs from Sable and come back when you’re serious.”',
+    drawQuote: '“A draw?! That is… basically a win for me. Basically.”',
     deck: ['dorian_ace', 'solis_skiff', 'ember_brazier', 'imperial_archer', 'crimson_lancer'],
     firstWinGold: 210,
     repeatWinGold: 80,
@@ -876,13 +902,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'port_solis',
     name: 'Vex the Smuggler',
     title: 'Back-Alley Shark',
-    spriteKey: 'soldier',
+    spriteKey: 'hooded_sage',
     difficulty: 3,
     rules: { same: true, plus: true, elemental: false },
     rulesLabel: 'Back-Alley · Same · Plus · Combo',
     quote: '“Beat me under Alley rules—Same AND Plus—and I’ll give you the password to the Shadow Broker’s cellar.”',
     winQuote: '“Heh… sharp as a kampilan. Tell the Shadow Broker ‘North Wind Pays.’ And take my compass.”',
     loseQuote: '“Alley rules don’t forgive sloppy sums! Watch the Plus pairs before you drop.”',
+    drawQuote: '“Nobody pays, nobody talks. My favorite kind of evening. Again?”',
     deck: ['smuggler_compass', 'solis_skiff', 'dusk_owl', 'synod_mage', 'captain_varo'],
     firstWinGold: 230,
     repeatWinGold: 85,
@@ -904,6 +931,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“No soft rules up on the cliffs—Same and Plus are both live. Beat me and this gale mantle is yours.”',
     winQuote: '“Tch… didn’t see that Plus chain coming. Earned it fair and square.”',
     loseQuote: '“Check the sums of adjacent sides before you drop your card—Plus flips the whole board.”',
+    drawQuote: '“Hm. Lances crossed, and nobody unhorsed. Once more.”',
     deck: ['lucian_card', 'dusk_owl', 'warden_malrik', 'ember_brazier', 'haribon'],
     firstWinGold: 260,
     repeatWinGold: 95,
@@ -923,6 +951,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“The cliffside Sky-Anchor bends elemental energies across the board—place Light and Wind cards wisely!”',
     winQuote: '“Warmly played, Tala! May this sanctuary blessing shield you at the Observatory.”',
     loseQuote: '“Mind the glowing elemental tiles—a matching element grants +1 to all four sides!”',
+    drawQuote: '“Two lanterns, one light. Shall we play until one of them burns brighter?”',
     deck: ['elowen_card', 'watchtower_anchor', 'golden_rose_crest', 'dusk_owl', 'lantern_moth'],
     firstWinGold: 250,
     repeatWinGold: 95,
@@ -937,13 +966,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'observatory_quarter',
     name: 'Dorian Hale (Evolved)',
     title: 'Circle of Four · Spade',
-    spriteKey: 'enemy_archer',
+    spriteKey: 'smuggler',
     difficulty: 3,
     rules: { same: true, plus: true, elemental: true },
     rulesLabel: 'Observatory · Same · Plus · Elemental',
     quote: '“Didn’t think I’d make it to the Starlight Salon before you, Tala? My rebuilt deck is unbeatable!”',
     winQuote: '“…Okay, I admit it. You’re the real deal. Take my Ace—and go beat Corvus for both of us!”',
     loseQuote: '“Ha! Told you I’ve been grinding the Observatory tables! Rematch anytime.”',
+    drawQuote: '“Even?! After all that practice? Sit down, we are not done!”',
     deck: ['dorian_ace', 'smuggler_compass', 'solis_skiff', 'ember_brazier', 'captain_varo'],
     firstWinGold: 320,
     repeatWinGold: 115,
@@ -962,7 +992,8 @@ export const TRIAD_CHALLENGERS = [
     rulesLabel: 'Observatory · Same · Plus · Elemental',
     quote: '“Alaric and I played this game for years in the Observatory. Let us see if you can claim his card.”',
     winQuote: '“Magnificent. Not even the Sun-Crowned could break that formation. The Astral Ring is yours.”',
-    loseQuote: '“Respect the elemental ley-tiles—a single +1 shifts every Plus equation on the board.”',
+    loseQuote: '“Respect the elemental ley-tiles—a single +1 decides who captures whom. Only Same and Plus look past them.”',
+    drawQuote: '“Equilibrium. Rarer than victory, and far more interesting.”',
     deck: ['prince_alaric_card', 'morning_star_relic', 'corvus_card', 'lucian_card', 'elowen_card'],
     firstWinGold: 420,
     repeatWinGold: 140,
@@ -977,13 +1008,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'mist_hollow',
     name: 'The Sky-Queen',
     title: 'Mythic Triad Sovereign',
-    spriteKey: 'alaric',
+    spriteKey: 'sky_queen',
     difficulty: 4,
     rules: { same: true, plus: true, elemental: true },
     rulesLabel: 'Mist-Hollow · Master Rules (All Active)',
     quote: '“Few mortals find the road through the mist. Show me a hand worthy of the First Falconer’s Diadem.”',
     winQuote: '“Astonishing… The winds themselves bow to your strategy, Tala. My card and diadem belong to you.”',
     loseQuote: '“Return when your collection is stronger, Star-Blade. The mist waits patiently.”',
+    drawQuote: '“The wind holds its breath between us. Breathe, Star-Blade, and play again.”',
     deck: ['sky_queen_card', 'prince_alaric_card', 'morning_star_relic', 'corvus_card', 'dorian_ace'],
     firstWinGold: 650,
     repeatWinGold: 220,
@@ -991,6 +1023,8 @@ export const TRIAD_CHALLENGERS = [
     firstWinShards: 5,
     firstWinItem: 'first_falconer_crown',
   },
+
+  // --- THE BOUNTY BOARD’S BEATEN CAPTAINS (EACH BRINGS A HOUSE RULE) ---
   {
     id: 'reyna_table',
     cityId: 'port_solis',
@@ -998,12 +1032,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'Corsair at Leisure',
     spriteKey: 'smuggler',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Corsair Rules · Same · Plus · Elemental',
+    rules: { same: false, plus: true, elemental: true, fallenAce: true },
+    rulesLabel: 'Corsair Rules · Plus · Elemental · Fallen Ace',
     quote: '“You sank my ship, Falconer. The least you can do is lose at cards.”',
     winQuote: '“Ha! Outdrawn on deck and at the table. Drinks are on me.”',
-    loseQuote: '“And that is how a corsair takes back her pride.”',
-    deck: ['captain_reyna', 'dorian_ace', 'dock_reaver', 'smuggler_compass', 'solis_skiff'],
+    loseQuote: '“And that is how a corsair takes back her pride. The smallest fish sinks the proudest Ace, darling.”',
+    drawQuote: '“Even hands, even stakes. Careful, Falconer, I could get used to this.”',
+    deck: ['captain_reyna', 'dorian_ace', 'dock_reaver', 'smuggler_compass', 'cloud_koi'],
     firstWinGold: 340,
     repeatWinGold: 115,
     firstWinRep: 80,
@@ -1018,12 +1053,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'Storm of the Canyon',
     spriteKey: 'storm_halberdier',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Canyon Rules · Same · Plus · Elemental',
-    quote: '“You beat me with steel. Cards need patience. I have been practising.”',
+    rules: { same: true, plus: true, elemental: false, sameWall: true },
+    rulesLabel: 'Canyon Rules · Same Wall · Plus',
+    quote: '“You beat me with steel. Cards need patience. I have been practicing.”',
     winQuote: '“Hm. Patience, it seems, needs more practice.”',
-    loseQuote: '“The canyon keeps score, little eagle.”',
-    deck: ['warlord_hadrik', 'warden_malrik', 'lion_templar', 'captain_varo', 'lucian_card'],
+    loseQuote: '“The canyon keeps score, little eagle. Lean an Ace against the wall, and the wall fights beside you.”',
+    drawQuote: '“Neither storm nor stone gives way. Good. Again.”',
+    deck: ['warlord_hadrik', 'warden_malrik', 'lion_templar', 'captain_varo', 'prince_alaric_card'],
     firstWinGold: 400,
     repeatWinGold: 135,
     firstWinRep: 95,
@@ -1038,11 +1074,12 @@ export const TRIAD_CHALLENGERS = [
     title: 'The Last Lion',
     spriteKey: 'lion_knight',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Oath Rules · Same · Plus · Elemental',
+    rules: { same: true, plus: true, elemental: true, suddenDeath: true },
+    rulesLabel: 'Oath Rules · Same · Plus · Elemental · Sudden Death',
     quote: '“The old court played by candlelight. Indulge a tired knight, my lady.”',
     winQuote: '“Well played. My queen would have liked you.”',
-    loseQuote: '“Forgive me. Three centuries leave time to study.”',
+    loseQuote: '“Forgive me. Three centuries leave time to study. A knight plays on until the field is decided.”',
+    drawQuote: '“A field shared. In my day that called for a toast, and then another round.”',
     deck: ['sir_aldric_card', 'lion_templar', 'golden_rose_crest', 'elowen_card', 'prince_alaric_card'],
     firstWinGold: 460,
     repeatWinGold: 155,
@@ -1058,12 +1095,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'The Queen at Peace',
     spriteKey: 'drowned_queen',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Tidal Rules · Same · Plus · Elemental',
+    rules: { same: true, plus: false, elemental: false, tide: true },
+    rulesLabel: 'Tidal Rules · The Tide · Same',
     quote: '“I had forgotten that water can also play. Sit with me a while.”',
     winQuote: '“So light, to lose. Thank you.”',
-    loseQuote: '“The tide always comes back, dear one. So may you.”',
-    deck: ['drowned_queen_card', 'mist_arcanist_card', 'sky_queen_card', 'sir_aldric_card', 'haribon_matriarch'],
+    loseQuote: '“The tide always comes back, dear one. Keep a humble card for the low water.”',
+    drawQuote: '“High water and low water, just as long. How lovely.”',
+    deck: ['drowned_queen_card', 'sky_queen_card', 'haribon_matriarch', 'mist_arcanist_card', 'cloud_koi'],
     firstWinGold: 620,
     repeatWinGold: 205,
     firstWinRep: 150,
@@ -1073,7 +1111,7 @@ export const TRIAD_CHALLENGERS = [
   },
 ];
 
-// 3 Repeatable Knockout Tournaments!
+// Repeatable Knockout Tournaments!
 export const TRIAD_TOURNAMENTS = [
   {
     id: 'solis_open',
@@ -1128,41 +1166,139 @@ export const TRIAD_TOURNAMENTS = [
     cityId: 'banaue_aerie',
     name: 'Sunken Crown Championship',
     entryFee: 200,
-    minRep: 340,
-    isUnlocked: (camp) => camp.completedChapters.includes(3),
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Championship Rules',
-    rounds: ['elder_mateo', 'corvus_master', 'sky_queen_boss'],
+    minRep: 0,
+    isUnlocked: (camp) => camp.completedChapters.includes(7),
+    lockText: 'The feast begins once the Drowned Queen is at peace (Chapter IV).',
+    rules: { suddenDeath: true },
+    rulesLabel: 'Sudden Death · New House Rules Every Round',
+    rounds: [
+      {
+        challenger: 'elder_mateo',
+        rules: { same: true, sameWall: true, suddenDeath: true },
+        rulesLabel: 'Elder’s Table · Same Wall · Sudden Death',
+        deck: ['first_falconer_card', 'morning_star_relic', 'haribon_matriarch', 'elowen_card', 'tala_card'],
+        difficulty: 4,
+      },
+      {
+        challenger: 'reyna_table',
+        rules: { plus: true, elemental: true, fallenAce: true, suddenDeath: true },
+        rulesLabel: 'Corsair Rules · Plus · Elemental · Fallen Ace · Sudden Death',
+        deck: ['captain_reyna', 'dorian_ace', 'corsair_flagship', 'smuggler_compass', 'cloud_koi'],
+      },
+      {
+        challenger: 'ysolde_table',
+        rules: { same: true, tide: true, suddenDeath: true },
+        rulesLabel: 'Ysolde’s Tide · The Tide · Same · Sudden Death',
+      },
+    ],
     prizeGold: 900,
     prizeRep: 200,
     prizeShards: 6,
     prizeCard: 'sunken_crown_relic',
     prizePack: 'observatory_pack',
-    desc: 'Banaue hosts the whole archipelago for one night. Three masters, three rule sets, one crown.',
+    desc: 'Banaue hosts the whole archipelago for one night. Three masters, three house rules, one crown.',
   },
 ];
 
-/** A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules. */
+/**
+ * A cup round as { challenger, rules, rulesLabel, deck, difficulty }. The rules are the cup's and the rest is the
+ * challenger's own, unless the round is given as an object that says otherwise.
+ */
 export function getTournamentRound(tournament, index) {
   const { rules, rulesLabel } = tournament;
-  const round = tournament.rounds[index];
-  return typeof round === 'string' ? { challenger: round, rules, rulesLabel } : { rules, rulesLabel, ...round };
+  const given = tournament.rounds[index];
+  const round = typeof given === 'string' ? { challenger: given } : given;
+  const { deck, difficulty } = TRIAD_CHALLENGERS.find((ch) => ch.id === round.challenger);
+  return { rules, rulesLabel, deck, difficulty, ...round };
 }
 
 // =========================================================================
-// PURE TRIPLE TRIAD RULES ENGINE (TESTABLE IN BOTH BROWSER & NODE!)
+// TABLE RULES
 // =========================================================================
 
-// Side indices: 0 = Top, 1 = Right, 2 = Bottom, 3 = Left
-const NEIGHBORS = [
-  { dr: -1, dc: 0, mySide: 0, theirSide: 2 }, // Top neighbor
-  { dr: 0, dc: 1, mySide: 1, theirSide: 3 },  // Right neighbor
-  { dr: 1, dc: 0, mySide: 2, theirSide: 0 },  // Bottom neighbor
-  { dr: 0, dc: -1, mySide: 3, theirSide: 1 }, // Left neighbor
-];
+/**
+ * What a table can play by. Every id except `capture` and `combo` is a flag in a `rules` object: capturing is always
+ * on, and Combo comes along with Same and Plus.
+ */
+export const TRIAD_RULES = {
+  capture: {
+    id: 'capture',
+    label: 'Capture',
+    text: 'Lay a card beside a rival’s. Where your number is higher, that card is yours. A is the highest, 10.',
+  },
+  same: {
+    id: 'same',
+    label: 'Same',
+    text: 'Match two or more touching numbers at once, and the rival cards among them are yours. Your own cards count.',
+  },
+  sameWall: {
+    id: 'sameWall',
+    label: 'Same Wall',
+    text: 'The rim of the board counts as an A, so an A laid against it is one half of a Same.',
+  },
+  plus: {
+    id: 'plus',
+    label: 'Plus',
+    text: 'When two or more touching pairs add up to the same sum, the rival cards among them are yours.',
+  },
+  combo: {
+    id: 'combo',
+    label: 'Combo',
+    text: 'Cards won by Same or Plus capture on: each takes the rival neighbors its own numbers beat.',
+  },
+  elemental: {
+    id: 'elemental',
+    label: 'Elemental',
+    text: 'A tile lends +1 to a card of its element and takes 1 from any other. Same and Plus read the printed numbers.',
+  },
+  fallenAce: {
+    id: 'fallenAce',
+    label: 'Fallen Ace',
+    text: 'Pride goes before the fall: a humble 1 or 2 captures an A.',
+  },
+  tide: {
+    id: 'tide',
+    label: 'The Tide',
+    text: 'After every third card the tide turns. At low tide the lower number wins, until the water comes back.',
+  },
+  suddenDeath: {
+    id: 'suddenDeath',
+    label: 'Sudden Death',
+    text: 'A draw is not the end. Each side picks up the cards it holds and plays on, up to three times.',
+  },
+};
+
+/** The special rules in force at a table, in the order they are best explained. Empty means plain capturing. */
+export function getActiveRules(rules) {
+  return Object.values(TRIAD_RULES).filter(({ id }) => (id === 'combo' ? rules.same || rules.plus : rules[id]));
+}
+
+// =========================================================================
+// PURE TRIPLE TRIAD RULES ENGINE (RUNS IN THE BROWSER AND UNDER NODE)
+// =========================================================================
+
+const ACE = 10;
+const HUMBLE = 2; // the ranks up to here topple an Ace under Fallen Ace
+
+// Sides are 0 top, 1 right, 2 bottom, 3 left. NEIGHBORS lists the cells around each cell with the side that touches
+// them and the side of theirs that faces back; RIM_SIDES lists the sides that lie against the edge of the board.
+const NEIGHBORS = [];
+const RIM_SIDES = [];
+for (let idx = 0; idx < 9; idx++) {
+  const row = Math.floor(idx / 3);
+  const col = idx % 3;
+  const around = [
+    { side: 0, facing: 2, cell: idx - 3, exists: row > 0 },
+    { side: 1, facing: 3, cell: idx + 1, exists: col < 2 },
+    { side: 2, facing: 0, cell: idx + 3, exists: row < 2 },
+    { side: 3, facing: 1, cell: idx - 1, exists: col > 0 },
+  ];
+  NEIGHBORS.push(around.filter((n) => n.exists).map(({ side, facing, cell }) => ({ side, facing, cell })));
+  RIM_SIDES.push(around.filter((n) => !n.exists).map((n) => n.side));
+}
 
 export function formatRank(val) {
-  return val >= 10 ? 'A' : String(val);
+  return val >= ACE ? 'A' : String(val);
 }
 
 export function getElementModifier(cardId, tileElement) {
@@ -1175,144 +1311,111 @@ export function getElementModifier(cardId, tileElement) {
 export function getEffectiveRank(cardId, sideIdx, tileElement) {
   const card = TRIAD_CARDS[cardId];
   if (!card) return 1;
-  const mod = getElementModifier(cardId, tileElement);
-  return Math.max(1, Math.min(10, card.ranks[sideIdx] + mod));
+  return Math.max(1, Math.min(ACE, card.ranks[sideIdx] + getElementModifier(cardId, tileElement)));
 }
 
-export function generateElementalBoard(enabled) {
+export function generateElementalBoard(enabled, random = Math.random) {
   const tiles = Array(9).fill(null);
   if (!enabled) return tiles;
   const elKeys = Object.keys(ELEMENTS);
   const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
   for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [indices[i], indices[j]] = [indices[j], indices[i]];
   }
   for (let k = 0; k < 3; k++) {
-    tiles[indices[k]] = elKeys[Math.floor(Math.random() * elKeys.length)];
+    tiles[indices[k]] = elKeys[Math.floor(random() * elKeys.length)];
   }
   return tiles;
 }
 
-export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
-  const nextBoard = board.map((cell) => (cell ? { ...cell } : null));
-  nextBoard[cellIdx] = { cardId, owner };
+/** Under the Tide rule lower ranks win at low tide. The tide turns after every third card, so the board tells it. */
+export function isLowTide(board) {
+  let laid = 0;
+  for (const cell of board) if (cell) laid++;
+  return Math.floor(laid / 3) % 2 === 1;
+}
 
-  const row = Math.floor(cellIdx / 3);
-  const col = cellIdx % 3;
-  const placedEl = tileElements?.[cellIdx] || null;
+function beats(attack, defend, fallenAce, lowTide) {
+  const winner = lowTide ? defend : attack;
+  const loser = lowTide ? attack : defend;
+  return winner > loser || (fallenAce === true && winner <= HUMBLE && loser === ACE);
+}
 
-  const adjEntries = [];
-  for (const n of NEIGHBORS) {
-    const nr = row + n.dr;
-    const nc = col + n.dc;
-    if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
-    const nIdx = nr * 3 + nc;
-    const adj = nextBoard[nIdx];
-    if (!adj) continue;
-    const adjEl = tileElements?.[nIdx] || null;
-    const myBase = TRIAD_CARDS[cardId].ranks[n.mySide];
-    const theirBase = TRIAD_CARDS[adj.cardId].ranks[n.theirSide];
-    const myEff = getEffectiveRank(cardId, n.mySide, placedEl);
-    const theirEff = getEffectiveRank(adj.cardId, n.theirSide, adjEl);
-    adjEntries.push({ nIdx, adj, myBase, theirBase, myEff, theirEff });
+/** The cards around a cell as a newly laid card meets them, number against number as printed. */
+export function getTriadContacts(board, cellIdx, cardId, owner) {
+  const { ranks } = TRIAD_CARDS[cardId];
+  const contacts = [];
+  for (const { side, facing, cell } of NEIGHBORS[cellIdx]) {
+    const other = board[cell];
+    if (!other) continue;
+    const theirs = TRIAD_CARDS[other.cardId].ranks[facing];
+    contacts.push({ cell, side, rival: other.owner !== owner, mine: ranks[side], theirs, sum: ranks[side] + theirs });
   }
+  return contacts;
+}
 
+/**
+ * Lays a card and resolves its captures in order: Same, Plus, plain captures, then the Combo chains of the cards that
+ * Same and Plus turned. The given board stays as it is.
+ *
+ * `triggers` retells it in that order as { kind: 'SAME' | 'PLUS' | 'BASIC' | 'COMBO', from, cells }: the cell that
+ * captured and the cells it took. Same and Plus add `sides`, the matching sides of the laid card.
+ */
+export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
+  const nextBoard = board.slice();
+  nextBoard[cellIdx] = { cardId, owner };
+  const flippedCells = [];
   const triggers = [];
-  const comboQueue = [];
-  const flippedSet = new Set();
+  const contacts = getTriadContacts(board, cellIdx, cardId, owner);
+  if (contacts.length === 0) return { nextBoard, flippedCells, triggers };
+
+  const lowTide = rules.tide === true && isLowTide(board);
+  const isRival = (cell) => nextBoard[cell] !== null && nextBoard[cell].owner !== owner;
+  const capture = (kind, from, cells, details) => {
+    if (cells.length === 0) return;
+    for (const cell of cells) nextBoard[cell] = { cardId: nextBoard[cell].cardId, owner };
+    flippedCells.push(...cells);
+    triggers.push({ kind, from, cells, ...details });
+  };
+  const captureAround = (kind, from) => {
+    const { cardId: attacker } = nextBoard[from];
+    const cells = [];
+    for (const { side, facing, cell } of NEIGHBORS[from]) {
+      if (!isRival(cell)) continue;
+      const attack = getEffectiveRank(attacker, side, tileElements?.[from]);
+      const defend = getEffectiveRank(nextBoard[cell].cardId, facing, tileElements?.[cell]);
+      if (beats(attack, defend, rules.fallenAce, lowTide)) cells.push(cell);
+    }
+    capture(kind, from, cells);
+  };
 
   if (rules.same) {
-    const sameMatches = adjEntries.filter((e) => e.myBase === e.theirBase);
-    const enemySame = sameMatches.filter((e) => e.adj.owner !== owner);
-    if (sameMatches.length >= 2 && enemySame.length >= 1) {
-      const flipped = [];
-      for (const e of enemySame) {
-        nextBoard[e.nIdx].owner = owner;
-        flippedSet.add(e.nIdx);
-        flipped.push(e.nIdx);
-        comboQueue.push(e.nIdx);
-      }
-      triggers.push({ kind: 'SAME', cells: flipped });
+    const matches = contacts.filter((c) => c.mine === c.theirs);
+    const walls = rules.sameWall ? RIM_SIDES[cellIdx].filter((side) => TRIAD_CARDS[cardId].ranks[side] === ACE) : [];
+    if (matches.length + walls.length >= 2) {
+      const cells = matches.filter((c) => c.rival).map((c) => c.cell);
+      capture('SAME', cellIdx, cells, { sides: [...matches.map((c) => c.side), ...walls] });
     }
   }
 
-  if (rules.plus) {
-    const bySum = new Map();
-    for (const e of adjEntries) {
-      const sum = e.myBase + e.theirBase;
-      if (!bySum.has(sum)) bySum.set(sum, []);
-      bySum.get(sum).push(e);
-    }
-    const plusFlipped = [];
-    for (const group of bySum.values()) {
-      if (group.length >= 2 && group.some((e) => e.adj.owner !== owner)) {
-        for (const e of group) {
-          if (e.adj.owner !== owner && !flippedSet.has(e.nIdx)) {
-            nextBoard[e.nIdx].owner = owner;
-            flippedSet.add(e.nIdx);
-            plusFlipped.push(e.nIdx);
-            comboQueue.push(e.nIdx);
-          }
-        }
-      }
-    }
-    if (plusFlipped.length > 0) {
-      triggers.push({ kind: 'PLUS', cells: plusFlipped });
-    }
+  if (rules.plus && contacts.length >= 2) {
+    const pairs = contacts.filter((a) =>
+      contacts.some((b) => a !== b && a.sum === b.sum && (isRival(a.cell) || isRival(b.cell)))
+    );
+    const cells = pairs.map((c) => c.cell).filter(isRival);
+    capture('PLUS', cellIdx, cells, { sides: pairs.map((c) => c.side) });
   }
 
-  const basicFlipped = [];
-  for (const e of adjEntries) {
-    if (e.adj.owner !== owner && !flippedSet.has(e.nIdx) && e.myEff > e.theirEff) {
-      nextBoard[e.nIdx].owner = owner;
-      flippedSet.add(e.nIdx);
-      basicFlipped.push(e.nIdx);
-    }
-  }
-  if (basicFlipped.length > 0) {
-    triggers.push({ kind: 'BASIC', cells: basicFlipped });
+  const chain = flippedCells.slice();
+  captureAround('BASIC', cellIdx);
+  for (const from of chain) {
+    const taken = flippedCells.length;
+    captureAround('COMBO', from);
+    chain.push(...flippedCells.slice(taken));
   }
 
-  const visitedCombo = new Set();
-  while (comboQueue.length > 0) {
-    const srcIdx = comboQueue.shift();
-    if (visitedCombo.has(srcIdx)) continue;
-    visitedCombo.add(srcIdx);
-
-    const srcCard = nextBoard[srcIdx];
-    const sr = Math.floor(srcIdx / 3);
-    const sc = srcIdx % 3;
-    const srcEl = tileElements?.[srcIdx] || null;
-    const waveFlipped = [];
-
-    for (const n of NEIGHBORS) {
-      const nr = sr + n.dr;
-      const nc = sc + n.dc;
-      if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
-      const nIdx = nr * 3 + nc;
-      const adj = nextBoard[nIdx];
-      if (!adj || adj.owner === owner) continue;
-      const adjEl = tileElements?.[nIdx] || null;
-      const myEff = getEffectiveRank(srcCard.cardId, n.mySide, srcEl);
-      const theirEff = getEffectiveRank(adj.cardId, n.theirSide, adjEl);
-      if (myEff > theirEff) {
-        nextBoard[nIdx].owner = owner;
-        flippedSet.add(nIdx);
-        waveFlipped.push(nIdx);
-        comboQueue.push(nIdx);
-      }
-    }
-    if (waveFlipped.length > 0) {
-      triggers.push({ kind: 'COMBO', cells: waveFlipped });
-    }
-  }
-
-  return {
-    nextBoard,
-    flippedCells: Array.from(flippedSet),
-    triggers,
-  };
+  return { nextBoard, flippedCells, triggers };
 }
 
 export function computeTriadScores(board, playerHandCount, opponentHandCount) {
@@ -1326,48 +1429,133 @@ export function computeTriadScores(board, playerHandCount, opponentHandCount) {
   return { player, opponent };
 }
 
-export function chooseTriadAIMove(board, tileElements, rules, aiHand, difficulty = 2) {
-  const emptyCells = [];
-  for (let i = 0; i < 9; i++) {
-    if (!board[i]) emptyCells.push(i);
-  }
-  if (emptyCells.length === 0 || aiHand.length === 0) return null;
+const MAX_SUDDEN_DEATHS = 3;
 
-  const candidates = [];
-  for (let hIdx = 0; hIdx < aiHand.length; hIdx++) {
-    const cardId = aiHand[hIdx];
-    const card = TRIAD_CARDS[cardId];
-    for (const cellIdx of emptyCells) {
-      const res = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, 'opponent');
-      let score = res.flippedCells.length * 26;
+/** What a full board means for the player: 'win', 'draw' or 'lose', or 'replay' while Sudden Death can decide it. */
+export function settleTriadBoard({ player, opponent }, rules, replaysPlayed = 0) {
+  if (player !== opponent) return player > opponent ? 'win' : 'lose';
+  return rules.suddenDeath && replaysPlayed < MAX_SUDDEN_DEATHS ? 'replay' : 'draw';
+}
 
-      if (res.triggers.some((t) => t.kind === 'SAME' || t.kind === 'PLUS')) score += 14;
-      if (res.triggers.some((t) => t.kind === 'COMBO')) score += 16;
+/** The hands of a Sudden Death replay: each side picks up the cards it holds, on the board and in hand. */
+export function getSuddenDeathHands(board, playerHand, opponentHand) {
+  const held = (owner) => board.filter((cell) => cell?.owner === owner).map((cell) => cell.cardId);
+  return {
+    playerHand: [...playerHand, ...held('player')],
+    opponentHand: [...opponentHand, ...held('opponent')],
+  };
+}
 
-      const elMod = getElementModifier(cardId, tileElements?.[cellIdx]);
-      score += elMod * 6;
+// =========================================================================
+// THE OPPONENT ACROSS THE TABLE
+// =========================================================================
 
-      const r = Math.floor(cellIdx / 3);
-      const c = cellIdx % 3;
-      let exposedSafety = 0;
-      for (const n of NEIGHBORS) {
-        const nr = r + n.dr;
-        const nc = c + n.dc;
-        const rank = card.ranks[n.mySide] + elMod;
-        if (nr < 0 || nr > 2 || nc < 0 || nc > 2) {
-          exposedSafety += (7 - rank) * 0.8;
-        } else if (!board[nr * 3 + nc]) {
-          exposedSafety += (rank - 5) * 1.4;
-        }
-      }
-      score += exposedSafety * (difficulty >= 2 ? 1.15 : 0.4);
-      if ([0, 2, 6, 8].includes(cellIdx) && emptyCells.length >= 6) score += 2.5;
+// How each star rating plays, from one star to four. Weights count in cards.
+//   attention   chance to notice a possible move at all
+//   rulesSense  chance to think of the table's special rules this turn
+//   foresight   how much your best answer counts against a move
+//   placement   how much it cares which sides point outward
+//   whim        size of the passing fancy that keeps games from repeating
+//   countsOut   open cells from which it plays the rest out in its head
+const PLAY_STYLES = [
+  { attention: 0.45, rulesSense: 0.3, foresight: 0, placement: 0.3, whim: 0.8, countsOut: 0 },
+  { attention: 0.8, rulesSense: 0.7, foresight: 0, placement: 0.7, whim: 0.5, countsOut: 2 },
+  { attention: 0.9, rulesSense: 0.9, foresight: 0.05, placement: 0.9, whim: 0.5, countsOut: 3 },
+  { attention: 1, rulesSense: 1, foresight: 0.1, placement: 1, whim: 0.5, countsOut: 4 },
+];
 
-      const jitter = difficulty === 1 ? Math.random() * 14 : difficulty === 2 ? Math.random() * 6 : Math.random() * 1.5;
-      candidates.push({ handIdx: hIdx, cardId, cellIdx, score: score + jitter });
+const rivalOf = (owner) => (owner === 'player' ? 'opponent' : 'player');
+const withoutCard = (hand, handIdx) => hand.filter((_, i) => i !== handIdx);
+
+function listMoves(board, hand) {
+  const moves = [];
+  hand.forEach((cardId, handIdx) => {
+    if (hand.indexOf(cardId) !== handIdx) return;
+    for (let cellIdx = 0; cellIdx < 9; cellIdx++) {
+      if (!board[cellIdx]) moves.push({ handIdx, cardId, cellIdx });
     }
-  }
+  });
+  return moves;
+}
 
-  candidates.sort((a, b) => b.score - a.score);
-  return candidates[0];
+function countLead(board, hand, rivalHand, owner) {
+  let lead = hand.length - rivalHand.length;
+  for (const cell of board) if (cell) lead += cell.owner === owner ? 1 : -1;
+  return lead;
+}
+
+/** Cards that `owner` ends up ahead by when both sides play the position out perfectly. */
+function playOut(board, tileElements, rules, hand, rivalHand, owner, alpha, beta) {
+  const moves = listMoves(board, hand);
+  if (moves.length === 0) return countLead(board, hand, rivalHand, owner);
+  let best = -Infinity;
+  for (const { handIdx, cardId, cellIdx } of moves) {
+    const { nextBoard } = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner);
+    const rest = withoutCard(hand, handIdx);
+    const floor = Math.max(alpha, best);
+    best = Math.max(best, -playOut(nextBoard, tileElements, rules, rivalHand, rest, rivalOf(owner), -beta, -floor));
+    if (best >= beta) break;
+  }
+  return best;
+}
+
+/** How well a card's sides suit a cell: strong ones toward open cells, weak ones against the rim. */
+function ratePlacement(board, tileElements, cellIdx, cardId, lowTide) {
+  const strength = (side) => {
+    const rank = getEffectiveRank(cardId, side, tileElements?.[cellIdx]);
+    return lowTide ? ACE + 1 - rank : rank;
+  };
+  let rating = 0;
+  for (const side of RIM_SIDES[cellIdx]) rating += (7 - strength(side)) * 0.03;
+  for (const { side, cell } of NEIGHBORS[cellIdx]) if (!board[cell]) rating += (strength(side) - 5) * 0.06;
+  return rating;
+}
+
+function countBestCapture(board, tileElements, rules, hand, owner) {
+  let most = 0;
+  for (const { cardId, cellIdx } of listMoves(board, hand)) {
+    const { flippedCells } = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner);
+    most = Math.max(most, flippedCells.length);
+  }
+  return most;
+}
+
+/**
+ * The opponent's move as { handIdx, cardId, cellIdx }, or null on a full board. Hands lie open on the table, so a
+ * thoughtful opponent reads `playerHand` too. The same `random` gives the same move.
+ */
+export function chooseTriadAIMove(
+  board, tileElements, rules, aiHand, difficulty = 2, { playerHand = [], random = Math.random } = {}
+) {
+  const moves = listMoves(board, aiHand);
+  if (moves.length === 0) return null;
+  const style = PLAY_STYLES[Math.max(1, Math.min(PLAY_STYLES.length, difficulty)) - 1];
+  const knownRules = random() < style.rulesSense ? rules : { tide: rules.tide };
+  const noticed = moves.filter(() => random() < style.attention);
+
+  const options = (noticed.length > 0 ? noticed : moves).map((move) => {
+    const { cardId, cellIdx } = move;
+    const placed = evaluateTriadPlacement(board, tileElements, knownRules, cellIdx, cardId, 'opponent');
+    const lowTideNext = rules.tide === true && isLowTide(placed.nextBoard);
+    let liking = placed.flippedCells.length + random() * style.whim;
+    liking += style.placement * ratePlacement(board, tileElements, cellIdx, cardId, lowTideNext);
+    if (style.foresight > 0) {
+      liking -= style.foresight * countBestCapture(placed.nextBoard, tileElements, knownRules, playerHand, 'player');
+    }
+    return { move, liking };
+  });
+  options.sort((a, b) => b.liking - a.liking);
+
+  const openCells = board.filter((cell) => !cell).length;
+  if (openCells > style.countsOut) return options[0].move;
+
+  // Among moves that end equally well the one it likes best comes first and stays.
+  let best = { value: -Infinity };
+  for (const { move } of options) {
+    const { nextBoard } = evaluateTriadPlacement(board, tileElements, rules, move.cellIdx, move.cardId, 'opponent');
+    const rest = withoutCard(aiHand, move.handIdx);
+    const value = -playOut(nextBoard, tileElements, rules, playerHand, rest, 'player', -Infinity, -best.value);
+    if (value > best.value) best = { move, value };
+  }
+  return best.move;
 }
