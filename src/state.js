@@ -1,7 +1,7 @@
 import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
 import { CHAPTERS } from './data/chapters.js';
-import { BOUNTIES, VETERAN_REWARD_MULT, getBounty } from './data/bounties.js';
+import { CONTRACTS, VETERAN_REWARD_MULT, getContract } from './data/contracts.js';
 import {
   TRIAD_CARDS,
   STARTER_TRIAD_CARDS,
@@ -74,8 +74,8 @@ function createFreshWorldState() {
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
     travelCount: 0,
-    bounties: {}, // bountyId -> { clears, veteranClears, bestTurns }
-    bountyParty: [], // heroes picked for the last bounty
+    contracts: {}, // contractId -> { clears, veteranClears, bestTurns }
+    contractParty: [], // heroes picked for the last contract
     townsfolkMet: [],
     tournamentRun: null, // the paid cup in progress: { id, round }
   };
@@ -86,10 +86,10 @@ function sanitizeTournamentRun(raw) {
   return cup && Number.isInteger(raw.round) && cup.rounds[raw.round] ? { id: cup.id, round: raw.round } : null;
 }
 
-function sanitizeBountyRecords(raw) {
+function sanitizeContractRecords(raw) {
   const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
   const records = {};
-  for (const { id } of BOUNTIES) {
+  for (const { id } of CONTRACTS) {
     const r = raw?.[id];
     if (!r) continue;
     records[id] = {
@@ -159,7 +159,7 @@ export class CampaignState {
           cardsCount,
           heroesCount: (data.unlockedHeroes || ['tala']).length,
           chaptersCleared: (data.completedChapters || []).length,
-          bountiesCleared: Object.values(sanitizeBountyRecords(data.world?.bounties)).filter((r) => r.clears > 0).length,
+          contractsCleared: Object.values(sanitizeContractRecords(data.world?.contracts)).filter((r) => r.clears > 0).length,
         });
       } catch {
         summaries.push({ slot, exists: false });
@@ -276,8 +276,8 @@ export class CampaignState {
             completedQuests: Array.isArray(data.world.completedQuests) ? [...data.world.completedQuests] : [],
             achievements: Array.isArray(data.world.achievements) ? [...data.world.achievements] : [],
             tournamentsWon: Array.isArray(data.world.tournamentsWon) ? [...data.world.tournamentsWon] : [],
-            bounties: sanitizeBountyRecords(data.world.bounties),
-            bountyParty: Array.isArray(data.world.bountyParty) ? data.world.bountyParty.filter((id) => HERO_DEFS[id]) : [],
+            contracts: sanitizeContractRecords(data.world.contracts),
+            contractParty: Array.isArray(data.world.contractParty) ? data.world.contractParty.filter((id) => HERO_DEFS[id]) : [],
             townsfolkMet: Array.isArray(data.world.townsfolkMet) ? [...data.world.townsfolkMet] : [],
             tournamentRun: sanitizeTournamentRun(data.world.tournamentRun),
           }
@@ -702,42 +702,42 @@ export class CampaignState {
   }
 
   // =========================================================================
-  // BOUNTY BOARDS (OPTIONAL BATTLES)
+  // CONTRACTS (OPTIONAL BATTLES FROM THE BOUNTY BOARDS)
   // =========================================================================
-  getBountyRecord(bountyId) {
-    return this.world.bounties[bountyId] || { clears: 0, veteranClears: 0, bestTurns: null };
+  getContractRecord(contractId) {
+    return this.world.contracts[contractId] || { clears: 0, veteranClears: 0, bestTurns: null };
   }
 
-  isBountyCleared(bountyId) {
-    return this.getBountyRecord(bountyId).clears > 0;
+  isContractCleared(contractId) {
+    return this.getContractRecord(contractId).clears > 0;
   }
 
-  isBountyUnlocked(bountyId) {
-    const bounty = getBounty(bountyId);
-    return !!bounty && (this.isBountyCleared(bountyId) || bounty.isUnlocked(this));
+  isContractUnlocked(contractId) {
+    const contract = getContract(contractId);
+    return !!contract && (this.isContractCleared(contractId) || contract.isUnlocked(this));
   }
 
-  getClearedBountyCount() {
-    return BOUNTIES.filter((b) => this.isBountyCleared(b.id)).length;
+  getClearedContractCount() {
+    return CONTRACTS.filter((c) => this.isContractCleared(c.id)).length;
   }
 
-  setBountyParty(heroIds) {
-    this.world.bountyParty = heroIds.filter((id) => this.unlockedHeroes.includes(id));
+  setContractParty(heroIds) {
+    this.world.contractParty = heroIds.filter((id) => this.unlockedHeroes.includes(id));
     this.save();
   }
 
-  completeBounty(bountyId, { turns = null, veteran = false } = {}) {
-    const bounty = getBounty(bountyId);
-    if (!bounty) return null;
-    const record = { ...this.getBountyRecord(bountyId) };
+  completeContract(contractId, { turns = null, veteran = false } = {}) {
+    const contract = getContract(contractId);
+    if (!contract) return null;
+    const record = { ...this.getContractRecord(contractId) };
     const firstClear = veteran ? record.veteranClears === 0 : record.clears === 0;
     record[veteran ? 'veteranClears' : 'clears'] += 1;
     if (turns && (!record.bestTurns || turns < record.bestTurns)) record.bestTurns = turns;
-    this.world.bounties[bountyId] = record;
+    this.world.contracts[contractId] = record;
 
-    const base = firstClear ? bounty.rewards : bounty.repeatRewards;
+    const base = firstClear ? contract.rewards : contract.repeatRewards;
     const mult = veteran ? VETERAN_REWARD_MULT : 1;
-    const eventMult = this.getActiveWorldEvent()?.bonusType === 'bounty_boost' ? 1.5 : 1;
+    const eventMult = this.getActiveWorldEvent()?.bonusType === 'contract_boost' ? 1.5 : 1;
     const goldEarned = Math.round((base.gold || 0) * mult * eventMult);
     const shardsEarned = Math.round((base.shards || 0) * mult);
     const repEarned = Math.round((base.rep || 0) * mult);
@@ -749,13 +749,13 @@ export class CampaignState {
     const lootItems = [];
     let trophyCard = null;
     if (firstClear && !veteran) {
-      for (const itemId of bounty.rewards.items || []) {
+      for (const itemId of contract.rewards.items || []) {
         if (!ITEMS[itemId]) continue;
         this.inventory.push(itemId);
         lootItems.push(itemId);
       }
-      if (TRIAD_CARDS[bounty.rewards.card]) {
-        trophyCard = bounty.rewards.card;
+      if (TRIAD_CARDS[contract.rewards.card]) {
+        trophyCard = contract.rewards.card;
         this.triad.ownedCards[trophyCard] = (this.triad.ownedCards[trophyCard] || 0) + 1;
       }
     }

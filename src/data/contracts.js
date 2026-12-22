@@ -1,6 +1,6 @@
 // Optional battles posted on the bounty boards of each city.
 //
-// A bounty carries the same battle fields as a story chapter (map, enemies, dialogue), so both run through
+// A contract carries the same battle fields as a story chapter (map, enemies, dialogue), so both run through
 // SunkenCrownsGame.startEncounter(). Differences from a chapter:
 //   - `deploySpots` lists free tiles instead of fixed hero positions; the player picks the party.
 //   - `rewards` are paid on the first clear, `repeatRewards` on every later clear.
@@ -12,11 +12,11 @@ import { CHAPTERS } from './chapters.js';
 export const VETERAN_LEVELS = 3;
 export const VETERAN_REWARD_MULT = 1.6;
 
-export const BOUNTIES = [
+export const CONTRACTS = [
   {
-    id: 'bty_bridge_remnants',
+    id: 'ctr_bridge_remnants',
     cityId: 'banaue_aerie',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'Remnants at the Bridge',
     subtitle: 'South Arch Bridge',
     summary: 'Varo’s stragglers are regrouping by the South Arch Bridge.',
@@ -37,9 +37,9 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter I first.',
   },
   {
-    id: 'bty_terrace_poachers',
+    id: 'ctr_terrace_poachers',
     cityId: 'banaue_aerie',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'Eagles for Sale',
     subtitle: 'Upper Rice Terraces',
     summary: 'Poachers are setting nets along the haribon’s nesting cliffs.',
@@ -61,9 +61,9 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter I or earn 30 Reputation.',
   },
   {
-    id: 'bty_dock_smugglers',
+    id: 'ctr_dock_smugglers',
     cityId: 'port_solis',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'Cargo Without Papers',
     subtitle: 'Sky-Dock Nine',
     summary: 'Reavers unload stolen Synod powder at night, one crate at a time.',
@@ -85,12 +85,12 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter I first.',
   },
   {
-    id: 'bty_reyna',
+    id: 'ctr_reyna',
     cityId: 'port_solis',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'The Corsair’s Encore',
     subtitle: 'Sky-Dock Nine',
-    summary: 'Captain Reyna has posted a bounty on herself, and dares you to collect it.',
+    summary: 'Captain Reyna has posted a contract on herself, and dares you to collect it.',
     objective: 'Defeat Captain Reyna',
     stars: 3,
     level: 5,
@@ -105,13 +105,13 @@ export const BOUNTIES = [
     victoryDialogue: [],
     rewards: { gold: 320, shards: 2, rep: 55, items: ['haribon_windcoat'], card: 'captain_reyna' },
     repeatRewards: { gold: 105, shards: 0, rep: 14 },
-    isUnlocked: (camp) => camp.isBountyCleared('bty_dock_smugglers') && camp.completedChapters.includes(2),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_dock_smugglers') && camp.completedChapters.includes(2),
     lockText: 'Clear Cargo Without Papers and Chapter II.',
   },
   {
-    id: 'bty_canyon_reavers',
+    id: 'ctr_canyon_reavers',
     cityId: 'watchtower_outpost',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'Red Gorge Toll',
     subtitle: 'Red Gorge',
     summary: 'Reavers charge a toll on the only road through the gorge.',
@@ -133,9 +133,9 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter II first.',
   },
   {
-    id: 'bty_hadrik',
+    id: 'ctr_hadrik',
     cityId: 'watchtower_outpost',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'The Storm of Red Gorge',
     subtitle: 'Red Gorge',
     summary: 'Warlord Hadrik wants the watchtower, and has brought his own thunder.',
@@ -153,13 +153,13 @@ export const BOUNTIES = [
     victoryDialogue: [],
     rewards: { gold: 360, shards: 2, rep: 60, items: ['stormpiercer_lance'], card: 'warlord_hadrik' },
     repeatRewards: { gold: 120, shards: 0, rep: 15 },
-    isUnlocked: (camp) => camp.isBountyCleared('bty_canyon_reavers'),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_canyon_reavers'),
     lockText: 'Clear Red Gorge Toll first.',
   },
   {
-    id: 'bty_synod_vigil',
+    id: 'ctr_synod_vigil',
     cityId: 'observatory_quarter',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'The Long Vigil',
     subtitle: 'Orrery Court',
     summary: 'Synod acolytes keep a forbidden vigil around the great orrery.',
@@ -181,19 +181,19 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter II first.',
   },
   {
-    id: 'bty_echo_prince',
+    id: 'ctr_endless_night',
     cityId: 'observatory_quarter',
-    code: 'BOUNTY',
-    title: 'Echo of the Prince',
+    code: 'CONTRACT',
+    title: 'The Endless Night',
     subtitle: 'Orrery Court',
-    summary: 'The orrery replays one proud night, over and over: Alaric’s.',
-    objective: 'Defeat the Echo of Alaric',
+    summary: 'Magister Orsolo has stopped the great orrery at midnight, and will not let it turn again.',
+    objective: 'Defeat Magister Orsolo',
     stars: 4,
     level: 8,
     map: CHAPTERS[2].map,
     deploySpots: CHAPTERS[2].heroSpawns.map(({ gx, gz }) => ({ gx, gz })),
     enemies: [
-      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 6 },
+      { archetype: 'imperial_mage', gx: 5, gz: 0, level: 7 },
       { archetype: 'imperial_mage', gx: 7, gz: 1, level: 6 },
       { archetype: 'crimson_lancer', gx: 4, gz: 3, level: 6 },
     ],
@@ -205,9 +205,9 @@ export const BOUNTIES = [
     lockText: 'Clear Chapter III first.',
   },
   {
-    id: 'bty_mist_causeway',
+    id: 'ctr_mist_causeway',
     cityId: 'mist_hollow',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'Lanterns on the Causeway',
     subtitle: 'Mist Causeway',
     summary: 'Something drowned is lighting lanterns along the old causeway.',
@@ -229,9 +229,9 @@ export const BOUNTIES = [
     lockText: 'Find the way to Mist-Hollow first.',
   },
   {
-    id: 'bty_lion_oath',
+    id: 'ctr_lion_oath',
     cityId: 'mist_hollow',
-    code: 'BOUNTY',
+    code: 'CONTRACT',
     title: 'The Last Lion',
     subtitle: 'Mist Causeway',
     summary: 'A knight has guarded the causeway for three hundred years. He will not step aside.',
@@ -249,15 +249,15 @@ export const BOUNTIES = [
     victoryDialogue: [],
     rewards: { gold: 650, shards: 4, rep: 100, items: ['lionheart_claymore'], card: 'sir_aldric_card' },
     repeatRewards: { gold: 215, shards: 0, rep: 25 },
-    isUnlocked: (camp) => camp.isBountyCleared('bty_mist_causeway') && camp.completedChapters.includes(3),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_mist_causeway') && camp.completedChapters.includes(3),
     lockText: 'Clear Lanterns on the Causeway and Chapter III.',
   },
 ];
 
-export function getBounty(bountyId) {
-  return BOUNTIES.find((b) => b.id === bountyId) || null;
+export function getContract(contractId) {
+  return CONTRACTS.find((b) => b.id === contractId) || null;
 }
 
-export function getCityBounties(cityId) {
-  return BOUNTIES.filter((b) => b.cityId === cityId);
+export function getCityContracts(cityId) {
+  return CONTRACTS.filter((b) => b.cityId === cityId);
 }

@@ -1317,10 +1317,10 @@ export class GameUI {
   // VICTORY & DEFEAT MODALS
   // =========================================================================
   showVictoryModal(chapter, rewardInfo) {
-    const isBounty = this.game.encounter?.kind === 'bounty';
+    const isContract = this.game.encounter?.kind === 'contract';
     const isFinale = !!chapter.isFinale;
     // The post-game chapter is entered from its own city, so it is never offered as the "next battle".
-    const nextCh = isBounty ? null : CHAPTERS.find((c) => c.id === chapter.id + 1 && !c.postGame);
+    const nextCh = isContract ? null : CHAPTERS.find((c) => c.id === chapter.id + 1 && !c.postGame);
 
     const lootHtml = (rewardInfo.lootItems || [])
       .map((id) => {

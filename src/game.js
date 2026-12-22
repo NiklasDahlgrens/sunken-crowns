@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHAPTERS } from './data/chapters.js';
-import { VETERAN_LEVELS, getBounty } from './data/bounties.js';
+import { VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS } from './data/roster.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects } from './battle/effects.js';
@@ -25,12 +25,12 @@ const FULL_COMPANY = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
 const PREVIEW_ROUTES = {
   ch2: { chapters: [1], heroes: FULL_COMPANY.slice(0, 5), open: (game) => game.startChapter(2) },
   ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
-  ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(4) },
-  // ?preview=bounty&id=<bountyId>[&veteran=1]
-  bounty: {
+  ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(7) },
+  // ?preview=contract&id=<contractId>[&veteran=1]
+  contract: {
     chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 6, reputation: 600, keyItems: ['mist_hollow_chart'],
     open: (game, params) =>
-      game.startBounty(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
+      game.startContract(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
   },
   world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
   world_solis: { city: 'port_solis', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
@@ -85,8 +85,8 @@ export class SunkenCrownsGame {
     };
 
     // Battle state
-    this.encounter = null; // { kind: 'chapter' | 'bounty', def, party, veteran }
-    this.activeChapter = CHAPTERS[0]; // definition of the battle on screen (chapter or bounty)
+    this.encounter = null; // { kind: 'chapter' | 'contract', def, party, veteran }
+    this.activeChapter = CHAPTERS[0]; // definition of the battle on screen (chapter or contract)
     this.battleSessionId = 0; // changes whenever a battle starts or is left; UI callbacks compare it
     this.units = [];
     this.playerTurns = 0;
@@ -244,19 +244,19 @@ export class SunkenCrownsGame {
   }
 
   /**
-   * Starts an optional battle from a bounty board. `party` is a list of hero ids; without one, the last bounty
-   * party is used, then the whole company. Returns false when the bounty is unknown, locked or has no party.
+   * Starts an optional battle from a bounty board. `party` is a list of hero ids; without one, the last contract
+   * party is used, then the whole company. Returns false when the contract is unknown, locked or has no party.
    */
-  startBounty(bountyId, { party = null, veteran = false, force = false } = {}) {
-    const def = getBounty(bountyId);
-    if (!def || (!force && !this.campaign.isBountyUnlocked(bountyId))) return false;
-    const wanted = party?.length ? party : [...this.campaign.world.bountyParty, ...this.campaign.unlockedHeroes];
+  startContract(contractId, { party = null, veteran = false, force = false } = {}) {
+    const def = getContract(contractId);
+    if (!def || (!force && !this.campaign.isContractUnlocked(contractId))) return false;
+    const wanted = party?.length ? party : [...this.campaign.world.contractParty, ...this.campaign.unlockedHeroes];
     const picked = [...new Set(wanted)]
       .filter((id) => this.campaign.unlockedHeroes.includes(id))
       .slice(0, def.deploySpots.length);
     if (picked.length === 0) return false;
-    if (party) this.campaign.setBountyParty(picked);
-    this.startEncounter({ kind: 'bounty', def, party: picked, veteran });
+    if (party) this.campaign.setContractParty(picked);
+    this.startEncounter({ kind: 'contract', def, party: picked, veteran });
     return true;
   }
 
@@ -312,7 +312,7 @@ export class SunkenCrownsGame {
   }
 
   spawnUnits({ def, party, veteran }) {
-    // Chapters place each hero on a fixed tile; bounties fill their deploy tiles with the chosen party.
+    // Chapters place each hero on a fixed tile; contracts fill their deploy tiles with the chosen party.
     const heroSpawns = party ? party.map((id, i) => ({ id, ...def.deploySpots[i] })) : def.heroSpawns;
     heroSpawns
       .filter(({ id }) => this.campaign.unlockedHeroes.includes(id))
@@ -428,8 +428,8 @@ export class SunkenCrownsGame {
     const session = this.battleSessionId;
     sfx.victory();
     const rewardInfo =
-      kind === 'bounty'
-        ? this.campaign.completeBounty(def.id, { turns: this.playerTurns, veteran })
+      kind === 'contract'
+        ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
         : this.campaign.completeChapter(def.id);
     const showRewards = () => {
       if (this.battleSessionId !== session) return;

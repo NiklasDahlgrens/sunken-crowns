@@ -981,7 +981,7 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 80,
     firstWinShards: 3,
     firstWinItem: null,
-    isUnlocked: (camp) => camp.isBountyCleared('bty_reyna'),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_reyna'),
   },
   {
     id: 'hadrik_table',
@@ -1001,7 +1001,7 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 95,
     firstWinShards: 3,
     firstWinItem: null,
-    isUnlocked: (camp) => camp.isBountyCleared('bty_hadrik'),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_hadrik'),
   },
   {
     id: 'aldric_table',
@@ -1021,7 +1021,7 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 110,
     firstWinShards: 3,
     firstWinItem: null,
-    isUnlocked: (camp) => camp.isBountyCleared('bty_lion_oath'),
+    isUnlocked: (camp) => camp.isContractCleared('ctr_lion_oath'),
   },
   {
     id: 'ysolde_table',
@@ -1041,7 +1041,7 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 150,
     firstWinShards: 3,
     firstWinItem: null,
-    isUnlocked: (camp) => camp.completedChapters.includes(4),
+    isUnlocked: (camp) => camp.completedChapters.includes(7),
   },
 ];
 

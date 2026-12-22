@@ -511,7 +511,7 @@ export const CHAPTERS = [
     },
   },
   {
-    id: 4,
+    id: 7,
     postGame: true,
     code: 'CHAPTER IV',
     title: 'The Drowned Crown',

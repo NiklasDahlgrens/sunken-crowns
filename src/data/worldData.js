@@ -377,8 +377,8 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
-        id: 'spot_bounty_banaue',
-        kind: 'bounty',
+        id: 'spot_board_banaue',
+        kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 50,
@@ -506,8 +506,8 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
-        id: 'spot_bounty_port',
-        kind: 'bounty',
+        id: 'spot_board_port',
+        kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 28,
@@ -646,8 +646,8 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
-        id: 'spot_bounty_watchtower',
-        kind: 'bounty',
+        id: 'spot_board_watchtower',
+        kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 14,
@@ -735,8 +735,8 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
-        id: 'spot_bounty_observatory',
-        kind: 'bounty',
+        id: 'spot_board_observatory',
+        kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 54,
@@ -831,8 +831,8 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
-        id: 'spot_bounty_mist',
-        kind: 'bounty',
+        id: 'spot_board_mist',
+        kind: 'board',
         name: 'Bounty Board',
         role: 'Optional Battles',
         x: 52,
