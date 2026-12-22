@@ -1,363 +1,343 @@
 import * as THREE from 'three';
+import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
+import { FloatingText } from './floatingText.js';
+import { Particles } from './particles.js';
+import { QuadPool } from './quads.js';
+import { getStaging } from './skillFx.js';
 import { EASE } from './timeline.js';
+import { knockOut, recoil } from './unitMotion.js';
 
-// Battle effects: particles, projectiles, slashes, runes and floating text. All motion runs on the battle timeline.
+// Battle effects: the building blocks skills are staged with (see skillFx.js), what a landing blow feels like, and
+// the text above the units. Everything runs on the battle clock and draws from pools, so timeline.cancelAll()
+// followed by clear() leaves nothing behind.
 
-const MAX_PARTICLES = 600;
-const UP = new THREE.Vector3(0, 1, 0);
-const above = (position, height) => position.clone().addScaledVector(UP, height);
+/** Seconds between two targets of the same skill. */
+export const HIT_BEAT = 0.09;
 
-const planeGeometry = new THREE.PlaneGeometry(1, 1);
-const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
-const ringGeometry = new THREE.RingGeometry(0.18, 0.34, 28);
-const pillarGeometry = new THREE.CylinderGeometry(0.32, 0.44, 5.2, 16, 1, true);
+// How hard a blow lands: the clock stops, the camera shakes, and heavy blows push it into the picture.
+const HIT = { power: 1, freeze: 0.05, shake: 0.27, punch: 0 };
+const CRIT = { power: 1.5, freeze: 0.11, shake: 0.5, punch: 0.055 };
+const KILL = { power: 1.6, freeze: 0.14, shake: 0.5, punch: 0.04 };
+
+const DUST = [0xd8c6a2, 0xf2e8d0, 0xc4b18e];
+const WATER = [0xffffff, 0xa8e8ff, 0x4fb4e6];
+
+const above = (position, height) => position.clone().setY(position.y + height);
 
 export class BattleEffects {
-  constructor({ stage, textures, timeline, floatLayer, critFlash }) {
+  constructor({ stage, textures, art, timeline, floatLayer, critFlash }) {
     this.stage = stage;
+    this.rig = stage.rig;
     this.textures = textures;
+    this.art = art;
     this.timeline = timeline;
-    this.floatLayer = floatLayer;
     this.critFlash = critFlash;
-    this.group = new THREE.Group();
-    stage.scene.add(this.group);
 
-    // Every particle of every burst is one instance of this mesh: a single draw call.
-    this.particles = [];
-    this.particleMesh = new THREE.InstancedMesh(
-      boxGeometry,
-      new THREE.MeshBasicMaterial({ toneMapped: false }),
-      MAX_PARTICLES
-    );
-    this.particleMesh.frustumCulled = false;
-    this.particleMesh.count = 0;
-    this.particleMesh.setColorAt(0, new THREE.Color(0xffffff)); // allocates the colour buffer before the first compile
-    this.group.add(this.particleMesh);
-    this.dummy = new THREE.Object3D();
-    this.color = new THREE.Color();
+    this.particles = new Particles(this.rig, art.particles);
+    this.quads = new QuadPool(this.rig, art.noise);
+    this.text = new FloatingText(this.rig, floatLayer);
+    this.group = new THREE.Group();
+    this.group.add(this.particles.mesh, this.quads.group);
+    stage.scene.add(this.group);
+    this.warmUp();
+  }
+
+  /** Draws one speck of each kind behind the title, so the first blow of a battle does not wait for a shader. */
+  warmUp() {
+    const origin = new THREE.Vector3();
+    this.quads.take(this.art.burst, origin, { width: 0.01, height: 0.01, opacity: 0.01 });
+    this.particles.emit('glow', origin, { size: [0.01, 0.01], alpha: 0.01, life: [60, 60] });
   }
 
   /** Removes everything on screen. Call after timeline.cancelAll(), which stops the tweens that would do it. */
   clear() {
-    this.particles.length = 0;
-    this.particleMesh.count = 0;
-    for (const child of [...this.group.children]) {
-      if (child !== this.particleMesh) this.remove(child);
-    }
-    this.floatLayer.replaceChildren();
+    this.particles.clear();
+    this.quads.clear();
+    this.text.clear();
+    this.critFlash.classList.remove('active');
   }
 
-  remove(mesh) {
-    this.group.remove(mesh);
-    mesh.material.dispose();
-  }
-
-  update(dt) {
-    if (this.particles.length === 0) return;
-    this.particles = this.particles.filter((p) => (p.life += dt) < p.maxLife);
-    this.particles.forEach((p, i) => {
-      p.velocity.y -= p.gravity * dt;
-      p.position.addScaledVector(p.velocity, dt);
-      p.spin += dt * 5;
-      const remaining = 1 - p.life / p.maxLife;
-      this.dummy.position.copy(p.position);
-      this.dummy.rotation.set(p.spin * 0.8, p.spin, 0);
-      this.dummy.scale.setScalar(p.size * (0.15 + remaining * 1.05));
-      this.dummy.updateMatrix();
-      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-      this.particleMesh.setColorAt(i, p.color);
-    });
-    this.particleMesh.count = this.particles.length;
-    this.particleMesh.instanceMatrix.needsUpdate = true;
-    this.particleMesh.instanceColor.needsUpdate = true;
+  /** `battleDt` is battle time; text runs on real seconds, so it stays readable at every battle speed. */
+  update(battleDt, dt) {
+    this.particles.update(battleDt);
+    this.quads.update();
+    this.text.update(dt);
   }
 
   // -------------------------------------------------------------------------
-  // Building blocks
+  // Skills and blows
   // -------------------------------------------------------------------------
-  burst(origin, colors, count, spread) {
-    const palette = colors.map((hex) => new THREE.Color(hex));
-    for (let i = 0; i < count && this.particles.length < MAX_PARTICLES; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = (0.85 + Math.random() * 1.9) * spread;
-      this.particles.push({
-        position: origin.clone(),
-        velocity: new THREE.Vector3(Math.cos(angle) * speed, 1.35 + Math.random() * 2.1, Math.sin(angle) * speed),
-        color: palette[i % palette.length],
-        size: 0.075 + Math.random() * 0.085,
-        spin: Math.random() * 6,
-        life: 0,
-        maxLife: 0.45 + Math.random() * 0.3,
-        gravity: 4.8,
-      });
-    }
+  /**
+   * Stages a skill. `target` is the ground of the aimed tile, `tiles` the ground of every affected tile in the order
+   * they are hit. `contact` is called once, at the moment the blow lands.
+   */
+  playSkill(attacker, skill, { target, tiles, contact }) {
+    const { view } = attacker;
+    view.headFor(target);
+    return getStaging(skill.vfx).stage({ fx: this, view, skill, target, tiles, contact });
   }
 
-  async projectile(from, to, { color, arc = 1, thickness = 0.08, duration = 0.26 }) {
-    const mesh = new THREE.Mesh(boxGeometry, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-    mesh.scale.set(thickness, thickness, 0.46);
-    this.group.add(mesh);
-    const at = (k) => new THREE.Vector3().lerpVectors(from, to, k).addScaledVector(UP, Math.sin(k * Math.PI) * arc);
-    await this.timeline.tween(duration, (k) => {
-      mesh.position.copy(at(k));
-      mesh.lookAt(at(Math.min(1, k + 0.05)));
+  /** Runs `show(ground)` for every affected tile, in step with the hits. */
+  eachTile(tiles, show) {
+    tiles.forEach(async (ground, i) => {
+      if (i > 0) await this.timeline.wait(i * HIT_BEAT);
+      show(ground);
     });
-    this.remove(mesh);
   }
 
-  async groundRune(position, texture) {
-    const material = new THREE.MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      toneMapped: false,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+  /** A blow lands. `source` is where it came from (null for burns), `vfx` the skill's effect. */
+  landHit(view, { source = null, vfx = null, crit = false, killed = false }) {
+    const force = killed ? KILL : crit ? CRIT : HIT;
+    const chest = view.getPoint(0.62);
+    const { kind, colors } = getStaging(vfx).mark;
+    const direction = source ? chest.clone().sub(source).setY(0.6).normalize() : null;
+    this.particles.emit(kind, chest, {
+      colors, direction, count: Math.round(9 * force.power), cone: 0.75, speed: [1.6, 4.4], drag: 2.6, gravity: 5,
+      size: [0.07, 0.15], life: [0.25, 0.55], stretch: kind === 'spark' ? 0.55 : 0, spin: [2, 9], grow: 0.3,
     });
-    const rune = new THREE.Mesh(planeGeometry, material);
-    rune.rotation.x = -Math.PI / 2;
-    rune.position.copy(above(position, 0.055));
-    this.group.add(rune);
-    await this.timeline.tween(0.4, (k) => {
-      rune.scale.setScalar(1.75 * (0.35 + Math.sin(k * Math.PI * 0.65) * 0.85));
-      rune.rotation.z = k * Math.PI * 1.4;
-      material.opacity = k < 0.7 ? 0.95 : ((1 - k) / 0.3) * 0.95;
-    });
-    this.remove(rune);
+    view.flash(0xffffff, 0.85);
+    view.shiver = 0.045 * force.power;
+    this.timeline.hitStop(force.freeze);
+    this.rig.shake(force.shake);
+    this.rig.punch(force.punch);
+    if (crit) this.critMark(view);
+    return killed ? knockOut(this, view, source) : recoil(this, view, source, force.power);
   }
 
-  async slash(position) {
-    const material = new THREE.MeshBasicMaterial({
-      map: this.textures.slashArcTex,
-      transparent: true,
-      toneMapped: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const slash = new THREE.Mesh(planeGeometry, material);
-    slash.position.copy(above(position, 0.72));
-    slash.rotation.set(-0.2, this.stage.rig.yaw, -0.6);
-    this.group.add(slash);
-    await this.timeline.tween(0.21, (k) => {
-      slash.rotation.z = -0.8 + k * 2.1;
-      slash.scale.setScalar(1.15 * (0.75 + k * 0.55));
-      material.opacity = 1 - k;
-    });
-    this.remove(slash);
-  }
-
-  glow(geometry, color) {
-    const material = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      toneMapped: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    this.group.add(mesh);
-    return mesh;
-  }
-
-  async shockwave(position, color, size) {
-    const ring = this.glow(ringGeometry, color);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.copy(above(position, 0.07));
-    await this.timeline.tween(0.32, (k) => {
-      ring.scale.setScalar(0.5 + EASE.outCubic(k) * size);
-      ring.material.opacity = (1 - k) * 0.88;
-    });
-    this.remove(ring);
-  }
-
-  async lightPillar(position, color) {
-    const pillar = this.glow(pillarGeometry, color);
-    pillar.position.copy(above(position, 2.6));
-    await this.timeline.tween(0.42, (k) => {
-      pillar.scale.set(1 - k * 0.55, 1, 1 - k * 0.55);
-      pillar.material.opacity = (k < 0.3 ? k / 0.3 : (1 - k) / 0.7) * 0.85;
-    });
-    this.remove(pillar);
-  }
-
-  /** Steps in toward the target and back again. `onPeak` fires at the far point. */
-  async lunge(view, target, reach, duration, onPeak) {
-    const home = view.group.position.clone();
-    const peak = home.clone().lerp(target, reach);
-    peak.y = home.y + 0.06;
-    const slide = (from, to) => (k) => view.group.position.lerpVectors(from, to, k);
-    await this.timeline.tween(duration * 0.45, slide(home, peak), EASE.outCubic);
-    onPeak?.();
-    await this.timeline.tween(duration * 0.55, slide(peak, home), EASE.in);
-  }
-
-  /** Freeze, flash, shake and shockwave of a critical hit. */
-  critImpact(position) {
-    this.timeline.hitStop(0.055);
-    this.stage.rig.shake(0.5);
-    this.shockwave(position, 0xffe478, 1.65);
+  /** The star of a critical hit, bigger than any normal blow. */
+  critMark(view) {
+    const chest = view.getPoint(0.62);
+    this.burst(chest, 0xffb52e, { size: 3.1, seconds: 0.38, light: 1.3, glow: 0.6 });
+    const cut = { color: 0xff9a14, light: 1.7, size: 3.6, arc: 1.5, thickness: 0.12, seconds: 0.36 };
+    this.slash(chest, Math.PI * 0.25, cut);
+    this.slash(chest, Math.PI * 0.75, { ...cut, reverse: true });
+    this.ring(view.group.position, 0xffe478, { size: 3.2 });
+    if (prefersReducedMotion()) return;
     this.critFlash.classList.remove('active');
     void this.critFlash.offsetWidth; // restarts the CSS animation
     this.critFlash.classList.add('active');
   }
 
   // -------------------------------------------------------------------------
-  // Text
+  // Pictures
   // -------------------------------------------------------------------------
-  addFloat(className, position, lifetimeMs) {
-    const { x, y } = this.stage.rig.toScreen(position);
-    const el = document.createElement('div');
-    el.className = className;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    this.floatLayer.appendChild(el);
-    setTimeout(() => el.remove(), lifetimeMs);
-    return el;
+  /** Shows a picture for `seconds` of battle time while `animate(quad, k)` changes its fields. */
+  async show(texture, at, seconds, options, animate) {
+    const quad = this.quads.take(texture, at, options);
+    animate(quad, 0);
+    await this.timeline.tween(seconds, (k) => animate(quad, k));
+    quad.release();
   }
 
-  /** `kind` is a CSS modifier: dmg, crit, heal, buff or levelup. */
-  floatText(position, text, tag = '', kind = 'dmg') {
-    const el = this.addFloat(`dmg-float ${kind}`, position, kind === 'levelup' ? 1400 : 980);
-    if (tag) {
-      const tagEl = document.createElement('span');
-      tagEl.className = 'dmg-tag';
-      tagEl.textContent = tag;
-      el.append(tagEl);
-    }
-    const value = document.createElement('span');
-    value.textContent = text;
-    el.append(value);
+  /**
+   * The trail of a blade, a part of a circle whose middle passes through `at`. `bulge` is the direction on screen
+   * in which it curves outward (0 right, PI / 2 up), `arc` how far it swings, `reverse` swings it the other way.
+   */
+  slash(at, bulge, { size = 2.4, seconds = 0.28, arc = 2.1, thickness = 0.3, reverse = false, ...look } = {}) {
+    const roll = bulge - Math.PI / 2;
+    const options = { blade: { arc, thickness }, roll, mirror: reverse, bias: 1, glow: 0.5, ...look };
+    return this.show(null, at, seconds, options, (quad, k) => {
+      const head = EASE.outCubic(Math.min(1, k * 1.8));
+      const grown = size * (0.92 + k * 0.16);
+      quad.swing(head, head - 0.95 + k * 0.7);
+      quad.width = quad.height = grown;
+      quad.right = -Math.cos(bulge) * grown * 0.41;
+      quad.up = -Math.sin(bulge) * grown * 0.41;
+      quad.opacity = 1 - EASE.in(Math.max(0, (k - 0.45) / 0.55));
+    });
+  }
+
+  /** A streak that shoots from one point to another and thins out: thrusts, tracers and rays. */
+  streak(from, to, color, { height = 0.34, seconds = 0.22, light = 1.8, ...look } = {}) {
+    const options = { mode: 'beam', end: from, height, color, light, bias: 1, ...look };
+    return this.show(this.art.beam, from, seconds, options, (quad, k) => {
+      quad.end.lerpVectors(from, to, EASE.outCubic(Math.min(1, k * 2.6)));
+      quad.at.lerpVectors(from, to, EASE.in(k) * 0.85);
+      quad.height = height * (1 - k * 0.7);
+      quad.opacity = 1 - k ** 3;
+    });
+  }
+
+  /** A shockwave that runs over the ground. */
+  ring(ground, color, { size = 2.2, seconds = 0.42, light = 1.3, ...look } = {}) {
+    return this.show(this.art.shockRing, ground, seconds, { mode: 'ground', color, light, bias: 0.3, ...look }, (quad, k) => {
+      quad.width = quad.height = size * (0.25 + EASE.outCubic(k) * 0.75);
+      quad.opacity = 1 - k * k;
+    });
+  }
+
+  /** A star-shaped flash. */
+  burst(at, color, { size = 1.6, seconds = 0.26, light = 1.8, bias = 1.3, ...look } = {}) {
+    const roll = Math.random() * Math.PI;
+    return this.show(this.art.burst, at, seconds, { color, light, bias, roll, ...look }, (quad, k) => {
+      quad.width = quad.height = size * (0.45 + EASE.outCubic(k) * 0.55);
+      quad.opacity = (1 - k) ** 1.4;
+    });
+  }
+
+  /** A column that stands on a tile, `height` world units tall on screen. */
+  column(ground, color, { width = 1.1, height = 4.4, seconds = 0.5, light = 1.3, ...look } = {}) {
+    const options = { color, light, height, up: height / 2, bias: 1.2, ...look };
+    return this.show(this.art.lightColumn, ground, seconds, options, (quad, k) => {
+      quad.width = width * (0.35 + EASE.outCubic(Math.min(1, k * 3)) * 0.65) * (1 - EASE.in(k) * 0.6);
+      quad.opacity = Math.min(1, k * 8) * (1 - k ** 3);
+    });
+  }
+
+  /** A magic circle that opens on the ground, turns and fades. */
+  rune(ground, texture, { size = 1.9, seconds = 0.7, light = 1.4, ...look } = {}) {
+    return this.show(texture, ground, seconds, { mode: 'ground', light, bias: 0.25, ...look }, (quad, k) => {
+      quad.width = quad.height = size * EASE.outBack(Math.min(1, k * 3));
+      quad.roll = k * 1.8;
+      quad.opacity = Math.min(1, k * 6) * (1 - EASE.in(Math.max(0, (k - 0.55) / 0.45)));
+    });
+  }
+
+  /** Cracked stone under a heavy blow. */
+  cracks(ground, color, { size = 1.9, seconds = 0.9 } = {}) {
+    return this.show(this.art.cracks, ground, seconds, { mode: 'ground', color, light: 1.5, bias: 0.22 }, (quad, k) => {
+      quad.width = quad.height = size * EASE.outCubic(Math.min(1, k * 7));
+      quad.opacity = 1 - EASE.in(k);
+    });
+  }
+
+  /** Moves a point from A to B along an arc; `follow(point, k)` draws whatever travels on it. */
+  fly(from, to, { seconds, arc = 0, ease }, follow) {
+    const point = from.clone();
+    const step = (k) => {
+      point.lerpVectors(from, to, k);
+      point.y += Math.sin(k * Math.PI) * arc;
+      follow(point, k);
+    };
+    return this.timeline.tween(seconds, step, ease);
+  }
+
+  // -------------------------------------------------------------------------
+  // Matter
+  // -------------------------------------------------------------------------
+  dust(ground, count) {
+    this.particles.emit('puff', above(ground, 0.06), {
+      colors: DUST, count: Math.round(count), speed: [0.35, 1], lift: [0.15, 0.5], radius: 0.18, drag: 2.5,
+      size: [0.14, 0.27], grow: 2, life: [0.3, 0.6], glow: 0, alpha: 0.5,
+    });
+  }
+
+  /** Sparks, embers or shards that spray out of a point. */
+  spray(kind, at, colors, count, options = {}) {
+    this.particles.emit(kind, at, {
+      colors, count, speed: [0.8, 2.4], lift: [0.8, 2.6], gravity: 5.5, drag: 0.8, size: [0.08, 0.18], grow: 0.4,
+      life: [0.35, 0.75], spin: [1, 7], ...options,
+    });
+  }
+
+  /** Power streams together at a point. */
+  gather(at, colors, { count = 14, radius = 0.8, seconds = 0.26, kind = 'glow', size = [0.08, 0.18] } = {}) {
+    this.particles.emit(kind, at, {
+      colors, count, radius, size, gather: true, life: [seconds * 0.6, seconds], delay: [0, seconds * 0.4], grow: 0.4,
+    });
+  }
+
+  /** A crown of water with falling drops. */
+  splash(ground, size = 1.2) {
+    const height = size * 1.5;
+    this.show(this.art.splash, ground, 0.6, { glow: 0.12, bias: 0.9 }, (quad, k) => {
+      quad.width = size * (0.8 + k * 0.6);
+      quad.height = height * EASE.outCubic(Math.min(1, k * 2.4)) * (1 - EASE.in(k) * 0.45);
+      quad.up = quad.height * 0.46;
+      quad.erode = Math.max(0, (k - 0.35) / 0.65);
+    });
+    this.ring(ground, 0x9fe2ff, { size: size * 2, seconds: 0.6, light: 1 });
+    this.spray('drop', above(ground, 0.3), WATER, Math.round(12 * size), {
+      speed: [0.6, 1.9], lift: [2.2, 4.4], gravity: 9, stretch: 0.25, glow: 0.4, size: [0.07, 0.15],
+    });
+    this.spray('ring', above(ground, 0.5), WATER, 6, {
+      radius: 0.7, speed: [0.1, 0.5], lift: [0.4, 1.2], gravity: -0.4, size: [0.08, 0.17], life: [0.5, 1], delay: [0, 0.4],
+    });
+  }
+
+  /** Motes of light that leave a body and rise. */
+  ascend(at, color, count, seconds) {
+    this.particles.emit('glow', at, {
+      colors: [color, 0xffffff], count, radius: 0.42, speed: [0, 0.35], lift: [0.6, 1.9], delay: [0, seconds],
+      size: [0.07, 0.17], life: [0.5, 1], grow: 0.2,
+    });
+  }
+
+  /** Strength gathers in a body and bursts out of it: a boss enters its next phase. */
+  async surge(view, color) {
+    const chest = view.getPoint(0.6);
+    sfx.charge();
+    this.gather(chest, [color, 0xffffff], { count: 34, radius: 1.9, seconds: 0.42, size: [0.1, 0.24] });
+    view.shiver = 0.07;
+    await this.timeline.wait(0.42);
+    sfx.bossPhase();
+    view.flash(color, 1);
+    this.stage.flash(view.group.position, color, 6);
+    this.rig.shake(0.75);
+    this.rig.punch(0.06);
+    this.burst(chest, color, { size: 4, seconds: 0.5, light: 1.1, glow: 0.7 });
+    this.column(view.group.position, color, { width: 1.7, height: 6, seconds: 0.8 });
+    this.ring(view.group.position, color, { size: 5, seconds: 0.6 });
+    this.ring(view.group.position, 0xffffff, { size: 3, seconds: 0.45 });
+    this.ascend(chest, color, 34, 0.5);
+  }
+
+  /** The last moment of a boss: light breaks out of it before it falls. */
+  async lastStand(view, color) {
+    const chest = view.getPoint(0.62);
+    this.stage.flash(view.group.position, color, 6);
+    this.rig.shake(0.85);
+    this.burst(chest, color, { size: 5, seconds: 0.6, light: 0.9, glow: 0.7 });
+    this.ring(view.group.position, color, { size: 5.5, seconds: 0.6 });
+    this.spray('star', chest, [color, 0xffffff], 26, { speed: [1.5, 4], gravity: 2, size: [0.12, 0.26] });
+    await this.timeline.wait(0.22);
+    this.column(view.group.position, color, { width: 1.9, height: 7, seconds: 1 });
+    this.rig.shake(0.4);
+  }
+
+  /** Warm light runs over a healed unit. */
+  mend(view) {
+    view.flash(0x9ff5c0, 0.6);
+    const rising = { radius: 0.4, lift: [0.7, 1.7], delay: [0, 0.25], life: [0.6, 1], grow: 0.4 };
+    this.particles.emit('glow', view.getPoint(0.2), { ...rising, colors: [0xfff2b8], count: 7, size: [0.07, 0.15] });
+    this.particles.emit('cross', view.getPoint(0.3), {
+      ...rising, colors: [0x6ff0a0, 0xc8ffd8], count: 6, size: [0.14, 0.24], tilt: 0, glow: 0.4,
+    });
+  }
+
+  /** A shield of light closes around a warded unit. */
+  guard(view) {
+    const ground = view.group.position;
+    view.flash(0x8fd0ff, 0.5);
+    this.show(this.art.shockRing, ground, 0.5, { mode: 'ground', color: 0x8fd0ff, light: 1.4, bias: 0.3 }, (quad, k) => {
+      quad.width = quad.height = 1.9 - EASE.outCubic(k) * 0.8;
+      quad.opacity = Math.min(1, k * 5) * (1 - k ** 3);
+    });
+    this.column(ground, 0x8fd0ff, { width: 1.1, height: 1.9, seconds: 0.55, light: 0.9 });
+  }
+
+  levelUp(view) {
+    const ground = view.group.position;
+    this.column(ground, 0xffe07a, { width: 1.2, height: 3.6, seconds: 0.8 });
+    this.ring(ground, 0xffe07a, { size: 2.4 });
+    this.particles.emit('star', above(ground, 0.2), {
+      colors: [0xffe478, 0xffffff, 0x8ff5ff], count: 24, radius: 0.5, lift: [1.1, 2.6], speed: [0, 0.3],
+      delay: [0, 0.3], size: [0.1, 0.22], life: [0.6, 1], spin: [1, 4], grow: 0.3,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Text
+  // -------------------------------------------------------------------------
+  /** A number or word above a unit. See FloatingText.show() for the options. */
+  say(view, text, options) {
+    this.text.show(() => view.getPoint(1.4), text, options);
   }
 
   bark(unit) {
     if (!unit.barks?.length) return;
     const line = unit.barks[Math.floor(Math.random() * unit.barks.length)];
-    this.addFloat('bark-float', above(unit.view.group.position, 1.65), 1260).textContent = `"${line}"`;
-  }
-
-  // -------------------------------------------------------------------------
-  // Skill choreography. Resolves at the moment of impact, when the hit should land.
-  // -------------------------------------------------------------------------
-  async playSkill(attacker, skill, from, to) {
-    const { stage, textures, timeline } = this;
-    const body = attacker.view.group;
-    const home = body.position.clone();
-
-    switch (skill.vfx) {
-      case 'flare':
-      case 'frost': {
-        const fire = skill.vfx === 'flare';
-        sfx.spell();
-        stage.flash(from, fire ? 0xff6b3d : 0x6ef8ff, 4.4);
-        const rune = this.groundRune(to, fire ? textures.fireRuneTex : textures.runeCircleTex);
-        await timeline.wait(0.2);
-        stage.flash(to, fire ? 0xff5a2e : 0x5ef8ff, 7.4);
-        stage.rig.shake(0.4);
-        this.shockwave(to, fire ? 0xff7038 : 0x6ef8ff, 2.2);
-        this.burst(above(to, 0.72), fire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff], 28, 1.05);
-        await rune;
-        break;
-      }
-      case 'sanctuary':
-      case 'holy_ray': {
-        sfx.heal();
-        stage.flash(from, 0xffe999, 4);
-        const holy = skill.vfx === 'holy_ray';
-        const rune = this.groundRune(to, textures.sanctuaryRuneTex);
-        if (holy) this.lightPillar(to, 0xffe88c);
-        await timeline.wait(0.18);
-        stage.flash(to, 0xffe88c, 6.2);
-        this.shockwave(to, holy ? 0xffe88c : 0x7ef5d8, 1.75);
-        this.burst(above(to, 0.72), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.88);
-        await rune;
-        break;
-      }
-      case 'hawk':
-        sfx.hawk();
-        await this.projectile(above(from, 1), above(to, 0.72), { color: 0xffe48a, arc: 1.55, thickness: 0.16 });
-        stage.flash(to, 0xffe28a, 4.8);
-        stage.rig.shake(0.3);
-        this.shockwave(to, 0xffe48a, 1.35);
-        this.burst(above(to, 0.68), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
-        break;
-      case 'dragoon_jump': {
-        sfx.jump();
-        const peak = from.clone().lerp(to, 0.5).addScaledVector(UP, 2.8);
-        const landing = above(to, 0.35);
-        await timeline.tween(0.33, (k) => {
-          if (k < 0.5) body.position.lerpVectors(home, peak, k * 2);
-          else body.position.lerpVectors(peak, landing, (k - 0.5) * 2);
-        });
-        this.slash(to);
-        this.shockwave(to, 0x78d4ff, 1.9);
-        stage.flash(to, 0x6ec6ff, 5.8);
-        stage.rig.shake(0.5);
-        this.burst(above(to, 0.65), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
-        await timeline.wait(0.13);
-        body.position.copy(home);
-        break;
-      }
-      case 'gunblade':
-        sfx.gunblade();
-        await this.lunge(attacker.view, to, 0.18, 0.095);
-        this.slash(to);
-        await this.projectile(above(from, 0.74), above(to, 0.66), { color: 0xff8848, arc: 0.55, thickness: 0.09 });
-        stage.flash(to, 0xff6247, 5.5);
-        stage.rig.shake(0.4);
-        this.shockwave(to, 0xff7848, 1.45);
-        this.burst(above(to, 0.65), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
-        break;
-      case 'arrow':
-      case 'bolt':
-        sfx.select();
-        await this.projectile(above(from, 0.78), above(to, 0.65), {
-          color: skill.vfx === 'bolt' ? 0x7ef5ff : 0xffe699,
-          arc: 0.95,
-          thickness: 0.075,
-        });
-        this.burst(above(to, 0.65), [0xfff2a6, 0xffffff], 12, 0.55);
-        break;
-      default: {
-        sfx.slash();
-        const accent = { solar_slash: 0xffe066, wind_slash: 0x6ef8e8, holy_slash: 0xffe494 }[skill.vfx];
-        await this.lunge(attacker.view, to, 0.32, 0.13, () => {
-          this.slash(to);
-          stage.flash(to, accent || 0xffe494, 5);
-          if (accent) this.shockwave(to, accent, 1.6);
-          stage.rig.shake(0.3);
-          this.burst(above(to, 0.68), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
-        });
-      }
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // Unit motion
-  // -------------------------------------------------------------------------
-  /** One hop between neighbouring tiles. */
-  async hop(view, from, to, heightDiff) {
-    const lift = 0.34 + heightDiff * 0.16;
-    await this.timeline.tween(0.165, (k) => {
-      const air = Math.sin(k * Math.PI);
-      view.group.position.lerpVectors(from, to, EASE.inOut(k)).addScaledVector(UP, air * lift);
-      view.stretch(1 - air * 0.06, 1 + air * 0.08);
-    });
-  }
-
-  async knockback(view, to) {
-    const from = view.group.position.clone();
-    await this.timeline.tween(0.21, (k) => {
-      view.group.position.lerpVectors(from, to, EASE.outCubic(k)).addScaledVector(UP, Math.sin(k * Math.PI) * 0.22);
-    });
-  }
-
-  knockOut(unit) {
-    unit.view.group.visible = false;
-    const isEnemy = unit.team === 'enemy';
-    const { position } = unit.view.group;
-    this.burst(above(position, 0.6), [0xffdf85, 0xffffff, isEnemy ? 0xe65045 : 0x5ef0e4], 24, 0.95);
-    this.shockwave(position, isEnemy ? 0xff7060 : 0x5ef0e4, 1.5);
+    this.text.bark(() => unit.view.getPoint(1.5), line);
   }
 }
