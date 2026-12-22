@@ -1,0 +1,512 @@
+// Original 3-Chapter PoC Story, Handcrafted Diorama Maps, Progressive Hero Unlocks & Rewards
+
+// Map cell legend:
+// h = elevation (0 = water/riverbed, 1..4 = walkable land tiers, -1 = sky void)
+// t = 'grass' | 'stone' | 'bridge' | 'wood' | 'water' | 'void' | 'shrine' (shrine heals +8 HP/turn!)
+// stair = 'n' | 's' | 'e' | 'w' (direction stairs ascend)
+
+const MAP_BRIDGE_RUINS = {
+  id: 'bridge_ruins',
+  w: 10,
+  d: 8,
+  defaultLighting: 'day',
+  props: {
+    twinArch: { gx: 0, gz: 4.5, h: 2 },
+    bridgeArch: { gx: 4.5, gz: 3, h: 2, span: 2 },
+    trees: [
+      { gx: 2, gz: 0, h: 3, ox: -0.24, oz: -0.22, s: 1.05 },
+      { gx: 9, gz: 2, h: 2, ox: 0.2, oz: -0.18, s: 0.88 },
+    ],
+    braziers: [
+      { gx: 5, gz: 4, h: 2, ox: 0.36, oz: 0.34 },
+      { gx: 6, gz: 0, h: 4, ox: -0.32, oz: -0.22 },
+    ],
+    banners: [
+      { gx: 3, gz: 0, h: 3, ox: -0.32, oz: -0.3 },
+      { gx: 7, gz: 0, h: 4, ox: 0.24, oz: -0.34 },
+    ],
+    walls: [
+      [4, 0, 4, 0, -0.41, 0.98, 1.05, 0.22],
+      [5, 0, 4, -0.22, -0.41, 0.52, 0.62, 0.22],
+      [6, 0, 4, 0.12, -0.41, 0.72, 1.15, 0.22],
+      [7, 0, 4, 0.41, 0, 0.22, 0.85, 0.94],
+      [8, 1, 3, 0.41, 0.05, 0.22, 0.68, 0.85],
+      [7, 4, 1, 0, 0.4, 0.84, 0.36, 0.2],
+      [1, 5, 2, -0.41, 0.12, 0.2, 0.34, 0.64],
+    ],
+    waterfalls: [
+      { gx: 0.5, gz: 3, height: 0.65, y: 0.36, edge: false },
+      { gx: 9.5, gz: 3, height: 3.8, y: -1.72, edge: true },
+    ],
+    obelisk: null,
+  },
+  cells: [
+    // z = 0
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'stone', stair: 'n' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'wood' },
+      { h: 3, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 2
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'stone' }, { h: 2, t: 'grass' },
+    ],
+    // z = 3 (river gorge + stone arch bridge + stepping ford)
+    [
+      { h: 1, t: 'water' }, { h: 0, t: 'water' }, { h: 1, t: 'stone', ford: true }, { h: 0, t: 'water' },
+      { h: 2, t: 'bridge' }, { h: 2, t: 'bridge' }, { h: 0, t: 'water' }, { h: 0, t: 'water' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 4
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'grass' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 1, t: 'grass' }, { h: 1, t: 'shrine' },
+      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 5
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 6
+    [
+      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
+// Chapter 2: Golden-Hour Weeping Watchtower Gorge (twin crossings + glowing Sky-Anchor crystal obelisk!)
+const MAP_WATCHTOWER_GORGE = {
+  id: 'watchtower_gorge',
+  w: 10,
+  d: 8,
+  defaultLighting: 'golden',
+  props: {
+    twinArch: null,
+    bridgeArch: { gx: 6, gz: 4, h: 2, span: 1 },
+    trees: [
+      { gx: 1, gz: 6, h: 2, ox: -0.26, oz: 0.25, s: 1.0 },
+      { gx: 8, gz: 1, h: 4, ox: 0.24, oz: -0.24, s: 0.95 },
+      { gx: 2, gz: 0, h: 3, ox: -0.2, oz: -0.2, s: 1.1 },
+    ],
+    braziers: [
+      { gx: 2, gz: 3, h: 2, ox: -0.32, oz: 0.32 },
+      { gx: 7, gz: 2, h: 3, ox: 0.34, oz: -0.32 },
+      { gx: 5, gz: 0, h: 4, ox: 0.34, oz: -0.34 },
+    ],
+    banners: [
+      { gx: 4, gz: 0, h: 4, ox: -0.3, oz: -0.3 },
+      { gx: 8, gz: 2, h: 3, ox: 0.34, oz: 0.28 },
+    ],
+    walls: [
+      [3, 0, 4, 0, -0.4, 0.96, 1.15, 0.22],
+      [4, 0, 4, 0, -0.4, 0.96, 0.85, 0.22],
+      [6, 0, 4, 0, -0.4, 0.96, 1.15, 0.22],
+      [8, 1, 4, 0.4, 0, 0.22, 0.9, 0.9],
+      [1, 5, 2, -0.4, 0, 0.22, 0.45, 0.8],
+    ],
+    waterfalls: [
+      { gx: 0.5, gz: 4, height: 0.8, y: 0.4, edge: false },
+      { gx: 9.5, gz: 4, height: 3.9, y: -1.75, edge: true },
+    ],
+    obelisk: { gx: 5, gz: 0, h: 4 },
+  },
+  cells: [
+    // z = 0 (Watchtower Summit & Glowing Sky-Anchor Obelisk!)
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: 4, t: 'shrine', blocked: true }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
+      { h: 3, t: 'stone', stair: 'n' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 2
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'shrine' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 3 (upper canyon rim overlooking river)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 4 (deep rushing gorge with wooden plank bridge on left & stone bridge on right!)
+    [
+      { h: 1, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'bridge' }, { h: 0, t: 'water' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 5 (lower hero ridge)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'grass' }, { h: 1, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 6
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'shrine' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
+// Chapter 3: Dawn Citadel of the Sun-Crowned (Monumental Grand Staircase & Throne Terrace!)
+const MAP_CROWN_CITADEL = {
+  id: 'crown_citadel',
+  w: 10,
+  d: 8,
+  defaultLighting: 'dawn',
+  props: {
+    twinArch: { gx: 0, gz: 4.5, h: 2 },
+    bridgeArch: null,
+    trees: [
+      { gx: 1, gz: 1, h: 3, ox: -0.25, oz: -0.22, s: 1.0 },
+      { gx: 8, gz: 1, h: 3, ox: 0.25, oz: -0.22, s: 1.0 },
+    ],
+    braziers: [
+      { gx: 3, gz: 4, h: 2, ox: -0.34, oz: 0.34 },
+      { gx: 6, gz: 4, h: 2, ox: 0.34, oz: 0.34 },
+      { gx: 3, gz: 0, h: 4, ox: -0.32, oz: -0.25 },
+      { gx: 6, gz: 0, h: 4, ox: 0.32, oz: -0.25 },
+    ],
+    banners: [
+      { gx: 3, gz: 0, h: 4, ox: 0.1, oz: -0.35 },
+      { gx: 6, gz: 0, h: 4, ox: -0.1, oz: -0.35 },
+    ],
+    walls: [
+      [3, 0, 4, 0, -0.42, 0.96, 1.25, 0.22],
+      [4, 0, 4, 0, -0.42, 0.96, 1.4, 0.22],
+      [5, 0, 4, 0, -0.42, 0.96, 1.4, 0.22],
+      [6, 0, 4, 0, -0.42, 0.96, 1.25, 0.22],
+      [1, 2, 3, -0.4, 0, 0.22, 0.72, 0.88],
+      [8, 2, 3, 0.4, 0, 0.22, 0.72, 0.88],
+    ],
+    waterfalls: [
+      { gx: 9.5, gz: 3, height: 3.9, y: -1.7, edge: true },
+    ],
+    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
+  },
+  cells: [
+    // z = 0 (Alaric's Sun-Crowned Throne Terrace)
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1 (Upper Sanctum Platform)
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 2 (Grand Upper Steps)
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
+      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 3 (Middle Citadel Promenade & Side Cascade)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 4 (Mid-Tier Bastions & Grand Approach)
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone', stair: 'n' },
+      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'shrine' },
+      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 5 (Lower Courtyard)
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 6 (Hero Deployment Landing)
+    [
+      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' },
+      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
+export const CHAPTERS = [
+  {
+    id: 1,
+    code: 'CHAPTER I',
+    title: 'Bridge of the Sunken Anchor',
+    subtitle: 'Banaue Aerie Borderlands',
+    summary:
+      'Imperial troops blockade the borderland arch bridge to strip Banaue Aerie of its Sky-Anchor. Tala and Kaelen move to break the line—just as Knight-Captain Astrid refuses her orders and turns her blade against the Crown.',
+    objective: 'Defeat Captain Varo and the Imperial Bridge Garrison',
+    map: MAP_BRIDGE_RUINS,
+    unlocksOnStart: ['tala', 'kaelen', 'astrid'],
+    newlyRecruited: [
+      { id: 'astrid', note: 'Defected from the Imperial Guard to defend the borderland villages.' },
+    ],
+    heroSpawns: [
+      { id: 'tala', gx: 3, gz: 5 },
+      { id: 'kaelen', gx: 4, gz: 6 },
+      { id: 'astrid', gx: 4, gz: 4 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 5, gz: 2, level: 1 },
+      { archetype: 'crimson_lancer', gx: 7, gz: 2, level: 1 },
+      { archetype: 'imperial_archer', gx: 6, gz: 1, level: 1 },
+      { archetype: 'imperial_captain', gx: 5, gz: 0, level: 2 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'Captain Varo',
+        title: 'Imperial Bridge Garrison',
+        spriteKey: 'soldier',
+        side: 'right',
+        line: 'By order of Prince Alaric, this isle’s Sky-Anchor is forfeit! Burn the crossing if the locals resist.',
+      },
+      {
+        speaker: 'Astrid',
+        title: 'Rose-Crest Paladin',
+        spriteKey: 'astrid',
+        side: 'left',
+        line: 'I swore to shield the realm, Varo—not starve it into submission. My blade stands with the aerie.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Hold the arch, Astrid! Haribon and I will mark their archers on the high steps—Kaelen, flank right!',
+      },
+      {
+        speaker: 'Kaelen Vance',
+        title: 'Sky-Corsair · Trigger-Blade',
+        spriteKey: 'kaelen',
+        side: 'left',
+        line: 'Relax, boss—I’ve been itching to test this trigger-saber on imperial plate all morning.',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Astrid',
+        title: 'Rose-Crest Paladin',
+        spriteKey: 'astrid',
+        side: 'left',
+        line: 'The bridge is ours. But Varo wasn’t acting alone—Alaric is draining every outer Sky-Anchor to fortify the Crown Citadel.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'If the border anchors fail, Banaue plunges into the sea. We march to the Weeping Watchtower before dusk.',
+      },
+    ],
+    rewards: {
+      gold: 340,
+      items: ['wind_kampilan', 'aegis_signet'],
+    },
+  },
+  {
+    id: 2,
+    code: 'CHAPTER II',
+    title: 'The Weeping Watchtower',
+    subtitle: 'Shattered Gorge Outpost · Dusk',
+    summary:
+      'At the golden-hour gorge of the Weeping Watchtower, Inquisitor Malrik is siphoning power from a cracked Sky-Anchor obelisk. Answering Tala’s signal flare, the exiled Dragoon Lucian and frontline White Mage Elowen rally to your banner.',
+    objective: 'Shatter Warden Malrik’s siege and secure the Sky-Anchor',
+    map: MAP_WATCHTOWER_GORGE,
+    unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen'],
+    newlyRecruited: [
+      { id: 'lucian', note: 'Exiled Sky-Dragoon who leaps gorges to pierce heavy imperial armor.' },
+      { id: 'elowen', note: 'Sanctuary White Mage keeping the frontline alive with lantern light.' },
+    ],
+    heroSpawns: [
+      { id: 'tala', gx: 3, gz: 5 },
+      { id: 'kaelen', gx: 6, gz: 6 },
+      { id: 'astrid', gx: 6, gz: 5 },
+      { id: 'lucian', gx: 2, gz: 5 },
+      { id: 'elowen', gx: 4, gz: 6 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 2, gz: 3, level: 2 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 2 },
+      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 2 },
+      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 2 },
+      { archetype: 'watchtower_warden', gx: 5, gz: 1, level: 3 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'Warden Malrik',
+        title: 'Anchor Inquisitor',
+        spriteKey: 'soldier',
+        side: 'right',
+        line: 'The outer islands are already dying! Better their crystal cores sustain the Capital than crumble for peasants.',
+      },
+      {
+        speaker: 'Lucian',
+        title: 'Rogue Sky-Dragoon',
+        spriteKey: 'lucian',
+        side: 'left',
+        line: 'Still preaching Alaric’s gospel, Malrik? Let’s see how that heavy plate handles a dive from the ridge.',
+      },
+      {
+        speaker: 'Elowen',
+        title: 'Sanctuary White Mage',
+        spriteKey: 'elowen',
+        side: 'left',
+        line: 'Keep close to my lantern if the fire mages strike—no one falls on this watchtower today.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Split across both bridges! Lucian, take the western planks—Astrid and Kaelen, push the stone arch!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Elowen',
+        title: 'Sanctuary White Mage',
+        spriteKey: 'elowen',
+        side: 'left',
+        line: 'The obelisk’s pulse is steadying—we reached it just in time.',
+      },
+      {
+        speaker: 'Lucian',
+        title: 'Rogue Sky-Dragoon',
+        spriteKey: 'lucian',
+        side: 'left',
+        line: 'Not for long. Look north—the Crown Citadel’s beacons are lit. Prince Alaric himself is waiting at the summit.',
+      },
+    ],
+    rewards: {
+      gold: 480,
+      items: ['dragon_talon_lance', 'sun_chalice_staff', 'sky_scout_boots'],
+    },
+  },
+  {
+    id: 3,
+    code: 'CHAPTER III',
+    title: 'Citadel of the Sun-Crowned',
+    subtitle: 'Grand Spire of Aurelia · Dawn',
+    summary:
+      'At dawn, Tala’s company ascends the grand staircase of the Crown Citadel to confront Prince Alaric Aurelius. Out of the morning mist steps Corvus—Alaric’s former Observatory confidant—bringing forbidden flame to break the Sun-Crowned throne.',
+    objective: 'Defeat Prince Alaric Aurelius at the Summit Terrace',
+    map: MAP_CROWN_CITADEL,
+    unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
+    newlyRecruited: [
+      { id: 'corvus', note: 'Exiled High Black Mage wielding scorched observatory flame & frost.' },
+    ],
+    heroSpawns: [
+      { id: 'tala', gx: 4, gz: 6 },
+      { id: 'kaelen', gx: 6, gz: 6 },
+      { id: 'astrid', gx: 5, gz: 5 },
+      { id: 'lucian', gx: 2, gz: 6 },
+      { id: 'elowen', gx: 3, gz: 6 },
+      { id: 'corvus', gx: 5, gz: 6 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 3 },
+      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 3 },
+      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 3 },
+      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 4 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'Prince Alaric Aurelius',
+        title: 'The Sun-Crowned Usurper',
+        spriteKey: 'alaric',
+        side: 'right',
+        line: 'You came all this way for a dying sky, Tala. Only one united citadel can endure when the ancient anchors shatter.',
+      },
+      {
+        speaker: 'Corvus',
+        title: 'High Black Mage',
+        spriteKey: 'corvus',
+        side: 'left',
+        line: 'You always did love half-truths, Alaric. The anchors aren’t dying—you’re bleeding them dry to crown yourself immortal.',
+      },
+      {
+        speaker: 'Prince Alaric Aurelius',
+        title: 'The Sun-Crowned Usurper',
+        spriteKey: 'alaric',
+        side: 'right',
+        line: 'Ah, Corvus. Still carrying scorched hands from the Observatory? Then let us see whose light breaks first.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Everyone—together! Use the flank shrines, watch his knockback wave, and bring the Sun-Crowned down!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Prince Alaric Aurelius',
+        title: 'The Sun-Crowned Usurper',
+        spriteKey: 'alaric',
+        side: 'right',
+        line: 'Heh… a falconer from the outer aeries shattered the sovereign guard. Pray the sky holds without an iron hand, Tala.',
+      },
+      {
+        speaker: 'Corvus',
+        title: 'High Black Mage',
+        spriteKey: 'corvus',
+        side: 'left',
+        line: 'It will. With the siphon broken, the border anchors can breathe again—and this time, no single crown holds the key.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Look—dawn over the clouds. Thank you, all of you. The morning star still rises.',
+      },
+    ],
+    rewards: {
+      gold: 750,
+      items: ['starlight_kampilan', 'ash_sovereign_staff'],
+    },
+  },
+];

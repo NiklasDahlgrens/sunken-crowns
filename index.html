@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sunken Crowns — HD-2D Tactical RPG PoC</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Live 3D HD-2D Sunlit Miniature Diorama Viewport -->
+  <div id="viewport"></div>
+  <div id="tilt-shift"></div>
+  <div id="float-layer"></div>
+
+  <!-- =====================================================================
+       TITLE SCREEN
+       ===================================================================== -->
+  <section id="screen-title" class="show" aria-label="Title Screen">
+    <div class="title-card">
+      <div class="title-crest">
+        <span class="title-crest-line"></span>
+        <img id="title-hero-portrait" alt="Tala" />
+        <span class="title-crest-line"></span>
+      </div>
+      <div class="title-kicker">HD-2D Tactical RPG · Playable PoC</div>
+      <h1 class="title-logo">SUNKEN CROWNS</h1>
+      <p class="title-sub">Tales of the Morning Star</p>
+
+      <div class="title-actions">
+        <button id="btn-new-campaign" class="btn-primary">⚔ Start Open-World Story Mode</button>
+        <button id="btn-continue-campaign" class="btn-secondary" disabled>
+          <span>
+            <span>📂 Continue Saved Adventure</span>
+            <small id="continue-meta">No saved adventure yet</small>
+          </span>
+        </button>
+      </div>
+
+      <div class="title-footer">
+        5 Explorable Sky-Islands · 28 Collectible Triad Cards · Shops, Secrets, Quests &amp; 3D Tactical Battles
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       WAR-ROOM CAMP (CHAPTERS · ROSTER & EQUIPMENT · ARMORY SHOP)
+       ===================================================================== -->
+  <section id="screen-camp" aria-label="War-Room Camp">
+    <div class="camp-shell">
+      <header class="camp-topbar">
+        <div class="camp-brand">
+          <h1>✦ Sunken Crowns</h1>
+          <div id="camp-progress">Banaue Aerie · Sky-Wanderer · 0 Shards · 5/28 Cards</div>
+        </div>
+
+        <nav class="camp-tabs" aria-label="Explorer Sections">
+          <button class="camp-tab-btn active" data-camp-tab="city">🏘 Explore City</button>
+          <button class="camp-tab-btn" data-camp-tab="map">🗺 World Map</button>
+          <button class="camp-tab-btn" data-camp-tab="party">🛡 Party &amp; Gear</button>
+          <button class="camp-tab-btn" data-camp-tab="deck">🃏 Deck &amp; Mod</button>
+        </nav>
+
+        <div class="camp-right">
+          <span class="gold-readout">🪙 <span id="camp-gold">220 G</span></span>
+          <button id="btn-camp-title" class="btn-ghost">Title</button>
+        </div>
+      </header>
+
+      <main id="camp-body"></main>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       BATTLE HUD
+       ===================================================================== -->
+  <section id="battle-hud" aria-label="Battle HUD">
+    <!-- Top-Left: Chapter & Utility Controls -->
+    <div class="hud-top-left">
+      <div class="chapter-pill">
+        <div id="hud-chapter-badge">CHAPTER I · Bridge of the Sunken Anchor</div>
+        <div id="hud-objective">Defeat Captain Varo and the Imperial Bridge Garrison</div>
+      </div>
+      <div class="hud-mini-controls">
+        <button id="btn-camp" class="hud-pill-btn" title="Return to City & Open World">🗺 World</button>
+        <button id="btn-rot-l" class="hud-pill-btn" title="Rotate Camera Left (Q)">↶ Q</button>
+        <button id="btn-rot-r" class="hud-pill-btn" title="Rotate Camera Right (E)">↷ E</button>
+        <button id="btn-mute" class="hud-pill-btn" title="Mute Audio">🔊</button>
+      </div>
+    </div>
+
+    <!-- Top-Center: CT Speed Turn Timeline -->
+    <div id="turn-strip" aria-label="Turn Order Timeline"></div>
+
+    <!-- Top-Right: Art Style Switcher & Lab -->
+    <div class="hud-top-right">
+      <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style">⚜ Hybrid HD-2D</button>
+      <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
+      <button id="btn-reset" class="hud-pill-btn" title="Restart Current Battle">↺ Restart</button>
+    </div>
+
+    <!-- Collapsible Art Style Lab Drawer -->
+    <aside id="lab-drawer" aria-label="Art Style Lab">
+      <div>
+        <div class="lab-section-title">Art Direction</div>
+        <div class="lab-btn-row">
+          <button class="lab-btn active" data-art="hybrid">Hybrid</button>
+          <button class="lab-btn" data-art="uo">Overlord</button>
+          <button class="lab-btn" data-art="pixel">Classic</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab-section-title">Lighting Mood</div>
+        <div class="lab-btn-row four">
+          <button class="lab-btn active" data-light="day">Sunlit Day</button>
+          <button class="lab-btn" data-light="golden">Golden Dusk</button>
+          <button class="lab-btn" data-light="dawn">Crisp Dawn</button>
+          <button class="lab-btn" data-light="storybook">Storybook</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab-section-title">Sprite Scale</div>
+        <div class="lab-btn-row">
+          <button class="lab-btn" data-scale="0.88">Compact</button>
+          <button class="lab-btn active" data-scale="1.0">Standard</button>
+          <button class="lab-btn" data-scale="1.12">Heroic</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab-section-title">Diorama Effects</div>
+        <div class="lab-checks">
+          <label><input type="checkbox" id="chk-ink" checked /> Ink Outlines</label>
+          <label><input type="checkbox" id="chk-tiltshift" checked /> Tilt-Shift</label>
+          <label><input type="checkbox" id="chk-atmo" checked /> Sky &amp; Clouds</label>
+          <label><input type="checkbox" id="chk-gridglow" checked /> Bright Grid</label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom-Left: Hovered Terrain Badge & Active/Inspected Unit Card -->
+    <div class="hud-bottom-left">
+      <div id="terrain-badge"></div>
+      <div id="unit-card" class="unit-card"></div>
+    </div>
+
+    <!-- Bottom-Right: Tactical Command Dock -->
+    <div id="command-dock">
+      <div id="skill-info-bar"></div>
+      <div id="action-buttons"></div>
+    </div>
+
+    <!-- Floating Hover Combat Forecast -->
+    <div id="forecast-tip"></div>
+  </section>
+
+  <!-- =====================================================================
+       STORY CUTSCENE DIALOGUE BANNER
+       ===================================================================== -->
+  <div id="story-dialogue" role="dialog" aria-label="Story Dialogue">
+    <img id="dlg-portrait" alt="Speaker Portrait" />
+    <div class="dlg-body">
+      <div class="dlg-head">
+        <span id="dlg-speaker">Tala</span>
+        <span id="dlg-title">Sky-Falconer</span>
+        <span id="dlg-counter">1 / 4</span>
+      </div>
+      <p id="dlg-text"></p>
+      <div class="dlg-actions">
+        <button id="btn-dlg-skip" class="btn-ghost">Skip</button>
+        <button id="btn-dlg-next" class="btn-primary">Next ▸</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       NEW ALLY RECRUITED MODAL
+       ===================================================================== -->
+  <div id="recruit-modal" class="modal-backdrop" role="dialog" aria-label="New Allies Joined">
+    <div class="recruit-box">
+      <div class="modal-kicker">✦ Company Expanded ✦</div>
+      <h2 class="modal-title">New Allies Joined!</h2>
+      <div id="recruit-list"></div>
+      <button id="btn-recruit-continue" class="btn-primary">⚔ Enter Battle</button>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       VICTORY / DEFEAT MODAL
+       ===================================================================== -->
+  <div id="result-modal" class="modal-backdrop" role="dialog" aria-label="Battle Outcome">
+    <div id="result-box" class="result-box"></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>
