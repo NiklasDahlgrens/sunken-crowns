@@ -212,6 +212,15 @@ describe('world events', () => {
     }
   });
 
+  test('an event is still on when the player flies to it, however often they have flown', () => {
+    for (const chapterId of [1, 2]) camp.completeChapter(chapterId);
+    for (const cityId of ['port_solis', 'watchtower_outpost', 'port_solis']) {
+      camp.world.activeEventId = WORLD_EVENTS.find((event) => event.cityId === cityId).id;
+      camp.travelToCity(cityId);
+      assert.equal(camp.getActiveWorldEvent().cityId, cityId);
+    }
+  });
+
   test('an event of a city that is still closed counts as the festival at home', () => {
     camp.world.activeEventId = 'evt_observatory_stars';
     assert.equal(camp.getActiveWorldEvent(), WORLD_EVENTS[0]);

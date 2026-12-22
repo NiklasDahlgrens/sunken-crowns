@@ -566,7 +566,8 @@ export class CampaignState {
     if (this.world.currentCityId === cityId) return true;
     this.world.currentCityId = cityId;
     this.world.travelCount += 1;
-    if (this.world.travelCount % 2 === 0) this.rotateWorldEvent();
+    const isEventHere = this.getEventBonus(cityId) !== null; // then it stays on for whoever flew in for it
+    if (this.world.travelCount % 2 === 0 && !isEventHere) this.rotateWorldEvent();
     this.commit();
     return true;
   }
