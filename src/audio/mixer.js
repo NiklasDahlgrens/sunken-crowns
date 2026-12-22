@@ -1,14 +1,15 @@
 // The one audio graph of the game. Effects and music have a bus each (volume and echo) and share a compressor.
-// The first gesture of the player creates the context. It sleeps while nothing may be heard, that is while the game
-// is muted or its tab is hidden: the audio clock stops, so the music goes on later exactly where it was.
+// The first gesture of the player creates the context. It sleeps while nothing may be heard, that is while the
+// game is muted or its tab is hidden: the audio clock stops, so the music goes on later exactly where it was.
 
 import { settings } from '../settings.js';
 import { createRandom } from './synth.js';
 
 const GESTURES = ['pointerdown', 'pointerup', 'keydown'];
 const FADE = 0.015; // seconds: immediate to the ear, but without a click
-const HALL = 2.4; // seconds of echo behind the music
-const ROOM = 0.9; // and behind the effects
+const FULL = 0.82; // level behind the compressor: even three heavy blows at once must not clip
+const HALL = 1.5; // seconds of echo behind the music
+const ROOM = 0.7; // and behind the effects
 
 /** Stereo noise that fades, the high frequencies first: the echo of a room. */
 function createEcho(context, seconds) {
@@ -48,6 +49,7 @@ export function createGraph(context) {
   compressor.attack.value = 0.003;
   compressor.release.value = 0.2;
   const output = context.createGain();
+  output.gain.value = FULL;
   compressor.connect(output).connect(context.destination);
 
   const effects = createBus(context, ROOM);
@@ -62,6 +64,7 @@ export function createGraph(context) {
 class Mixer {
   constructor() {
     this.graph = null; // see createGraph; null until the first gesture
+    this.ready = new Promise((resolve) => (this.announce = resolve)); // settles when the graph exists
     this.unlocked = false;
     this.sleepTimer = null;
     this.listeners = [];
@@ -92,7 +95,7 @@ class Mixer {
     if (!this.graph) return;
     const { context, output, effects, music } = this.graph;
     const fadeTo = (param, value) => param.setTargetAtTime(value, context.currentTime, FADE);
-    fadeTo(output.gain, this.audible ? 1 : 0);
+    fadeTo(output.gain, this.audible ? FULL : 0);
     fadeTo(effects.input.gain, volumeOf('sfxVolume'));
     fadeTo(music.input.gain, volumeOf('musicVolume'));
     clearTimeout(this.sleepTimer);
@@ -105,7 +108,9 @@ class Mixer {
     this.unlocked = false; // if there is no audio, only the next gesture tries again
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     try {
-      if (AudioCtx) this.graph = createGraph(new AudioCtx());
+      if (!AudioCtx) return;
+      this.graph = createGraph(new AudioCtx());
+      this.announce();
     } catch {
       // No audio device: the game stays silent.
     }

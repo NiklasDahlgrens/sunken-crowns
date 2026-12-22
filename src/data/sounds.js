@@ -4,7 +4,8 @@
 //   ring   the partials of a struck thing (see RINGS), at one pitch
 //   chime  a short melody of rings, one note every `every` seconds; the notes are written as in the score
 // `at`, `attack` and `fade` are seconds, frequencies are hertz, `level` is relative to full scale. A higher `q`
-// makes a filter narrower. `echo` is the share of a sound that goes into the room, `drift` its detuning in semitones.
+// makes a filter narrower. `echo` is the share of a sound that goes into the room, `drift` its random detuning in
+// semitones.
 
 const tone = (from, to, fade, level, more) => ({ type: 'tone', from, to, fade, level, ...more });
 const noise = (from, to, fade, level, more) => ({ type: 'noise', from, to, fade, level, ...more });
