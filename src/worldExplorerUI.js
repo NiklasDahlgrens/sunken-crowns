@@ -1,4 +1,7 @@
-// Sunken Crowns — Open-World Sky-Archipelago Map, Living City Scenes, NPCs, Shops, Packs, Anvil, Quests & Save Manager
+// Sunken Crowns — Open-World Sky-Archipelago Explorer: living city scenes, the world map, and every modal on top
+//
+// render() may be called after any change. It keeps the walkable city running and only replaces the parts of the page
+// whose content differs, so lists keep their scroll position and the keyboard focus stays where it was.
 
 import {
   WORLD_CITIES,
@@ -17,12 +20,29 @@ import {
   getTournamentRound,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
-import { HERO_DEFS } from './data/roster.js';
+import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
+import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 
+const MAX_UPGRADE_LEVEL = 3;
+const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
+const MAX_VISIBLE_NOTICES = 3;
+
+// Sky-lanes drawn between the islands of the world map.
+const SKY_LANES = [
+  ['banaue_aerie', 'port_solis'],
+  ['port_solis', 'watchtower_outpost'],
+  ['watchtower_outpost', 'observatory_quarter'],
+  ['port_solis', 'mist_hollow'],
+  ['observatory_quarter', 'mist_hollow'],
+];
+
+// =========================================================================
+// SMALL HELPERS
+// =========================================================================
 function esc(str) {
   return String(str ?? '')
     .replaceAll('&', '&amp;')
@@ -31,29 +51,163 @@ function esc(str) {
     .replaceAll('"', '&quot;');
 }
 
-function formatStatsInline(stats = {}) {
-  const order = [
-    ['atk', 'ATK'], ['mag', 'MAG'], ['def', 'DEF'], ['res', 'RES'],
-    ['maxHp', 'HP'], ['maxMp', 'MP'], ['spd', 'SPD'], ['mov', 'MOV'], ['crit', 'CRIT'],
-  ];
-  return order
-    .filter(([k]) => stats[k])
-    .map(([k, lbl]) => `<span class="stat-chip">+${stats[k]}${k === 'crit' ? '%' : ''} ${lbl}</span>`)
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const buildStars = (count, max) => '★'.repeat(count) + '☆'.repeat(Math.max(0, max - count));
+const getChallenger = (id) => TRIAD_CHALLENGERS.find((c) => c.id === id);
+const getCity = (id) => WORLD_CITIES.find((c) => c.id === id);
+
+/** Entries with the same key together, in order of appearance: [{ entry, count }]. */
+function groupBy(list, getKey) {
+  const groups = new Map();
+  for (const entry of list) {
+    const key = getKey(entry);
+    if (!groups.has(key)) groups.set(key, { entry, count: 0 });
+    groups.get(key).count += 1;
+  }
+  return [...groups.values()];
+}
+
+const STAT_LABELS = [
+  ['atk', 'ATK'], ['mag', 'MAG'], ['def', 'DEF'], ['res', 'RES'],
+  ['maxHp', 'HP'], ['maxMp', 'MP'], ['spd', 'SPD'], ['mov', 'MOV'], ['crit', '% CRIT'],
+];
+
+/** ['+4 ATK', '+6% CRIT']: the stats an item or a blessing adds. */
+function listStats(stats) {
+  return STAT_LABELS.filter(([key]) => stats[key]).map(([key, label]) => `+${stats[key]}${key === 'crit' ? '' : ' '}${label}`);
+}
+
+function buildStatChips(stats) {
+  return listStats(stats).map((text) => `<span class="stat-chip">${text}</span>`).join('');
+}
+
+/** Pills for any mix of rewards that a battle, quest, cup or secret pays. */
+function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [], card, unlockCardMod, heroBlessing }) {
+  const chips = [];
+  if (gold) chips.push(`<span class="gold-pill">🪙 ${gold} G</span>`);
+  if (shards) chips.push(`<span class="loot-pill rarity-rare">💎 ${plural(shards, 'Shard')}</span>`);
+  if (rep) chips.push(`<span class="loot-pill">★ ${rep} Rep</span>`);
+  for (const id of items) chips.push(`<span class="loot-pill rarity-${ITEMS[id].rarity}">🎁 ${esc(ITEMS[id].name)}</span>`);
+  if (card) chips.push(`<span class="loot-pill rarity-epic">🃏 ${esc(TRIAD_CARDS[card].name)}</span>`);
+  if (unlockCardMod) chips.push('<span class="loot-pill rarity-epic">✦ Card-Mod Forge unlocked</span>');
+  if (heroBlessing) {
+    const { heroId, ...stats } = heroBlessing;
+    chips.push(`<span class="loot-pill rarity-epic">✦ ${esc(HERO_DEFS[heroId].name)} ${listStats(stats).join(' · ')}</span>`);
+  }
+  return chips.join('');
+}
+
+/** What the next clear of a contract pays, the running world event included. */
+function getContractPay(camp, contract, veteran) {
+  const record = camp.getContractRecord(contract.id);
+  const isFirstClear = (veteran ? record.veteranClears : record.clears) === 0;
+  const { gold = 0, shards = 0, rep = 0, items = [], card = null } = isFirstClear ? contract.rewards : contract.repeatRewards;
+  const mult = veteran ? VETERAN_REWARD_MULT : 1;
+  const evt = camp.getActiveWorldEvent();
+  const eventMult = evt.cityId === contract.cityId && evt.bonusType === 'contract_boost' ? 1.5 : 1;
+  return {
+    gold: Math.round(gold * mult * eventMult),
+    shards: Math.round(shards * mult),
+    rep: Math.round(rep * mult),
+    items: veteran ? [] : items,
+    card: veteran ? null : card,
+  };
+}
+
+/** Why duels, or contracts, pay more in this city right now. Empty when the world event is about something else. */
+function buildEventNote(camp, subject) {
+  const { cityId, bonusType, desc } = camp.getActiveWorldEvent();
+  const isAbout = bonusType === 'contract_boost' ? 'contracts' : 'duels';
+  return cityId === camp.world.currentCityId && isAbout === subject ? `<p class="event-note">✦ ${esc(desc)}</p>` : '';
+}
+
+const isVisibleSpot = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(camp);
+
+/** Battles, duels and secrets of a city as { done, total }. What the player cannot know about yet is not counted. */
+function getCityProgress(camp, cityId) {
+  const spots = getCity(cityId).spots.filter((spot) => isVisibleSpot(spot, camp));
+  const chapters = spots.filter((spot) => spot.kind === 'battle').map((spot) => spot.chapterId);
+  const contracts = getCityContracts(cityId);
+  const duels = spots.filter((spot) => spot.challengerId).map((spot) => spot.challengerId);
+  const secrets = camp.getCitySecrets(cityId);
+  return {
+    battles: {
+      done:
+        chapters.filter((id) => camp.completedChapters.includes(id)).length +
+        contracts.filter((c) => camp.isContractCleared(c.id)).length,
+      total: chapters.length + contracts.length,
+    },
+    duels: { done: duels.filter((id) => camp.triad.beatenChallengers.includes(id)).length, total: duels.length },
+    secrets: {
+      done: secrets.filter((s) => camp.world.discoveredSecrets.includes(s.id)).length,
+      total: secrets.length,
+    },
+  };
+}
+
+// =========================================================================
+// KEEPING THE READER'S PLACE
+// =========================================================================
+const shownHTML = new WeakMap(); // element -> the HTML it was last given
+
+/** A selector that finds the same control again after its part of the page was replaced. */
+function getControlSelector(element) {
+  if (element.id) return `#${element.id}`;
+  return [...element.attributes]
+    .filter(({ name }) => name.startsWith('data-'))
+    .map(({ name, value }) => `[${name}="${CSS.escape(value)}"]`)
     .join('');
 }
 
-const CITY_BACKDROP_IMAGES = {
-  banaue_aerie: './assets/city_banaue.jpg',
-  port_solis: './assets/city_solis.jpg',
-  watchtower_outpost: './assets/city_watchtower.jpg',
-  observatory_quarter: './assets/city_observatory.jpg',
-  mist_hollow: './assets/city_mist_hollow.jpg',
-};
-
-function getCityBackdropHTML(cityId) {
-  const url = CITY_BACKDROP_IMAGES[cityId];
-  return `<img src="${url}" alt="" class="city-art-bg" draggable="false" /><div class="city-art-vignette"></div>`;
+function swapHTML(host, html) {
+  if (shownHTML.get(host) === html) return;
+  shownHTML.set(host, html);
+  const focused = host.contains(document.activeElement) ? getControlSelector(document.activeElement) : '';
+  host.innerHTML = html;
+  if (focused) host.querySelector(focused)?.focus({ preventScroll: true });
 }
+
+// =========================================================================
+// BUTTONS: what a click does, by the button's id or by its data attribute (whose value is passed on)
+// =========================================================================
+const CLICKS = {
+  'btn-open-quests': (ui) => ui.openModal('quests', { tab: 'quests' }),
+  'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
+  'btn-open-saves': (ui) => ui.openModal('saves'),
+  'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
+  'btn-goto-map': (ui) => ui.openMap(),
+  'btn-event-map': (ui) => ui.openMap(ui.game.campaign.getActiveWorldEvent().cityId),
+  'btn-enter-current-city': (ui) => ui.enterCity(),
+  'btn-close-world-modal': (ui) => ui.closeModal(),
+  'btn-secret-ok': (ui) => ui.closeModal(),
+  'btn-pack-ok': (ui) => ui.closeModal(),
+  closeModal: (ui) => ui.closeModal(),
+  mapCity: (ui, cityId) => ui.selectIsland(cityId),
+  travelTo: (ui, cityId) => ui.travelTo(cityId),
+  showIsland: (ui, cityId) => ui.openMap(cityId),
+  recruitHero: (ui, heroId) => ui.recruitHero(heroId),
+  acceptQuest: (ui, questId) => ui.acceptQuest(questId),
+  duelNpc: (ui, challengerId) => ui.startDuel(challengerId),
+  shopTab: (ui, tab) => ui.switchList({ tab }),
+  logTab: (ui, tab) => ui.switchList({ tab }),
+  featFilter: (ui, filter) => ui.switchList({ filter }),
+  buyItem: (ui, itemId) => ui.buyItem(itemId),
+  buyEquip: (ui, itemId, button) => ui.buyItem(itemId, button.dataset.equipHero),
+  buyCard: (ui, cardId) => ui.buyCard(cardId),
+  buyPack: (ui, packId) => ui.buyPack(packId),
+  buyKey: (ui, shopId) => ui.buyKeyItem(shopId),
+  upgradeItem: (ui, itemId) => ui.upgradeItem(itemId),
+  startBounty: (ui, chapterId) => ui.startBattle(Number(chapterId)),
+  openContract: (ui, contractId) => ui.openContract(contractId),
+  toggleHero: (ui, heroId) => ui.toggleHero(heroId),
+  toggleVeteran: (ui) => ui.updateModal({ veteran: !ui.modal.data.veteran }),
+  startContract: (ui, contractId) => ui.startContract(contractId),
+  enterTourney: (ui, tournamentId) => ui.enterTournament(tournamentId),
+  playTourneyRound: (ui) => ui.continueTournament(),
+  saveSlot: (ui, slot) => ui.saveToSlot(Number(slot)),
+  loadSlot: (ui, slot) => ui.loadSlot(Number(slot)),
+  delSlot: (ui, slot) => ui.deleteSlot(Number(slot)),
+};
 
 export class WorldExplorerUI {
   constructor(ui) {
@@ -62,27 +216,23 @@ export class WorldExplorerUI {
 
     this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'deck'
     this.selectedMapCityId = 'banaue_aerie';
-    this.modal = null; // { kind: 'npc' | 'shop' | 'secret' | 'quests' | 'saves' | 'pack' | 'tournament', data }
+    this.modal = null; // { kind, data, parent }; buildModalHTML() lists the kinds
     this.walkEngine = null;
+
+    this.frame = null; // the explorer's own element inside the camp body
+    this.shownModal = null; // the modal that is in the page right now
+    this.focusBeforeModal = '';
+    this.waitingNotices = [];
+    window.addEventListener('keydown', (e) => this.handleKey(e));
   }
 
   destroyWalkEngine() {
-    if (this.walkEngine) {
-      this.walkEngine.destroy();
-      this.walkEngine = null;
-    }
+    this.walkEngine?.destroy();
+    this.walkEngine = null;
   }
 
   getPortrait(spriteKey) {
     return this.ui.getPortraitUrl(spriteKey);
-  }
-
-  flushNotifications() {
-    const notes = this.game.campaign.popNotifications();
-    if (notes.length > 0) {
-      // Show the most impactful notification cleanly via toast
-      this.ui.showToast(notes.map((n) => n.text).join('  ·  '));
-    }
   }
 
   // Launch directly into Open-World City Exploration!
@@ -97,224 +247,137 @@ export class WorldExplorerUI {
     this.render();
   }
 
-  /** Opens a Triad match against someone in the city. `cup` is the run in progress when it is a cup round. */
-  launchTriadFromWorld(challengerId, cup = null) {
-    this.destroyWalkEngine();
-    this.modal = null;
-    this.mode = 'triad_match';
-    music.play('triad');
-    this.ui.triad.onMatchExit = ({ cupResult }) => {
-      this.mode = 'city';
-      if (cupResult) this.showCupResult(cupResult);
-      this.flushNotifications();
-      this.render();
-    };
-    this.render();
-    const host = document.getElementById('world-triad-host');
-    if (host) {
-      this.ui.triad.container = host;
-      this.ui.triad.startMatch(challengerId, { cityId: this.game.campaign.world.currentCityId, cup });
-    }
-  }
-
-  playCupRound() {
-    const run = this.game.campaign.getTournamentRun();
-    if (run) this.launchTriadFromWorld(getTournamentRound(run.tournament, run.round).challenger, run);
-  }
-
-  showCupResult({ status, tournament, prize }) {
-    if (status === 'eliminated') {
-      this.ui.showToast('Eliminated from the tournament! Upgrade your deck and try again.');
-      return;
-    }
-    if (status !== 'champion') {
-      this.modal = { kind: 'tournament', data: { tournamentId: tournament.id } };
-      if (status === 'replay') this.ui.showToast('Draw! Replay this tournament round.');
-      return;
-    }
-    sfx.victory();
-    this.modal = {
-      kind: 'pack',
-      data: {
-        title: `🏆 ${tournament.name} Champion!`,
-        subtitle: `Earned +${tournament.prizeGold} G · +${tournament.prizeRep} Rep · +${tournament.prizeShards} Sky-Shards + Trophy Card & Collector Pack!`,
-        results: [tournament.prizeCard, ...prize.packPulls].map((cardId) => ({
-          cardId,
-          isNew: prize.newCards.includes(cardId),
-        })),
-      },
-    };
-  }
-
   // =========================================================================
   // MAIN SHELL RENDERER
   // =========================================================================
   render() {
     const camp = this.game.campaign;
-    const city = camp.getCurrentCity();
-    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
-    const { current: repRank, next: nextRank } = getReputationRank(camp.world.reputation);
-    const activeMain = camp.world.activeQuests
-      .map((id) => QUESTS[id])
-      .find((q) => q && q.kind === 'main');
-    const uniqueCards = camp.getUniqueTriadCardCount();
-
-    // Update top Camp shell header readouts
-    this.ui.elCampGold.textContent = `${camp.gold} G`;
-    this.ui.elCampProgress.textContent = `${city.name} · ${repRank.title} (${camp.world.reputation} Rep) · 💎 ${camp.world.shards} Shards · 🃏 ${uniqueCards}/${TRIAD_CARD_ORDER.length}`;
-
-    // Sync top navigation buttons inside Camp shell
-    document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
-      const tab = btn.dataset.campTab;
-      const isActive =
-        (tab === 'city' && this.mode === 'city') ||
-        (tab === 'map' && this.mode === 'map') ||
-        (tab === 'party' && this.mode === 'party') ||
-        (tab === 'deck' && (this.mode === 'deck' || this.mode === 'triad_match'));
-      btn.classList.toggle('active', isActive);
-    });
-
-    const body = this.ui.elCampBody;
-    this.destroyWalkEngine();
-    if (this.mode === 'triad_match') {
-      body.innerHTML = `<div id="world-triad-host"></div>`;
-      return;
-    }
-    if (this.mode === 'party') {
-      this.ui.renderCampParty();
-      return;
-    }
-    if (this.mode === 'deck') {
-      this.ui.triad.view = 'hall';
-      this.ui.triad.hallTab = this.ui.triad.hallTab === 'challengers' ? 'deck' : this.ui.triad.hallTab;
-      this.ui.triad.render(body);
-      return;
-    }
-
-    const activeEvt = camp.getActiveWorldEvent();
-    const utilityStrip = `
-      <div class="world-hud-strip">
-        <div class="wh-objective">
-          <span class="wh-kicker">${activeMain ? 'MAIN QUEST' : 'FREE ROAM'}</span>
-          <span class="wh-goal">${
-            activeMain
-              ? `<b>${esc(activeMain.title)}:</b> ${esc(activeMain.objectiveText)}`
-              : `Explore all 5 islands, conquer Bounties & the Mythic Trial, collect all ${TRIAD_CARD_ORDER.length} cards & challenge The Sky-Queen!`
-          }</span>
-        </div>
-        <div class="wh-actions">
-          <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${camp.world.activeQuests.length})</button>
-          <button class="hud-pill-btn" id="btn-open-feats">🏆 Feats (${camp.world.achievements.length}/${ACHIEVEMENTS.length})</button>
-          <button class="hud-pill-btn" id="btn-open-saves">💾 Save (Slot ${camp.activeSlot})</button>
-        </div>
-      </div>
-    `;
-
-    const mainContent =
-      this.mode === 'map'
-        ? this.buildOverworldMapHTML(activeEvt, repRank, nextRank)
-        : this.buildCitySceneHTML(city, activeEvt);
-
-    const modalHtml = this.modal ? this.buildModalHTML() : '';
-
-    body.innerHTML = `
-      <div class="world-explorer-wrap">
-        ${utilityStrip}
-        ${mainContent}
-        ${modalHtml}
-      </div>
-    `;
-
-    this.bindExplorerEvents();
-
-    // Mount live 60 FPS Walkable HD-2D City Engine when in City mode!
-    if (this.mode === 'city') {
-      const cvs = document.getElementById('city-walk-canvas');
-      if (cvs) {
-        this.walkEngine = new CityWalkEngine({
-          canvas: cvs,
-          game: this.game,
-          city,
-          isPaused: () => !!this.modal || this.game.dialogueActive || this.mode !== 'city',
-          onInteractSpot: (spot) => this.handleSpotInteraction(spot),
-          onInteractSecret: (cid) => this.handleSecretDiscovery(cid),
-          onOpenMap: () => {
-            sfx.select();
-            this.mode = 'map';
-            this.selectedMapCityId = camp.world.currentCityId;
-            this.render();
-          },
-        });
+    this.renderShell(camp);
+    if (this.mode === 'city' || this.mode === 'map') {
+      this.renderExplorer(camp);
+    } else {
+      this.destroyWalkEngine();
+      if (this.mode === 'party') {
+        this.ui.renderCampParty();
+      } else if (this.mode === 'deck') {
+        this.ui.triad.view = 'hall';
+        this.ui.triad.render(this.ui.elCampBody);
+      } else {
+        this.ui.elCampBody.innerHTML = '<div id="world-triad-host"></div>';
       }
     }
+    if (this.mode !== 'triad_match') this.notify(camp.popNotifications());
   }
 
-  handleSpotInteraction(spot) {
-    const camp = this.game.campaign;
-    if (!spot) return;
-    if (spot.isUnlocked && !spot.isUnlocked(camp)) {
-      sfx.undo();
-      this.ui.showToast(spot.lockText || 'This area is not yet accessible!');
-      return;
-    }
-    sfx.select();
-    if (spot.kind === 'npc') {
-      this.modal = { kind: 'npc', data: { spot } };
-      this.render();
-    } else if (spot.kind === 'shop') {
-      if (spot.questId) camp.acceptQuest(spot.questId);
-      this.flushNotifications();
-      this.modal = { kind: 'shop', data: { shopId: spot.shopId, tab: 'buy' } };
-      this.render();
-    } else if (spot.kind === 'battle') {
-      this.destroyWalkEngine();
-      this.game.startChapter(spot.chapterId);
-    } else if (spot.kind === 'tournament') {
-      this.modal = { kind: 'tournament', data: { tournamentId: spot.tournamentId } };
-      this.render();
-    }
+  /** Music, the readouts of the top bar and its tabs. */
+  renderShell(camp) {
+    const city = camp.getCurrentCity();
+    const { gold, world } = camp;
+    const { current: rank } = getReputationRank(world.reputation);
+    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
+    this.ui.elCampGold.textContent = `${gold} G`;
+    this.ui.elCampProgress.textContent = [
+      city.name,
+      `${rank.title} (${world.reputation} Rep)`,
+      `💎 ${plural(world.shards, 'Shard')}`,
+      `🃏 ${camp.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length}`,
+    ].join(' · ');
+    const activeTab = this.mode === 'triad_match' ? 'deck' : this.mode;
+    document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.campTab === activeTab);
+    });
   }
 
-  handleSecretDiscovery(cityId) {
-    const sec = this.game.campaign.discoverSecret(cityId);
-    if (sec) {
-      sfx.levelUp();
-      this.modal = { kind: 'secret', data: { sec } };
-      this.flushNotifications();
-      this.render();
+  renderExplorer(camp) {
+    const city = camp.getCurrentCity();
+    const scene = this.mode === 'city' ? `city:${city.id}` : 'map';
+    const isOtherAdventure = this.shownWorld !== camp.world;
+    if (isOtherAdventure) this.waitingNotices = [];
+    if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, city);
+    this.shownWorld = camp.world;
+    swapHTML(this.getPart('hud'), this.buildHudHTML(camp));
+    if (this.mode === 'map') {
+      swapHTML(this.getPart('map'), this.buildMapHTML(camp));
+    } else {
+      swapHTML(this.getPart('city'), this.buildCityHeaderHTML(camp, city));
+      if (this.walkEngine) this.walkEngine.refresh();
+      else this.startWalking(city);
     }
+    this.renderModal();
+  }
+
+  getPart(name) {
+    return this.frame.querySelector(`[data-part="${name}"]`);
+  }
+
+  buildFrame(scene, city) {
+    this.destroyWalkEngine();
+    this.shownModal = null;
+    this.frame = document.createElement('div');
+    this.frame.className = 'world-explorer-wrap';
+    this.frame.dataset.scene = scene;
+    this.frame.innerHTML = `
+      <div class="world-hud-strip" data-part="hud"></div>
+      ${this.mode === 'map' ? '<div class="overworld-layout" data-part="map"></div>' : this.buildCityStageHTML(city)}
+      <div class="world-modal-host" data-part="modal"></div>
+    `;
+    this.frame.addEventListener('click', (e) => this.handleClick(e));
+    this.ui.elCampBody.replaceChildren(this.frame);
+  }
+
+  startWalking(city) {
+    this.walkEngine = new CityWalkEngine({
+      canvas: this.frame.querySelector('#city-walk-canvas'),
+      header: this.getPart('city'),
+      game: this.game,
+      city,
+      onInteractSpot: (spot) => this.handleSpotInteraction(spot),
+      onInteractSecret: (secret) => this.handleSecretDiscovery(secret),
+      onChat: (person) => {
+        if (this.game.campaign.meetTownsfolk(person.id)) this.render();
+      },
+      onOpenMap: () => this.openMap(),
+    });
+  }
+
+  buildHudHTML(camp) {
+    const { activeQuests, achievements } = camp.world;
+    const mainQuest = activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
+    const goal = mainQuest
+      ? `<b>${esc(mainQuest.title)}:</b> ${esc(mainQuest.objectiveText)}`
+      : `Explore all ${WORLD_CITIES.length} islands, conquer Bounties &amp; the Mythic Trial,
+         collect all ${TRIAD_CARD_ORDER.length} cards &amp; challenge The Sky-Queen!`;
+    const run = camp.getTournamentRun();
+    return `
+      <div class="wh-objective">
+        <span class="wh-kicker">${mainQuest ? 'MAIN QUEST' : 'FREE ROAM'}</span>
+        <span class="wh-goal">${goal}</span>
+      </div>
+      <div class="wh-actions">
+        ${
+          run
+            ? `<button class="hud-pill-btn cup-pill" id="btn-open-cup">
+                 🏆 ${esc(run.tournament.name)} · Round ${run.round + 1}
+               </button>`
+            : ''
+        }
+        <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${activeQuests.length})</button>
+        <button class="hud-pill-btn" id="btn-open-feats">🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})</button>
+        <button class="hud-pill-btn" id="btn-open-saves">💾 Save (Slot ${camp.activeSlot})</button>
+      </div>
+    `;
   }
 
   // =========================================================================
   // INTERACTIVE WALKABLE HD-2D CITY SCENE VIEW
   // =========================================================================
-  buildCitySceneHTML(city, activeEvt) {
-    const camp = this.game.campaign;
-    const isEvtHere = activeEvt && activeEvt.cityId === city.id;
-    const sec = city.secretSpot;
-    const secretFound = sec && camp.world.discoveredSecrets.includes(sec.id);
-
+  buildCityStageHTML(city) {
+    const help = 'Walk with the arrow keys or W A S D, press E to talk or enter, M for the world map.';
     return `
       <div class="city-scene-stage walkable-stage" style="background:${city.skyGradient};">
-        <canvas id="city-walk-canvas" class="city-walk-canvas"></canvas>
-
-        <div class="city-header-overlay">
-          <div class="city-title-pill">
-            <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
-            <div class="ct-rules">🃏 Regional Rules: <b>${esc(city.regionRules)}</b>${secretFound ? ' · ✦ Secret Found' : ' · ✦ 1 Hidden Secret Nearby'}</div>
-          </div>
-          <div class="city-header-right">
-            ${
-              isEvtHere
-                ? `<div class="event-pill active-here">✦ EVENT HERE: ${esc(activeEvt.title)}</div>`
-                : activeEvt
-                ? `<button class="event-pill" id="btn-event-map">✦ Event: ${esc(activeEvt.title)} ▸</button>`
-                : ''
-            }
-            <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
-          </div>
-        </div>
-
+        <canvas id="city-walk-canvas" class="city-walk-canvas" tabindex="0" role="img"
+          aria-label="${esc(city.name)}. ${help}"></canvas>
+        <div class="city-header-overlay" data-part="city"></div>
         <div class="city-controls-bar">
           <span><b>WASD / Arrows</b> Run</span>
           <span><b>Shift</b> Sprint</span>
@@ -326,899 +389,1279 @@ export class WorldExplorerUI {
     `;
   }
 
+  buildCityHeaderHTML(camp, city) {
+    const evt = camp.getActiveWorldEvent();
+    const { done, total } = getCityProgress(camp, city.id).secrets;
+    const secrets = done === total ? 'Every Secret Found' : plural(total - done, 'Hidden Secret');
+    const news = esc(`${evt.title}: ${evt.desc}`);
+    return `
+      <div class="city-title-pill">
+        <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
+        <div class="ct-rules">🃏 Rules: <b>${esc(city.regionRules)}</b> · ✦ ${secrets}</div>
+      </div>
+      <div class="city-header-right">
+        ${
+          evt.cityId === city.id
+            ? `<div class="event-pill active-here" title="${news}">✦ EVENT HERE<span>: ${esc(evt.desc)}</span></div>`
+            : `<button class="event-pill" id="btn-event-map" title="${news}">✦ Event<span>: ${esc(evt.title)}</span> ▸</button>`
+        }
+        <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
+      </div>
+    `;
+  }
+
+  enterCity() {
+    sfx.select();
+    this.mode = 'city';
+    this.render();
+  }
+
+  handleSpotInteraction(spot) {
+    if (spot.isUnlocked && !spot.isUnlocked(this.game.campaign)) {
+      sfx.error();
+      this.ui.showToast(spot.lockText || 'This area is not yet accessible!');
+      return;
+    }
+    if (spot.kind === 'battle') {
+      this.startBattle(spot.chapterId);
+    } else if (spot.kind === 'shop') {
+      if (spot.questId) this.game.campaign.acceptQuest(spot.questId);
+      this.openModal('shop', { shopId: spot.shopId, tab: 'buy' });
+    } else if (spot.kind === 'tournament') {
+      this.openModal('tournament', { tournamentId: spot.tournamentId });
+    } else {
+      this.openModal(spot.kind, { spot });
+    }
+  }
+
+  startBattle(chapterId) {
+    sfx.select();
+    this.game.startChapter(chapterId);
+  }
+
+  handleSecretDiscovery(secret) {
+    const sec = this.game.campaign.discoverSecret(this.game.campaign.world.currentCityId, secret.id);
+    if (sec) this.openModal('secret', { sec }, 'secret');
+  }
+
   // =========================================================================
   // INTERACTIVE SKY-ARCHIPELAGO OVERWORLD MAP
   // =========================================================================
-  buildOverworldMapHTML(activeEvt, repRank, nextRank) {
-    const camp = this.game.campaign;
-    const selCity = WORLD_CITIES.find((c) => c.id === this.selectedMapCityId) || camp.getCurrentCity();
-    const selUnlocked = camp.isCityUnlocked(selCity.id);
-    const isHere = camp.world.currentCityId === selCity.id;
-
-    // Sky-lane wind routes SVG between islands
-    const routes = [
-      ['banaue_aerie', 'port_solis'],
-      ['port_solis', 'watchtower_outpost'],
-      ['watchtower_outpost', 'observatory_quarter'],
-      ['port_solis', 'mist_hollow'],
-      ['observatory_quarter', 'mist_hollow'],
-    ];
-    const linesSvg = routes
-      .map(([aId, bId]) => {
-        const a = WORLD_CITIES.find((c) => c.id === aId);
-        const b = WORLD_CITIES.find((c) => c.id === bId);
-        const bothOpen = camp.isCityUnlocked(aId) && camp.isCityUnlocked(bId);
-        return `<line x1="${a.mapPos.x}%" y1="${a.mapPos.y}%" x2="${b.mapPos.x}%" y2="${b.mapPos.y}%"
-          stroke="${bothOpen ? '#ffe38a' : 'rgba(255,255,255,0.22)'}"
-          stroke-width="${bothOpen ? '3' : '2'}"
-          stroke-dasharray="${bothOpen ? '8 6' : '4 8'}" />`;
-      })
-      .join('');
-
-    const nodesHtml = WORLD_CITIES.map((c) => {
-      const unlocked = camp.isCityUnlocked(c.id);
-      const current = camp.world.currentCityId === c.id;
-      const selected = selCity.id === c.id;
-      const hasEvt = activeEvt && activeEvt.cityId === c.id;
-      const unbeatenHere = TRIAD_CHALLENGERS.filter(
-        (ch) => ch.cityId === c.id && !camp.triad.beatenChallengers.includes(ch.id)
-      ).length;
-
-      return `
-        <button class="map-island-node ${unlocked ? 'unlocked' : 'locked'} ${current ? 'current' : ''} ${selected ? 'selected' : ''}"
-          style="left:${c.mapPos.x}%; top:${c.mapPos.y}%;" data-map-city="${c.id}">
-          ${hasEvt && unlocked ? `<span class="map-evt-ping">✦ EVENT</span>` : ''}
-          <div class="island-orb">
-            ${
-              current
-                ? `<img class="map-tala-pin" src="${this.getPortrait('tala')}" alt="You" />`
-                : unlocked
-                ? `<span class="island-icon">${c.isSecretCity ? '✨' : '🏝'}</span>`
-                : `<span class="island-icon">☁</span>`
-            }
-          </div>
-          <div class="island-caption">
-            <strong>${unlocked ? esc(c.name) : c.isSecretCity ? '??? (Shrouded Isle)' : `🔒 ${esc(c.name)}`}</strong>
-            ${unlocked ? `<span>${unbeatenHere > 0 ? `🃏 ${unbeatenHere} Duel${unbeatenHere > 1 ? 's' : ''}` : '✓ Cleared'}</span>` : ''}
-          </div>
-        </button>
-      `;
+  buildMapHTML(camp) {
+    const evt = camp.getActiveWorldEvent();
+    const selected = getCity(this.selectedMapCityId);
+    const lanes = SKY_LANES.map(([fromId, toId]) => {
+      const { x: x1, y: y1 } = getCity(fromId).mapPos;
+      const { x: x2, y: y2 } = getCity(toId).mapPos;
+      const isOpen = camp.isCityUnlocked(fromId) && camp.isCityUnlocked(toId);
+      return `<line x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%" ${isOpen ? 'class="open"' : ''} />`;
     }).join('');
 
-    const unbeatenList = TRIAD_CHALLENGERS.filter((ch) => ch.cityId === selCity.id);
-    const beatenCount = unbeatenList.filter((ch) => camp.triad.beatenChallengers.includes(ch.id)).length;
-    const secretFound = selCity.secretSpot && camp.world.discoveredSecrets.includes(selCity.secretSpot.id);
-
     return `
-      <div class="overworld-layout">
-        <div class="overworld-canvas">
-          <img src="./assets/world_map_sky.jpg" alt="" class="world-map-art-bg" draggable="false" />
-          <svg class="map-routes-svg" width="100%" height="100%">
-            ${linesSvg}
-          </svg>
-          <div class="map-compass">N ✦</div>
-          <div class="map-legend">Sky-Archipelago Overworld · Select an Island to Travel</div>
-          ${nodesHtml}
-        </div>
+      <div class="overworld-canvas">
+        <img src="./assets/world_map_sky.jpg" alt="" class="world-map-art-bg" draggable="false" />
+        <svg class="map-routes-svg" width="100%" height="100%" aria-hidden="true">${lanes}</svg>
+        <div class="map-compass">N ✦</div>
+        <div class="map-legend">Sky-Archipelago Overworld · Select an Island to Travel</div>
+        ${WORLD_CITIES.map((city) => this.buildIslandHTML(camp, city, city === selected, evt)).join('')}
+      </div>
+      <aside class="map-detail-panel">
+        ${camp.isCityUnlocked(selected.id) ? this.buildIslandDetailHTML(camp, selected) : this.buildLockedIslandHTML(selected)}
+        ${this.buildReputationHTML(camp)}
+      </aside>
+    `;
+  }
 
-        <aside class="map-detail-panel">
-          <div class="panel-heading">${selUnlocked ? 'Selected Island' : 'Locked Destination'}</div>
-          <h2 class="md-title">${selUnlocked || !selCity.isSecretCity ? esc(selCity.name) : '??? Secret Floating Isle'}</h2>
-          <div class="md-sub">${selUnlocked ? esc(selCity.subtitle) : 'Shrouded in Sky-Mist'}</div>
-          <p class="md-desc">${
-            selUnlocked
-              ? esc(selCity.description)
-              : `<b>How to Unlock:</b> ${esc(selCity.unlockHint)}`
-          }</p>
+  buildIslandHTML(camp, city, isSelected, evt) {
+    const isOpen = camp.isCityUnlocked(city.id);
+    const isHere = camp.world.currentCityId === city.id;
+    const label = isOpen ? esc(city.name) : city.isSecretCity ? '??? (Shrouded Isle)' : `🔒 ${esc(city.name)}`;
+    const orb = isHere
+      ? `<img class="map-tala-pin" src="${this.getPortrait('tala')}" alt="You are here" />`
+      : `<span class="island-icon">${isOpen ? (city.isSecretCity ? '✨' : '🏝') : '☁'}</span>`;
+    return `
+      <button class="map-island-node ${isOpen ? 'unlocked' : 'locked'} ${isHere ? 'current' : ''} ${isSelected ? 'selected' : ''}"
+        style="left:${city.mapPos.x}%; top:${city.mapPos.y}%;" data-map-city="${city.id}" aria-pressed="${isSelected}">
+        ${isOpen && evt.cityId === city.id ? '<span class="map-evt-ping">✦ EVENT</span>' : ''}
+        <span class="island-orb">${orb}</span>
+        <span class="island-caption">
+          <strong>${label}</strong>
+          ${isOpen ? this.buildIslandCounters(camp, city.id) : ''}
+        </span>
+      </button>
+    `;
+  }
 
-          ${
-            selUnlocked
-              ? `
-                <div class="md-stats">
-                  <div><span>Regional Rules</span><b>${esc(selCity.regionRules)}</b></div>
-                  <div><span>Triad Opponents</span><b>${beatenCount} / ${unbeatenList.length} Defeated</b></div>
-                  <div><span>Hidden Secret</span><b>${secretFound ? '✦ Discovered' : '❓ Unexplored'}</b></div>
-                </div>
-                <div class="md-actions">
-                  ${
-                    isHere
-                      ? `<button class="btn-primary" id="btn-enter-current-city">🏘 Enter ${esc(selCity.name)}</button>`
-                      : `<button class="btn-primary" data-travel-to="${selCity.id}">⛵ Fly to ${esc(selCity.name)}</button>`
-                  }
-                </div>
-              `
-              : `<div class="empty-note">Complete quests, win Triad matches, or hunt down secret charts to open this sky-route!</div>`
-          }
+  /** The small line below an island's name: what is left to do there. */
+  buildIslandCounters(camp, cityId) {
+    const { battles, duels, secrets } = getCityProgress(camp, cityId);
+    const left = [
+      ['⚔', battles, 'battle'],
+      ['🃏', duels, 'duel'],
+      ['✦', secrets, 'secret'],
+    ].filter(([, { done, total }]) => done < total);
+    if (left.length === 0) return '<span class="island-left">✓ All done</span>';
+    return `<span class="island-left">${left
+      .map(([icon, { done, total }, word]) => `<span title="${plural(total - done, word)} left">${icon} ${total - done}</span>`)
+      .join('')}</span>`;
+  }
 
-          <div class="rep-card">
-            <div class="panel-heading" style="margin-bottom:4px;">Reputation · ${esc(repRank.title)}</div>
-            <div class="rep-perk">${esc(repRank.perk)}</div>
-            <div class="rep-meter">
-              <div class="exp-track" style="flex:1;"><div class="exp-fill" style="width:${
-                nextRank ? Math.min(100, Math.round(((camp.world.reputation - repRank.minRep) / (nextRank.minRep - repRank.minRep)) * 100)) : 100
-              }%"></div></div>
-              <span class="exp-label">${camp.world.reputation}${nextRank ? ` / ${nextRank.minRep}` : ' MAX'}</span>
-            </div>
-          </div>
-        </aside>
+  buildIslandDetailHTML(camp, city) {
+    const evt = camp.getActiveWorldEvent();
+    const { battles, duels, secrets } = getCityProgress(camp, city.id);
+    const cups = TRIAD_TOURNAMENTS.filter((t) => t.cityId === city.id && (!t.isUnlocked || t.isUnlocked(camp)));
+    const cupsWon = cups.filter((t) => camp.world.tournamentsWon.includes(t.id)).length;
+    const rows = [
+      ['⚔ Battles', battles.done, battles.total, 'won'],
+      ['🃏 Triad Duels', duels.done, duels.total, 'won'],
+      ['🏆 Cups', cupsWon, cups.length, 'won'],
+      ['✦ Hidden Secrets', secrets.done, secrets.total, 'found'],
+    ].filter(([, , total]) => total > 0);
+    const buildRow = ([label, done, total, word]) => {
+      const [state, mark] = done === total ? ['complete', '✓ '] : ['', ''];
+      return `<div class="${state}"><span>${label}</span><b>${mark}${done} / ${total} ${word}</b></div>`;
+    };
+    return `
+      <div class="panel-heading">Selected Island</div>
+      <h2 class="md-title">${esc(city.name)}</h2>
+      <div class="md-sub">${esc(city.subtitle)}</div>
+      <p class="md-desc">${esc(city.description)}</p>
+      ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
+      <div class="md-stats">
+        <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
+        ${rows.map(buildRow).join('')}
+      </div>
+      <div class="md-actions">
+        ${
+          camp.world.currentCityId === city.id
+            ? `<button class="btn-primary" id="btn-enter-current-city">🏘 Enter ${esc(city.name)}</button>`
+            : `<button class="btn-primary" data-travel-to="${city.id}">⛵ Fly to ${esc(city.name)}</button>`
+        }
       </div>
     `;
   }
 
-  // =========================================================================
-  // INTERACTIVE MODALS (NPC · SHOPS + PACKS + ANVIL · SECRETS · QUESTS · SAVES)
-  // =========================================================================
-  buildModalHTML() {
-    const { kind, data } = this.modal;
-    let inner = '';
+  buildLockedIslandHTML(city) {
+    return `
+      <div class="panel-heading">Locked Destination</div>
+      <h2 class="md-title">${city.isSecretCity ? '??? Secret Floating Isle' : esc(city.name)}</h2>
+      <div class="md-sub">Shrouded in Sky-Mist</div>
+      <p class="md-desc"><b>How to Unlock:</b> ${esc(city.unlockHint)}</p>
+      <div class="empty-note">Complete quests, win Triad matches, or hunt down secret charts to open this sky-route!</div>
+    `;
+  }
 
-    if (kind === 'npc') inner = this.buildNpcModalInner(data.spot);
-    else if (kind === 'shop') inner = this.buildShopModalInner(data.shopId, data.tab || 'buy');
-    else if (kind === 'secret') inner = this.buildSecretModalInner(data.sec);
-    else if (kind === 'pack') inner = this.buildPackRevealInner(data);
-    else if (kind === 'tournament') inner = this.buildTournamentModalInner(data.tournamentId);
-    else if (kind === 'quests') inner = this.buildQuestsModalInner(data.tab || 'quests');
-    else if (kind === 'saves') inner = this.buildSavesModalInner();
+  buildReputationHTML(camp) {
+    const { reputation } = camp.world;
+    const { current, next } = getReputationRank(reputation);
+    const share = next ? (reputation - current.minRep) / (next.minRep - current.minRep) : 1;
+    return `
+      <div class="rep-card">
+        <div class="panel-heading">Reputation · ${esc(current.title)}</div>
+        <div class="rep-perk">${esc(current.perk)}</div>
+        <div class="rep-meter">
+          <div class="exp-track"><div class="exp-fill" style="width:${Math.round(share * 100)}%"></div></div>
+          <span class="exp-label">${reputation}${next ? ` / ${next.minRep}` : ' MAX'}</span>
+        </div>
+      </div>
+    `;
+  }
 
+  openMap(cityId = this.game.campaign.world.currentCityId) {
+    sfx.select();
+    this.mode = 'map';
+    this.modal = null;
+    this.selectedMapCityId = cityId;
+    this.render();
+  }
+
+  selectIsland(cityId) {
+    sfx.select();
+    this.selectedMapCityId = cityId;
+    this.render();
+  }
+
+  travelTo(cityId) {
+    const camp = this.game.campaign;
+    if (!camp.travelToCity(cityId)) return;
+    sfx.hawk();
+    this.ui.showToast(`⛵ Arrived at ${camp.getCurrentCity().name}!`);
+    this.mode = 'city';
+    this.render();
+  }
+
+  // =========================================================================
+  // MODALS: one at a time; a modal opened from another one returns to it
+  // =========================================================================
+  openModal(kind, data = {}, sound = 'open') {
+    sfx[sound]();
+    if (!this.modal) this.focusBeforeModal = getControlSelector(document.activeElement);
+    this.modal = { kind, data, parent: this.modal };
+    this.render();
+  }
+
+  updateModal(changes) {
+    sfx.select();
+    Object.assign(this.modal.data, changes);
+    this.render();
+  }
+
+  /** Another tab or filter shows a different list, which starts at its top. */
+  switchList(changes) {
+    this.updateModal(changes);
+    this.frame.querySelectorAll('.modal-scroll').forEach((list) => (list.scrollTop = 0));
+  }
+
+  closeModal() {
+    sfx.close();
+    this.modal = this.modal.parent || null;
+    this.render();
+  }
+
+  renderModal() {
+    const host = this.getPart('modal');
+    const previous = this.shownModal;
+    if (previous) previous.scroll = [...host.querySelectorAll('.modal-scroll')].map((list) => list.scrollTop);
+    swapHTML(host, this.modal ? this.buildModalHTML(this.modal) : '');
+    this.shownModal = this.modal;
+    if (!this.modal) {
+      this.walkEngine?.resume();
+      if (previous) this.returnFocus();
+      return;
+    }
+    this.walkEngine?.pause();
+    host.querySelectorAll('.modal-scroll').forEach((list, i) => (list.scrollTop = this.modal.scroll?.[i] || 0));
+    const box = host.querySelector('.world-modal-box');
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
+  }
+
+  returnFocus() {
+    const opener = this.focusBeforeModal && this.frame.querySelector(this.focusBeforeModal);
+    (opener || this.frame.querySelector('#city-walk-canvas'))?.focus({ preventScroll: true });
+  }
+
+  buildModalHTML({ kind, data }) {
+    const builders = {
+      npc: () => this.buildNpcHTML(data.spot),
+      shop: () => this.buildShopHTML(WORLD_SHOPS[data.shopId], data.tab),
+      secret: () => this.buildSecretHTML(data.sec),
+      pack: () => this.buildPackHTML(data),
+      board: () => this.buildBoardHTML(),
+      contract: () => this.buildContractHTML(getContract(data.contractId), data),
+      tournament: () => this.buildTournamentHTML(TRIAD_TOURNAMENTS.find((t) => t.id === data.tournamentId), data.news),
+      quests: () => this.buildLogHTML(data.tab || 'quests', data.filter || 'all'),
+      saves: () => this.buildSavesHTML(),
+    };
     return `
       <div class="world-modal-backdrop" id="world-modal-backdrop">
-        <div class="world-modal-box kind-${kind}">
-          <button class="modal-close-x" id="btn-close-world-modal" title="Close">✕</button>
-          ${inner}
+        <div class="world-modal-box kind-${kind}" role="dialog" aria-modal="true"
+          aria-labelledby="world-modal-title" tabindex="-1">
+          <button class="modal-close-x" id="btn-close-world-modal" title="Close (Esc)" aria-label="Close">✕</button>
+          ${builders[kind]()}
         </div>
       </div>
     `;
   }
 
-  buildNpcModalInner(spot) {
+  // =========================================================================
+  // INPUT
+  // =========================================================================
+  handleClick(e) {
+    const button = e.target.closest('button');
+    if (!button) {
+      if (e.target.id === 'world-modal-backdrop') this.closeModal();
+      return;
+    }
+    const name = button.id in CLICKS ? button.id : Object.keys(button.dataset).find((key) => key in CLICKS);
+    if (name) CLICKS[name](this, button.dataset[name], button);
+  }
+
+  /** Keys of the map and the modals. The walking city listens for itself. */
+  handleKey(e) {
+    const isMine = this.game.screen === 'camp' && !this.game.dialogueActive && this.frame?.isConnected;
+    if (!isMine || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
+    if (this.modal) {
+      this.handleModalKey(e);
+    } else if (this.mode === 'map' && !e.repeat && ['m', 'escape'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      this.enterCity();
+    }
+  }
+
+  handleModalKey(e) {
+    const box = this.frame.querySelector('.world-modal-box');
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.closeModal();
+    } else if (e.key === 'Tab') {
+      const controls = [...box.querySelectorAll('button:not(:disabled), summary')];
+      const last = controls.at(-1);
+      const isLeaving = e.shiftKey ? [box, controls[0]].includes(e.target) : e.target === last;
+      if (!isLeaving && box.contains(e.target)) return;
+      e.preventDefault();
+      (e.shiftKey ? last : controls[0]).focus();
+    } else if (!e.repeat && ['e', 'enter', ' '].includes(e.key.toLowerCase()) && e.target === box) {
+      const only = box.querySelector('[data-default]');
+      if (!only) return;
+      e.preventDefault();
+      only.click();
+    }
+  }
+
+  // =========================================================================
+  // NOTICES: quests, feats, ranks and warnings, a few at a time and long enough to read
+  // =========================================================================
+  notify(notes) {
+    this.waitingNotices.push(...notes);
+    this.showNextNotice();
+  }
+
+  warn(text) {
+    this.notify([{ kind: 'info', text: `⚠ ${text}` }]);
+  }
+
+  showNextNotice() {
+    clearTimeout(this.noticeTimer);
+    if (this.waitingNotices.length === 0 || !this.ui.elCamp.classList.contains('show')) return;
+    if (!this.noticeList) {
+      this.noticeList = document.createElement('div');
+      this.noticeList.className = 'world-notices';
+      this.noticeList.setAttribute('role', 'status');
+      this.ui.elCamp.append(this.noticeList);
+    }
+    if (this.noticeList.childElementCount >= MAX_VISIBLE_NOTICES) return;
+    this.showNotice(this.waitingNotices.shift());
+    this.noticeTimer = setTimeout(() => this.showNextNotice(), 450);
+  }
+
+  showNotice({ kind, text }) {
+    const [, icon, message] = text.match(/^([^\p{L}\p{N}\s]+)\s+(.*)$/su) || [null, '✦', text];
+    const [, heading, rest] = message.match(/^([^:!.]{4,32}): (.*)$/s) || [null, '', message];
+    const isWarning = icon.startsWith('⚠');
+    const notice = document.createElement('button');
+    notice.className = `world-notice kind-${isWarning ? 'warning' : kind}`;
+    notice.title = 'Dismiss';
+    notice.innerHTML = `
+      <span class="wn-icon">${esc(icon)}</span>
+      <span class="wn-text">${heading ? `<b>${esc(heading)}</b>` : ''}${esc(rest)}</span>
+    `;
+    const dismiss = () => {
+      notice.remove();
+      this.showNextNotice();
+    };
+    const readingTime = 3000 + text.length * 50;
+    notice.addEventListener('click', dismiss);
+    setTimeout(() => notice.classList.add('leaving'), readingTime);
+    setTimeout(dismiss, readingTime + 300);
+    this.noticeList.append(notice);
+    const sounds = { quest: 'quest', achievement: 'achievement', rank: 'levelUp', unlock: 'secret' };
+    if (isWarning) sfx.error();
+    else if (sounds[kind]) sfx[sounds[kind]]();
+  }
+
+  // =========================================================================
+  // PEOPLE
+  // =========================================================================
+  buildNpcHTML(spot) {
     const camp = this.game.campaign;
-    const ch = spot.challengerId ? TRIAD_CHALLENGERS.find((c) => c.id === spot.challengerId) : null;
-    const duelUnlocked = ch && (!spot.challengerRequires || spot.challengerRequires(camp));
-    const beaten = ch && camp.triad.beatenChallengers.includes(ch.id);
+    const { activeQuests, completedQuests } = camp.world;
+    const quest = QUESTS[spot.questId];
+    const isQuestActive = quest && activeQuests.includes(quest.id);
+    const isQuestNew = quest && !isQuestActive && !completedQuests.includes(quest.id);
     const canRecruit = spot.recruitHeroId && !camp.unlockedHeroes.includes(spot.recruitHeroId);
-    const quest = spot.questId ? QUESTS[spot.questId] : null;
-    const canAcceptQuest =
-      quest && !camp.world.activeQuests.includes(quest.id) && !camp.world.completedQuests.includes(quest.id);
-
-    const duelPreview = ch
-      ? `
-        <div class="npc-duel-box">
-          <div class="ndb-top">
-            <strong>🃏 Aerie Triad Challenge · ${'★'.repeat(ch.difficulty)}${'☆'.repeat(4 - ch.difficulty)}</strong>
-            <span class="ndb-rules">${esc(ch.rulesLabel)}</span>
-          </div>
-          <div class="ndb-rewards">
-            ${
-              beaten
-                ? `<span class="gold-pill">🪙 ${ch.repeatWinGold} G + Pick 1 Card</span>`
-                : `<span class="gold-pill">🪙 ${ch.firstWinGold} G · +${ch.firstWinRep} Rep</span>
-                   ${ch.firstWinItem ? `<span class="loot-pill rarity-rare">🎁 ${esc(ITEMS[ch.firstWinItem]?.name)}</span>` : ''}`
-            }
-          </div>
-          <div class="chip-row" style="margin-top:6px;">
-            ${ch.deck
-              .map((cid) => {
-                const owned = camp.triad.ownedCards[cid] > 0;
-                return `<span class="chall-card-chip ${owned ? 'owned' : 'new'}">${owned ? '' : '✦ '}${esc(TRIAD_CARDS[cid]?.name)}</span>`;
-              })
-              .join('')}
-          </div>
-        </div>
-      `
-      : '';
-
+    const challenger = getChallenger(spot.challengerId);
+    const canDuel = challenger && (!spot.challengerRequires || spot.challengerRequires(camp));
     return `
       <div class="npc-dialog-head">
-        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey)}" alt="${esc(spot.name)}" />
+        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey)}" alt="" />
         <div>
           <div class="modal-kicker">${esc(spot.role)}</div>
-          <h2 class="npc-dialog-name">${esc(spot.name)}</h2>
+          <h2 class="npc-dialog-name" id="world-modal-title">${esc(spot.name)}</h2>
         </div>
       </div>
       <p class="npc-dialog-line">${esc(spot.getDialogue(camp))}</p>
-      ${duelPreview}
+      ${isQuestActive ? `<p class="npc-quest-line">📜 ${esc(quest.title)}: <b>${esc(quest.objectiveText)}</b></p>` : ''}
+      ${challenger ? this.buildDuelHTML(camp, challenger) : ''}
       <div class="npc-dialog-actions">
         ${
           canRecruit
-            ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId]?.name)} to Company</button>`
+            ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">
+                 ⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId].name)} to Company
+               </button>`
             : ''
         }
         ${
-          canAcceptQuest
-            ? `<button class="btn-secondary" data-accept-quest="${quest.id}">📜 Accept Quest: ${esc(quest.title)}</button>`
+          isQuestNew
+            ? `<button class="btn-secondary" data-accept-quest="${quest.id}">
+                 📜 Accept Quest: ${esc(quest.title)}
+               </button>`
             : ''
         }
         ${
-          ch
-            ? duelUnlocked
-              ? `<button class="btn-primary" data-duel-npc="${ch.id}">🃏 Challenge to Aerie Triad</button>`
-              : `<button class="btn-ghost" disabled>🔒 ${esc(spot.challengerLockText || 'Locked')}</button>`
+          canDuel
+            ? `<button class="btn-primary" data-duel-npc="${challenger.id}">🃏 Challenge to Aerie Triad</button>`
+            : ''
+        }
+        ${
+          challenger && !canDuel
+            ? `<button class="btn-ghost" disabled>🔒 ${esc(spot.challengerLockText || 'Locked')}</button>`
             : ''
         }
       </div>
     `;
   }
 
-  buildShopModalInner(shopId, tab) {
-    const camp = this.game.campaign;
-    const shop = WORLD_SHOPS[shopId];
-    if (!shop) return '';
-    const rep = camp.world.reputation;
-
-    const tabsHtml = shop.hasUpgradeAnvil
-      ? `
-        <div class="shop-modal-tabs">
-          <button class="filter-pill ${tab === 'buy' ? 'active' : ''}" data-shop-tab="buy">🛒 Merchant Goods</button>
-          <button class="filter-pill ${tab === 'anvil' ? 'active' : ''}" data-shop-tab="anvil">⚒ Upgrade Anvil (💎 ${camp.world.shards} Shards)</button>
+  buildDuelHTML(camp, challenger) {
+    const isBeaten = camp.triad.beatenChallengers.includes(challenger.id);
+    const pay = isBeaten
+      ? { gold: challenger.repeatWinGold }
+      : {
+          gold: challenger.firstWinGold,
+          shards: challenger.firstWinShards,
+          rep: challenger.firstWinRep,
+          item: challenger.firstWinItem,
+        };
+    const deck = challenger.deck
+      .map((cardId) => {
+        const [state, mark] = camp.triad.ownedCards[cardId] > 0 ? ['owned', ''] : ['new', '✦ '];
+        return `<span class="chall-card-chip ${state}">${mark}${esc(TRIAD_CARDS[cardId].name)}</span>`;
+      })
+      .join('');
+    return `
+      <div class="npc-duel-box">
+        <div class="ndb-top">
+          <strong>🃏 Aerie Triad Challenge · ${buildStars(challenger.difficulty, 4)}</strong>
+          <span class="ndb-rules">${esc(challenger.rulesLabel)}</span>
         </div>
-      `
-      : '';
+        <div class="ndb-rewards">${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
+        ${buildEventNote(camp, 'duels')}
+        <div class="chip-row">${deck}</div>
+      </div>
+    `;
+  }
 
-    let contentHtml = '';
-    if (tab === 'anvil' && shop.hasUpgradeAnvil) {
-      contentHtml = this.buildAnvilHTML();
-    } else {
-      const blocks = [];
+  recruitHero(heroId) {
+    if (!this.game.campaign.recruitHero(heroId)) return;
+    sfx.levelUp();
+    this.render();
+  }
 
-      // Special Secret Key Item (e.g., Mist-Hollow Chart!)
-      if (shop.specialKeyItem) {
-        const ki = shop.specialKeyItem;
-        const owned = camp.world.keyItems.includes(ki.id);
-        blocks.push(`
-          <div class="shop-section-title">🗝 Rare Secret Chart</div>
-          <div class="shop-row-card secret-row">
-            <div class="sr-main">
-              <div class="sr-title">${esc(ki.name)}</div>
-              <div class="sr-desc">${esc(ki.desc)}</div>
-            </div>
-            ${
-              owned
-                ? `<span class="badge badge-clear">✓ Owned</span>`
-                : `<button class="btn-primary btn-sm" data-buy-key="${shop.id}" ${camp.gold >= ki.price ? '' : 'disabled'}>🪙 ${ki.price} G · Buy</button>`
-            }
-          </div>
-        `);
-      }
+  acceptQuest(questId) {
+    if (!this.game.campaign.acceptQuest(questId)) return;
+    this.render();
+  }
 
-      // Booster Packs!
-      if (shop.packs?.length) {
-        const packCards = shop.packs
-          .map(({ id, minRep }) => {
-            const p = BOOSTER_PACKS[id];
-            const unlocked = rep >= minRep;
-            return `
-              <div class="shop-row-card rarity-${p.rarity} ${unlocked ? '' : 'locked-row'}">
-                <div class="sr-main">
-                  <div class="sr-title">🎴 ${esc(p.name)} <span class="rarity-tag rarity-${p.rarity}">${p.count} Cards</span></div>
-                  <div class="sr-desc">${unlocked ? esc(p.desc) : `🔒 Requires ${minRep} Reputation`}</div>
-                </div>
-                <button class="btn-primary btn-sm" data-buy-pack="${p.id}" ${unlocked && camp.gold >= p.price ? '' : 'disabled'}>
-                  🪙 ${p.price} G · Open Pack
-                </button>
-              </div>
-            `;
-          })
-          .join('');
-        blocks.push(`<div class="shop-section-title">🎴 Triple Triad Booster Packs</div><div class="shop-rows">${packCards}</div>`);
-      }
-
-      // Single Cards!
-      if (shop.cards?.length) {
-        const cardRows = shop.cards
-          .map(({ id, minRep }) => {
-            const c = TRIAD_CARDS[id];
-            const unlocked = rep >= minRep;
-            const owned = camp.triad.ownedCards[id] || 0;
-            const [t, r, b, l] = c.ranks.map((v) => (v >= 10 ? 'A' : v));
-            return `
-              <div class="shop-row-card ${unlocked ? '' : 'locked-row'}">
-                <div class="sr-main">
-                  <div class="sr-title">🃏 ${esc(c.name)} <span class="muted">Lv.${c.level} · [${t}/${r}/${b}/${l}]</span></div>
-                  <div class="sr-desc">${unlocked ? `${esc(c.flavor)} · Owned: ${owned}` : `🔒 Requires ${minRep} Reputation`}</div>
-                </div>
-                <button class="btn-buy" data-buy-card="${c.id}" ${unlocked && camp.gold >= c.price ? '' : 'disabled'}>
-                  🪙 ${c.price} G · Buy
-                </button>
-              </div>
-            `;
-          })
-          .join('');
-        blocks.push(`<div class="shop-section-title">🃏 Single Triad Cards</div><div class="shop-rows">${cardRows}</div>`);
-      }
-
-      // Equipment & Relics (with Clear Weapon/Armor Type Pills + Live Upgrade Advice!)
-      if (shop.items?.length) {
-        const itemRows = shop.items
-          .map(({ id, minRep }) => {
-            const it = ITEMS[id];
-            const unlocked = rep >= minRep;
-            const typeMeta = getItemTypeMeta(it);
-            const advice = camp.getItemUpgradeAdvice(id);
-            const whoNames =
-              advice.allEligible.length === 6
-                ? 'All Heroes'
-                : advice.allEligible.map((hid) => HERO_DEFS[hid]?.name).join(', ');
-            const bestUpg = advice.upgradedFor[0];
-            return `
-              <div class="shop-row-card rarity-${it.rarity} ${unlocked ? '' : 'locked-row'}">
-                <div class="sr-main">
-                  <div class="sr-title">
-                    <span>${esc(it.name)}</span>
-                    <span class="type-pill ${it.slot === 'armor' ? `type-armor-${it.itemType}` : it.slot === 'weapon' ? 'type-weapon' : 'type-acc'}">${typeMeta.icon} ${esc(typeMeta.label)}</span>
-                    ${unlocked && bestUpg ? `<span class="upgrade-tag">▲ Upgrade for ${esc(bestUpg.name)}</span>` : ''}
-                  </div>
-                  <div class="sr-desc">${unlocked ? `${esc(it.desc)} · <b>Usable by:</b> ${esc(whoNames)}` : `🔒 Requires ${minRep} Reputation`}</div>
-                  ${unlocked ? `<div class="chip-row" style="margin-top:4px;">${formatStatsInline(it.stats)}</div>` : ''}
-                </div>
-                <div class="shop-buy-col">
-                  <button class="btn-buy" data-buy-item="${it.id}" ${unlocked && camp.gold >= it.price ? '' : 'disabled'}>
-                    🪙 ${it.price} G · Buy
-                  </button>
-                  ${
-                    unlocked && bestUpg
-                      ? `<button class="btn-mini" data-buy-equip="${it.id}" data-equip-hero="${bestUpg.heroId}" ${camp.gold >= it.price ? '' : 'disabled'}>Buy &amp; Equip</button>`
-                      : ''
-                  }
-                </div>
-              </div>
-            `;
-          })
-          .join('');
-        blocks.push(`<div class="shop-section-title">⚔ Equipment &amp; Relics</div><div class="shop-rows">${itemRows}</div>`);
-      }
-
-      contentHtml = `<div class="shop-scroll">${blocks.join('')}</div>`;
-    }
-
+  // =========================================================================
+  // SHOPS, PACKS & ANVIL
+  // =========================================================================
+  buildShopHTML(shop, tab) {
+    const camp = this.game.campaign;
+    const isAnvil = tab === 'anvil' && shop.hasUpgradeAnvil;
+    const tabs = `
+      <div class="shop-modal-tabs">
+        <button class="filter-pill ${isAnvil ? '' : 'active'}" data-shop-tab="buy">🛒 Merchant Goods</button>
+        <button class="filter-pill ${isAnvil ? 'active' : ''}" data-shop-tab="anvil">
+          ⚒ Upgrade Anvil (💎 ${plural(camp.world.shards, 'Shard')})
+        </button>
+      </div>
+    `;
     return `
       <div class="npc-dialog-head">
-        <img class="npc-dialog-portrait" src="${this.getPortrait(shop.spriteKey)}" alt="${esc(shop.keeper)}" />
-        <div style="flex:1;">
+        <img class="npc-dialog-portrait" src="${this.getPortrait(shop.spriteKey)}" alt="" />
+        <div class="sr-main">
           <div class="modal-kicker">${esc(shop.kindLabel)} · ${esc(shop.keeper)}</div>
-          <h2 class="npc-dialog-name">${esc(shop.name)}</h2>
+          <h2 class="npc-dialog-name" id="world-modal-title">${esc(shop.name)}</h2>
         </div>
         <div class="gold-readout">🪙 ${camp.gold} G</div>
       </div>
-      <p class="npc-dialog-line" style="margin-bottom:10px;">${esc(shop.greeting)}</p>
-      ${tabsHtml}
-      ${contentHtml}
+      <p class="npc-dialog-line">${esc(shop.greeting)}</p>
+      ${shop.hasUpgradeAnvil ? tabs : ''}
+      <div class="modal-scroll">${isAnvil ? this.buildAnvilHTML(camp) : this.buildGoodsHTML(camp, shop)}</div>
     `;
   }
 
-  buildAnvilHTML() {
-    const camp = this.game.campaign;
-    // Collect all unique upgradeable weapons & armor currently equipped on unlocked heroes or in inventory
-    const ownedGearIds = new Set();
-    for (const hid of camp.unlockedHeroes) {
-      const eq = camp.heroes[hid]?.equip || {};
-      if (eq.weapon) ownedGearIds.add(eq.weapon);
-      if (eq.armor) ownedGearIds.add(eq.armor);
-    }
-    for (const id of camp.inventory) {
-      const it = ITEMS[id];
-      if (it && (it.slot === 'weapon' || it.slot === 'armor')) ownedGearIds.add(id);
-    }
-
-    const rows = Array.from(ownedGearIds)
-      .map((id) => {
-        const it = ITEMS[id];
-        const lvl = camp.getItemUpgradeLevel(id);
-        const curStats = getUpgradedItemStats(id, lvl);
-        const nextStats = lvl < 3 ? getUpgradedItemStats(id, lvl + 1) : null;
-        const cost = getUpgradeCost(lvl);
-        const canAfford = lvl < 3 && camp.gold >= cost.gold && camp.world.shards >= cost.shards;
-        return `
-          <div class="shop-row-card">
-            <div class="sr-main">
-              <div class="sr-title">${esc(it.name)} ${lvl > 0 ? `<span class="badge badge-open">+${lvl}</span>` : ''}</div>
-              <div class="chip-row" style="margin-top:4px;">${formatStatsInline(curStats)}</div>
-              ${
-                nextStats
-                  ? `<div class="sr-desc" style="margin-top:4px; color:#96f7c2;">Next (+${lvl + 1}): ${Object.entries(nextStats)
-                      .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-                      .join(' · ')}</div>`
-                  : `<div class="sr-desc" style="color:var(--gold-bright);">★ Masterwork Maximum (+3)</div>`
-              }
-            </div>
-            ${
-              lvl < 3
-                ? `<button class="btn-primary btn-sm" data-upgrade-item="${id}" ${canAfford ? '' : 'disabled'}>
-                    ⚒ ${cost.gold} G · 💎 ${cost.shards}
-                  </button>`
-                : `<span class="badge badge-clear">MAX</span>`
-            }
-          </div>
-        `;
-      })
+  buildGoodsHTML(camp, shop) {
+    const sections = [
+      ['🗝 Rare Secret Chart', shop.specialKeyItem ? [this.buildKeyItemRow(camp, shop)] : []],
+      ['🎴 Triple Triad Booster Packs', (shop.packs || []).map((entry) => this.buildPackRow(camp, entry))],
+      ['🃏 Single Triad Cards', (shop.cards || []).map((entry) => this.buildCardRow(camp, entry))],
+      ['⚔ Equipment &amp; Relics', (shop.items || []).map((entry) => this.buildItemRow(camp, entry))],
+    ];
+    return sections
+      .filter(([, rows]) => rows.length > 0)
+      .map(([title, rows]) => `<div class="shop-section-title">${title}</div><div class="shop-rows">${rows.join('')}</div>`)
       .join('');
-
-    return `
-      <div class="shop-section-title">⚒ Reinforce Weapons &amp; Armor (Sky-Shards: 💎 ${camp.world.shards})</div>
-      <div class="shop-scroll"><div class="shop-rows">${rows}</div></div>
-    `;
   }
 
-  buildSecretModalInner(sec) {
-    const r = sec.rewards || {};
+  buildKeyItemRow(camp, shop) {
+    const { id, name, desc, price } = shop.specialKeyItem;
     return `
-      <div class="secret-discovery-box">
-        <div class="modal-kicker">✦ HIDDEN DISCOVERY ✦</div>
-        <h2 class="res-title">${esc(sec.discoveryTitle)}</h2>
-        <p class="npc-dialog-line">${esc(sec.discoveryText)}</p>
-        <div class="tr-claimed-summary">
-          ${r.gold ? `<span class="gold-pill">🪙 +${r.gold} G</span>` : ''}
-          ${r.shards ? `<span class="loot-pill rarity-rare">💎 +${r.shards} Sky-Shard${r.shards > 1 ? 's' : ''}</span>` : ''}
-          ${r.rep ? `<span class="loot-pill">★ +${r.rep} Reputation</span>` : ''}
-          ${r.card ? `<span class="loot-pill rarity-epic">🃏 Card: ${esc(TRIAD_CARDS[r.card]?.name)}</span>` : ''}
-          ${r.unlockCardMod ? `<span class="loot-pill rarity-epic">✦ FF8 Card-Mod Forge Unlocked!</span>` : ''}
+      <div class="shop-row-card secret-row">
+        <div class="sr-main">
+          <div class="sr-title">${esc(name)}</div>
+          <div class="sr-desc">${esc(desc)}</div>
         </div>
-        <button class="btn-primary" id="btn-secret-ok">✦ Awesome!</button>
+        ${
+          camp.world.keyItems.includes(id)
+            ? '<span class="badge badge-clear">✓ Owned</span>'
+            : `<button class="btn-primary btn-sm" data-buy-key="${shop.id}" ${camp.gold >= price ? '' : 'disabled'}>
+                 🪙 ${price} G · Buy
+               </button>`
+        }
       </div>
     `;
   }
 
-  buildPackRevealInner(data) {
-    const cardsHtml = (data.results || [])
-      .map(({ cardId, isNew }) =>
-        this.ui.triad.renderCardHTML(cardId, {
-          owner: 'player',
-          flipped: true,
-          badgeText: isNew ? 'NEW!' : 'DUP',
-        })
-      )
-      .join('');
-
+  buildPackRow(camp, { id, minRep }) {
+    const pack = BOOSTER_PACKS[id];
+    const isOpen = camp.world.reputation >= minRep;
     return `
-      <div class="secret-discovery-box">
-        <div class="modal-kicker">🎴 BOOSTER PACK OPENED 🎴</div>
-        <h2 class="res-title">${esc(data.title || data.pack?.name || 'Cards Acquired!')}</h2>
-        ${data.subtitle ? `<p class="muted" style="margin-bottom:14px;">${esc(data.subtitle)}</p>` : ''}
-        <div class="pack-reveal-row">${cardsHtml}</div>
-        <div class="res-actions" style="margin-top:18px;">
-          <button class="btn-primary" id="btn-pack-ok">Collect Cards</button>
+      <div class="shop-row-card rarity-${pack.rarity} ${isOpen ? '' : 'locked-row'}">
+        <div class="sr-main">
+          <div class="sr-title">
+            🎴 ${esc(pack.name)} <span class="rarity-tag rarity-${pack.rarity}">${plural(pack.count, 'Card')}</span>
+          </div>
+          <div class="sr-desc">${isOpen ? esc(pack.desc) : `🔒 Requires ${minRep} Reputation`}</div>
         </div>
+        <button class="btn-primary btn-sm" data-buy-pack="${id}" ${isOpen && camp.gold >= pack.price ? '' : 'disabled'}>
+          🪙 ${pack.price} G · Open Pack
+        </button>
       </div>
     `;
   }
 
-  buildTournamentModalInner(tournamentId) {
-    const camp = this.game.campaign;
-    const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
-    if (!t) return '';
-    const repOk = camp.world.reputation >= t.minRep;
-    const run = camp.getTournamentRun();
-    const active = run?.tournament.id === t.id;
-    const roundIdx = active ? run.round : 0;
-    const opponents = t.rounds.map((_, idx) => getTournamentRound(t, idx).challenger);
-
-    const roundsHtml = opponents
-      .map((cid, idx) => {
-        const opp = TRIAD_CHALLENGERS.find((c) => c.id === cid);
-        const stateCls = active && idx < roundIdx ? 'done' : active && idx === roundIdx ? 'current' : '';
-        return `
-          <div class="tourney-round ${stateCls}">
-            <span class="tr-num">Round ${idx + 1}</span>
-            <img src="${this.getPortrait(opp?.spriteKey)}" alt="${esc(opp?.name)}" />
-            <div>
-              <strong>${esc(opp?.name)}</strong>
-              <span>${'★'.repeat(opp?.difficulty || 1)}</span>
-            </div>
-            <span class="tr-status">${active && idx < roundIdx ? '✓ Won' : active && idx === roundIdx ? 'NEXT' : ''}</span>
-          </div>
-        `;
-      })
-      .join('');
-
+  buildCardRow(camp, { id, minRep }) {
+    const card = TRIAD_CARDS[id];
+    const isOpen = camp.world.reputation >= minRep;
+    const ranks = card.ranks.map((rank) => (rank >= 10 ? 'A' : rank)).join('/');
+    const desc = isOpen
+      ? `${esc(card.flavor)} · Owned: ${camp.triad.ownedCards[id] || 0}`
+      : `🔒 Requires ${minRep} Reputation`;
     return `
-      <div class="secret-discovery-box">
-        <div class="modal-kicker">🏆 3-ROUND KNOCKOUT TOURNAMENT 🏆</div>
-        <h2 class="res-title">${esc(t.name)}</h2>
-        <p class="muted" style="margin:6px 0 12px;">${esc(t.desc)} (Rules: <b>${esc(t.rulesLabel)}</b>)</p>
-        <div class="tourney-bracket">${roundsHtml}</div>
-        <div class="tr-claimed-summary" style="margin-top:12px;">
-          <span class="gold-pill">🏆 Prize: ${t.prizeGold} G</span>
-          <span class="loot-pill rarity-rare">💎 +${t.prizeShards} Shards</span>
-          <span class="loot-pill rarity-epic">🃏 ${esc(TRIAD_CARDS[t.prizeCard]?.name)} + Booster Pack</span>
+      <div class="shop-row-card ${isOpen ? '' : 'locked-row'}">
+        <div class="sr-main">
+          <div class="sr-title">🃏 ${esc(card.name)} <span class="muted">Lv.${card.level} · [${ranks}]</span></div>
+          <div class="sr-desc">${desc}</div>
         </div>
-        <div class="res-actions">
+        <button class="btn-buy" data-buy-card="${id}" ${isOpen && camp.gold >= card.price ? '' : 'disabled'}>
+          🪙 ${card.price} G · Buy
+        </button>
+      </div>
+    `;
+  }
+
+  /** Equipment with its weapon or armor type, who can wear it, and who would profit most. */
+  buildItemRow(camp, { id, minRep }) {
+    const item = ITEMS[id];
+    const isOpen = camp.world.reputation >= minRep;
+    const buyState = isOpen && camp.gold >= item.price ? '' : 'disabled';
+    const { icon, label } = getItemTypeMeta(item);
+    const typeClass = { armor: `type-armor-${item.itemType}`, weapon: 'type-weapon' }[item.slot] || 'type-acc';
+    const { allEligible, upgradedFor } = camp.getItemUpgradeAdvice(id);
+    const users =
+      allEligible.length === HERO_ORDER.length
+        ? 'All Heroes'
+        : allEligible.map((heroId) => HERO_DEFS[heroId].name).join(', ');
+    const desc = isOpen
+      ? `${esc(item.desc)} · <b>Usable by:</b> ${esc(users)}`
+      : `🔒 Requires ${minRep} Reputation`;
+    const [best] = isOpen ? upgradedFor : [];
+    return `
+      <div class="shop-row-card rarity-${item.rarity} ${isOpen ? '' : 'locked-row'}">
+        <div class="sr-main">
+          <div class="sr-title">
+            <span>${esc(item.name)}</span>
+            <span class="type-pill ${typeClass}">${icon} ${esc(label)}</span>
+            ${best ? `<span class="upgrade-tag">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+          </div>
+          <div class="sr-desc">${desc}</div>
+          ${isOpen ? `<div class="chip-row">${buildStatChips(item.stats)}</div>` : ''}
+        </div>
+        <div class="shop-buy-col">
+          <button class="btn-buy" data-buy-item="${id}" ${buyState}>🪙 ${item.price} G · Buy</button>
           ${
-            active
-              ? `<button class="btn-primary" data-play-tourney-round="${t.id}">⚔ Play Round ${roundIdx + 1} vs. ${esc(TRIAD_CHALLENGERS.find((c) => c.id === opponents[roundIdx])?.name)}</button>`
-              : repOk
-              ? `<button class="btn-primary" data-enter-tourney="${t.id}" ${camp.gold >= t.entryFee ? '' : 'disabled'}>🏆 Enter Tournament (🪙 ${t.entryFee} G)</button>`
-              : `<button class="btn-ghost" disabled>🔒 Requires ${t.minRep} Reputation (Current: ${camp.world.reputation})</button>`
+            best
+              ? `<button class="btn-mini" data-buy-equip="${id}" data-equip-hero="${best.heroId}" ${buyState}>
+                   Buy &amp; Equip
+                 </button>`
+              : ''
           }
         </div>
       </div>
     `;
   }
 
-  buildQuestsModalInner(tab) {
-    const camp = this.game.campaign;
-    let body = '';
-    if (tab === 'quests') {
-      const activeList = camp.world.activeQuests
-        .map((qid) => {
-          const q = QUESTS[qid];
-          if (!q) return '';
-          return `
-            <div class="quest-row active">
-              <div class="qr-top">
-                <span class="badge ${q.kind === 'main' ? 'badge-open' : 'badge-clear'}">${q.kind === 'main' ? 'MAIN' : 'SIDE'}</span>
-                <strong>${esc(q.title)}</strong>
-              </div>
-              <p class="qr-summary">${esc(q.summary)}</p>
-              <div class="qr-obj">▸ Objective: <b>${esc(q.objectiveText)}</b></div>
+  /** Every weapon and armor the company wears or carries, with its next upgrade. */
+  buildAnvilHTML(camp) {
+    const worn = camp.unlockedHeroes.flatMap((heroId) => Object.values(camp.heroes[heroId].equip));
+    const ids = [...new Set([...worn, ...camp.inventory])].filter((id) => ['weapon', 'armor'].includes(ITEMS[id]?.slot));
+    const rows = ids.map((id) => {
+      const level = camp.getItemUpgradeLevel(id);
+      const { gold, shards } = getUpgradeCost(level);
+      const isMax = level >= MAX_UPGRADE_LEVEL;
+      const canPay = camp.gold >= gold && camp.world.shards >= shards;
+      return `
+        <div class="shop-row-card">
+          <div class="sr-main">
+            <div class="sr-title">
+              ${esc(ITEMS[id].name)} ${level > 0 ? `<span class="badge badge-open">+${level}</span>` : ''}
             </div>
-          `;
-        })
-        .join('');
-
-      const doneList = camp.world.completedQuests
-        .map((qid) => {
-          const q = QUESTS[qid];
-          if (!q) return '';
-          return `<div class="quest-row done"><span>✓ ${esc(q.title)}</span><span class="muted">${q.kind.toUpperCase()}</span></div>`;
-        })
-        .join('');
-
-      body = `
-        <div class="shop-section-title">Active Quests (${camp.world.activeQuests.length})</div>
-        <div class="shop-scroll">
-          ${activeList || '<div class="empty-note">Explore cities and talk to NPCs to discover new quests!</div>'}
-          ${doneList ? `<div class="shop-section-title" style="margin-top:14px;">Completed (${camp.world.completedQuests.length})</div>${doneList}` : ''}
+            <div class="chip-row">${buildStatChips(getUpgradedItemStats(id, level))}</div>
+            ${
+              isMax
+                ? `<div class="sr-desc anvil-max">★ Masterwork Maximum (+${MAX_UPGRADE_LEVEL})</div>`
+                : `<div class="sr-desc anvil-next">
+                     Next (+${level + 1}): ${listStats(getUpgradedItemStats(id, level + 1)).join(' · ')}
+                   </div>`
+            }
+          </div>
+          ${
+            isMax
+              ? '<span class="badge badge-clear">MAX</span>'
+              : `<button class="btn-primary btn-sm" data-upgrade-item="${id}" ${canPay ? '' : 'disabled'}>
+                   ⚒ ${gold} G · 💎 ${shards}
+                 </button>`
+          }
         </div>
       `;
-    } else {
-      const achRows = ACHIEVEMENTS.map((a) => {
-        const done = camp.world.achievements.includes(a.id);
-        return `
-          <div class="ach-row ${done ? 'done' : ''}">
-            <div class="ach-icon">${done ? '🏆' : '🔒'}</div>
-            <div class="sr-main">
-              <div class="sr-title">${esc(a.name)}</div>
-              <div class="sr-desc">${esc(a.desc)}</div>
-            </div>
-            <span class="gold-pill">${esc(a.rewardText)}</span>
-          </div>
-        `;
-      }).join('');
-      const ranksHtml = REPUTATION_RANKS.map((r) => {
-        const reached = camp.world.reputation >= r.minRep;
-        return `<span class="chall-card-chip ${reached ? 'new' : ''}">${reached ? '★ ' : ''}${r.title} (${r.minRep})</span>`;
-      }).join('');
-      body = `
-        <div class="chip-row" style="margin-bottom:10px;">${ranksHtml}</div>
-        <div class="shop-scroll"><div class="shop-rows">${achRows}</div></div>
-      `;
-    }
-
+    });
     return `
-      <div class="modal-kicker">JOURNAL &amp; MILESTONES</div>
-      <h2 class="npc-dialog-name" style="margin-bottom:10px;">Sky-Archipelago Log</h2>
-      <div class="shop-modal-tabs">
-        <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">📜 Quests</button>
-        <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">🏆 Achievements (${camp.world.achievements.length}/${ACHIEVEMENTS.length})</button>
-      </div>
-      ${body}
+      <div class="shop-section-title">⚒ Reinforce Weapons &amp; Armor</div>
+      <div class="shop-rows">${rows.join('')}</div>
     `;
   }
 
-  buildSavesModalInner() {
+  buildPackHTML({ title, subtitle, pack, results }) {
+    const cards = results.map(({ cardId, isNew }) =>
+      this.ui.triad.renderCardHTML(cardId, { owner: 'player', flipped: true, badgeText: isNew ? 'NEW!' : 'DUP' })
+    );
+    return `
+      <div class="secret-discovery-box">
+        <div class="modal-kicker">${pack ? '🎴 BOOSTER PACK OPENED 🎴' : '🏆 CUP PRIZE 🏆'}</div>
+        <h2 class="res-title" id="world-modal-title">${esc(title || pack.name)}</h2>
+        ${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ''}
+        <div class="pack-reveal-row">${cards.join('')}</div>
+        <div class="res-actions"><button class="btn-primary" id="btn-pack-ok" data-default>Collect Cards</button></div>
+      </div>
+    `;
+  }
+
+  buyItem(itemId, wearerId = null) {
     const camp = this.game.campaign;
-    const slots = camp.getSaveSlotsSummary();
-    const rows = slots
-      .map((s) => {
-        const timeStr = s.savedAt ? new Date(s.savedAt).toLocaleString() : '';
+    if (!camp.buyItem(itemId)) return;
+    const { name } = ITEMS[itemId];
+    if (wearerId) {
+      camp.equipItem(wearerId, camp.inventory.lastIndexOf(itemId));
+      sfx.equip();
+      this.ui.showToast(`⚔ Bought & Equipped ${name} on ${HERO_DEFS[wearerId].name}!`);
+    } else {
+      sfx.buy();
+      this.ui.showToast(`Purchased ${name}! Equip it in Party & Gear.`);
+    }
+    this.render();
+  }
+
+  buyCard(cardId) {
+    const bought = this.game.campaign.buyCard(cardId);
+    if (!bought) return;
+    sfx.buy();
+    this.ui.showToast(`Acquired ${bought.card.name}${bought.isNew ? ' (NEW!)' : ''}!`);
+    this.render();
+  }
+
+  buyPack(packId) {
+    const opened = this.game.campaign.buyBoosterPack(packId);
+    if (opened) this.openModal('pack', opened, 'packOpen');
+  }
+
+  buyKeyItem(shopId) {
+    if (!this.game.campaign.buyKeyItem(WORLD_SHOPS[shopId].specialKeyItem)) return;
+    sfx.secret();
+    this.render();
+  }
+
+  upgradeItem(itemId) {
+    const level = this.game.campaign.upgradeItem(itemId);
+    if (!level) return;
+    sfx.anvil();
+    this.ui.showToast(`⚒ Forged ${ITEMS[itemId].name} +${level}!`);
+    this.render();
+  }
+
+  // =========================================================================
+  // SECRETS
+  // =========================================================================
+  buildSecretHTML(sec) {
+    return `
+      <div class="secret-discovery-box">
+        <div class="modal-kicker">✦ HIDDEN DISCOVERY ✦</div>
+        <h2 class="res-title" id="world-modal-title">${esc(sec.discoveryTitle)}</h2>
+        <p class="npc-dialog-line">${esc(sec.discoveryText)}</p>
+        <div class="tr-claimed-summary">${buildRewardChips(sec.rewards)}</div>
+        <div class="res-actions"><button class="btn-primary" id="btn-secret-ok" data-default>✦ Awesome!</button></div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // BOUNTY BOARD: the city's bounty as the headline, its contracts pinned below
+  // =========================================================================
+  buildBoardHTML() {
+    const camp = this.game.campaign;
+    const city = camp.getCurrentCity();
+    const bounties = CHAPTERS.filter((c) => c.isBounty && c.cityId === city.id);
+    const contracts = getCityContracts(city.id);
+    return `
+      <div class="board-head">
+        <div class="modal-kicker">📜 ${esc(city.name)}</div>
+        <h2 class="npc-dialog-name" id="world-modal-title">Bounty Board</h2>
+        <p class="muted">
+          Pick a notice, choose who marches, and bring the reward home. Cleared contracts can be fought again.
+        </p>
+      </div>
+      ${buildEventNote(camp, 'contracts')}
+      <div class="board-wood modal-scroll">
+        ${bounties.map((bounty) => this.buildBountyHTML(camp, city, bounty)).join('')}
+        <div class="board-notices">${contracts.map((contract) => this.buildNoticeHTML(camp, contract)).join('')}</div>
+      </div>
+    `;
+  }
+
+  /** Portraits of the enemies of a battle, one per kind. */
+  buildFoesHTML(enemies) {
+    return groupBy(enemies, (foe) => foe.archetype)
+      .map(({ entry, count }) => this.buildFoePortrait(entry.archetype, count))
+      .join('');
+  }
+
+  buildFoePortrait(archetype, count) {
+    const { name, spriteKey } = ENEMY_ARCHETYPES[archetype];
+    return `
+      <span class="foe" title="${esc(name)}">
+        <img src="${this.getPortrait(spriteKey)}" alt="${esc(name)}" />${count > 1 ? `<b>×${count}</b>` : ''}
+      </span>
+    `;
+  }
+
+  buildBountyHTML(camp, city, bounty) {
+    const isOpen = camp.isChapterUnlocked(bounty.id);
+    const isCleared = camp.completedChapters.includes(bounty.id);
+    const lockText = city.spots.find((spot) => spot.chapterId === bounty.id)?.lockText || 'Not posted yet.';
+    return `
+      <article class="bounty-poster ${isOpen ? '' : 'locked'}">
+        <div class="bp-foes">${this.buildFoesHTML(bounty.enemies)}</div>
+        <div>
+          <div class="bp-code">${esc(bounty.code)} · ${esc(bounty.subtitle)}</div>
+          <h3>${esc(bounty.title)}</h3>
+          <p>${esc(bounty.summary)}</p>
+          <div class="chip-row">${buildRewardChips(bounty.rewards)}</div>
+        </div>
+        <div class="bp-action">
+          ${isCleared ? '<span class="stamp">Cleared</span>' : ''}
+          ${
+            isOpen
+              ? `<button class="btn-primary" data-start-bounty="${bounty.id}">
+                   ⚔ ${isCleared ? 'Fight Again' : 'Hunt the Bounty'}
+                 </button>`
+              : `<span class="notice-lock">🔒 ${esc(lockText)}</span>`
+          }
+        </div>
+      </article>
+    `;
+  }
+
+  buildNoticeHTML(camp, contract) {
+    const isOpen = camp.isContractUnlocked(contract.id);
+    const { clears, veteranClears } = camp.getContractRecord(contract.id);
+    const stamp = veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
+    return `
+      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp ? 'done' : ''}"
+        data-open-contract="${contract.id}" ${isOpen ? '' : 'disabled'}>
+        <span class="pin" aria-hidden="true"></span>
+        <span class="bn-top">
+          <span class="bn-stars" title="Difficulty ${contract.stars} of 5">${buildStars(contract.stars, 5)}</span>
+          <span>Lv. ${contract.level}</span>
+        </span>
+        <strong>${esc(contract.title)}</strong>
+        <span class="bn-place">${esc(contract.subtitle)}</span>
+        <span class="bn-foes">${this.buildFoesHTML(contract.enemies)}</span>
+        ${
+          isOpen
+            ? `<span class="chip-row">${buildRewardChips(getContractPay(camp, contract, false))}</span>`
+            : `<span class="notice-lock">🔒 ${esc(contract.lockText)}</span>`
+        }
+        ${stamp ? `<span class="stamp">${stamp}</span>` : ''}
+      </button>
+    `;
+  }
+
+  /** Proposes the party of the last contract, or the first heroes who joined. */
+  openContract(contractId) {
+    const { unlockedHeroes, world } = this.game.campaign;
+    const lastParty = world.contractParty.filter((id) => unlockedHeroes.includes(id));
+    const heroes = lastParty.length > 0 ? lastParty : unlockedHeroes;
+    this.openModal('contract', {
+      contractId,
+      party: heroes.slice(0, getContract(contractId).deploySpots.length),
+      veteran: false,
+    });
+  }
+
+  /** The chosen notice: who waits there, what it pays, and who marches. */
+  buildContractHTML(contract, { party, veteran }) {
+    const camp = this.game.campaign;
+    const { clears, veteranClears, bestTurns } = camp.getContractRecord(contract.id);
+    const level = contract.level + (veteran ? VETERAN_LEVELS : 0);
+    const seats = contract.deploySpots.length;
+    const record = [
+      clears > 0 && `Cleared ${plural(clears, 'time')}`,
+      veteranClears > 0 && `Veteran ${plural(veteranClears, 'time')}`,
+      bestTurns && `Best: ${plural(bestTurns, 'turn')}`,
+    ].filter(Boolean);
+    const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
+    return `
+      <div class="board-head">
+        <div class="modal-kicker">${esc(contract.code)} · ${esc(contract.subtitle)}</div>
+        <h2 class="npc-dialog-name" id="world-modal-title">${esc(contract.title)}</h2>
+        <div class="contract-facts">
+          <span class="bn-stars" title="Difficulty ${contract.stars} of 5">${buildStars(contract.stars, 5)}</span>
+          <span>Recommended Lv. ${level}</span>
+          ${record.map((text) => `<span>${text}</span>`).join('')}
+        </div>
+      </div>
+      <div class="contract-sheet modal-scroll">
+        <section>
+          <p class="npc-dialog-line">${esc(contract.summary)}</p>
+          <p class="npc-quest-line">▸ ${esc(contract.objective)}</p>
+          <div class="shop-section-title">Who waits there</div>
+          <div class="foe-list">${this.buildFoeRows(contract.enemies, veteran)}</div>
+        </section>
+        <section>
+          <div class="shop-section-title">Who marches · ${party.length} of ${seats}</div>
+          <div class="party-picker">${heroes.join('')}</div>
+          ${this.buildReadinessHTML(camp, party, level)}
+          ${
+            clears > 0
+              ? `<button class="veteran-switch" role="switch" aria-checked="${veteran}" data-toggle-veteran>
+                  <i aria-hidden="true"></i>
+                  <span>
+                    <b>Veteran contract</b>
+                    Foes gain ${VETERAN_LEVELS} levels, the pay is ${VETERAN_REWARD_MULT} times as high.
+                  </span>
+                </button>`
+              : '<p class="muted">🔒 Clear this contract once to open its veteran version.</p>'
+          }
+        </section>
+      </div>
+      <div class="contract-actions">
+        <button class="btn-ghost" data-close-modal>‹ Back to the Board</button>
+        <div class="chip-row" aria-label="Reward">${buildRewardChips(getContractPay(camp, contract, veteran))}</div>
+        <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>
+          ⚔ March with ${plural(party.length, 'Hero', 'Heroes')}
+        </button>
+      </div>
+    `;
+  }
+
+  buildFoeRows(enemies, veteran) {
+    return groupBy(enemies, (foe) => `${foe.archetype} ${foe.level}`)
+      .map(({ entry: { archetype, level }, count }) => {
+        const { name, role } = ENEMY_ARCHETYPES[archetype];
         return `
-          <div class="save-slot-row ${s.slot === camp.activeSlot ? 'active-slot' : ''}">
-            <div class="sr-main">
-              <div class="sr-title">
-                Slot ${s.slot} ${s.slot === camp.activeSlot ? '<span class="badge badge-open">Active</span>' : ''}
-              </div>
-              ${
-                s.exists
-                  ? `<div class="sr-desc"><b>${esc(s.cityName)}</b> · ${esc(s.repTitle)} · 🪙 ${s.gold} G · 🃏 ${s.cardsCount}/${TRIAD_CARD_ORDER.length} Cards · ${s.heroesCount} Heroes</div>
-                     <div class="muted" style="font-size:10.5px;">Saved ${esc(timeStr)}</div>`
-                  : `<div class="sr-desc muted">Empty Save Slot</div>`
-              }
-            </div>
-            <div class="save-slot-btns">
-              <button class="btn-primary btn-sm" data-save-slot="${s.slot}">💾 Save</button>
-              ${s.exists ? `<button class="btn-secondary btn-sm" data-load-slot="${s.slot}">📂 Load</button>` : ''}
-              ${s.exists ? `<button class="btn-ghost btn-sm" data-del-slot="${s.slot}">🗑</button>` : ''}
-            </div>
+          <div class="foe-row">
+            ${this.buildFoePortrait(archetype, count)}
+            <span class="sr-main"><strong>${esc(name)}</strong><span>${esc(role)}</span></span>
+            <span class="foe-level ${veteran ? 'raised' : ''}">Lv. ${level + (veteran ? VETERAN_LEVELS : 0)}</span>
           </div>
         `;
       })
       .join('');
+  }
 
+  buildHeroPick(camp, heroId, place) {
+    const { level, equip } = camp.heroes[heroId];
+    const { name, spriteKey } = HERO_DEFS[heroId];
+    const gear = GEAR_SLOTS.map((slot) => {
+      const item = ITEMS[equip[slot]];
+      if (!item) return `<i class="gear-gem empty" title="No ${slot}"></i>`;
+      const level = camp.getItemUpgradeLevel(equip[slot]);
+      const mark = level > 0 ? `+${level}` : '';
+      return `<i class="gear-gem rarity-${item.rarity}" title="${esc(`${item.name} ${mark}`.trim())}">${mark}</i>`;
+    }).join('');
     return `
-      <div class="modal-kicker">3-SLOT CAMPAIGN SAVE SYSTEM</div>
-      <h2 class="npc-dialog-name" style="margin-bottom:10px;">Save &amp; Load Journal</h2>
-      <p class="muted" style="font-size:12.5px; margin:0 0 12px;">Your progress auto-saves to your active slot after every battle, Triad match, quest, and purchase. You can also create manual backups across 3 slots anytime!</p>
-      <div class="shop-rows">${rows}</div>
+      <button class="hero-pick ${place >= 0 ? 'picked' : ''}" data-toggle-hero="${heroId}" aria-pressed="${place >= 0}">
+        <img src="${this.getPortrait(spriteKey)}" alt="" />
+        ${place >= 0 ? `<span class="hp-place">${place + 1}</span>` : ''}
+        <strong>${esc(name.split(' ')[0])}</strong>
+        <span class="hp-level">Lv. ${level}</span>
+        <span class="hp-gear">${gear}</span>
+      </button>
+    `;
+  }
+
+  buildReadinessHTML(camp, party, level) {
+    if (party.length === 0) return '<p class="readiness hard">Choose at least one hero.</p>';
+    const average = party.reduce((sum, id) => sum + camp.heroes[id].level, 0) / party.length;
+    const gap = average - level;
+    const [mood, text] =
+      gap >= 0
+        ? ['ready', 'Your company is ready for this.']
+        : gap > -2
+        ? ['even', 'A fair fight. Good gear and high ground will help.']
+        : ['hard', 'This will be hard. Train or upgrade your gear first.'];
+    return `<p class="readiness ${mood}">${text}</p>`;
+  }
+
+  toggleHero(heroId) {
+    const { contractId, party } = this.modal.data;
+    const seats = getContract(contractId).deploySpots.length;
+    if (party.includes(heroId)) {
+      this.updateModal({ party: party.filter((id) => id !== heroId) });
+    } else if (party.length < seats) {
+      this.updateModal({ party: [...party, heroId] });
+    } else {
+      sfx.error();
+      this.ui.showToast(`This contract takes ${plural(seats, 'hero', 'heroes')} at most. Send someone home first.`);
+    }
+  }
+
+  startContract(contractId) {
+    const { party, veteran } = this.modal.data;
+    sfx.select();
+    this.game.startContract(contractId, { party, veteran });
+  }
+
+  // =========================================================================
+  // AERIE TRIAD DUELS & CUPS
+  // =========================================================================
+
+  /** Opens a Triad match against someone in the city. `cup` is the run in progress when it is a cup round. */
+  launchTriadFromWorld(challengerId, cup = null) {
+    this.modal = null;
+    this.mode = 'triad_match';
+    music.play('triad');
+    this.render();
+    this.ui.triad.onMatchExit = ({ cupResult }) => {
+      this.mode = 'city';
+      if (cupResult) this.showCupResult(cupResult);
+      this.render();
+    };
+    this.ui.triad.container = document.getElementById('world-triad-host');
+    this.ui.triad.startMatch(challengerId, { cityId: this.game.campaign.world.currentCityId, cup });
+  }
+
+  startDuel(challengerId) {
+    sfx.cardPick();
+    this.launchTriadFromWorld(challengerId);
+  }
+
+  playCupRound() {
+    const run = this.game.campaign.getTournamentRun();
+    if (run) this.launchTriadFromWorld(getTournamentRound(run.tournament, run.round).challenger, run);
+  }
+
+  continueTournament() {
+    sfx.cardPick();
+    this.playCupRound();
+  }
+
+  enterTournament(tournamentId) {
+    if (!this.game.campaign.enterTournament(tournamentId).ok) {
+      sfx.error();
+      return;
+    }
+    sfx.coin();
+    this.playCupRound();
+  }
+
+  showCupResult({ status, tournament, round, prize }) {
+    const name = (index) => getChallenger(getTournamentRound(tournament, index).challenger).name;
+    if (status === 'champion') {
+      sfx.victory();
+      const unseen = new Set(prize.newCards);
+      const { prizeGold, prizeRep, prizeShards, prizeCard } = tournament;
+      this.modal = {
+        kind: 'pack',
+        data: {
+          title: `${tournament.name} Champion!`,
+          subtitle: [
+            `Earned ${prizeGold} G`,
+            `${prizeRep} Rep`,
+            `${plural(prizeShards, 'Sky-Shard')} + Trophy Card & Collector Pack!`,
+          ].join(' · '),
+          results: [prizeCard, ...prize.packPulls].map((cardId) => ({ cardId, isNew: unseen.delete(cardId) })),
+        },
+      };
+      return;
+    }
+    const news = {
+      advanced: () => `Round ${round} is yours! ${name(round)} is waiting at the next table.`,
+      replay: () => `A draw! ${name(round)} shuffles again, and the round is replayed.`,
+      eliminated: () => `${name(round)} knocked you out in round ${round + 1}. Sharpen your deck and try again!`,
+    };
+    this.modal = { kind: 'tournament', data: { tournamentId: tournament.id, news: news[status]() } };
+  }
+
+  buildTournamentHTML(t, news) {
+    const camp = this.game.campaign;
+    const run = camp.getTournamentRun();
+    const isRunning = run?.tournament.id === t.id;
+    const rounds = t.rounds.map((_, index) => {
+      const { challenger, rulesLabel } = getTournamentRound(t, index);
+      const { name, spriteKey, difficulty } = getChallenger(challenger);
+      const state = !isRunning || index > run.round ? '' : index < run.round ? 'done' : 'current';
+      return `
+        <div class="tourney-round ${state}">
+          <span class="tr-num">Round ${index + 1}</span>
+          <img src="${this.getPortrait(spriteKey)}" alt="" />
+          <div><strong>${esc(name)}</strong><span>${buildStars(difficulty, 4)} · ${esc(rulesLabel)}</span></div>
+          <span class="tr-status">${{ done: '✓ Won', current: 'NEXT' }[state] || ''}</span>
+        </div>
+      `;
+    });
+    const isWon = camp.world.tournamentsWon.includes(t.id);
+    const prize = { gold: t.prizeGold, shards: t.prizeShards, rep: t.prizeRep, card: t.prizeCard };
+    return `
+      <div class="secret-discovery-box">
+        <div class="modal-kicker">🏆 ${t.rounds.length}-ROUND KNOCKOUT CUP 🏆</div>
+        <h2 class="res-title" id="world-modal-title">${esc(t.name)}</h2>
+        <p class="muted">${esc(t.desc)}</p>
+        ${news ? `<p class="cup-news">${esc(news)}</p>` : ''}
+        <div class="tourney-bracket modal-scroll">${rounds.join('')}</div>
+        <div class="tr-claimed-summary">
+          ${buildRewardChips(prize)}<span class="loot-pill rarity-rare">🎴 Booster Pack</span>
+        </div>
+        <div class="res-actions">${this.buildCupAction(camp, t, run)}</div>
+        ${isWon ? '<p class="muted">✓ You hold this trophy. The cup can be won again.</p>' : ''}
+      </div>
+    `;
+  }
+
+  buildCupAction(camp, t, run) {
+    if (run && run.tournament.id !== t.id) {
+      return `<button class="btn-ghost" disabled>Your ${esc(run.tournament.name)} run is still open. Finish it first.</button>`;
+    }
+    if (run && camp.world.currentCityId !== t.cityId) {
+      const { name } = getCity(t.cityId);
+      return `<button class="btn-primary" data-show-island="${t.cityId}">🗺 Your table is waiting in ${esc(name)}</button>`;
+    }
+    if (run) {
+      const { name } = getChallenger(getTournamentRound(t, run.round).challenger);
+      return `
+        <button class="btn-primary" data-play-tourney-round="${t.id}">
+          ⚔ Play Round ${run.round + 1} vs. ${esc(name)}
+        </button>
+      `;
+    }
+    if (camp.world.reputation < t.minRep) {
+      return `<button class="btn-ghost" disabled>🔒 Requires ${t.minRep} Reputation (Current: ${camp.world.reputation})</button>`;
+    }
+    return `
+      <button class="btn-primary" data-enter-tourney="${t.id}" ${camp.gold >= t.entryFee ? '' : 'disabled'}>
+        🏆 Enter Tournament (🪙 ${t.entryFee} G)
+      </button>
     `;
   }
 
   // =========================================================================
-  // EVENT BINDING
+  // QUESTS & FEATS
   // =========================================================================
-  bindExplorerEvents() {
-    const body = this.ui.elCampBody;
+  buildLogHTML(tab, filter) {
     const camp = this.game.campaign;
-    const city = camp.getCurrentCity();
+    const { activeQuests, achievements } = camp.world;
+    return `
+      <div class="modal-kicker">JOURNAL &amp; MILESTONES</div>
+      <h2 class="npc-dialog-name" id="world-modal-title">Sky-Archipelago Log</h2>
+      <div class="shop-modal-tabs">
+        <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">
+          📜 Quests (${activeQuests.length} active)
+        </button>
+        <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">
+          🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})
+        </button>
+      </div>
+      ${tab === 'quests' ? this.buildQuestListHTML(camp) : this.buildFeatListHTML(camp, filter)}
+    `;
+  }
 
-    // Top bar utility buttons
-    body.querySelector('#btn-open-quests')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = { kind: 'quests', data: { tab: 'quests' } };
-      this.render();
-    });
-    body.querySelector('#btn-open-feats')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = { kind: 'quests', data: { tab: 'feats' } };
-      this.render();
-    });
-    body.querySelector('#btn-open-saves')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = { kind: 'saves', data: {} };
-      this.render();
-    });
+  buildQuestListHTML(camp) {
+    const { activeQuests, completedQuests } = camp.world;
+    const active = activeQuests
+      .map((id) => QUESTS[id])
+      .filter(Boolean)
+      .sort((a, b) => (a.kind === 'main' ? 0 : 1) - (b.kind === 'main' ? 0 : 1))
+      .map(
+        (q) => `
+          <div class="quest-row active">
+            <div class="qr-top">
+              <span class="badge ${q.kind === 'main' ? 'badge-open' : 'badge-clear'}">${esc(q.kind.toUpperCase())}</span>
+              <strong>${esc(q.title)}</strong>
+            </div>
+            <p class="qr-summary">${esc(q.summary)}</p>
+            <div class="qr-obj">▸ Objective: <b>${esc(q.objectiveText)}</b></div>
+            <div class="chip-row">${buildRewardChips(q.rewards)}</div>
+          </div>
+        `
+      );
+    const done = completedQuests
+      .map((id) => QUESTS[id])
+      .filter(Boolean)
+      .map(
+        (q) => `
+          <div class="quest-row done">
+            <span>✓ ${esc(q.title)}</span><span class="muted">${esc(q.kind.toUpperCase())}</span>
+          </div>
+        `
+      );
+    return `
+      <div class="modal-scroll">
+        ${active.join('') || '<div class="empty-note">Explore cities and talk to people to discover new quests!</div>'}
+        ${done.length > 0 ? `<div class="shop-section-title">Completed (${done.length})</div>${done.join('')}` : ''}
+      </div>
+    `;
+  }
 
-    // City -> World Map & Event shortcut
-    body.querySelector('#btn-goto-map')?.addEventListener('click', () => {
-      sfx.select();
-      this.mode = 'map';
-      this.selectedMapCityId = camp.world.currentCityId;
-      this.render();
+  buildFeatListHTML(camp, filter) {
+    const { achievements, reputation } = camp.world;
+    const isDone = (feat) => achievements.includes(feat.id);
+    const shown = {
+      all: [...ACHIEVEMENTS.filter((a) => !isDone(a)), ...ACHIEVEMENTS.filter(isDone)],
+      open: ACHIEVEMENTS.filter((a) => !isDone(a)),
+      done: ACHIEVEMENTS.filter(isDone),
+    };
+    const pills = Object.entries({ all: 'All', open: 'Still to earn', done: 'Earned' }).map(
+      ([key, label]) => `
+        <button class="filter-pill ${key === filter ? 'active' : ''}" data-feat-filter="${key}">
+          ${label} (${shown[key].length})
+        </button>
+      `
+    );
+    const rows = shown[filter].map(
+      (feat) => `
+        <div class="ach-row ${isDone(feat) ? 'done' : ''}">
+          <div class="ach-icon">${isDone(feat) ? '🏆' : '🔒'}</div>
+          <div class="sr-main">
+            <div class="sr-title">${esc(feat.name)}</div>
+            <div class="sr-desc">${esc(feat.desc)}</div>
+          </div>
+          <span class="gold-pill">${esc(feat.rewardText)}</span>
+        </div>
+      `
+    );
+    const ranks = REPUTATION_RANKS.map(({ title, minRep }) => {
+      const [state, mark] = reputation >= minRep ? ['new', '★ '] : ['', ''];
+      return `<span class="chall-card-chip ${state}">${mark}${esc(title)} (${minRep})</span>`;
     });
-    body.querySelector('#btn-event-map')?.addEventListener('click', () => {
-      sfx.select();
-      this.mode = 'map';
-      this.selectedMapCityId = camp.getActiveWorldEvent()?.cityId || camp.world.currentCityId;
-      this.render();
-    });
+    const earned = Math.round((achievements.length / ACHIEVEMENTS.length) * 100);
+    return `
+      <div class="chip-row">${ranks.join('')}</div>
+      <div class="log-progress">
+        <div class="exp-track"><div class="exp-fill" style="width:${earned}%"></div></div>
+        ${pills.join('')}
+      </div>
+      <div class="modal-scroll">
+        <div class="shop-rows">${rows.join('') || '<div class="empty-note">Nothing here yet.</div>'}</div>
+      </div>
+    `;
+  }
 
-    // Interactive City Landmarks / NPCs / Shops / Battles / Tournaments
-    body.querySelectorAll('[data-spot-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const spot = city.spots.find((s) => s.id === btn.dataset.spotId);
-        if (!spot) return;
-        if (spot.isUnlocked && !spot.isUnlocked(camp)) {
-          sfx.undo();
-          this.ui.showToast(spot.lockText || 'This area is not yet accessible!');
-          return;
-        }
-        sfx.select();
-        if (spot.kind === 'npc') {
-          this.modal = { kind: 'npc', data: { spot } };
-          this.render();
-        } else if (spot.kind === 'shop') {
-          if (spot.questId) camp.acceptQuest(spot.questId);
-          this.flushNotifications();
-          this.modal = { kind: 'shop', data: { shopId: spot.shopId, tab: 'buy' } };
-          this.render();
-        } else if (spot.kind === 'battle') {
-          this.game.startChapter(spot.chapterId);
-        } else if (spot.kind === 'tournament') {
-          this.modal = { kind: 'tournament', data: { tournamentId: spot.tournamentId } };
-          this.render();
-        }
-      });
-    });
+  // =========================================================================
+  // SAVE MANAGER
+  // =========================================================================
+  buildSavesHTML() {
+    const slots = this.game.campaign.getSaveSlotsSummary();
+    return `
+      <div class="modal-kicker">CAMPAIGN SAVES</div>
+      <h2 class="npc-dialog-name" id="world-modal-title">Save &amp; Load Journal</h2>
+      <p class="muted">
+        Your adventure saves itself into the active slot after every battle, match, quest and purchase.
+        Copy it into another slot to keep a backup.
+      </p>
+      <div class="shop-rows">${slots.map((slot) => this.buildSlotHTML(slot)).join('')}</div>
+    `;
+  }
 
-    // Hidden Secret Discovery Sparkle!
-    body.querySelector('[data-discover-secret]')?.addEventListener('click', (e) => {
-      const cid = e.currentTarget.dataset.discoverSecret;
-      const sec = camp.discoverSecret(cid);
-      if (sec) {
-        sfx.levelUp();
-        this.modal = { kind: 'secret', data: { sec } };
-        this.flushNotifications();
-        this.render();
-      }
-    });
+  buildSlotHTML(s) {
+    const isActive = s.slot === this.game.campaign.activeSlot;
+    const isReadable = s.exists && s.loadable !== false;
+    const details = [
+      s.repTitle,
+      `🪙 ${s.gold} G`,
+      `🃏 ${s.cardsCount}/${TRIAD_CARD_ORDER.length}`,
+      plural(s.heroesCount, 'Hero', 'Heroes'),
+    ];
+    return `
+      <div class="save-slot-row ${isActive ? 'active-slot' : ''}">
+        <div class="sr-main">
+          <div class="sr-title">Slot ${s.slot} ${isActive ? '<span class="badge badge-open">Playing</span>' : ''}</div>
+          ${
+            isReadable
+              ? `<div class="sr-desc"><b>${esc(s.cityName)}</b> · ${esc(details.join(' · '))}</div>
+                 <div class="sr-desc">Saved ${esc(new Date(s.savedAt).toLocaleString())}</div>`
+              : `<div class="sr-desc">${s.exists ? esc(s.cityName) : 'Empty slot'}</div>`
+          }
+        </div>
+        <div class="save-slot-btns">
+          <button class="btn-primary btn-sm" data-save-slot="${s.slot}">${isActive ? '💾 Save Now' : '📋 Copy Here'}</button>
+          ${isReadable ? `<button class="btn-secondary btn-sm" data-load-slot="${s.slot}">📂 Load</button>` : ''}
+          ${
+            s.exists && !isActive
+              ? `<button class="btn-ghost btn-sm" data-del-slot="${s.slot}"
+                   title="Delete slot ${s.slot}" aria-label="Delete slot ${s.slot}">🗑</button>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  }
 
-    // World Map Node selection & Flying!
-    body.querySelectorAll('[data-map-city]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.selectedMapCityId = btn.dataset.mapCity;
-        this.render();
+  /** The active slot is saved in place; any other slot receives a backup, and play carries on where it was. */
+  async saveToSlot(slot) {
+    const camp = this.game.campaign;
+    const isActive = slot === camp.activeSlot;
+    const { exists, cityName } = camp.getSaveSlotsSummary().find((s) => s.slot === slot);
+    if (exists && !isActive) {
+      const isSure = await this.ui.confirm({
+        title: `Replace slot ${slot}?`,
+        text: `The save in slot ${slot} (${cityName}) will be overwritten with your current adventure.`,
+        confirmLabel: 'Replace it',
+        cancelLabel: 'Keep it',
       });
-    });
-    body.querySelector('[data-travel-to]')?.addEventListener('click', (e) => {
-      const targetId = e.currentTarget.dataset.travelTo;
-      if (camp.travelToCity(targetId)) {
-        sfx.hawk();
-        this.mode = 'city';
-        const dest = camp.getCurrentCity();
-        this.ui.showToast(`⛵ Arrived at ${dest.name}!`);
-        this.flushNotifications();
-        this.render();
-      }
-    });
-    body.querySelector('#btn-enter-current-city')?.addEventListener('click', () => {
-      sfx.select();
-      this.mode = 'city';
-      this.render();
-    });
+      if (!isSure) return;
+    }
+    if (isActive ? camp.save(slot) : camp.saveCopy(slot)) {
+      sfx.buy();
+      this.ui.showToast(isActive ? `💾 Saved to slot ${slot}!` : `📋 Backup written to slot ${slot}!`);
+    } else {
+      this.warn(`Slot ${slot} could not be written. Allow site data or free some space, then try again.`);
+    }
+    this.render();
+  }
 
-    // Modal close handlers
-    body.querySelector('#btn-close-world-modal')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = null;
-      this.render();
-    });
-    body.querySelector('#world-modal-backdrop')?.addEventListener('click', (e) => {
-      if (e.target.id === 'world-modal-backdrop') {
-        sfx.select();
-        this.modal = null;
-        this.render();
-      }
-    });
-    body.querySelector('#btn-secret-ok')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = null;
-      this.render();
-    });
-    body.querySelector('#btn-pack-ok')?.addEventListener('click', () => {
-      sfx.select();
-      this.modal = null;
-      this.render();
-    });
+  loadSlot(slot) {
+    if (!this.game.campaign.load(slot)) {
+      this.warn(`Slot ${slot} could not be opened.`);
+      return;
+    }
+    sfx.select();
+    this.ui.showToast(`📂 Loaded save slot ${slot}!`);
+    this.openWorld('city');
+  }
 
-    // NPC Actions
-    body.querySelector('[data-recruit-hero]')?.addEventListener('click', (e) => {
-      const hid = e.currentTarget.dataset.recruitHero;
-      if (camp.recruitHero(hid)) {
-        sfx.levelUp();
-        this.flushNotifications();
-        this.render();
-      }
+  async deleteSlot(slot) {
+    const isSure = await this.ui.confirm({
+      title: `Delete slot ${slot}?`,
+      text: 'This save will be gone for good.',
+      confirmLabel: 'Delete it',
+      cancelLabel: 'Keep it',
     });
-    body.querySelector('[data-accept-quest]')?.addEventListener('click', (e) => {
-      const qid = e.currentTarget.dataset.acceptQuest;
-      if (camp.acceptQuest(qid)) {
-        sfx.select();
-        this.flushNotifications();
-        this.render();
-      }
-    });
-    body.querySelector('[data-duel-npc]')?.addEventListener('click', (e) => {
-      const chId = e.currentTarget.dataset.duelNpc;
-      sfx.cardPick();
-      this.launchTriadFromWorld(chId);
-    });
-
-    // Shop tabs & purchases
-    body.querySelectorAll('[data-shop-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.modal.data.tab = btn.dataset.shopTab;
-        this.render();
-      });
-    });
-    body.querySelectorAll('[data-buy-item]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyItem;
-        if (camp.buyItem(id)) {
-          sfx.buy();
-          this.ui.showToast(`Purchased ${ITEMS[id].name}! Equip it in Party & Gear.`);
-          this.render();
-        }
-      });
-    });
-    body.querySelectorAll('[data-buy-equip]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyEquip;
-        const heroId = btn.dataset.equipHero;
-        if (camp.buyItem(id)) {
-          const invIdx = camp.inventory.lastIndexOf(id);
-          if (invIdx >= 0) camp.equipItem(heroId, invIdx);
-          sfx.levelUp();
-          this.ui.showToast(`⚔ Bought & Equipped ${ITEMS[id].name} on ${HERO_DEFS[heroId]?.name}!`);
-          this.render();
-        }
-      });
-    });
-    body.querySelectorAll('[data-buy-card]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyCard;
-        const res = camp.buyCard(id);
-        if (res) {
-          sfx.buy();
-          this.ui.showToast(`Acquired ${res.card.name}${res.isNew ? ' (NEW!)' : ''}!`);
-          this.flushNotifications();
-          this.render();
-        }
-      });
-    });
-    body.querySelectorAll('[data-buy-pack]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const packId = btn.dataset.buyPack;
-        const res = camp.buyBoosterPack(packId);
-        if (res) {
-          sfx.cardCombo();
-          this.modal = { kind: 'pack', data: res };
-          this.flushNotifications();
-          this.render();
-        }
-      });
-    });
-    body.querySelector('[data-buy-key]')?.addEventListener('click', (e) => {
-      const shop = WORLD_SHOPS[e.currentTarget.dataset.buyKey];
-      if (shop?.specialKeyItem && camp.buyKeyItem(shop.specialKeyItem)) {
-        sfx.levelUp();
-        this.flushNotifications();
-        this.render();
-      }
-    });
-    body.querySelectorAll('[data-upgrade-item]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.upgradeItem;
-        const nextLvl = camp.upgradeItem(id);
-        if (nextLvl) {
-          sfx.levelUp();
-          this.ui.showToast(`⚒ Forged ${ITEMS[id].name} +${nextLvl}!`);
-          this.flushNotifications();
-          this.render();
-        }
-      });
-    });
-
-    // Tournament controls
-    body.querySelector('[data-enter-tourney]')?.addEventListener('click', (e) => {
-      if (!camp.enterTournament(e.currentTarget.dataset.enterTourney).ok) return;
-      sfx.cardPick();
-      this.playCupRound();
-    });
-    body.querySelector('[data-play-tourney-round]')?.addEventListener('click', () => {
-      sfx.cardPick();
-      this.playCupRound();
-    });
-
-    // Quests / Achievements tabs
-    body.querySelectorAll('[data-log-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.modal.data.tab = btn.dataset.logTab;
-        this.render();
-      });
-    });
-
-    // 3-Slot Save Manager!
-    body.querySelectorAll('[data-save-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = Number(btn.dataset.saveSlot);
-        if (camp.save(slot)) {
-          sfx.buy();
-          this.ui.showToast(`💾 Saved campaign to Slot ${slot}!`);
-          this.render();
-        }
-      });
-    });
-    body.querySelectorAll('[data-load-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = Number(btn.dataset.loadSlot);
-        if (camp.load(slot)) {
-          sfx.select();
-          this.modal = null;
-          this.mode = 'city';
-          this.ui.showToast(`📂 Loaded Save Slot ${slot}!`);
-          this.render();
-        }
-      });
-    });
-    body.querySelectorAll('[data-del-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = Number(btn.dataset.delSlot);
-        camp.deleteSlot(slot);
-        sfx.undo();
-        this.ui.showToast(`Deleted Save Slot ${slot}.`);
-        this.render();
-      });
-    });
+    if (!isSure) return;
+    if (this.game.campaign.deleteSlot(slot)) {
+      sfx.undo();
+      this.ui.showToast(`Deleted save slot ${slot}.`);
+    } else {
+      this.warn(`Slot ${slot} could not be deleted. Allow site data, then try again.`);
+    }
+    this.render();
   }
 }
