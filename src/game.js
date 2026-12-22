@@ -359,7 +359,9 @@ export class SunkenCrownsGame {
   // =========================================================================
   // TURN FLOW
   // =========================================================================
+  /** Hands the turn to the next unit. Controls stay locked (`busy`) until the player really is in charge. */
   async advanceTurn() {
+    this.busy = true;
     if (this.checkBattleOutcome()) return;
     const unit = rules.advanceClock(this.units);
     if (!unit) return;
@@ -378,8 +380,8 @@ export class SunkenCrownsGame {
 
     if (unit.team === 'player') {
       this.playerTurns++;
+      this.busy = false;
       this.setCommandMode('move');
-      this.ui.updateBattleHUD();
     } else {
       this.overlays.clear();
       this.ui.updateBattleHUD();
@@ -388,7 +390,6 @@ export class SunkenCrownsGame {
   }
 
   async runEnemyTurn(enemy) {
-    this.busy = true;
     await this.timeline.wait(0.36);
     const plan = planEnemyTurn({ grid: this.world, units: this.units, unit: enemy });
     if (plan?.path.length > 1) {
@@ -397,9 +398,7 @@ export class SunkenCrownsGame {
     }
     if (plan?.skill) await this.executeSkill(enemy, plan.skill, plan.tx, plan.tz);
     if (this.battleEnded) return;
-    this.busy = true;
     await this.timeline.wait(0.22);
-    this.busy = false;
     this.advanceTurn();
   }
 
@@ -412,6 +411,7 @@ export class SunkenCrownsGame {
     const result = rules.getBattleResult(this.units);
     if (!result) return false;
     this.battleEnded = true;
+    this.busy = false;
     this.overlays.clear();
     this.ui.hideForecast();
     music.play(result);
@@ -574,7 +574,6 @@ export class SunkenCrownsGame {
     }
     unit.moved = true;
     this.focusCameraOnUnit(unit);
-    this.busy = false;
   }
 
   async executeSkill(attacker, skill, gx, gz) {
@@ -597,14 +596,14 @@ export class SunkenCrownsGame {
     attacker.view.setPose('idle');
     if (exp > 0 && attacker.heroId) await this.grantExp(attacker, exp);
 
-    this.busy = false;
     this.ui.updateBattleHUD();
     if (this.checkBattleOutcome()) return;
-    if (attacker.team !== 'player') return;
+    if (attacker.team !== 'player') return; // runEnemyTurn() carries on
     if (attacker.moved) {
       await this.timeline.wait(0.2);
       this.advanceTurn();
     } else {
+      this.busy = false;
       this.setCommandMode('move');
     }
   }
@@ -700,8 +699,12 @@ export class SunkenCrownsGame {
     if (this.commandMode === 'move' && !u.moved && this.reachableMap.has(key)) {
       this.moveSnapshot = { gx: u.gx, gz: u.gz, dir: { ...u.dir } };
       await this.moveUnitAlongPath(u, this.reachableMap.get(key));
-      if (u.acted) this.advanceTurn();
-      else this.setCommandMode('skill', u.basicSkill);
+      if (u.acted) {
+        this.advanceTurn();
+      } else {
+        this.busy = false;
+        this.setCommandMode('skill', u.basicSkill);
+      }
       return;
     }
     if (clicked) {
