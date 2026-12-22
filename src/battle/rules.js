@@ -237,34 +237,52 @@ export function getMoveRange(unit) {
   return unit.statuses.chill > 0 ? Math.min(mov, Math.max(1, mov - CHILL_SLOW)) : mov;
 }
 
-/** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). Allies can be passed, not foes. */
-export function computeReachable(grid, units, unit) {
-  const start = { gx: unit.gx, gz: unit.gz };
-  const paths = new Map([[tileKey(unit.gx, unit.gz), [start]]]);
-  let frontier = [start];
-  for (let step = 0; step < getMoveRange(unit); step++) {
+/**
+ * Every tile a unit could get to in `steps`, as a Map of tile key -> path (start tile included), nearest first.
+ * Its jump limits how far it climbs, foes among `units` bar the way, allies do not. With several `starts`, each
+ * path begins at the nearest one.
+ */
+export function explorePaths(grid, units, unit, { starts, steps = Infinity } = {}) {
+  const foes = units.filter((u) => u.alive && u.team !== unit.team);
+  let frontier = starts || [{ gx: unit.gx, gz: unit.gz }];
+  const paths = new Map(frontier.map((tile) => [tileKey(tile.gx, tile.gz), [tile]]));
+  for (let step = 0; step < steps && frontier.length > 0; step++) {
     const next = [];
     for (const from of frontier) {
-      const fromCell = grid.getCell(from.gx, from.gz);
+      const { h } = grid.getCell(from.gx, from.gz);
       const path = paths.get(tileKey(from.gx, from.gz));
       for (const [dx, dz] of ORTHOGONAL) {
         const to = { gx: from.gx + dx, gz: from.gz + dz };
         const key = tileKey(to.gx, to.gz);
-        if (paths.has(key) || !grid.isWalkable(to.gx, to.gz)) continue;
-        if (Math.abs(grid.getCell(to.gx, to.gz).h - fromCell.h) > unit.stats.jmp) continue;
-        const occupant = getUnitAt(units, to.gx, to.gz);
-        if (occupant && occupant.team !== unit.team) continue;
+        if (paths.has(key) || !grid.isWalkable(to.gx, to.gz) || getUnitAt(foes, to.gx, to.gz)) continue;
+        if (Math.abs(grid.getCell(to.gx, to.gz).h - h) > unit.stats.jmp) continue;
         paths.set(key, [...path, to]);
         next.push(to);
       }
     }
     frontier = next;
   }
-  for (const key of [...paths.keys()]) {
-    const [gx, gz] = parseTileKey(key);
-    if (getUnitAt(units, gx, gz) || (gx === unit.gx && gz === unit.gz)) paths.delete(key);
-  }
   return paths;
+}
+
+/** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). */
+export function computeReachable(grid, units, unit) {
+  const paths = explorePaths(grid, units, unit, { steps: getMoveRange(unit) });
+  paths.delete(tileKey(unit.gx, unit.gz));
+  units.filter((u) => u.alive).forEach((u) => paths.delete(tileKey(u.gx, u.gz)));
+  return paths;
+}
+
+export function getUsableSkills(unit) {
+  return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
+}
+
+/** Whether a skill used from the tile `from` could be aimed at (gx, gz), as far as distance is concerned. */
+export function isInRange(from, skill, gx, gz) {
+  const dx = Math.abs(gx - from.gx);
+  const dz = Math.abs(gz - from.gz);
+  const isAligned = !skill.linePierce || dx === 0 || dz === 0;
+  return isAligned && dx + dz >= skill.minRange && dx + dz <= skill.maxRange;
 }
 
 /** Tiles the skill can be aimed at from the unit's position, as a Set of tile keys. */
@@ -273,39 +291,42 @@ export function computeSkillTiles(grid, unit, skill) {
   if (!skill) return tiles;
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
-      if (!grid.isWalkable(gx, gz)) continue;
-      const distance = Math.abs(gx - unit.gx) + Math.abs(gz - unit.gz);
-      if (distance < skill.minRange || distance > skill.maxRange) continue;
-      if (skill.linePierce && gx !== unit.gx && gz !== unit.gz) continue;
-      tiles.add(tileKey(gx, gz));
+      if (isInRange(unit, skill, gx, gz) && grid.isWalkable(gx, gz)) tiles.add(tileKey(gx, gz));
     }
   }
   return tiles;
 }
 
-/** Every tile the unit could hit on its next turn: moving first, then using any skill it can pay for. */
+/** Every tile the unit could hit on its next turn: moving first, then using any skill it can pay for by then. */
 export function computeThreat(grid, units, unit) {
   const threat = new Set();
-  const stops = [[{ gx: unit.gx, gz: unit.gz }], ...computeReachable(grid, units, unit).values()];
-  const skills = getUsableSkills(unit).filter((skill) => skill.target === 'enemy');
-  for (const path of stops) {
-    const from = { ...unit, ...path[path.length - 1] };
-    for (const skill of skills) computeSkillTiles(grid, from, skill).forEach((key) => threat.add(key));
-  }
+  if (unit.alive) addThreat(grid, units, unit, threat);
   return threat;
 }
 
 /** The danger zone: every tile some unit of the team could hit on its next turn. */
 export function computeTeamThreat(grid, units, team) {
   const threat = new Set();
-  for (const unit of units) {
-    if (unit.alive && unit.team === team) computeThreat(grid, units, unit).forEach((key) => threat.add(key));
-  }
+  units.filter((u) => u.alive && u.team === team).forEach((unit) => addThreat(grid, units, unit, threat));
   return threat;
 }
 
-export function getUsableSkills(unit) {
-  return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
+function addThreat(grid, units, unit, threat) {
+  const stops = [unit, ...Array.from(computeReachable(grid, units, unit).values(), (path) => path.at(-1))];
+  const mp = Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN);
+  const skills = getUsableSkills({ ...unit, mp }).filter((skill) => skill.target === 'enemy');
+  const canAimAt = (skill, gx, gz) =>
+    grid.isWalkable(gx, gz) && stops.some((stop) => isInRange(stop, skill, gx, gz));
+  const canHit = (skill, gx, gz) =>
+    canAimAt(skill, gx, gz) || (skill.aoe && ORTHOGONAL.some(([dx, dz]) => canAimAt(skill, gx + dx, gz + dz)));
+
+  for (let gz = 0; gz < grid.d; gz++) {
+    for (let gx = 0; gx < grid.w; gx++) {
+      const key = tileKey(gx, gz);
+      if (threat.has(key) || !grid.isWalkable(gx, gz)) continue;
+      if (skills.some((skill) => canHit(skill, gx, gz))) threat.add(key);
+    }
+  }
 }
 
 /** Coordinates hit when aiming at a tile. The first entry of an area skill is its centre; the rest take splash. */
