@@ -17,25 +17,35 @@ export function placeOn(world, group, { gx, gz, h, ox = 0, oz = 0 }) {
   return group;
 }
 
-/** Uneven ball of leaves. It keeps the smooth normals of the ball, so only the outline is ragged. */
-function leafBall(radius, seed, detail = 2) {
-  const geometry = new THREE.IcosahedronGeometry(radius, detail);
-  const { position } = geometry.attributes;
+/** Uneven ball of leaves, radius 1. It keeps the smooth normals of the ball, so only the outline is ragged. */
+function leafBall(seed, detail) {
+  const geometry = new THREE.IcosahedronGeometry(1, detail);
+  const { position, normal } = geometry.attributes;
+  normal.copy(position);
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-    const [kx, ky, kz] = [x * 23, y * 29, z * 31].map((value) => Math.round(value / radius));
-    const reach = 0.93 + hash2(kx * 5 + ky * 3 + kz, seed) * 0.17;
+    const key = Math.round(x * 23) * 5 + Math.round(y * 29) * 3 + Math.round(z * 31);
+    const reach = 0.93 + hash2(key, seed) * 0.17;
     position.setXYZ(i, x * reach, y * reach * 0.84, z * reach);
   }
   return geometry;
 }
 
+const leafBalls = new Map();
+
+/** One of a few ready-made balls; they are placed so often that nobody can tell. */
+function getLeafBall(seed, detail) {
+  const key = `${Math.floor(hash2(seed, detail) * 6)}/${detail}`;
+  if (!leafBalls.has(key)) leafBalls.set(key, leafBall(leafBalls.size, detail));
+  return leafBalls.get(key);
+}
+
 /** Bends the normals of a ball at `offset` toward those of the crown around it, so that the crown reads as one. */
-function roundOff(ball, [ox, oy, oz], radius) {
+function roundOff(ball, [ox, oy, oz]) {
   const { position, normal } = ball.attributes;
   const [own, whole] = [new THREE.Vector3(), new THREE.Vector3()];
   for (let i = 0; i < normal.count; i++) {
-    own.fromBufferAttribute(position, i).divideScalar(radius);
+    own.fromBufferAttribute(normal, i);
     whole.fromBufferAttribute(position, i).add({ x: ox, y: oy, z: oz }).normalize();
     own.lerp(whole, 0.55).normalize();
     normal.setXYZ(i, own.x, own.y, own.z);
@@ -86,10 +96,10 @@ export function buildOak({ world, kit, theme, solid }, spec, index) {
   }
 
   const addLeaves = (x, y, z, radius, light, detail) => {
-    const ball = leafBall(radius * s, seed + x * 10, detail);
-    roundOff(ball, [x * s, (y - 0.8) * s, z * s], radius * s);
+    const ball = getLeafBall(seed + x * 10, detail).clone();
+    roundOff(ball, [x / radius, (y - 0.8) / radius, z / radius]);
     shadeVertices(ball, (px, py, pz, ny) => leafColor(colors, light + ny * 0.3));
-    add(ball, kit.leaves, [x * s, y * s, z * s]);
+    add(ball, kit.leaves, [x * s, y * s, z * s]).scale.setScalar(radius * s);
   };
   OAK_CROWN.forEach(([x, y, z, radius, light]) => addLeaves(x, y, z, radius, light, 2));
   // Small tufts break the round outline of the crown.
@@ -194,17 +204,30 @@ function tuft(kit, [light, dark], seed) {
   return group;
 }
 
+const ivyLeaves = new WeakMap();
+
+/** Two small clumps of leaves in the colours of a theme, shared by all its vines. */
+function getIvyLeaves(theme) {
+  if (!ivyLeaves.has(theme)) {
+    const colors = palette(theme.oak);
+    const shade = (x, y, z, ny) => leafColor(colors, 0.35 + ny * 0.3);
+    ivyLeaves.set(theme, [3, 8].map((seed) => shadeVertices(leafBall(seed, 0), shade)));
+  }
+  return ivyLeaves.get(theme);
+}
+
 /** Ivy that spills over the top of old stonework. */
 export function ivy(kit, theme, seed, length) {
   const group = new THREE.Group();
   group.userData.sway = { amount: 0.004, phase: seed };
-  const colors = palette(theme.oak);
+  const add = modeller(group);
+  const leaves = getIvyLeaves(theme);
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
-    const ball = leafBall(0.05 + hash2(i, seed) * 0.05, seed + i, 1);
-    shadeVertices(ball, (x, y, z, ny) => leafColor(colors, 0.35 - t * 0.25 + ny * 0.3));
     const [x, z] = [(hash2(i, seed + 1) - 0.5) * 0.12, (hash2(i, seed + 2) - 0.5) * 0.2 * (1 - t * 0.6)];
-    group.add(part(ball.translate(x, -t * length, z), kit.leaves));
+    const look = { turn: [0, i * 2.4, 0], tint: glowing(0xffffff, 1.05 - t * 0.35) };
+    const clump = add(leaves[i % leaves.length], kit.leaves, [x, -t * length, z], look);
+    clump.scale.setScalar(0.05 + hash2(i, seed) * 0.05);
   }
   return group;
 }
