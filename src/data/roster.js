@@ -69,6 +69,8 @@ export const SKILLS = {
     ignoreLowGround: true,
     inflict: 'marked',
     vfx: 'hawk',
+    cutinQuote: 'Haribon—take the sky!',
+    cutinColor: '#49e3d4',
     desc: 'Haribon swoops over walls & height to strike and MARK target (+25% next hit).',
   },
   gale_kampilan: {
@@ -84,6 +86,8 @@ export const SKILLS = {
     ignoreLowGround: true,
     selfBuff: 'aegis',
     vfx: 'wind_slash',
+    cutinQuote: 'Feel the highland gale!',
+    cutinColor: '#ffe066',
     desc: 'Whirlwind upward blade arc ignoring elevation penalty and granting Aegis.',
   },
 
@@ -100,6 +104,8 @@ export const SKILLS = {
     aoe: false,
     bonusCrit: 25,
     vfx: 'gunblade',
+    cutinQuote: 'Hammer back—Trigger Draw!',
+    cutinColor: '#ff7a48',
     desc: 'Point-blank gun-saber burst with +25% Crit chance.',
   },
   concussion_shot: {
@@ -114,6 +120,8 @@ export const SKILLS = {
     aoe: false,
     knockback: true,
     vfx: 'gunblade',
+    cutinQuote: 'Hope you know how to fly!',
+    cutinColor: '#ff9648',
     desc: 'Fires an explosive flintlock charge that knocks the target back 1 tile.',
   },
 
@@ -130,6 +138,8 @@ export const SKILLS = {
     aoe: false,
     allySplashHeal: 14,
     vfx: 'holy_slash',
+    cutinQuote: 'By the Golden Rose—fall!',
+    cutinColor: '#78e8a8',
     desc: 'Resolute longsword cleave that heals adjacent allies (+14 HP).',
   },
   rose_aegis: {
@@ -144,6 +154,8 @@ export const SKILLS = {
     aoe: true,
     grantBuff: 'aegis',
     vfx: 'sanctuary',
+    cutinQuote: 'None fall beneath my shield!',
+    cutinColor: '#ffe278',
     desc: 'Raises Golden Rose wards on allies in a cross, restoring HP & granting Aegis (-25% DMG).',
   },
 
@@ -161,6 +173,8 @@ export const SKILLS = {
     ignoreLowGround: true,
     pierceDef: 0.35,
     vfx: 'dragoon_jump',
+    cutinQuote: 'From above the storm!',
+    cutinColor: '#66c8ff',
     desc: 'Soars skyward and plunges down with armor-piercing dragoon force.',
   },
   dragon_sweep: {
@@ -175,6 +189,8 @@ export const SKILLS = {
     aoe: false,
     linePierce: true,
     vfx: 'slash',
+    cutinQuote: 'Piercing straight through!',
+    cutinColor: '#82d8ff',
     desc: 'Lances straight through up to 2 tiles in a line, skewering foes behind cover.',
   },
 
@@ -192,6 +208,8 @@ export const SKILLS = {
     ignoreLowGround: true,
     inflict: 'burn',
     vfx: 'flare',
+    cutinQuote: 'Watch the heavens burn!',
+    cutinColor: '#ff5238',
     desc: 'Calls an ember rune circle across a cross AoE, scorching foes with Burn.',
   },
   frost_bind: {
@@ -207,6 +225,8 @@ export const SKILLS = {
     ignoreLowGround: true,
     delayCt: 35,
     vfx: 'frost',
+    cutinQuote: 'Frozen in the ash!',
+    cutinColor: '#6ef4ff',
     desc: 'Long-range glacial curse that delays the target’s next turn on the timeline.',
   },
 
@@ -223,6 +243,8 @@ export const SKILLS = {
     aoe: true,
     cleanse: true,
     vfx: 'sanctuary',
+    cutinQuote: 'Lantern of dawn—mend them!',
+    cutinColor: '#7cf2ba',
     desc: 'Bathes allies in golden lantern light across a cross AoE, healing & cleansing status.',
   },
   hallowed_ray: {
@@ -237,7 +259,45 @@ export const SKILLS = {
     aoe: false,
     ignoreLowGround: true,
     vfx: 'holy_ray',
+    cutinQuote: 'Light of Sanctuary—smite!',
+    cutinColor: '#ffe88c',
     desc: 'Calls down a focused column of sanctuary light to smite an enemy.',
+  },
+
+  // === VAAN (Secret Sky-Pirate of Rabanastre) ===
+  pilfer_strike: {
+    id: 'pilfer_strike',
+    name: 'Pilfer Strike',
+    mpCost: 8,
+    minRange: 1,
+    maxRange: 1,
+    power: 1.24,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: false,
+    inflict: 'marked',
+    stealGold: 25,
+    vfx: 'wind_slash',
+    cutinQuote: 'Too slow—I’ll take that!',
+    cutinColor: '#ffe066',
+    desc: 'Blinding sky-pirate slash that MARKS the target (+25% next hit) and pilfers +25 Gold!',
+  },
+  red_spiral: {
+    id: 'red_spiral',
+    name: 'Red Spiral',
+    mpCost: 14,
+    minRange: 1,
+    maxRange: 2,
+    power: 1.44,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: true,
+    ignoreLowGround: true,
+    inflict: 'burn',
+    vfx: 'red_spiral',
+    cutinQuote: 'Quickening—RED SPIRAL!!',
+    cutinColor: '#ff4838',
+    desc: 'Vaan’s iconic Quickening! Unleashes a blazing crimson cyclone across a cross AoE, scorching all foes.',
   },
 
   // === BOSS / ENEMY SPECIALS ===
@@ -253,6 +313,8 @@ export const SKILLS = {
     aoe: false,
     knockback: true,
     vfx: 'solar_slash',
+    cutinQuote: 'Kneel before the Sun Crown!',
+    cutinColor: '#ffd454',
     desc: 'Alaric’s golden wave cleave that blasts heroes backward 1 tile.',
   },
   imperial_flare: {
@@ -404,9 +466,32 @@ export const HERO_DEFS = {
     defaultEquip: { weapon: 'charred_ruby_staff', armor: 'constellation_mantle', accessory: null },
     barks: ['Let the embers answer.', 'Ash to ash.', 'Step back—this burns.'],
   },
+  vaan: {
+    id: 'vaan',
+    name: 'Vaan',
+    title: 'Sky-Pirate of Rabanastre · Secret Ally',
+    role: 'Sky-Pirate',
+    spriteKey: 'vaan',
+    isSecretHero: true,
+    unlockChapter: 4,
+    bio: 'A spirited young sky-pirate who drifted through an Aether rift from distant Rabanastre in search of airships and treasure. Blindingly fast with MOV 5, pilfering Gold on every strike and unleashing his iconic Red Spiral Quickening.',
+    passive: {
+      id: 'sky_pirate_fortune',
+      name: 'Sky-Pirate’s Fortune',
+      desc: '+12% CRIT chance; every attack pilfers +15 Gold (+35 Gold on KO) straight to your purse!',
+    },
+    baseStats: { maxHp: 78, maxMp: 30, atk: 22, mag: 13, def: 9, res: 10, spd: 15, mov: 5, jmp: 2, crit: 18 },
+    growth: { maxHp: 9, maxMp: 3, atk: 3, mag: 2, def: 1, res: 1, spd: 1 },
+    basicSkill: 'basic_melee',
+    skills: ['pilfer_strike', 'red_spiral'],
+    weaponTypes: ['sword', 'blade'],
+    armorTypes: ['cloth', 'leather', 'mail'],
+    defaultEquip: { weapon: 'mythril_blade', armor: 'rabanastre_vest', accessory: null },
+    barks: ['Sky-pirate coming through!', 'I’ll take that!', 'Watch this—Red Spiral!'],
+  },
 };
 
-export const HERO_ORDER = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+export const HERO_ORDER = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'vaan'];
 
 export const ENEMY_ARCHETYPES = {
   crimson_lancer: {

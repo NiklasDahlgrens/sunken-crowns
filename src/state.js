@@ -185,7 +185,7 @@ export class CampaignState {
       this.currentChapterId = data.currentChapterId || 1;
       this.heroes = {};
       for (const id of HERO_ORDER) {
-        const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
+        const startLvl = id === 'corvus' || id === 'vaan' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
         this.heroes[id] = data.heroes?.[id] || createFreshHeroProgress(id, startLvl);
       }
       this.inventory = Array.isArray(data.inventory) ? data.inventory : [];
@@ -260,7 +260,7 @@ export class CampaignState {
     this.currentChapterId = 1;
     this.heroes = {};
     for (const id of HERO_ORDER) {
-      const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
+      const startLvl = id === 'corvus' || id === 'vaan' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
       this.heroes[id] = createFreshHeroProgress(id, startLvl);
     }
     this.inventory = [];

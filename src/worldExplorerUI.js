@@ -16,7 +16,7 @@ import {
   TRIAD_TOURNAMENTS,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
-import { HERO_DEFS } from './data/roster.js';
+import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
@@ -498,7 +498,15 @@ export class WorldExplorerUI {
     const ch = spot.challengerId ? TRIAD_CHALLENGERS.find((c) => c.id === spot.challengerId) : null;
     const duelUnlocked = ch && (!spot.challengerRequires || spot.challengerRequires(camp));
     const beaten = ch && camp.triad.beatenChallengers.includes(ch.id);
-    const canRecruit = spot.recruitHeroId && !camp.unlockedHeroes.includes(spot.recruitHeroId);
+    const canRecruit =
+      spot.recruitHeroId &&
+      !camp.unlockedHeroes.includes(spot.recruitHeroId) &&
+      (!spot.recruitRequires || spot.recruitRequires(camp));
+    const recruitLocked =
+      spot.recruitHeroId &&
+      !camp.unlockedHeroes.includes(spot.recruitHeroId) &&
+      spot.recruitRequires &&
+      !spot.recruitRequires(camp);
     const quest = spot.questId ? QUESTS[spot.questId] : null;
     const canAcceptQuest =
       quest && !camp.world.activeQuests.includes(quest.id) && !camp.world.completedQuests.includes(quest.id);
@@ -544,6 +552,8 @@ export class WorldExplorerUI {
         ${
           canRecruit
             ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId]?.name)} to Company</button>`
+            : recruitLocked
+            ? `<button class="btn-ghost" disabled>🔒 ${esc(spot.recruitLockText || 'Complete challenge to recruit')}</button>`
             : ''
         }
         ${
@@ -658,7 +668,7 @@ export class WorldExplorerUI {
             const typeMeta = getItemTypeMeta(it);
             const advice = camp.getItemUpgradeAdvice(id);
             const whoNames =
-              advice.allEligible.length === 6
+              advice.allEligible.length === HERO_ORDER.length
                 ? 'All Heroes'
                 : advice.allEligible.map((hid) => HERO_DEFS[hid]?.name).join(', ');
             const bestUpg = advice.upgradedFor[0];

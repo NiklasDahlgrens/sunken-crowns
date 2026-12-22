@@ -735,7 +735,11 @@ export class CityWalkEngine {
 
   getNpcTag(sp) {
     const camp = this.game.campaign;
-    if (sp.recruitHeroId && !camp.unlockedHeroes.includes(sp.recruitHeroId)) {
+    if (
+      sp.recruitHeroId &&
+      !camp.unlockedHeroes.includes(sp.recruitHeroId) &&
+      (!sp.recruitRequires || sp.recruitRequires(camp))
+    ) {
       return { text: '! JOIN', bg: '#ffe066', fg: '#1f140a' };
     }
     if (

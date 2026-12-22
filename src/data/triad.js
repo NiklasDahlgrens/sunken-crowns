@@ -429,6 +429,19 @@ export const TRIAD_CARDS = {
     modElixir: 'might_tonic',
     flavor: 'Legendary founder of Banaue Aerie—claimed in the Mythic Trial of Mist-Hollow.',
   },
+  vaan_card: {
+    id: 'vaan_card',
+    name: 'Vaan (Sky-Pirate)',
+    level: 5,
+    element: 'fire',
+    ranks: [9, 8, 9, 8],
+    artType: 'portrait',
+    spriteKey: 'vaan',
+    price: 820,
+    modGold: 320,
+    modElixir: 'swift_tonic',
+    flavor: 'Hidden Sky-Pirate from Rabanastre—wins over Port Solis with speed and Red Spiral!',
+  },
 };
 
 export const TRIAD_CARD_ORDER = Object.keys(TRIAD_CARDS);
@@ -728,6 +741,25 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 55,
     firstWinShards: 2,
     firstWinItem: null,
+  },
+  {
+    id: 'vaan_sky_pirate',
+    cityId: 'port_solis',
+    name: 'Vaan',
+    title: 'Rabanastre Sky-Pirate',
+    spriteKey: 'vaan',
+    difficulty: 3,
+    rules: { same: true, plus: true, elemental: true },
+    rulesLabel: 'Secret Pier · Same · Plus · Elemental',
+    quote: '“Looking for a real sky-pirate? Beat my Ivalice deck under full Port Solis rules and I’ll sign onto your crew!”',
+    winQuote: '“Whoa—now THAT was a combo! Alright, Tala, count me in. Point me at the biggest airship you’ve got!”',
+    loseQuote: '“Haha, gotta be quicker than that! Watch the Elemental tiles and run it back anytime!”',
+    deck: ['vaan_card', 'corsair_flagship', 'smuggler_compass', 'solis_skiff', 'haribon'],
+    firstWinGold: 340,
+    repeatWinGold: 110,
+    firstWinRep: 85,
+    firstWinShards: 3,
+    firstWinItem: 'mythril_blade',
   },
 
   // --- WEEPING WATCHTOWER ---

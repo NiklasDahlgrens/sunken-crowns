@@ -93,6 +93,20 @@ class SoundFX {
     this.tone(440, 0.12, 'sine', 0.06, 392);
     this.tone(392, 0.18, 'sine', 0.06, 349, 0.1);
   }
+  cutin(isBoss = false) {
+    // Crisp Fire Emblem metallic blade "SHING!" + dramatic rising hero/boss chord
+    this.tone(isBoss ? 740 : 980, 0.11, 'sawtooth', 0.055, isBoss ? 1480 : 1960, 0);
+    this.tone(isBoss ? 1480 : 1860, 0.22, 'triangle', 0.06, isBoss ? 1120 : 2480, 0.04);
+    const chord = isBoss ? [220, 261.6, 329.6, 440] : [293.7, 440, 587.3, 880];
+    chord.forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.05, f * 1.02, 0.03 + i * 0.025));
+  }
+  redSpiral() {
+    // Iconic FFXII Red Spiral Quickening ascending flame cyclone + impact roar!
+    [220, 293.7, 370, 440, 587.3, 740, 880].forEach((f, i) => {
+      this.tone(f, 0.16, 'sawtooth', 0.048, f * 1.18, i * 0.038);
+    });
+    this.tone(140, 0.28, 'square', 0.075, 58, 0.24);
+  }
 }
 
 export const sfx = new SoundFX();

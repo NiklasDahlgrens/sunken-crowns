@@ -416,6 +416,9 @@ export async function loadAllSpriteBanks() {
     { key: 'elowen', x0: 0.34, x1: 0.66, defaultFacing: 'right' },
     { key: 'alaric', x0: 0.66, x1: 1.0, defaultFacing: 'left' },
   ];
+  const sheetVaanSpecs = [
+    { key: 'vaan', x0: 0.25, x1: 0.75, defaultFacing: 'right' },
+  ];
   // Imperial Vanguard + Crimson Marksman + Synod Pyromancer from studio-illustrated hybrid sheet!
   const enemyHybridSpecs = [
     { key: 'soldier', x0: 0.71, x1: 1.0, defaultFacing: 'left', excludeFn: (nx, ny) => nx < 0.755 && ny > 0.52 },
@@ -437,17 +440,21 @@ export async function loadAllSpriteBanks() {
     pCorvus,
     pElowen,
     pAlaric,
+    pVaan,
     // Hybrid mode: crisp 68px HD-2D pixel-quantized official cast
     hybA,
     hybB,
+    hybVaan,
     hybSold,
     // Overlord mode: smooth high-res 256px living-painting official cast
     uoA,
     uoB,
+    uoVaan,
     uoSold,
     // Classic HD-2D mode: chunkier 56px retro pixel official cast
     pxA,
     pxB,
+    pxVaan,
     pxSold,
   ] = await Promise.all([
     loadCroppedPortrait('./assets/art_tala.jpg', 0.57, 0.02, 0.94, 0.54),
@@ -457,14 +464,18 @@ export async function loadAllSpriteBanks() {
     loadCroppedPortrait('./assets/art_corvus_elowen.jpg', 0.19, 0.02, 0.39, 0.36),
     loadCroppedPortrait('./assets/art_corvus_elowen.jpg', 0.61, 0.08, 0.79, 0.40),
     loadCroppedPortrait('./assets/art_alaric.jpg', 0.58, 0.01, 0.89, 0.54),
+    loadCroppedPortrait('./assets/art_vaan.jpg', 0.58, 0.03, 0.87, 0.54),
     extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true, pixelizeTo: 68 }),
     extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true, pixelizeTo: 68 }),
+    extractSheetEntries('./assets/party_sprite_vaan.jpg', sheetVaanSpecs, { targetSize: 256, smooth: true, pixelizeTo: 68 }),
     extractSheetEntries('./assets/spritesheet_hybrid.jpg', enemyHybridSpecs, { targetSize: 256, smooth: true, pixelizeTo: 62 }),
     extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true }),
     extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true }),
+    extractSheetEntries('./assets/party_sprite_vaan.jpg', sheetVaanSpecs, { targetSize: 256, smooth: true }),
     extractSheetEntries('./assets/spritesheet_hybrid.jpg', enemyHybridSpecs, { targetSize: 256, smooth: true }),
     extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true, pixelizeTo: 54 }),
     extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true, pixelizeTo: 54 }),
+    extractSheetEntries('./assets/party_sprite_vaan.jpg', sheetVaanSpecs, { targetSize: 256, smooth: true, pixelizeTo: 54 }),
     extractSheetEntries('./assets/spritesheet.jpg', enemyPixelSpecs, { targetSize: 128, smooth: false }),
   ]);
 
@@ -476,10 +487,11 @@ export async function loadAllSpriteBanks() {
     corvus: pCorvus,
     elowen: pElowen,
     alaric: pAlaric,
+    vaan: pVaan,
   };
 
-  function assemble(a, b, sold) {
-    const merged = { ...a, ...b, ...sold };
+  function assemble(a, b, v, sold) {
+    const merged = { ...a, ...b, ...v, ...sold };
     for (const [k, url] of Object.entries(portraits)) {
       if (merged[k]) merged[k].portraitUrl = url;
     }
@@ -487,8 +499,8 @@ export async function loadAllSpriteBanks() {
   }
 
   return {
-    hybrid: assemble(hybA, hybB, hybSold),
-    uo: assemble(uoA, uoB, uoSold),
-    pixel: assemble(pxA, pxB, pxSold),
+    hybrid: assemble(hybA, hybB, hybVaan, hybSold),
+    uo: assemble(uoA, uoB, uoVaan, uoSold),
+    pixel: assemble(pxA, pxB, pxVaan, pxSold),
   };
 }

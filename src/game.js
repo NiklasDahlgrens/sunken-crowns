@@ -50,6 +50,8 @@ function makeSkyTexture(topHex, midHex, botHex, cloudRgba) {
   return tex;
 }
 
+const CUTIN_SPRITE_KEYS = new Set(['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric']);
+
 const LIGHTING_PRESETS = {
   storybook: {
     skyStops: ['#477eb8', '#9ec9e8', '#f5e8cc', 'rgba(255, 248, 232, 0.82)'],
@@ -261,21 +263,23 @@ export class SunkenCrownsGame {
     this.applyArtMode(this.styleConfig.artMode, true);
     const params = new URLSearchParams(window.location.search);
     const preview = params.get('preview');
-    if (preview === 'ch2' || preview === 'ch3' || preview === 'bounty1' || preview === 'trial') {
+    if (preview === 'ch2' || preview === 'ch3' || preview === 'bounty1' || preview === 'trial' || preview === 'vaan') {
       this.campaign.reset(false);
       this.campaign.completedChapters = preview === 'trial' ? [1, 2, 3] : preview === 'ch3' ? [1, 2] : [1];
       this.campaign.unlockedHeroes =
         preview === 'ch2'
           ? ['tala', 'kaelen', 'astrid', 'lucian', 'elowen']
+          : preview === 'vaan' || preview === 'trial'
+          ? ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'vaan']
           : ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
       this.campaign.seenRecruitChapters = [1, 2, 3, 4, 5, 6];
       if (preview === 'trial') {
         Object.values(this.campaign.heroes).forEach((h) => (h.level = 5));
         this.campaign.world.keyItems = ['mist_hollow_chart'];
-      } else if (preview === 'bounty1') {
-        Object.values(this.campaign.heroes).forEach((h) => (h.level = 3));
+      } else if (preview === 'bounty1' || preview === 'vaan') {
+        Object.values(this.campaign.heroes).forEach((h) => (h.level = 4));
       }
-      const chId = preview === 'trial' ? 6 : preview === 'bounty1' ? 4 : preview === 'ch3' ? 3 : 2;
+      const chId = preview === 'trial' ? 6 : preview === 'bounty1' || preview === 'vaan' ? 4 : preview === 'ch3' ? 3 : 2;
       this.startChapter(chId);
     } else if (preview === 'world_solis') {
       this.campaign.reset(false);
@@ -284,7 +288,7 @@ export class SunkenCrownsGame {
       this.campaign.world.reputation = 120;
       this.campaign.world.cardModUnlocked = true;
       this.campaign.unlockedHeroes = ['tala', 'kaelen', 'astrid'];
-      this.campaign.completedChapters = [1];
+      this.campaign.completedChapters = [1, 4];
       this.campaign.world.currentCityId = 'port_solis';
       this.openCamp();
     } else if (preview === 'world_mist') {
@@ -1025,6 +1029,15 @@ export class SunkenCrownsGame {
       tags.push('🛡 ROSE BULWARK -15%');
     }
 
+    // 5. Vaan — Sky-Pirate's Fortune (+12% CRIT + Gold pilfer on hit/KO!)
+    if (attacker.passive?.id === 'sky_pirate_fortune') {
+      critChance += 12;
+      tags.push('✦ SKY-PIRATE +12% CRIT');
+    }
+    if (skill.stealGold) {
+      tags.push(`🪙 PILFER +${skill.stealGold}G`);
+    }
+
     // Flanking / Backstab facing bonus (physical & melee/close-range attacks!)
     if (!isMagic && !skill.aoe) {
       const toAtkX = attacker.gx - target.gx;
@@ -1332,7 +1345,6 @@ export class SunkenCrownsGame {
 
     attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
     attacker.animState = 'action';
-    this.spawnBattleBark(attacker);
 
     const atkCell = this.world.getCell(attacker.gx, attacker.gz);
     const tgtCell = this.world.getCell(targetGx, targetGz);
@@ -1341,8 +1353,37 @@ export class SunkenCrownsGame {
     const tgtPos = this.world.gridToWorld(targetGx, targetGz, tgtCell.h);
     if (tgtCell.stair) tgtPos.y += 0.2;
 
+    // Dramatic Fire Emblem-Inspired Special Ability Cut-In Banner + Camera Zoom Punch!
+    const prevZoom = this.targetZoom;
+    if (skill.mpCost > 0 && CUTIN_SPRITE_KEYS.has(attacker.spriteKey)) {
+      this.focusCameraOnUnit(attacker);
+      this.targetZoom = Math.min(1.42, prevZoom + 0.16);
+      await this.ui.playSkillCutIn({
+        spriteKey: attacker.spriteKey,
+        unitName: attacker.name,
+        skillName: skill.name,
+        quote: skill.cutinQuote || (attacker.barks?.[0] || ''),
+        accent: skill.cutinColor || (attacker.team === 'enemy' ? '#ff6257' : '#ffe066'),
+        isEnemy: attacker.team === 'enemy',
+        speedMult: this.speedMult,
+      });
+      if (this.battleSessionId !== session) {
+        this.targetZoom = prevZoom;
+        return;
+      }
+      // Shift camera toward impact area for maximum cinematic punch!
+      this.targetFocus.set(
+        THREE.MathUtils.clamp(tgtPos.x * 0.35, -2.0, 2.0),
+        0.95 + Math.max(0, (tgtPos.y - 0.8) * 0.25),
+        THREE.MathUtils.clamp(tgtPos.z * 0.35, -1.6, 1.6)
+      );
+    } else {
+      this.spawnBattleBark(attacker);
+    }
+
     // Signature VFX choreography per skill
     await this.playSkillVFX(attacker, skill, startPos, tgtPos);
+    this.targetZoom = prevZoom;
     if (this.battleSessionId !== session) return;
 
     const coords = this.getSkillAffectedCoords(attacker, skill, targetGx, targetGz);
@@ -1459,6 +1500,26 @@ export class SunkenCrownsGame {
 
       damaged.push(uHere);
       expEarned += uHere.hp <= 0 ? 48 : 24;
+
+      // Vaan Passive (Sky-Pirate's Fortune) + Pilfer Strike Gold Theft!
+      if (attacker.team === 'player') {
+        let stolen = 0;
+        if (attacker.passive?.id === 'sky_pirate_fortune') {
+          stolen += uHere.hp <= 0 ? 35 : 15;
+        }
+        if (skill.stealGold) stolen += skill.stealGold;
+        if (stolen > 0) {
+          this.campaign.gold += stolen;
+          this.campaign.save();
+          sfx.buy();
+          this.spawnFloatingText(
+            uHere.group.position.clone().add(new THREE.Vector3(0, 1.85, 0)),
+            `+${stolen} G`,
+            '🪙 PILFERED!',
+            'levelup'
+          );
+        }
+      }
     }
 
     await this.sleep(240);
@@ -1521,7 +1582,24 @@ export class SunkenCrownsGame {
 
   async playSkillVFX(attacker, skill, startPos, tgtPos) {
     const vfx = skill.vfx;
-    if (vfx === 'flare' || vfx === 'frost') {
+    if (vfx === 'red_spiral') {
+      sfx.redSpiral();
+      this.flashSpellLight(startPos, 0xff5a38, 5.2);
+      const runeDone = this.spawnGroundRune(tgtPos, this.textures.fireRuneTex);
+      const vortexDone = this.spawnRedSpiralVortex(tgtPos);
+      await this.sleep(190);
+      this.flashSpellLight(tgtPos, 0xff4228, 8.2);
+      this.triggerShake(0.2, 0.28);
+      this.spawnShockwaveRing(tgtPos, 0xff4838, 2.5);
+      this.spawnShockwaveRing(tgtPos, 0xffe478, 1.9);
+      this.spawnPixelBurst(
+        tgtPos.clone().add(new THREE.Vector3(0, 0.85, 0)),
+        [0xff3b2e, 0xff8838, 0xffe478, 0xffffff],
+        34,
+        1.25
+      );
+      await Promise.all([runeDone, vortexDone]);
+    } else if (vfx === 'flare' || vfx === 'frost') {
       sfx.spell();
       const isFire = vfx === 'flare';
       this.flashSpellLight(startPos, isFire ? 0xff6b3d : 0x6ef8ff, 4.4);
@@ -1724,6 +1802,61 @@ export class SunkenCrownsGame {
       }
     };
     requestAnimationFrame(anim);
+  }
+
+  // Vaan's signature FFXII Quickening: rising 3D helical crimson-and-gold cyclone!
+  spawnRedSpiralVortex(pos) {
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    const colors = [0xff3224, 0xff6e32, 0xffcc48, 0xfff5c4];
+    const shards = [];
+    for (let i = 0; i < 34; i++) {
+      const sz = 0.08 + (i % 4) * 0.032;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(sz, sz * 1.4, sz),
+        new THREE.MeshBasicMaterial({
+          color: colors[i % colors.length],
+          toneMapped: false,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      group.add(m);
+      shards.push({
+        mesh: m,
+        baseAngle: (i / 34) * Math.PI * 6,
+        yOff: (i / 34) * 2.2,
+        rad: 0.35 + (i / 34) * 0.85,
+      });
+    }
+    this.vfxGroup.add(group);
+    const start = performance.now();
+    const dur = this.scaledMs(520);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        for (const s of shards) {
+          const a = s.baseAngle + t * Math.PI * 4.5;
+          const r = s.rad * (0.65 + t * 0.65);
+          s.mesh.position.set(Math.cos(a) * r, 0.1 + s.yOff * (0.4 + t * 0.95), Math.sin(a) * r);
+          s.mesh.rotation.y = -a;
+          s.mesh.rotation.z = t * 6;
+          s.mesh.material.opacity = t < 0.7 ? 0.95 : (1 - t) / 0.3;
+        }
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          shards.forEach((s) => {
+            s.mesh.geometry.dispose();
+            s.mesh.material.dispose();
+          });
+          this.vfxGroup.remove(group);
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
   }
 
   // =========================================================================

@@ -142,7 +142,56 @@ export class GameUI {
     this.elResultModal = document.getElementById('result-modal');
     this.elResultBox = document.getElementById('result-box');
 
+    this.elCutinStage = document.getElementById('cutin-stage');
+    this.elCutinArt = document.getElementById('cutin-art');
+    this.elCutinKicker = document.getElementById('cutin-kicker');
+    this.elCutinSkillName = document.getElementById('cutin-skill-name');
+    this.elCutinQuote = document.getElementById('cutin-quote');
+    this.cutinResolve = null;
+
     this.elToast = document.getElementById('toast');
+    this.preloadCutIns();
+  }
+
+  preloadCutIns() {
+    const keys = ['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric'];
+    keys.forEach((k) => {
+      const img = new Image();
+      img.src = `./assets/cutin_${k}.jpg`;
+    });
+  }
+
+  playSkillCutIn({ spriteKey, unitName, skillName, quote = '', accent = '#ffe066', isEnemy = false, speedMult = 1 }) {
+    if (!this.elCutinStage || !this.elCutinArt) return Promise.resolve();
+    const imgUrl = `./assets/cutin_${spriteKey}.jpg`;
+    this.elCutinArt.src = imgUrl;
+    this.elCutinStage.style.setProperty('--cutin-accent', accent || '#ffe066');
+    this.elCutinKicker.textContent = `${isEnemy ? 'SOVEREIGN ART' : 'COMBAT ART'} · ${unitName.toUpperCase()}`;
+    this.elCutinSkillName.textContent = skillName.toUpperCase();
+    this.elCutinQuote.textContent = quote ? `“${quote}”` : '';
+
+    this.elCutinStage.classList.remove('show', 'enemy');
+    void this.elCutinStage.offsetWidth;
+    if (isEnemy) this.elCutinStage.classList.add('enemy');
+    this.elCutinStage.classList.add('show');
+    sfx.cutin(isEnemy);
+
+    const dur = speedMult > 1 ? 560 : 940;
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.elCutinStage.removeEventListener('pointerdown', finish);
+        this.elCutinStage.classList.remove('show', 'enemy');
+        this.cutinResolve = null;
+        resolve();
+      };
+      this.cutinResolve = finish;
+      this.elCutinStage.addEventListener('pointerdown', finish, { once: true });
+      const timer = setTimeout(finish, dur);
+    });
   }
 
   getPortraitUrl(spriteKey) {
@@ -486,8 +535,14 @@ export class GameUI {
           <div class="roster-card locked">
             <div class="roster-avatar locked-avatar">?</div>
             <div class="roster-info">
-              <div class="roster-name">Unrecruited Ally</div>
-              <div class="roster-sub">${hid === 'kaelen' ? 'Meet in Banaue Aerie' : `Joins in Chapter ${h.unlockChapter}`}</div>
+              <div class="roster-name">${h.isSecretHero ? 'Secret Sky-Pirate' : 'Unrecruited Ally'}</div>
+              <div class="roster-sub">${
+                h.isSecretHero
+                  ? 'Hidden Encounter · Port Solis'
+                  : hid === 'kaelen'
+                  ? 'Meet in Banaue Aerie'
+                  : `Joins in Chapter ${h.unlockChapter}`
+              }</div>
             </div>
           </div>
         `;
