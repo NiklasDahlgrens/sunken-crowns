@@ -14,6 +14,7 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  getTournamentRound,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
 import { HERO_DEFS } from './data/roster.js';
@@ -61,7 +62,6 @@ export class WorldExplorerUI {
     this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'deck'
     this.selectedMapCityId = 'banaue_aerie';
     this.modal = null; // { kind: 'npc' | 'shop' | 'secret' | 'quests' | 'saves' | 'pack' | 'tournament', data }
-    this.activeTournament = null; // { tournament, roundIdx }
     this.walkEngine = null;
   }
 
@@ -96,72 +96,52 @@ export class WorldExplorerUI {
     this.render();
   }
 
-  // Start a Triad match from an NPC or Tournament and return cleanly to the City/Tournament when done!
-  launchTriadFromWorld(challengerId, tournamentCtx = null) {
+  /** Opens a Triad match against someone in the city. `cup` is the run in progress when it is a cup round. */
+  launchTriadFromWorld(challengerId, cup = null) {
     this.destroyWalkEngine();
     this.modal = null;
-    this.activeTournament = tournamentCtx;
     this.mode = 'triad_match';
-    this.ui.triad.onMatchExit = (outcome) => {
-      if (this.activeTournament) {
-        this.handleTournamentMatchEnd(outcome);
-      } else {
-        this.mode = 'city';
-        this.flushNotifications();
-        this.render();
-      }
+    this.ui.triad.onMatchExit = ({ cupResult }) => {
+      this.mode = 'city';
+      if (cupResult) this.showCupResult(cupResult);
+      this.flushNotifications();
+      this.render();
     };
     this.render();
     const host = document.getElementById('world-triad-host');
     if (host) {
       this.ui.triad.container = host;
-      this.ui.triad.startMatch(challengerId, tournamentCtx ? tournamentCtx.tournament.rules : null);
+      this.ui.triad.startMatch(challengerId, { cityId: this.game.campaign.world.currentCityId, cup });
     }
   }
 
-  handleTournamentMatchEnd(outcome) {
-    const tCtx = this.activeTournament;
-    if (!tCtx) return;
-    if (outcome === 'win') {
-      tCtx.roundIdx += 1;
-      if (tCtx.roundIdx >= tCtx.tournament.rounds.length) {
-        // CHAMPION!!
-        const prize = this.game.campaign.recordTournamentWin(tCtx.tournament.id);
-        this.activeTournament = null;
-        this.mode = 'city';
-        sfx.victory();
-        this.modal = {
-          kind: 'pack',
-          data: {
-            title: `🏆 ${tCtx.tournament.name} Champion!`,
-            subtitle: `Earned +${tCtx.tournament.prizeGold} G · +${tCtx.tournament.prizeRep} Rep · +${tCtx.tournament.prizeShards} Sky-Shards + Trophy Card & Collector Pack!`,
-            results: [
-              { cardId: tCtx.tournament.prizeCard, isNew: true },
-              ...(prize?.packPulls || []).map((cid) => ({ cardId: cid, isNew: false })),
-            ],
-          },
-        };
-        this.flushNotifications();
-        this.render();
-      } else {
-        // Advance to next bracket round!
-        this.mode = 'city';
-        this.modal = { kind: 'tournament', data: { tournamentId: tCtx.tournament.id } };
-        this.render();
-      }
-    } else if (outcome === 'draw') {
-      // Allow replaying same round on draw
-      this.mode = 'city';
-      this.modal = { kind: 'tournament', data: { tournamentId: tCtx.tournament.id } };
-      this.ui.showToast('Draw! Replay this tournament round.');
-      this.render();
-    } else {
-      // Eliminated cleanly
-      this.activeTournament = null;
-      this.mode = 'city';
+  playCupRound() {
+    const run = this.game.campaign.getTournamentRun();
+    if (run) this.launchTriadFromWorld(getTournamentRound(run.tournament, run.round).challenger, run);
+  }
+
+  showCupResult({ status, tournament, prize }) {
+    if (status === 'eliminated') {
       this.ui.showToast('Eliminated from the tournament! Upgrade your deck and try again.');
-      this.render();
+      return;
     }
+    if (status !== 'champion') {
+      this.modal = { kind: 'tournament', data: { tournamentId: tournament.id } };
+      if (status === 'replay') this.ui.showToast('Draw! Replay this tournament round.');
+      return;
+    }
+    sfx.victory();
+    this.modal = {
+      kind: 'pack',
+      data: {
+        title: `🏆 ${tournament.name} Champion!`,
+        subtitle: `Earned +${tournament.prizeGold} G · +${tournament.prizeRep} Rep · +${tournament.prizeShards} Sky-Shards + Trophy Card & Collector Pack!`,
+        results: [tournament.prizeCard, ...prize.packPulls].map((cardId) => ({
+          cardId,
+          isNew: prize.newCards.includes(cardId),
+        })),
+      },
+    };
   }
 
   // =========================================================================
@@ -803,10 +783,12 @@ export class WorldExplorerUI {
     const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
     if (!t) return '';
     const repOk = camp.world.reputation >= t.minRep;
-    const active = this.activeTournament && this.activeTournament.tournament.id === t.id;
-    const roundIdx = active ? this.activeTournament.roundIdx : 0;
+    const run = camp.getTournamentRun();
+    const active = run?.tournament.id === t.id;
+    const roundIdx = active ? run.round : 0;
+    const opponents = t.rounds.map((_, idx) => getTournamentRound(t, idx).challenger);
 
-    const roundsHtml = t.rounds
+    const roundsHtml = opponents
       .map((cid, idx) => {
         const opp = TRIAD_CHALLENGERS.find((c) => c.id === cid);
         const stateCls = active && idx < roundIdx ? 'done' : active && idx === roundIdx ? 'current' : '';
@@ -838,7 +820,7 @@ export class WorldExplorerUI {
         <div class="res-actions">
           ${
             active
-              ? `<button class="btn-primary" data-play-tourney-round="${t.id}">⚔ Play Round ${roundIdx + 1} vs. ${esc(TRIAD_CHALLENGERS.find((c) => c.id === t.rounds[roundIdx])?.name)}</button>`
+              ? `<button class="btn-primary" data-play-tourney-round="${t.id}">⚔ Play Round ${roundIdx + 1} vs. ${esc(TRIAD_CHALLENGERS.find((c) => c.id === opponents[roundIdx])?.name)}</button>`
               : repOk
               ? `<button class="btn-primary" data-enter-tourney="${t.id}" ${camp.gold >= t.entryFee ? '' : 'disabled'}>🏆 Enter Tournament (🪙 ${t.entryFee} G)</button>`
               : `<button class="btn-ghost" disabled>🔒 Requires ${t.minRep} Reputation (Current: ${camp.world.reputation})</button>`
@@ -1104,7 +1086,7 @@ export class WorldExplorerUI {
     body.querySelector('[data-duel-npc]')?.addEventListener('click', (e) => {
       const chId = e.currentTarget.dataset.duelNpc;
       sfx.cardPick();
-      this.launchTriadFromWorld(chId, null);
+      this.launchTriadFromWorld(chId);
     });
 
     // Shop tabs & purchases
@@ -1185,21 +1167,13 @@ export class WorldExplorerUI {
 
     // Tournament controls
     body.querySelector('[data-enter-tourney]')?.addEventListener('click', (e) => {
-      const tid = e.currentTarget.dataset.enterTourney;
-      const t = TRIAD_TOURNAMENTS.find((x) => x.id === tid);
-      if (!t || camp.gold < t.entryFee) return;
-      camp.gold -= t.entryFee;
-      camp.save();
+      if (!camp.enterTournament(e.currentTarget.dataset.enterTourney).ok) return;
       sfx.cardPick();
-      const ctx = { tournament: t, roundIdx: 0 };
-      this.launchTriadFromWorld(t.rounds[0], ctx);
+      this.playCupRound();
     });
     body.querySelector('[data-play-tourney-round]')?.addEventListener('click', () => {
-      if (!this.activeTournament) return;
-      const t = this.activeTournament.tournament;
-      const oppId = t.rounds[this.activeTournament.roundIdx];
       sfx.cardPick();
-      this.launchTriadFromWorld(oppId, this.activeTournament);
+      this.playCupRound();
     });
 
     // Quests / Achievements tabs

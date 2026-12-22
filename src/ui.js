@@ -154,6 +154,34 @@ export class GameUI {
     }, 2400);
   }
 
+  /** Asks a yes/no question in the game's own dialog. Resolves to true only when the player confirms. */
+  confirm({ title, text, confirmLabel = 'Yes', cancelLabel = 'Cancel' }) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'confirm-dialog';
+    dialog.innerHTML = `
+      <form method="dialog">
+        <h2></h2>
+        <p></p>
+        <div class="res-actions">
+          <button class="btn-ghost" value="cancel"></button>
+          <button class="btn-primary" value="confirm"></button>
+        </div>
+      </form>
+    `;
+    dialog.querySelector('h2').textContent = title;
+    dialog.querySelector('p').textContent = text;
+    dialog.querySelector('[value="cancel"]').textContent = cancelLabel;
+    dialog.querySelector('[value="confirm"]').textContent = confirmLabel;
+    document.body.append(dialog);
+    dialog.showModal();
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+        resolve(dialog.returnValue === 'confirm');
+      });
+    });
+  }
+
   bindStaticEvents() {
     // Title Screen buttons
     this.elBtnNew?.addEventListener('click', () => {
@@ -167,10 +195,10 @@ export class GameUI {
     });
     // Camp / World Explorer top tab navigation
     document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         sfx.select();
-        this.triad.cleanup();
-        this.triad.onMatchExit = null;
+        if (!(await this.triad.confirmLeave())) return;
+        this.triad.leaveMatch();
         this.worldUI.destroyWalkEngine();
         const tab = btn.dataset.campTab;
         this.worldUI.modal = null;
@@ -179,10 +207,10 @@ export class GameUI {
       });
     });
 
-    document.getElementById('btn-camp-title')?.addEventListener('click', () => {
+    document.getElementById('btn-camp-title')?.addEventListener('click', async () => {
       sfx.select();
-      this.triad.cleanup();
-      this.triad.onMatchExit = null;
+      if (!(await this.triad.confirmLeave())) return;
+      this.triad.leaveMatch();
       this.worldUI.destroyWalkEngine();
       this.game.screen = 'title';
       this.showTitle();

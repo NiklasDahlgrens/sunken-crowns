@@ -1098,6 +1098,13 @@ export const TRIAD_TOURNAMENTS = [
   },
 ];
 
+/** A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules. */
+export function getTournamentRound(tournament, index) {
+  const { rules, rulesLabel } = tournament;
+  const round = tournament.rounds[index];
+  return typeof round === 'string' ? { challenger: round, rules, rulesLabel } : { rules, rulesLabel, ...round };
+}
+
 // =========================================================================
 // PURE TRIPLE TRIAD RULES ENGINE (TESTABLE IN BOTH BROWSER & NODE!)
 // =========================================================================

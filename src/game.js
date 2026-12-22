@@ -766,6 +766,7 @@ export class SunkenCrownsGame {
   }
 
   handleKey(e) {
+    if (e.target.closest?.('dialog')) return;
     if (this.dialogueActive) {
       if (e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();

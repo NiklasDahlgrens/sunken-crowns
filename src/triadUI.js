@@ -13,6 +13,7 @@ import {
   evaluateTriadPlacement,
   computeTriadScores,
   chooseTriadAIMove,
+  getTournamentRound,
 } from './data/triad.js';
 import { HERO_DEFS } from './data/roster.js';
 import { ITEMS } from './data/items.js';
@@ -538,18 +539,55 @@ export class TriadController {
   // =========================================================================
   // VIEW 2: INTERACTIVE 3x3 TRIPLE TRIAD MATCH ARENA
   // =========================================================================
-  startMatch(challengerId, rulesOverride = null) {
+  /** Asks first when leaving would forfeit a cup round. Resolves to false when the player stays. */
+  async confirmLeave() {
+    const m = this.match;
+    if (!m?.cup || m.finished) return true;
+    return this.ui.confirm({
+      title: 'Leave the table?',
+      text: `Walking away forfeits this round of the ${m.cup.tournament.name}.`,
+      confirmLabel: 'Forfeit',
+      cancelLabel: 'Keep playing',
+    });
+  }
+
+  /** Ends the match, if one is open. An unfinished cup round counts as lost. */
+  leaveMatch() {
+    const m = this.match;
+    this.cleanup();
+    this.onMatchExit = null;
+    this.match = null;
+    this.view = 'hall';
+    if (m?.cup && !m.finished) m.cupResult = this.game.campaign.finishTournamentRound('lose');
+    return m;
+  }
+
+  /** Closes the match from its own buttons and tells the host screen how it went. */
+  closeMatch() {
+    const notifyHost = this.onMatchExit;
+    const { finished, outcome, cupResult } = this.leaveMatch();
+    if (notifyHost) notifyHost({ outcome: finished ? outcome : 'quit', cupResult });
+    else this.renderHall();
+  }
+
+  /** `cityId` is where the match is played; `cup` is the run from campaign.getTournamentRun(), if it is a cup match. */
+  startMatch(challengerId, { cityId = null, cup = null } = {}) {
     this.cleanup();
     const challenger = TRIAD_CHALLENGERS.find((c) => c.id === challengerId) || TRIAD_CHALLENGERS[0];
     const camp = this.game.campaign;
     const playerFirst = Math.random() < 0.6; // slight edge for player going first
-    const activeRules = rulesOverride ? { ...rulesOverride } : { ...challenger.rules };
+    const ruleSet = cup ? getTournamentRound(cup.tournament, cup.round) : challenger;
+    const activeRules = { ...ruleSet.rules };
 
     this.view = 'match';
     this.previewCell = null;
     this.match = {
       challenger,
+      cityId,
+      cup,
+      cupResult: null,
       rules: activeRules,
+      rulesLabel: ruleSet.rulesLabel,
       board: Array(9).fill(null),
       tileElements: generateElementalBoard(activeRules.elemental),
       playerHand: [...camp.triad.deck],
@@ -651,7 +689,7 @@ export class TriadController {
             <img class="ta-opp-portrait" src="${this.getPortrait(m.challenger.spriteKey)}" alt="${esc(m.challenger.name)}" />
             <div>
               <div class="ta-opp-name">vs. ${esc(m.challenger.name)}</div>
-              <div class="ta-rules">${esc(m.challenger.rulesLabel)}</div>
+              <div class="ta-rules">${esc(m.rulesLabel)}</div>
             </div>
           </div>
 
@@ -776,19 +814,9 @@ export class TriadController {
     const m = this.match;
     if (!m) return;
 
-    this.container.querySelector('#btn-triad-exit')?.addEventListener('click', () => {
+    this.container.querySelector('#btn-triad-exit')?.addEventListener('click', async () => {
       sfx.select();
-      const outcome = m.finished ? m.outcome : 'lose';
-      this.cleanup();
-      this.view = 'hall';
-      this.match = null;
-      if (this.onMatchExit) {
-        const cb = this.onMatchExit;
-        this.onMatchExit = null;
-        cb(outcome);
-      } else {
-        this.renderHall();
-      }
+      if (await this.confirmLeave()) this.closeMatch();
     });
 
     this.container.querySelectorAll('[data-pick-hand]').forEach((el) => {
@@ -820,13 +848,11 @@ export class TriadController {
       el.addEventListener('click', () => {
         const cid = el.dataset.claimCard;
         const prevTiers = this.game.campaign.getTriadMasteryBonuses().unlockedTiers.length;
-        const summary = this.game.campaign.recordTriadMatch(m.challenger.id, 'win');
         this.game.campaign.addTriadCard(cid);
-        summary.cardEarned = cid;
         const newMastery = this.game.campaign.getTriadMasteryBonuses();
 
         m.rewardClaimed = true;
-        m.rewardSummary = summary;
+        m.rewardSummary.cardEarned = cid;
         this.ui.elCampGold.textContent = `${this.game.campaign.gold} G`;
 
         if (newMastery.unlockedTiers.length > prevTiers) {
@@ -848,17 +874,7 @@ export class TriadController {
 
     this.container.querySelector('#btn-triad-hall')?.addEventListener('click', () => {
       sfx.select();
-      const outcome = m.outcome;
-      this.cleanup();
-      this.view = 'hall';
-      this.match = null;
-      if (this.onMatchExit) {
-        const cb = this.onMatchExit;
-        this.onMatchExit = null;
-        cb(outcome);
-      } else {
-        this.renderHall();
-      }
+      this.closeMatch();
     });
   }
 
@@ -940,16 +956,15 @@ export class TriadController {
         setTimeout(() => sfx.victory(), 220);
       } else if (scores.player === scores.opponent) {
         m.outcome = 'draw';
-        m.rewardClaimed = true;
-        m.rewardSummary = this.game.campaign.recordTriadMatch(m.challenger.id, 'draw');
-        this.ui.elCampGold.textContent = `${this.game.campaign.gold} G`;
         setTimeout(() => sfx.cardDraw(), 220);
       } else {
         m.outcome = 'lose';
-        m.rewardClaimed = true;
-        m.rewardSummary = this.game.campaign.recordTriadMatch(m.challenger.id, 'lose');
         setTimeout(() => sfx.undo(), 220);
       }
+      m.rewardClaimed = m.outcome !== 'win';
+      m.rewardSummary = this.game.campaign.recordTriadMatch(m.challenger.id, m.outcome, { cityId: m.cityId });
+      if (m.cup) m.cupResult = this.game.campaign.finishTournamentRound(m.outcome);
+      this.ui.elCampGold.textContent = `${this.game.campaign.gold} G`;
       this.renderMatch();
       return;
     }
