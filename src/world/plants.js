@@ -231,4 +231,3 @@ export function ivy(kit, theme, seed, length) {
   }
   return group;
 }
-
