@@ -61,6 +61,7 @@ export default {
   async controls({ page, url, shot }) {
     await openPreview(page, url, 'bounty1');
     await reachPlayerTurn(page);
+    await page.sleep(1500); // the camera glides to the hero first
     const start = await activeHero(page);
 
     const goal = await page.eval(() => {
@@ -78,7 +79,7 @@ export default {
     const view = () =>
       page.eval(() => {
         const { rig } = window.__tactics.stage;
-        return { focus: rig.targetFocus.toArray(), yaw: rig.targetYaw };
+        return { focus: rig.targetFocus.toArray(), yaw: rig.turn.target };
       });
     await page.press('c');
     const framed = await view();

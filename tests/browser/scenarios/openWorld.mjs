@@ -185,7 +185,7 @@ export default {
     const before = await stored();
     await page.eval(() => window.__tactics.ui.skipStory());
     await page.waitFor(`!window.__tactics.dialogueActive`);
-    for (const button of ['#btn-mute', '#btn-music', '#btn-speed']) await page.click(button);
+    for (const button of ['#btn-music', '#btn-mute', '#btn-speed']) await page.click(button);
     const changed = await stored();
     assert.deepEqual(changed, { muted: !before.muted, music: !before.music, battleSpeed: 1.5 });
     await openPreview(page, url, 'ch2');
