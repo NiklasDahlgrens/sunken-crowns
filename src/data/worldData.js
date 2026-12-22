@@ -1,9 +1,12 @@
 // Sunken Crowns — Open-World Sky-Archipelago Cities, NPCs, Shops, Quests, Secrets, World Events & Achievements
 
+import { ITEMS } from './items.js';
+import { TRIAD_CARDS } from './triad.js';
+
 export const REPUTATION_RANKS = [
   { rank: 1, minRep: 0, title: 'Sky-Wanderer', perk: 'Begin your journey in Banaue Aerie.' },
   { rank: 2, minRep: 45, title: 'Aerie Scout', perk: 'Unlocks Banaue Forge & expanded curio cards.' },
-  { rank: 3, minRep: 110, title: 'Silver Tactician', perk: 'Unlocks Port Solis Open Tournament & rare stock.' },
+  { rank: 3, minRep: 110, title: 'Silver Tactician', perk: 'Unlocks the Card-Mod Forge & rare stock.' },
   { rank: 4, minRep: 200, title: 'Solis Card Shark', perk: 'Unlocks Observatory Invitational & specialty relics.' },
   { rank: 5, minRep: 340, title: 'Sky-Marshal', perk: 'Whispers reveal the hidden isle of Mist-Hollow.' },
   { rank: 6, minRep: 520, title: 'Sovereign Grandmaster', perk: 'Legend of every tavern & citadel across the skies.' },
@@ -19,6 +22,19 @@ export function getReputationRank(rep = 0) {
     }
   }
   return { current, next };
+}
+
+/** '+90 G · +35 Rep · +1 Shard · Haribon card': every reward a quest, feat or secret pays, in one line. */
+export function formatRewards({ gold, rep, shards, card, item }) {
+  return [
+    gold && `+${gold} G`,
+    rep && `+${rep} Rep`,
+    shards && `+${shards} ${shards === 1 ? 'Shard' : 'Shards'}`,
+    card && `${TRIAD_CARDS[card].name} card`,
+    item && ITEMS[item].name,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 // =========================================================================
@@ -258,6 +274,7 @@ export const QUESTS = {
     summary: 'March to the South Arch Bridge and defeat Captain Varo (Chapter I) to recruit Astrid and reopen the Sky-Ferry to Port Solis.',
     objectiveText: 'Clear Chapter I: Bridge of the Sunken Anchor',
     rewards: { gold: 120, rep: 50, shards: 2 },
+    startsWhen: (camp) => camp.world.completedQuests.includes('mq_first_steps'),
     checkComplete: (camp) => camp.completedChapters.includes(1),
   },
   mq_solis_leads: {
@@ -268,6 +285,7 @@ export const QUESTS = {
     summary: 'Explore Port Solis! Defeat either Astrid or Rival Dorian at the Gilded Lantern to learn where Imperial inquisitors are draining the next Sky-Anchor.',
     objectiveText: 'Win a Triad match against Astrid or Dorian in Port Solis',
     rewards: { gold: 150, rep: 55, shards: 2 },
+    startsWhen: (camp) => camp.completedChapters.includes(1),
     checkComplete: (camp) =>
       camp.triad.beatenChallengers.includes('astrid_table') ||
       camp.triad.beatenChallengers.includes('dorian_rival_1'),
@@ -280,6 +298,8 @@ export const QUESTS = {
     summary: 'Travel to the Weeping Watchtower, rally Lucian and Elowen, and defeat Warden Malrik (Chapter II) to unlock the Observatory Quarter.',
     objectiveText: 'Clear Chapter II: The Weeping Watchtower',
     rewards: { gold: 180, rep: 70, shards: 2 },
+    startsWhen: (camp) =>
+      camp.world.completedQuests.includes('mq_solis_leads') || camp.world.currentCityId === 'watchtower_outpost',
     checkComplete: (camp) => camp.completedChapters.includes(2),
   },
   mq_observatory_summit: {
@@ -290,6 +310,7 @@ export const QUESTS = {
     summary: 'Speak with Corvus in the Observatory Quarter and ascend the Grand Citadel Stairs to defeat Prince Alaric Aurelius (Chapter III).',
     objectiveText: 'Clear Chapter III: Citadel of the Sun-Crowned',
     rewards: { gold: 320, rep: 120, shards: 4, card: 'tala_card' },
+    startsWhen: (camp) => camp.completedChapters.includes(2),
     checkComplete: (camp) => camp.completedChapters.includes(3),
   },
 
@@ -346,6 +367,7 @@ export const QUESTS = {
     summary: 'Unlock the secret floating isle of Mist-Hollow (via the Shadow Broker’s Chart or Sky-Marshal Reputation) and dethrone the legendary Sky-Queen in Triad!',
     objectiveText: 'Discover Mist-Hollow & defeat The Sky-Queen in Triad',
     rewards: { gold: 500, rep: 150, shards: 5, card: 'sky_queen_card' },
+    startsWhen: (camp) => camp.world.currentCityId === 'mist_hollow',
     checkComplete: (camp) => camp.triad.beatenChallengers.includes('sky_queen_boss'),
   },
   sq_corsair_bounty: {
@@ -356,6 +378,7 @@ export const QUESTS = {
     summary: 'Privateer Captain Brass has blockaded Port Solis’s outer wooden piers. Board the jetties and clear Bounty I to claim the Harbor Guild reward!',
     objectiveText: 'Clear Bounty I: Corsair’s Cove Ambush in Port Solis',
     rewards: { gold: 160, rep: 55, shards: 2, item: 'eagle_eye_monocle' },
+    startsWhen: (camp) => camp.world.currentCityId === 'port_solis',
     checkComplete: (camp) => camp.completedChapters.includes(4),
   },
   sq_first_falconer_trial: {
@@ -366,6 +389,7 @@ export const QUESTS = {
     summary: 'At the misty summit of Mist-Hollow Shrine awaits the spectral echo of Banaue’s First Falconer. Conquer the Mythic Trial battle to prove Tala’s mastery!',
     objectiveText: 'Clear the Mythic Trial in Mist-Hollow Shrine',
     rewards: { gold: 600, rep: 180, shards: 6, card: 'first_falconer_card' },
+    startsWhen: (camp) => camp.world.currentCityId === 'mist_hollow',
     checkComplete: (camp) => camp.completedChapters.includes(6),
   },
 };
