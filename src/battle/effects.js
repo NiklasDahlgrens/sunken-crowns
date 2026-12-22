@@ -10,13 +10,16 @@ const above = (position, height) => position.clone().addScaledVector(UP, height)
 
 const planeGeometry = new THREE.PlaneGeometry(1, 1);
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
+const ringGeometry = new THREE.RingGeometry(0.18, 0.34, 28);
+const pillarGeometry = new THREE.CylinderGeometry(0.32, 0.44, 5.2, 16, 1, true);
 
 export class BattleEffects {
-  constructor({ stage, textures, timeline, floatLayer }) {
+  constructor({ stage, textures, timeline, floatLayer, critFlash }) {
     this.stage = stage;
     this.textures = textures;
     this.timeline = timeline;
     this.floatLayer = floatLayer;
+    this.critFlash = critFlash;
     this.group = new THREE.Group();
     stage.scene.add(this.group);
 
@@ -144,6 +147,62 @@ export class BattleEffects {
     this.remove(slash);
   }
 
+  glow(geometry, color) {
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      toneMapped: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  async shockwave(position, color, size) {
+    const ring = this.glow(ringGeometry, color);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(above(position, 0.07));
+    await this.timeline.tween(0.32, (k) => {
+      ring.scale.setScalar(0.5 + EASE.outCubic(k) * size);
+      ring.material.opacity = (1 - k) * 0.88;
+    });
+    this.remove(ring);
+  }
+
+  async lightPillar(position, color) {
+    const pillar = this.glow(pillarGeometry, color);
+    pillar.position.copy(above(position, 2.6));
+    await this.timeline.tween(0.42, (k) => {
+      pillar.scale.set(1 - k * 0.55, 1, 1 - k * 0.55);
+      pillar.material.opacity = (k < 0.3 ? k / 0.3 : (1 - k) / 0.7) * 0.85;
+    });
+    this.remove(pillar);
+  }
+
+  /** Steps in toward the target and back again. `onPeak` fires at the far point. */
+  async lunge(view, target, reach, duration, onPeak) {
+    const home = view.group.position.clone();
+    const peak = home.clone().lerp(target, reach);
+    peak.y = home.y + 0.06;
+    const slide = (from, to) => (k) => view.group.position.lerpVectors(from, to, k);
+    await this.timeline.tween(duration * 0.45, slide(home, peak), EASE.outCubic);
+    onPeak?.();
+    await this.timeline.tween(duration * 0.55, slide(peak, home), EASE.in);
+  }
+
+  /** Freeze, flash, shake and shockwave of a critical hit. */
+  critImpact(position) {
+    this.timeline.hitStop(0.055);
+    this.stage.rig.shake(0.18, 0.22);
+    this.shockwave(position, 0xffe478, 1.65);
+    this.critFlash.classList.remove('active');
+    void this.critFlash.offsetWidth; // restarts the CSS animation
+    this.critFlash.classList.add('active');
+  }
+
   // -------------------------------------------------------------------------
   // Text
   // -------------------------------------------------------------------------
@@ -196,6 +255,7 @@ export class BattleEffects {
         await timeline.wait(0.2);
         stage.flash(to, fire ? 0xff5a2e : 0x5ef8ff, 7.4);
         stage.rig.shake(0.14, 0.18);
+        this.shockwave(to, fire ? 0xff7038 : 0x6ef8ff, 2.2);
         this.burst(above(to, 0.72), fire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff], 28, 1.05);
         await rune;
         break;
@@ -204,9 +264,12 @@ export class BattleEffects {
       case 'holy_ray': {
         sfx.heal();
         stage.flash(from, 0xffe999, 4);
+        const holy = skill.vfx === 'holy_ray';
         const rune = this.groundRune(to, textures.sanctuaryRuneTex);
+        if (holy) this.lightPillar(to, 0xffe88c);
         await timeline.wait(0.18);
         stage.flash(to, 0xffe88c, 6.2);
+        this.shockwave(to, holy ? 0xffe88c : 0x7ef5d8, 1.75);
         this.burst(above(to, 0.72), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.88);
         await rune;
         break;
@@ -216,6 +279,7 @@ export class BattleEffects {
         await this.projectile(above(from, 1), above(to, 0.72), { color: 0xffe48a, arc: 1.55, thickness: 0.16 });
         stage.flash(to, 0xffe28a, 4.8);
         stage.rig.shake(0.1, 0.14);
+        this.shockwave(to, 0xffe48a, 1.35);
         this.burst(above(to, 0.68), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
         break;
       case 'dragoon_jump': {
@@ -227,6 +291,7 @@ export class BattleEffects {
           else body.position.lerpVectors(peak, landing, (k - 0.5) * 2);
         });
         this.slash(to);
+        this.shockwave(to, 0x78d4ff, 1.9);
         stage.flash(to, 0x6ec6ff, 5.8);
         stage.rig.shake(0.16, 0.2);
         this.burst(above(to, 0.65), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
@@ -236,10 +301,12 @@ export class BattleEffects {
       }
       case 'gunblade':
         sfx.gunblade();
+        await this.lunge(attacker.view, to, 0.18, 0.095);
         this.slash(to);
         await this.projectile(above(from, 0.74), above(to, 0.66), { color: 0xff8848, arc: 0.55, thickness: 0.09 });
         stage.flash(to, 0xff6247, 5.5);
         stage.rig.shake(0.12, 0.14);
+        this.shockwave(to, 0xff7848, 1.45);
         this.burst(above(to, 0.65), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
         break;
       case 'arrow':
@@ -252,15 +319,17 @@ export class BattleEffects {
         });
         this.burst(above(to, 0.65), [0xfff2a6, 0xffffff], 12, 0.55);
         break;
-      default:
+      default: {
         sfx.slash();
-        body.position.lerp(to, 0.28);
-        this.slash(to);
-        stage.flash(to, { solar_slash: 0xffe066, wind_slash: 0x6ef8e8 }[skill.vfx] || 0xffe494, 5);
-        stage.rig.shake(0.11, 0.15);
-        this.burst(above(to, 0.68), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
-        await timeline.wait(0.16);
-        body.position.copy(home);
+        const accent = { solar_slash: 0xffe066, wind_slash: 0x6ef8e8, holy_slash: 0xffe494 }[skill.vfx];
+        await this.lunge(attacker.view, to, 0.32, 0.13, () => {
+          this.slash(to);
+          stage.flash(to, accent || 0xffe494, 5);
+          if (accent) this.shockwave(to, accent, 1.6);
+          stage.rig.shake(0.11, 0.15);
+          this.burst(above(to, 0.68), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
+        });
+      }
     }
   }
 
@@ -286,7 +355,9 @@ export class BattleEffects {
 
   knockOut(unit) {
     unit.view.group.visible = false;
-    const teamColor = unit.team === 'enemy' ? 0xe65045 : 0x5ef0e4;
-    this.burst(above(unit.view.group.position, 0.6), [0xffdf85, 0xffffff, teamColor], 22, 0.9);
+    const isEnemy = unit.team === 'enemy';
+    const { position } = unit.view.group;
+    this.burst(above(position, 0.6), [0xffdf85, 0xffffff, isEnemy ? 0xe65045 : 0x5ef0e4], 24, 0.95);
+    this.shockwave(position, isEnemy ? 0xff7060 : 0x5ef0e4, 1.5);
   }
 }

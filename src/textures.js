@@ -895,6 +895,29 @@ export function createTextures() {
     '#fff5c4'
   );
 
+  // Subtle crimson diagonal-hatched enemy Threat / Danger Zone tile
+  const dangerTile = makePainterlyTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(220, 42, 60, 0.22)';
+    ctx.fillRect(4, 4, w - 8, h - 8);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(5, 5, w - 10, h - 10);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255, 92, 108, 0.48)';
+    ctx.lineWidth = 4;
+    for (let d = -w; d < w * 2; d += 22) {
+      ctx.beginPath();
+      ctx.moveTo(d, 0);
+      ctx.lineTo(d + h, h);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255, 110, 120, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+  });
+
   // Crisp directional facing chevron for tactical flanking/backstab clarity
   const facingChevronTex = makePainterlyTexture(64, 64, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
@@ -1002,6 +1025,7 @@ export function createTextures() {
     uoAttackTile,
     uoAoeTile,
     uoHealTile,
+    dangerTile,
     cursorTile,
     facingChevronTex,
     cloudPuffTex,

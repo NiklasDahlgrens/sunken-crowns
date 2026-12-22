@@ -6,11 +6,12 @@
 //
 // resolveSkill() and startTurn() change the units and return what happened as an ordered list of events, which the
 // presentation plays back:
-//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine' | 'drain', buff? }
+//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine' | 'drain', buff?, mp? }
 //   { type: 'buff',      unit, status: 'aegis' }
 //   { type: 'damage',    unit, amount, hp, crit, tags, killed, source: 'skill' | 'burn' }
 //   { type: 'status',    unit, status: 'marked' | 'burn' | 'chill', turns }
 //   { type: 'knockback', unit, from: { gx, gz }, to: { gx, gz } }
+//   { type: 'passive',   unit, tag, text }  a hero's passive trait paid off
 //   { type: 'phase',     unit, phase }   a boss enters its next phase
 //   { type: 'summon',    unit }          a new unit joined `units`
 // `hp` is the unit's HP right after that event.
@@ -23,6 +24,9 @@ export const SHRINE_HEAL = 8;
 export const BURN_DAMAGE = 10;
 export const CRIT_MULT = 1.4;
 export const MAX_ACTION_EXP = 75;
+export const LANTERN_MP = 4;
+export const GAMBIT_MP = 8;
+export const GAMBIT_CT = 20;
 const MAX_WAIT_CT = 40;
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -59,6 +63,7 @@ function createUnit(fields) {
     alive: true,
     moved: false,
     acted: false,
+    tilesMovedThisTurn: 0,
     statuses: { marked: 0, aegis: 0, burn: 0 },
   };
 }
@@ -79,6 +84,7 @@ export function createHeroUnit(heroId, { level, stats, gx, gz }) {
     stats: { ...stats },
     basicSkill: def.basicSkill,
     skills: [...def.skills],
+    passive: def.passive || null,
     barks: def.barks,
     isBoss: false,
   });
@@ -115,6 +121,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0) {
     stats: scaleEnemyStats(arch.stats, level),
     basicSkill: arch.basicSkill,
     skills: [...arch.skills],
+    passive: arch.passive || null,
     barks: arch.barks,
     isBoss: !!arch.isBoss,
   });
@@ -182,6 +189,7 @@ export function startTurn(grid, unit) {
   const events = [];
   unit.moved = false;
   unit.acted = false;
+  unit.tilesMovedThisTurn = 0;
   unit.mp = Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN);
   if (unit.statuses.aegis > 0) unit.statuses.aegis -= 1;
 
@@ -261,6 +269,15 @@ export function computeThreat(grid, units, unit) {
   return threat;
 }
 
+/** The danger zone: every tile some unit of the team could hit on its next turn. */
+export function computeTeamThreat(grid, units, team) {
+  const threat = new Set();
+  for (const unit of units) {
+    if (unit.alive && unit.team === team) computeThreat(grid, units, unit).forEach((key) => threat.add(key));
+  }
+  return threat;
+}
+
 /** Coordinates hit when aiming at a tile. The first entry of an area skill is its centre; the rest take splash. */
 export function getSkillAffectedCoords(attacker, skill, gx, gz) {
   if (skill.aoe) return [[gx, gz], ...ORTHOGONAL.map(([dx, dz]) => [gx + dx, gz + dz])];
@@ -283,14 +300,29 @@ export function getSkillTargets(units, attacker, skill, gx, gz) {
 // ---------------------------------------------------------------------------
 // Combat
 // ---------------------------------------------------------------------------
+const hasPassive = (unit, id) => unit.passive?.id === id;
+
+function isGuardedByRose(units, target) {
+  return units.some(
+    (ally) =>
+      ally.alive &&
+      ally.team === target.team &&
+      ally.id !== target.id &&
+      hasPassive(ally, 'rose_bulwark') &&
+      Math.abs(ally.gx - target.gx) + Math.abs(ally.gz - target.gz) === 1
+  );
+}
+
 /** Deterministic damage or heal preview. The hover forecast, the AI and the real hit all use it. */
-export function computeCombatOutcome(grid, attacker, skill, target, { isSplash = false } = {}) {
+export function computeCombatOutcome(grid, units, attacker, skill, target, { isSplash = false } = {}) {
   if (skill.target === 'ally') {
+    const tags = [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'];
+    if (hasPassive(attacker, 'lantern_grace')) tags.push(`✦ LANTERN +${LANTERN_MP} MP`);
     return {
       isHeal: true,
       amount: Math.round(attacker.stats.mag * skill.power + 10),
       critChance: 0,
-      tags: [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'],
+      tags,
     };
   }
 
@@ -308,9 +340,9 @@ export function computeCombatOutcome(grid, attacker, skill, target, { isSplash =
 
   const tags = [];
   let critChance = attacker.stats.crit + (skill.bonusCrit || 0);
+  const elevation = (attackerCell?.h || 0) - (targetCell?.h || 0);
 
   if (!isMagic) {
-    const elevation = (attackerCell?.h || 0) - (targetCell?.h || 0);
     if (elevation > 0) {
       raw *= 1.2;
       tags.push('▲ HIGH GROUND +20%');
@@ -318,6 +350,28 @@ export function computeCombatOutcome(grid, attacker, skill, target, { isSplash =
       raw *= 0.85;
       tags.push('▼ LOW GROUND -15%');
     }
+  }
+
+  if (hasPassive(attacker, 'highland_gale') && (elevation > 0 || attackerCell?.h >= 3)) {
+    raw *= 1.15;
+    critChance += 10;
+    tags.push('✦ HIGHLAND GALE +15%');
+  }
+  if (hasPassive(attacker, 'skyward_momentum') && attacker.tilesMovedThisTurn >= 3) {
+    raw *= 1.2;
+    tags.push('✦ MOMENTUM +20%');
+  }
+  if (
+    hasPassive(attacker, 'forbidden_resonance') &&
+    isMagic &&
+    (target.statuses.marked > 0 || target.statuses.burn > 0)
+  ) {
+    raw *= 1.25;
+    tags.push('✦ RESONANCE +25%');
+  }
+  if (isGuardedByRose(units, target)) {
+    raw *= 0.85;
+    tags.push('🛡 ROSE BULWARK -15%');
   }
 
   // Facing matters for single-target physical attacks: 1 is head-on, -1 is straight from behind.
@@ -395,14 +449,19 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
   }
 
   for (const { unit: target, isSplash } of targets) {
-    const outcome = computeCombatOutcome(grid, attacker, skill, target, { isSplash });
+    const outcome = computeCombatOutcome(grid, units, attacker, skill, target, { isSplash });
     if (outcome.isHeal) {
       if (skill.cleanse) {
         target.statuses.burn = 0;
         target.statuses.marked = 0;
       }
       if (skill.grantBuff === 'aegis') target.statuses.aegis = 2;
-      events.push(heal(target, outcome.amount, 'skill', skill.grantBuff || null));
+      const event = heal(target, outcome.amount, 'skill', skill.grantBuff || null);
+      if (hasPassive(attacker, 'lantern_grace')) {
+        event.mp = LANTERN_MP;
+        target.mp = Math.min(target.stats.maxMp, target.mp + LANTERN_MP);
+      }
+      events.push(event);
       exp = Math.max(exp, 26);
       continue;
     }
@@ -412,6 +471,16 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
     const event = damage(target, amount, { crit, tags: outcome.tags });
     events.push(event);
     exp += event.killed ? 48 : 24;
+    if (crit && hasPassive(attacker, 'corsair_gambit')) {
+      attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + GAMBIT_MP);
+      attacker.ct = Math.min(TURN_CT - 5, attacker.ct + GAMBIT_CT);
+      events.push({
+        type: 'passive',
+        unit: attacker,
+        tag: '✦ CORSAIR GAMBIT',
+        text: `+${GAMBIT_MP} MP · +${GAMBIT_CT} CT`,
+      });
+    }
 
     if (skill.inflict === 'marked') target.statuses.marked = 2;
     else target.statuses.marked = 0; // a mark is spent by the next hit

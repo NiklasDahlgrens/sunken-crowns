@@ -8,6 +8,7 @@ const DEFAULT_YAW = Math.PI / 4;
 const DEFAULT_ZOOM = 1.02;
 const DISTANCE = 22;
 const FOCUS_HEIGHT = 0.95;
+const PAN_SPEED = 5.4; // world units per second
 
 export class CameraRig {
   constructor() {
@@ -46,6 +47,15 @@ export class CameraRig {
       FOCUS_HEIGHT + Math.max(0, (point.y - 0.8) * 0.25),
       THREE.MathUtils.clamp(point.z * 0.32, -1.5, 1.5)
     );
+  }
+
+  /** Slides the view across the island. `right` and `back` are -1..1, relative to the current angle. */
+  pan(right, back, dt) {
+    const step = PAN_SPEED * dt;
+    const cos = Math.cos(this.yaw);
+    const sin = Math.sin(this.yaw);
+    this.targetFocus.x = THREE.MathUtils.clamp(this.targetFocus.x + (right * cos + back * sin) * step, -4.4, 4.4);
+    this.targetFocus.z = THREE.MathUtils.clamp(this.targetFocus.z + (back * cos - right * sin) * step, -3.8, 3.8);
   }
 
   rotate(quarterTurns) {

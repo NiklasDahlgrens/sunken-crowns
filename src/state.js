@@ -1,6 +1,6 @@
 import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
-import { CHAPTERS } from './data/chapters.js';
+import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_REWARD_MULT, getContract } from './data/contracts.js';
 import {
   TRIAD_CARDS,
@@ -24,12 +24,6 @@ import {
 const SLOT_PREFIX = 'sunken_crowns_save_slot_';
 const ACTIVE_SLOT_KEY = 'sunken_crowns_active_slot';
 const LEGACY_SAVE_KEY = 'sunken_crowns_poc_save_v1';
-
-const CHAPTER_TROPHY_CARDS = {
-  1: 'captain_varo',
-  2: 'warden_malrik',
-  3: 'prince_alaric_card',
-};
 
 function createFreshHeroProgress(heroId, startLevel = 1) {
   const def = HERO_DEFS[heroId];
@@ -84,6 +78,10 @@ function createFreshWorldState() {
 function sanitizeTournamentRun(raw) {
   const cup = TRIAD_TOURNAMENTS.find((t) => t.id === raw?.id);
   return cup && Number.isInteger(raw.round) && cup.rounds[raw.round] ? { id: cup.id, round: raw.round } : null;
+}
+
+function countCleared(completedChapters, filter) {
+  return CHAPTERS.filter((c) => filter(c) && (completedChapters || []).includes(c.id)).length;
 }
 
 function sanitizeContractRecords(raw) {
@@ -158,7 +156,8 @@ export class CampaignState {
           repTitle: getReputationRank(rep).current.title,
           cardsCount,
           heroesCount: (data.unlockedHeroes || ['tala']).length,
-          chaptersCleared: (data.completedChapters || []).length,
+          chaptersCleared: countCleared(data.completedChapters, (c) => !c.isBounty),
+          bountiesCleared: countCleared(data.completedChapters, (c) => c.isBounty),
           contractsCleared: Object.values(sanitizeContractRecords(data.world?.contracts)).filter((r) => r.clears > 0).length,
         });
       } catch {
@@ -375,11 +374,17 @@ export class CampaignState {
       if (this.world.travelCount % 2 === 0) {
         this.rotateWorldEvent();
       }
-      // Auto-accept city main quests on arrival
-      if (cityId === 'port_solis') this.acceptQuest('mq_solis_leads', true);
+      // Auto-accept city main & featured bounty quests on arrival
+      if (cityId === 'port_solis') {
+        this.acceptQuest('mq_solis_leads', true);
+        this.acceptQuest('sq_corsair_bounty', true);
+      }
       if (cityId === 'watchtower_outpost') this.acceptQuest('mq_watchtower_siege', true);
       if (cityId === 'observatory_quarter') this.acceptQuest('mq_observatory_summit', true);
-      if (cityId === 'mist_hollow') this.acceptQuest('sq_mist_hollow_legend', true);
+      if (cityId === 'mist_hollow') {
+        this.acceptQuest('sq_mist_hollow_legend', true);
+        this.acceptQuest('sq_first_falconer_trial', true);
+      }
       this.evaluateProgressionEvents();
       this.save();
     }
@@ -540,8 +545,8 @@ export class CampaignState {
   }
 
   isChapterUnlocked(chapterId) {
-    if (chapterId === 1) return true;
-    return this.completedChapters.includes(chapterId - 1);
+    const ch = CHAPTERS.find((c) => c.id === chapterId);
+    return !!ch && (ch.isUnlocked?.(this) ?? true);
   }
 
   unlockChapterHeroes(chapterId) {
@@ -672,8 +677,8 @@ export class CampaignState {
       this.completedChapters.push(chapterId);
     }
     const goldEarned = firstClear ? ch.rewards.gold : Math.round(ch.rewards.gold * 0.45);
-    const shardsEarned = firstClear ? 2 : 1;
-    const repEarned = firstClear ? 50 : 15;
+    const shardsEarned = firstClear ? ch.rewards.shards : 1;
+    const repEarned = firstClear ? ch.rewards.rep : 15;
     this.gold += goldEarned;
     this.world.shards += shardsEarned;
     this.addReputation(repEarned);
@@ -685,16 +690,14 @@ export class CampaignState {
         this.inventory.push(itemId);
         lootItems.push(itemId);
       }
-      const cardId = ch.rewards.card || CHAPTER_TROPHY_CARDS[chapterId];
-      if (cardId && TRIAD_CARDS[cardId]) {
-        this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
-        trophyCard = cardId;
+      if (TRIAD_CARDS[ch.rewards.card]) {
+        trophyCard = ch.rewards.card;
+        this.triad.ownedCards[trophyCard] = (this.triad.ownedCards[trophyCard] || 0) + 1;
       }
     }
 
-    if (chapterId < CHAPTERS.length) {
-      this.currentChapterId = chapterId + 1;
-    }
+    const nextChapter = getNextStoryChapter(chapterId);
+    if (nextChapter) this.currentChapterId = nextChapter.id;
     this.rotateWorldEvent();
     this.evaluateProgressionEvents();
     this.save();

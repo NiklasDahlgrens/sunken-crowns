@@ -22,7 +22,7 @@ export function planEnemyTurn({ grid, units, unit }) {
   let bestScore = -Infinity;
   for (const path of stops) {
     const { gx, gz } = path[path.length - 1];
-    const ghost = { ...unit, gx, gz };
+    const ghost = { ...unit, gx, gz, tilesMovedThisTurn: path.length - 1 };
     const height = grid.getCell(gx, gz)?.h || 0;
     for (const skill of getUsableSkills(unit)) {
       for (const key of computeSkillTiles(grid, ghost, skill)) {
@@ -31,7 +31,7 @@ export function planEnemyTurn({ grid, units, unit }) {
         let kills = 0;
         for (const { unit: target, isSplash } of getSkillTargets(units, ghost, skill, tx, tz)) {
           if (target.team === unit.team) continue;
-          const { amount } = computeCombatOutcome(grid, ghost, skill, target, { isSplash });
+          const { amount } = computeCombatOutcome(grid, units, ghost, skill, target, { isSplash });
           total += amount;
           if (amount >= target.hp) kills += 1;
         }

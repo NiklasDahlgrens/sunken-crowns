@@ -10,7 +10,7 @@ import { Timeline } from './battle/timeline.js';
 import { UnitView } from './battle/unitView.js';
 import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
-import { settings } from './settings.js';
+import { BATTLE_SPEEDS, settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { loadAllSpriteBanks } from './sprites.js';
 import { Stage } from './stage.js';
@@ -26,6 +26,11 @@ const PREVIEW_ROUTES = {
   ch2: { chapters: [1], heroes: FULL_COMPANY.slice(0, 5), open: (game) => game.startChapter(2) },
   ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
   ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(7) },
+  bounty1: { chapters: [1], heroes: FULL_COMPANY, level: 3, open: (game) => game.startChapter(4) },
+  trial: {
+    chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 5, keyItems: ['mist_hollow_chart'],
+    open: (game) => game.startChapter(6),
+  },
   // ?preview=contract&id=<contractId>[&veteran=1]
   contract: {
     chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 6, reputation: 600, keyItems: ['mist_hollow_chart'],
@@ -41,6 +46,14 @@ const PREVIEW_ROUTES = {
   },
 };
 
+// Keys that slide the battle camera, as [right, back].
+const PAN_KEYS = {
+  w: [0, -1], arrowup: [0, -1],
+  s: [0, 1], arrowdown: [0, 1],
+  a: [-1, 0], arrowleft: [-1, 0],
+  d: [1, 0], arrowright: [1, 0],
+};
+
 export class SunkenCrownsGame {
   constructor() {
     this.campaign = new CampaignState();
@@ -54,8 +67,10 @@ export class SunkenCrownsGame {
       textures: this.textures,
       timeline: this.timeline,
       floatLayer: document.getElementById('float-layer'),
+      critFlash: document.getElementById('crit-flash'),
     });
     this.overlays = new TileOverlays(this.stage.scene);
+    this.dangerOverlays = new TileOverlays(this.stage.scene);
     this.unitsGroup = new THREE.Group();
     this.cursorMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.96, 0.96),
@@ -98,6 +113,8 @@ export class SunkenCrownsGame {
     this.reachableMap = new Map();
     this.skillTargetSet = new Set();
     this.hoveredTile = null;
+    this.showDangerZone = false;
+    this.heldKeys = new Set(); // camera pan keys currently down
     this.busy = false;
     this.battleEnded = false;
     this.dialogueActive = false;
@@ -169,6 +186,7 @@ export class SunkenCrownsGame {
       this.stage.setUnoutlinedGroups([
         this.unitsGroup,
         this.overlays.group,
+        this.dangerOverlays.group,
         this.cursorMesh,
         this.effects.group,
         ...this.world.getNonTerrainGroups(),
@@ -230,6 +248,8 @@ export class SunkenCrownsGame {
     this.timeline.cancelAll();
     this.effects.clear();
     this.overlays.clear();
+    this.setDangerZone(false);
+    this.heldKeys.clear();
     this.cursorMesh.visible = false;
     this.busy = false;
     this.dialogueActive = false;
@@ -238,7 +258,7 @@ export class SunkenCrownsGame {
 
   startChapter(chapterId) {
     const def = this.campaign.getChapter(chapterId);
-    this.campaign.currentChapterId = def.id;
+    if (!def.isBounty) this.campaign.currentChapterId = def.id;
     this.campaign.unlockChapterHeroes(def.id);
     this.startEncounter({ kind: 'chapter', def });
   }
@@ -356,7 +376,7 @@ export class SunkenCrownsGame {
   }
 
   computeCombatOutcome(attacker, skill, target, options) {
-    return rules.computeCombatOutcome(this.world, attacker, skill, target, options);
+    return rules.computeCombatOutcome(this.world, this.units, attacker, skill, target, options);
   }
 
   // =========================================================================
@@ -374,6 +394,7 @@ export class SunkenCrownsGame {
     this.focusCameraOnUnit(unit);
 
     const events = rules.startTurn(this.world, unit);
+    this.refreshDangerZone();
     await this.playEvents(events);
     if (!unit.alive) {
       await this.timeline.wait(0.28);
@@ -416,6 +437,7 @@ export class SunkenCrownsGame {
     this.battleEnded = true;
     this.busy = false;
     this.overlays.clear();
+    this.setDangerZone(false);
     this.ui.hideForecast();
     music.play(result);
     if (result === 'victory') this.finishVictory();
@@ -485,7 +507,7 @@ export class SunkenCrownsGame {
     if (!u || !this.moveSnapshot || u.acted) return;
     sfx.undo();
     const { gx, gz, dir } = this.moveSnapshot;
-    Object.assign(u, { gx, gz, dir, moved: false });
+    Object.assign(u, { gx, gz, dir, moved: false, tilesMovedThisTurn: 0 });
     this.moveSnapshot = null;
     u.view.group.position.copy(this.world.standPosition(gx, gz));
     u.view.updateChevron();
@@ -547,6 +569,38 @@ export class SunkenCrownsGame {
   }
 
   // =========================================================================
+  // DANGER ZONE & BATTLE SPEED
+  // =========================================================================
+  toggleDangerZone() {
+    if (this.screen !== 'battle' || this.battleEnded) return;
+    sfx.select();
+    this.setDangerZone(!this.showDangerZone);
+    this.ui.updateBattleHUD();
+  }
+
+  setDangerZone(visible) {
+    this.showDangerZone = visible;
+    this.refreshDangerZone();
+  }
+
+  /** Marks every tile an enemy could hit next turn. Call whenever a unit moved, fell or paid MP. */
+  refreshDangerZone() {
+    this.dangerOverlays.clear();
+    if (!this.showDangerZone) return;
+    for (const key of rules.computeTeamThreat(this.world, this.units, 'enemy')) {
+      const [gx, gz] = rules.parseTileKey(key);
+      this.dangerOverlays.add(this.world, gx, gz, this.textures.dangerTile, 0.78, 0.018);
+    }
+  }
+
+  toggleBattleSpeed() {
+    const next = (BATTLE_SPEEDS.indexOf(settings.get('battleSpeed')) + 1) % BATTLE_SPEEDS.length;
+    settings.set('battleSpeed', BATTLE_SPEEDS[next]);
+    sfx.select();
+    this.ui.updateBattleHUD();
+  }
+
+  // =========================================================================
   // CARRYING OUT MOVES & SKILLS
   // =========================================================================
   faceUnitToward(unit, gx, gz) {
@@ -576,6 +630,8 @@ export class SunkenCrownsGame {
       unit.gz = to.gz;
     }
     unit.moved = true;
+    unit.tilesMovedThisTurn = path.length - 1;
+    this.refreshDangerZone();
     this.focusCameraOnUnit(unit);
   }
 
@@ -620,9 +676,13 @@ export class SunkenCrownsGame {
       const head = unit.view.group.position.clone();
       head.y += 1.45;
       if (event.type === 'heal') {
-        const label = { shrine: 'SHRINE', splash: 'ROSE OATH' }[event.source];
+        const skillLabel = event.mp ? `LANTERN +${event.mp} MP` : event.buff ? 'AEGIS WARD' : 'SANCTUARY';
+        const label = { shrine: 'SHRINE', splash: 'ROSE OATH' }[event.source] || skillLabel;
         this.showHp(unit, event.hp);
-        this.effects.floatText(head, `+${event.amount}`, label || (event.buff ? 'AEGIS WARD' : 'SANCTUARY'), 'heal');
+        this.effects.floatText(head, `+${event.amount}`, label, 'heal');
+      } else if (event.type === 'passive') {
+        head.y += 0.3;
+        this.effects.floatText(head, event.text, event.tag, 'buff');
       } else if (event.type === 'buff') {
         this.effects.floatText(head, 'AEGIS', 'GUARD UP', 'buff');
       } else if (event.type === 'damage') {
@@ -630,8 +690,12 @@ export class SunkenCrownsGame {
         this.showHp(unit, event.hp);
         unit.view.setPose('hit');
         this.effects.floatText(head, `-${event.amount}`, tag, event.crit ? 'crit' : 'dmg');
-        if (event.crit) sfx.crit();
-        else sfx.hit();
+        if (event.crit) {
+          sfx.crit();
+          this.effects.critImpact(unit.view.group.position);
+        } else {
+          sfx.hit();
+        }
         struck.add(event);
       } else if (event.type === 'knockback') {
         await this.effects.knockback(unit.view, this.world.standPosition(event.to.gx, event.to.gz));
@@ -642,6 +706,7 @@ export class SunkenCrownsGame {
       unit.view.setPose('idle');
       if (killed) this.effects.knockOut(unit);
     }
+    this.refreshDangerZone();
   }
 
   showHp(unit, hp) {
@@ -763,6 +828,8 @@ export class SunkenCrownsGame {
       { passive: false }
     );
     window.addEventListener('keydown', (e) => this.handleKey(e));
+    window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.heldKeys.clear());
   }
 
   handleKey(e) {
@@ -779,12 +846,23 @@ export class SunkenCrownsGame {
     }
     if (this.screen !== 'battle') return;
     const u = this.activeUnit;
-    switch (e.key.toLowerCase()) {
+    const key = e.key.toLowerCase();
+    if (PAN_KEYS[key]) this.heldKeys.add(key);
+    switch (key) {
       case 'q':
         this.rotateCamera(-1);
         break;
       case 'e':
         this.rotateCamera(1);
+        break;
+      case 'c':
+        this.focusCameraOnUnit(u);
+        break;
+      case 't':
+        this.toggleDangerZone();
+        break;
+      case 'f':
+        this.toggleBattleSpeed();
         break;
       case '1':
         this.setCommandMode('move');
@@ -825,6 +903,16 @@ export class SunkenCrownsGame {
   rotateCamera(quarterTurns) {
     sfx.rotate();
     this.stage.rig.rotate(quarterTurns);
+  }
+
+  panCamera(dt) {
+    let right = 0;
+    let back = 0;
+    for (const key of this.heldKeys) {
+      right += PAN_KEYS[key][0];
+      back += PAN_KEYS[key][1];
+    }
+    if (right || back) this.stage.rig.pan(Math.sign(right), Math.sign(back), dt);
   }
 
   getDefaultLighting() {
@@ -889,6 +977,7 @@ export class SunkenCrownsGame {
     this.elapsed += dt;
 
     if (this.screen === 'title') this.stage.rig.targetYaw += dt * 0.1; // slow orbit behind the logo
+    if (this.screen === 'battle' && !this.dialogueActive) this.panCamera(dt);
     this.effects.update(this.timeline.update(dt));
     this.stage.update(dt);
     this.world.update(this.elapsed, dt, this.stage.rig.yaw);

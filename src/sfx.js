@@ -1,9 +1,14 @@
 // Crisp Synthesized Retro-Tactical SFX via Web Audio API
 
+import { settings } from './settings.js';
+
 class SoundFX {
   constructor() {
     this.ctx = null;
-    this.muted = false;
+  }
+
+  get muted() {
+    return settings.get('muted');
   }
 
   ensure() {

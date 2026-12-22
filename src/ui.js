@@ -8,10 +8,11 @@ import {
   getUpgradedItemStats,
   scoreItemForHero,
 } from './data/items.js';
-import { CHAPTERS } from './data/chapters.js';
-import { TRIAD_CARDS } from './data/triad.js';
+import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
+import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
+import { settings } from './settings.js';
 import { sfx } from './sfx.js';
 
 const STAT_META = [
@@ -119,6 +120,10 @@ export class GameUI {
     this.elBtnLab = document.getElementById('btn-lab-toggle');
     this.elBtnStyleQuick = document.getElementById('btn-style-quick');
     this.elBtnMute = document.getElementById('btn-mute');
+    this.elBtnDanger = document.getElementById('btn-danger');
+    this.elBtnSpeed = document.getElementById('btn-speed');
+    this.elBtnMusic = document.getElementById('btn-music');
+    this.elBtnCampMusic = document.getElementById('btn-camp-music');
     this.elTiltOverlay = document.getElementById('tilt-shift');
 
     this.elDialogue = document.getElementById('story-dialogue');
@@ -182,6 +187,29 @@ export class GameUI {
     });
   }
 
+  /** Sound and music buttons sit on several screens; all of them follow the shared settings. */
+  bindAudioButtons() {
+    const musicButtons = [this.elBtnMusic, this.elBtnCampMusic].filter(Boolean);
+    const sync = () => {
+      const muted = settings.get('muted');
+      const musicOn = settings.get('music') && !muted;
+      for (const btn of musicButtons) {
+        btn.textContent = musicOn ? '🎵' : '🎵✕';
+        btn.classList.toggle('active', musicOn);
+      }
+      this.elBtnMute.textContent = muted ? '🔇' : '🔊';
+      this.elBtnMute.title = muted ? 'Unmute Audio' : 'Mute Audio';
+    };
+    const toggle = (key) => () => {
+      settings.toggle(key);
+      sfx.select();
+    };
+    musicButtons.forEach((btn) => btn.addEventListener('click', toggle('music')));
+    this.elBtnMute.addEventListener('click', toggle('muted'));
+    settings.onChange(sync);
+    sync();
+  }
+
   bindStaticEvents() {
     // Title Screen buttons
     this.elBtnNew?.addEventListener('click', () => {
@@ -228,12 +256,10 @@ export class GameUI {
       this.game.restartEncounter();
     });
 
-    this.elBtnMute?.addEventListener('click', () => {
-      sfx.muted = !sfx.muted;
-      this.elBtnMute.textContent = sfx.muted ? '🔇' : '🔊';
-      this.elBtnMute.title = sfx.muted ? 'Unmute Audio' : 'Mute Audio';
-      if (!sfx.muted) sfx.select();
-    });
+    this.elBtnDanger?.addEventListener('click', () => this.game.toggleDangerZone());
+    this.elBtnSpeed?.addEventListener('click', () => this.game.toggleBattleSpeed());
+
+    this.bindAudioButtons();
 
     // Quick Art Style cycle
     this.elBtnStyleQuick?.addEventListener('click', () => {
@@ -359,7 +385,7 @@ export class GameUI {
         const recentSlot = this.game.campaign.getMostRecentSlot();
         const summary = this.game.campaign.getSaveSlotsSummary().find((s) => s.slot === recentSlot);
         if (summary?.exists) {
-          this.elContinueMeta.textContent = `Slot ${summary.slot} · ${summary.cityName} · ${summary.repTitle} · 🃏 ${summary.cardsCount}/28 · ${summary.gold} G`;
+          this.elContinueMeta.textContent = `Slot ${summary.slot} · ${summary.cityName} · ${summary.repTitle} · 🃏 ${summary.cardsCount}/${TRIAD_CARD_ORDER.length} · ${summary.gold} G`;
         }
       } else {
         this.elContinueMeta.textContent = 'No saved adventure yet';
@@ -685,6 +711,14 @@ export class GameUI {
             <span class="type-pill type-acc">💍 Any Accessory</span>
           </div>
           <p class="dossier-bio">${esc(def.bio)}</p>
+          ${
+            def.passive
+              ? `<div class="passive-card">
+                  <div class="pc-top"><span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong></div>
+                  <div class="pc-desc">${esc(def.passive.desc)}</div>
+                </div>`
+              : ''
+          }
           <div class="panel-heading">Combat Attributes <span class="muted">(Hover pack gear to preview stat changes!)</span></div>
           <div class="stats-grid">${statsHtml}</div>
           ${
@@ -1008,6 +1042,15 @@ export class GameUI {
   // =========================================================================
   updateBattleHUD() {
     if (this.game.screen !== 'battle') return;
+    if (this.elBtnDanger) {
+      this.elBtnDanger.classList.toggle('danger-on', !!this.game.showDangerZone);
+      this.elBtnDanger.textContent = this.game.showDangerZone ? '⚠ Threat ON' : '⚠ Threat';
+    }
+    if (this.elBtnSpeed) {
+      const speed = settings.get('battleSpeed');
+      this.elBtnSpeed.classList.toggle('speed-on', speed > 1);
+      this.elBtnSpeed.textContent = `⏩ ${speed}×`;
+    }
     this.renderTurnTimeline();
     this.renderUnitCard();
     this.renderCommandDock();
@@ -1123,6 +1166,11 @@ export class GameUI {
           <span><b>SPD</b> ${u.stats.spd}</span>
           <span><b>MOV</b> ${u.stats.mov}</span>
         </div>
+        ${
+          u.passive
+            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}</div>`
+            : ''
+        }
         ${statusChips.length ? `<div class="uc-statuses">${statusChips.join('')}</div>` : ''}
       </div>
     `;
@@ -1317,10 +1365,7 @@ export class GameUI {
   // VICTORY & DEFEAT MODALS
   // =========================================================================
   showVictoryModal(chapter, rewardInfo) {
-    const isContract = this.game.encounter?.kind === 'contract';
-    const isFinale = !!chapter.isFinale;
-    // The post-game chapter is entered from its own city, so it is never offered as the "next battle".
-    const nextCh = isContract ? null : CHAPTERS.find((c) => c.id === chapter.id + 1 && !c.postGame);
+    const nextCh = getNextStoryChapter(chapter.id);
 
     const lootHtml = (rewardInfo.lootItems || [])
       .map((id) => {
@@ -1335,31 +1380,31 @@ export class GameUI {
       })
       .join('');
 
-    const nextUnlockNote =
-      nextCh && rewardInfo.firstClear
-        ? `<div class="res-unlock-note">✦ Unlocked <b>${esc(nextCh.code)}: ${esc(nextCh.title)}</b> — Visit the War-Room Camp to gear up new allies!</div>`
-        : isFinale
-        ? `<div class="res-unlock-note finale">✦ Campaign PoC Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Replay any chapter or visit the Armory to experiment with endgame relics.</div>`
-        : '';
+    let note = '';
+    if (nextCh && rewardInfo.firstClear) {
+      note = `<div class="res-unlock-note">✦ Unlocked <b>${esc(nextCh.code)}: ${esc(nextCh.title)}</b> — Return to the Open World to explore new islands, Bounties &amp; gear!</div>`;
+    } else if (chapter.victoryNote) {
+      note = `<div class="res-unlock-note finale">${esc(chapter.victoryNote)}</div>`;
+    }
 
     const trophyCard = rewardInfo.trophyCard ? TRIAD_CARDS[rewardInfo.trophyCard] : null;
     this.elResultBox.className = 'result-box victory';
     this.elResultBox.innerHTML = `
       <div class="res-kicker">${esc(chapter.code)} COMPLETE</div>
-      <h2 class="res-title">${isFinale ? 'Dawn Over the Clouds' : 'Victory Achieved'}</h2>
+      <h2 class="res-title">${esc(chapter.victoryTitle || 'Victory Achieved')}</h2>
       <p class="res-sub">${esc(chapter.title)}</p>
       <div class="res-rewards">
-        <div class="res-gold">🪙 +${rewardInfo.goldEarned} Gold ${rewardInfo.firstClear ? '' : '(Replay Bonus)'}</div>
+        <div class="res-gold">🪙 +${rewardInfo.goldEarned} Gold${rewardInfo.shardsEarned ? ` · 💎 +${rewardInfo.shardsEarned} Shards` : ''} ${rewardInfo.firstClear ? '' : '(Replay Bonus)'}</div>
         ${trophyCard ? `<div class="res-trophy-card">🃏 Trophy Triad Card Won: <b>${esc(trophyCard.name)}</b> (Lv.${trophyCard.level})</div>` : ''}
         ${lootHtml ? `<div class="res-loot-grid">${lootHtml}</div>` : ''}
       </div>
-      ${nextUnlockNote}
+      ${note}
       <div class="res-actions">
         <button class="btn-primary" id="btn-res-camp">🗺 Return to Open World</button>
         ${
           nextCh
             ? `<button class="btn-secondary" id="btn-res-next">⚔ Next Battle: ${esc(nextCh.code)}</button>`
-            : `<button class="btn-secondary" id="btn-res-replay">↺ ${isFinale ? 'Replay Finale' : 'Fight Again'}</button>`
+            : `<button class="btn-secondary" id="btn-res-replay">↺ Replay Battle</button>`
         }
       </div>
     `;

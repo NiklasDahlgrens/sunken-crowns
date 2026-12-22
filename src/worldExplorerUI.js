@@ -21,6 +21,7 @@ import { HERO_DEFS } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
+import { music } from './music.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -101,6 +102,7 @@ export class WorldExplorerUI {
     this.destroyWalkEngine();
     this.modal = null;
     this.mode = 'triad_match';
+    music.play('triad');
     this.ui.triad.onMatchExit = ({ cupResult }) => {
       this.mode = 'city';
       if (cupResult) this.showCupResult(cupResult);
@@ -150,6 +152,7 @@ export class WorldExplorerUI {
   render() {
     const camp = this.game.campaign;
     const city = camp.getCurrentCity();
+    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
     const { current: repRank, next: nextRank } = getReputationRank(camp.world.reputation);
     const activeMain = camp.world.activeQuests
       .map((id) => QUESTS[id])
@@ -196,7 +199,7 @@ export class WorldExplorerUI {
           <span class="wh-goal">${
             activeMain
               ? `<b>${esc(activeMain.title)}:</b> ${esc(activeMain.objectiveText)}`
-              : 'Explore all 5 islands, complete side quests, collect all 28 cards & challenge The Sky-Queen!'
+              : `Explore all 5 islands, conquer Bounties & the Mythic Trial, collect all ${TRIAD_CARD_ORDER.length} cards & challenge The Sky-Queen!`
           }</span>
         </div>
         <div class="wh-actions">
