@@ -315,7 +315,7 @@ export const CITY_LAYOUTS = {
   // =========================================================================
   observatory_quarter: {
     image: './assets/city_observatory.jpg',
-    spawn: { x: 35, y: 74.5 },
+    spawn: { x: 35, y: 74.5, facing: 'left' }, // so the party does not stand in front of Corvus
     ground: [
       [
         [23, 73], [24.4, 72], [27, 70.2], [29.8, 70.6], [31.8, 70.8], [35, 71], [38, 70.2], [42.3, 69.6], [46, 71.4],
