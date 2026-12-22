@@ -198,12 +198,17 @@ export function startTurn(grid, unit) {
 // ---------------------------------------------------------------------------
 // Movement & targeting
 // ---------------------------------------------------------------------------
+/** How many tiles the unit can walk this turn. */
+export function getMoveRange(unit) {
+  return unit.stats.mov;
+}
+
 /** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). Allies can be passed, not foes. */
 export function computeReachable(grid, units, unit) {
   const start = { gx: unit.gx, gz: unit.gz };
   const paths = new Map([[tileKey(unit.gx, unit.gz), [start]]]);
   let frontier = [start];
-  for (let step = 0; step < unit.stats.mov; step++) {
+  for (let step = 0; step < getMoveRange(unit); step++) {
     const next = [];
     for (const from of frontier) {
       const fromCell = grid.getCell(from.gx, from.gz);
@@ -242,6 +247,18 @@ export function computeSkillTiles(grid, unit, skill) {
     }
   }
   return tiles;
+}
+
+/** Every tile the unit could hit on its next turn: moving first, then using any skill it can pay for. */
+export function computeThreat(grid, units, unit) {
+  const threat = new Set();
+  const stops = [[{ gx: unit.gx, gz: unit.gz }], ...computeReachable(grid, units, unit).values()];
+  const skills = getUsableSkills(unit).filter((skill) => skill.target === 'enemy');
+  for (const path of stops) {
+    const from = { ...unit, ...path[path.length - 1] };
+    for (const skill of skills) computeSkillTiles(grid, from, skill).forEach((key) => threat.add(key));
+  }
+  return threat;
 }
 
 /** Coordinates hit when aiming at a tile. The first entry of an area skill is its centre; the rest take splash. */

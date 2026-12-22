@@ -290,6 +290,16 @@ export class GameUI {
   }
 
   // =========================================================================
+  // BOOT SCREEN
+  // =========================================================================
+  /** `ratio` runs from 0 to 1 while the sprites are prepared; 1 closes the boot screen. */
+  setBootProgress() {}
+
+  showBootError(error) {
+    this.showToast(`The game could not start: ${error.message}`);
+  }
+
+  // =========================================================================
   // SCREEN TRANSITIONS
   // =========================================================================
   hideAllModals() {

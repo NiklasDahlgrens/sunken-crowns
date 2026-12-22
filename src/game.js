@@ -114,7 +114,10 @@ export class SunkenCrownsGame {
 
     this.ui = new GameUI(this);
     this.bindInputEvents();
-    this.initAsync();
+    this.initAsync().catch((error) => {
+      console.error(error);
+      this.ui.showBootError(error);
+    });
   }
 
   get inkPass() {
@@ -122,7 +125,7 @@ export class SunkenCrownsGame {
   }
 
   async initAsync() {
-    this.spriteBanks = await loadAllSpriteBanks();
+    this.spriteBanks = await loadAllSpriteBanks((ratio) => this.ui.setBootProgress(ratio * 0.9));
     this.spriteBank = this.spriteBanks[this.styleConfig.artMode];
     this.loadMap(CHAPTERS[0].map); // the title screen floats over the first battlefield
     this.applyArtMode(this.styleConfig.artMode, true);
@@ -131,6 +134,7 @@ export class SunkenCrownsGame {
       this.ui.showTitle();
       music.play('title');
     }
+    this.ui.setBootProgress(1);
     requestAnimationFrame((now) => this.animate(now));
   }
 

@@ -403,7 +403,34 @@ async function extractSheetEntries(url, specs, { targetSize, smooth, pixelizeTo 
   return bank;
 }
 
-export async function loadAllSpriteBanks() {
+// Keys of the wider cast. Each borrows a similar figure until its own art is cut from the illustrated sheets.
+const STAND_INS = {
+  lion_knight: 'soldier',
+  arcanist: 'enemy_mage',
+  ranger: 'enemy_archer',
+  sorceress: 'enemy_mage',
+  huntress: 'enemy_archer',
+  halberdier: 'soldier',
+  hooded_sage: 'enemy_mage',
+  pikeman: 'soldier',
+  drowned_queen: 'enemy_mage',
+  sky_queen: 'alaric',
+  drowned_guard: 'soldier',
+  mist_arcanist: 'enemy_mage',
+  poacher: 'enemy_archer',
+  reaver: 'soldier',
+  storm_halberdier: 'soldier',
+  elder: 'elowen',
+  fisher: 'enemy_archer',
+  smuggler: 'enemy_archer',
+  archivist: 'enemy_mage',
+  merchant: 'enemy_mage',
+  smith: 'soldier',
+  curator: 'enemy_mage',
+};
+
+/** Loads every art mode's sprite bank. `onProgress(ratio)` is called as sheets finish. */
+export async function loadAllSpriteBanks(onProgress = () => {}) {
   // Official 6-Hero + Prince Alaric magenta sprite sheets (clean wide gaps!)
   const sheetASpecs = [
     { key: 'tala', x0: 0.0, x1: 0.27, defaultFacing: 'right' },
@@ -483,9 +510,11 @@ export async function loadAllSpriteBanks() {
     for (const [k, url] of Object.entries(portraits)) {
       if (merged[k]) merged[k].portraitUrl = url;
     }
+    for (const [key, source] of Object.entries(STAND_INS)) merged[key] = merged[source];
     return merged;
   }
 
+  onProgress(1);
   return {
     hybrid: assemble(hybA, hybB, hybSold),
     uo: assemble(uoA, uoB, uoSold),
