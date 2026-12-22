@@ -163,9 +163,10 @@ describe('rewards are paid once', () => {
   });
 
   test('the first chat with someone counts once', () => {
-    assert.equal(camp.meetTownsfolk('someone'), true);
-    assert.equal(camp.meetTownsfolk('someone'), false);
-    assert.equal(countOf(camp.world.townsfolkMet, 'someone'), 1);
+    assert.equal(camp.meetTownsfolk('tf_ligaya'), true);
+    assert.equal(camp.meetTownsfolk('tf_ligaya'), false);
+    assert.equal(camp.meetTownsfolk('nobody'), false);
+    assert.deepEqual(camp.world.townsfolkMet, ['tf_ligaya']);
   });
 
   test('a hero joins once', () => {

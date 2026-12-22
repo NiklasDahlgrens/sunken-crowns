@@ -124,6 +124,7 @@ const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
 const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets];
 const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
 const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
+const isTownsperson = isIdIn(getAllTownsfolk());
 
 function isWearable(heroId, itemId) {
   const item = ITEMS[itemId];
@@ -183,14 +184,15 @@ function repairTriad(raw) {
   for (const [id, count] of Object.entries(asRecord(saved.ownedCards))) {
     if (has(TRIAD_CARDS, id) && asCount(count) > 0) ownedCards[id] = asCount(count);
   }
-  if (Object.values(ownedCards).reduce((sum, n) => sum + n, 0) < DECK_SIZE) {
+  if (Object.keys(ownedCards).length < DECK_SIZE) {
     for (const id of STARTER_TRIAD_CARDS) ownedCards[id] ??= 1;
   }
   const heroStatBonuses = {};
   for (const heroId of HERO_ORDER) {
-    const stats = Object.entries(asRecord(asRecord(saved.heroStatBonuses)[heroId]));
-    const valid = stats.filter(([stat, amount]) => has(emptyStats(), stat) && asCount(amount) > 0);
-    if (valid.length > 0) heroStatBonuses[heroId] = Object.fromEntries(valid);
+    const stats = Object.entries(asRecord(asRecord(saved.heroStatBonuses)[heroId]))
+      .map(([stat, amount]) => [stat, asCount(amount)])
+      .filter(([stat, amount]) => has(emptyStats(), stat) && amount > 0);
+    if (stats.length > 0) heroStatBonuses[heroId] = Object.fromEntries(stats);
   }
   return {
     ownedCards,
@@ -249,7 +251,7 @@ function repairWorld(raw, unlockedHeroes) {
     travelCount: asCount(saved.travelCount),
     contracts: repairContracts(saved.contracts),
     contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
-    townsfolkMet: knownOnly(saved.townsfolkMet, isIdIn(getAllTownsfolk())),
+    townsfolkMet: knownOnly(saved.townsfolkMet, isTownsperson),
     tournamentRun: repairTournamentRun(saved.tournamentRun),
   };
 }
@@ -605,7 +607,7 @@ export class CampaignState {
 
   /** Records the first chat with a townsperson. Returns true when it was the first one. */
   meetTownsfolk(personId) {
-    if (this.world.townsfolkMet.includes(personId)) return false;
+    if (!isTownsperson(personId) || this.world.townsfolkMet.includes(personId)) return false;
     this.world.townsfolkMet.push(personId);
     this.commit();
     return true;

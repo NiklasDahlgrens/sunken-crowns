@@ -286,7 +286,7 @@ describe('repairing a damaged save', () => {
       save.completedChapters = [1, 1, 99, '2'];
       save.inventory = ['iron_kampilan', 'iron_kampilan', 'no_such_blade', null];
       save.triad.beatenChallengers = ['tomas_fisher', 'nobody', 'tomas_fisher'];
-      save.triad.heroStatBonuses = { tala: { atk: 4, luck: 9, spd: 'x' }, zed: { atk: 2 } };
+      save.triad.heroStatBonuses = { tala: { atk: 4, mag: 2.5, luck: 9, spd: 'x', def: 0.5 }, zed: { atk: 2 } };
       save.world.currentCityId = 'atlantis';
       save.world.activeEventId = 'evt_nothing';
       save.world.keyItems = ['mist_hollow_chart', 'skeleton_key'];
@@ -304,7 +304,7 @@ describe('repairing a damaged save', () => {
     assert.deepEqual(camp.completedChapters, [1]);
     assert.deepEqual(camp.inventory, ['iron_kampilan', 'iron_kampilan']);
     assert.deepEqual(camp.triad.beatenChallengers, ['tomas_fisher']);
-    assert.deepEqual(camp.triad.heroStatBonuses, { tala: { atk: 4 } });
+    assert.deepEqual(camp.triad.heroStatBonuses, { tala: { atk: 4, mag: 2 } });
     assert.equal(camp.world.currentCityId, 'banaue_aerie');
     assert.equal(camp.world.activeEventId, 'evt_aerie_festival');
     assert.deepEqual(camp.world.keyItems, ['mist_hollow_chart']);
@@ -351,19 +351,20 @@ describe('repairing a damaged save', () => {
 
   test('a deck keeps the cards the player owns and fills up with the strongest others', () => {
     const camp = loadDamaged((save) => {
-      save.triad.ownedCards = { village_sparrow: 1, militia_spear: 1, haribon: 2, kaelen_card: 1, ghost_card: 5 };
+      const spares = { village_sparrow: 1, militia_spear: 1, lantern_moth: 1, kaelen_card: 1 };
+      save.triad.ownedCards = { ...spares, haribon: 2, ghost_card: 5 };
       save.triad.deck = ['haribon', 'ghost_card', 'haribon', 'haribon', 'sky_queen_card'];
     });
-    assert.deepEqual(camp.triad.deck, ['haribon', 'kaelen_card', 'haribon', 'militia_spear', 'village_sparrow']);
+    assert.deepEqual(camp.triad.deck, ['haribon', 'kaelen_card', 'haribon', 'militia_spear', 'lantern_moth']);
     assert.equal(camp.triad.ownedCards.ghost_card, undefined);
   });
 
   test('a collection too small for a deck gets the starter cards', () => {
     const camp = loadDamaged((save) => {
-      save.triad.ownedCards = { haribon: 2, ghost_card: 40 };
+      save.triad.ownedCards = { haribon: 20, ghost_card: 40 };
       save.triad.deck = [];
     });
-    assert.equal(camp.triad.ownedCards.haribon, 2);
+    assert.equal(camp.triad.ownedCards.haribon, 20);
     for (const id of STARTER_TRIAD_CARDS) assert.equal(camp.triad.ownedCards[id], 1);
     assert.equal(camp.setTriadDeck(camp.triad.deck), true);
   });
