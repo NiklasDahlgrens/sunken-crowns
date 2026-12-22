@@ -30,8 +30,27 @@ export async function serve(port = 0, root = ROOT) {
     try {
       if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
       const body = await readFile(file);
+      const contentType = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      const range = req.headers.range;
+      if (range && range.startsWith('bytes=')) {
+        const [startStr, endStr] = range.slice(6).split('-');
+        const start = Math.max(0, parseInt(startStr, 10) || 0);
+        const end = Math.min(body.length - 1, endStr ? parseInt(endStr, 10) : body.length - 1);
+        const chunk = body.subarray(start, end + 1);
+        res.writeHead(206, {
+          'Content-Type': contentType,
+          'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${body.length}`,
+          'Content-Length': chunk.length,
+          'Cache-Control': 'no-cache',
+        });
+        res.end(chunk);
+        return;
+      }
       res.writeHead(200, {
-        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Content-Type': contentType,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': body.length,
         'Cache-Control': 'no-cache',
       });
       res.end(body);

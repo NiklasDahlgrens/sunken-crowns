@@ -26,6 +26,11 @@ test('every special ability with a cut-in quote has a matching voice clip and 3 
     const variants = SKILL_VOICE_VARIANTS[skill.id];
     assert.ok(variants && variants.length >= 3, `expected 3 cut-in variants for ${skill.id}`);
     assert.equal(new Set(variants.map((v) => v.text)).size, variants.length, `duplicate variants in ${skill.id}`);
+    // Every cut-in pick must always resolve to a recorded clip while recorded clips exist!
+    for (let i = 0; i < 4; i++) {
+      const picked = voice.pickSkillCutIn(skill.id, skill.cutinQuote);
+      assert.ok(picked.clipId && VOICE_CLIPS.has(picked.clipId), `cut-in ${skill.id} dropped audio on draw ${i}`);
+    }
   }
 });
 

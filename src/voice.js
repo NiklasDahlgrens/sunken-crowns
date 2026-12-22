@@ -47,8 +47,12 @@ export const VOICE_CLIPS = new Set([
 
 class VoicePlayer {
   constructor() {
-    this.cache = new Map();
-    this.activeAudio = null;
+    this.cache = new Map(); // clipId -> HTMLAudioElement (fallback)
+    this.bufferCache = new Map(); // clipId -> Promise<AudioBuffer | null>
+    this.activeAudio = null; // HTMLAudioElement if fallback is active
+    this.activeSource = null; // AudioBufferSourceNode if WebAudio is active
+    this.activeGain = null;
+    this.playSeq = 0; // guards async buffer decode races against stop()/newer play()
     this.bags = new Map(); // bagKey -> { remaining: number[], lastIndex: number }
     this.lastBarkAt = new Map(); // throttleKey -> timestamp ms
     if (typeof document !== 'undefined') {
@@ -59,8 +63,11 @@ class VoicePlayer {
     settings.onChange((key) => {
       if (key === 'muted' && settings.get('muted')) {
         this.stop();
-      } else if (key === 'sfxVolume' && this.activeAudio) {
-        this.activeAudio.volume = this.computeVolume();
+      } else if (key === 'sfxVolume') {
+        if (this.activeAudio) this.activeAudio.volume = this.computeVolume();
+        if (this.activeGain && mixer.graph) {
+          this.activeGain.gain.setTargetAtTime(this.computeVolume(), mixer.graph.context.currentTime, 0.015);
+        }
       }
     });
   }
@@ -122,9 +129,9 @@ class VoicePlayer {
   }
 
   /**
-   * Picks a non-repeating special-ability cut-in `{ text, clipId }`.
-   * If multiple recorded MP3 variants exist for this skill, rotates among recorded clips;
-   * otherwise rotates cleanly across all 3 written battle cries and plays the matching MP3 when its line comes up.
+   * Picks a special-ability cut-in `{ text, clipId }`.
+   * Always prefers recorded MP3 clips so cut-ins NEVER go silent: when only 1 clip is recorded for a skill,
+   * always play it with its matching subtitle; as soon as `_v2`/`_v3` MP3s exist, rotate across all of them!
    */
   pickSkillCutIn(skillId, fallbackText = '') {
     const variants = SKILL_VOICE_VARIANTS[skillId];
@@ -133,9 +140,7 @@ class VoicePlayer {
       return { text: fallbackText, clipId: VOICE_CLIPS.has(baseClip) ? baseClip : null };
     }
     const recorded = variants.filter((v) => VOICE_CLIPS.has(v.clipId));
-    // If multiple audio clips are recorded for this skill, rotate between all recorded audio variants!
-    // If only 1 audio clip exists so far, alternate cleanly across all 3 lines (and play the recorded MP3 on its line).
-    const pool = recorded.length > 1 ? recorded : variants;
+    const pool = recorded.length > 0 ? recorded : variants;
     const chosen = this.pickFromBag(`skill:${skillId}`, pool);
     return {
       text: chosen.text,
@@ -209,18 +214,49 @@ class VoicePlayer {
     return audio;
   }
 
+  loadBuffer(clipId) {
+    if (typeof fetch !== 'function' || !mixer.graph) return Promise.resolve(null);
+    let pending = this.bufferCache.get(clipId);
+    if (!pending) {
+      pending = fetch(`./assets/voice/${clipId}.mp3`)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((arr) => (arr && mixer.graph ? mixer.graph.context.decodeAudioData(arr) : null))
+        .catch(() => null);
+      this.bufferCache.set(clipId, pending);
+    }
+    return pending;
+  }
+
   preload(clipIds = []) {
-    if (typeof Audio !== 'function') return;
     for (const id of clipIds) {
-      if (VOICE_CLIPS.has(id)) this.getAudio(id);
+      if (!VOICE_CLIPS.has(id)) continue;
+      if (mixer.graph) this.loadBuffer(id);
+      else if (typeof Audio === 'function') this.getAudio(id);
     }
   }
 
   stop() {
+    this.playSeq += 1;
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+        this.activeSource.disconnect();
+      } catch {
+        // Ignore already-stopped source errors.
+      }
+      this.activeSource = null;
+    }
+    if (this.activeGain) {
+      try {
+        this.activeGain.disconnect();
+      } catch {}
+      this.activeGain = null;
+    }
     if (this.activeAudio) {
       try {
         this.activeAudio.pause();
-        this.activeAudio.currentTime = 0;
+        if (this.activeAudio.readyState >= 1) this.activeAudio.currentTime = 0;
       } catch {
         // Ignore media state errors during rapid skip.
       }
@@ -233,11 +269,52 @@ class VoicePlayer {
     if (settings.get('muted') || settings.get('sfxVolume') <= 0 || !VOICE_CLIPS.has(clipId)) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
     this.stop();
+    const seq = this.playSeq;
+
+    // Prefer WebAudio playback through the game's already-unlocked AudioContext (avoids HTMLAudioElement range/autoplay quirks).
+    if (mixer.graph && typeof fetch === 'function') {
+      if (duckMusic) mixer.setDuck(true);
+      this.loadBuffer(clipId).then((buffer) => {
+        if (seq !== this.playSeq || !buffer || !mixer.graph || settings.get('muted')) {
+          if (seq === this.playSeq) mixer.setDuck(false);
+          return;
+        }
+        const { context } = mixer.graph;
+        if (context.state === 'suspended') context.resume().catch(() => {});
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        const gain = context.createGain();
+        gain.gain.value = this.computeVolume(volume);
+        source.connect(gain).connect(context.destination);
+        this.activeSource = source;
+        this.activeGain = gain;
+        source.onended = () => {
+          if (this.activeSource === source) {
+            this.activeSource = null;
+            this.activeGain = null;
+            mixer.setDuck(false);
+          }
+        };
+        try {
+          source.start(0);
+        } catch {
+          if (this.activeSource === source) {
+            this.activeSource = null;
+            this.activeGain = null;
+            mixer.setDuck(false);
+          }
+        }
+      });
+      return true;
+    }
+
+    // Fallback: HTMLAudioElement (for before the first WebAudio context opens).
     const audio = this.getAudio(clipId);
     if (!audio) return false;
-
     audio.volume = this.computeVolume(volume);
-    audio.currentTime = 0;
+    try {
+      if (audio.readyState >= 1) audio.currentTime = 0;
+    } catch {}
     this.activeAudio = audio;
     if (duckMusic) mixer.setDuck(true);
 
