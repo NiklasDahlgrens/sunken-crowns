@@ -1783,3 +1783,342 @@ label.set-row {
   gap: 12px;
 }
 .ngp-title { font-weight: 700; color: #ffd97a; font-size: 13px; margin-bottom: 2px; }
+
+/* =========================================================================
+   SOVEREIGN EDITION: 4-TAB DOSSIER, SKILL TREES, CARD JUNCTION, RUNES, BESTIARY & NARROW TOPBAR
+   ========================================================================= */
+.dossier-head-info { flex: 1; min-width: 0; }
+.dossier-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 1px 0 6px; }
+.dossier-name-row .dossier-name { margin: 0; }
+.sp-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(94, 240, 224, 0.16);
+  border: 1px solid rgba(94, 240, 224, 0.45);
+  color: #8df8ee;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.btn-mini.captain-active,
+.btn-mini.active {
+  background: rgba(242, 196, 86, 0.25);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.roster-sp-dot {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8df8ee;
+  white-space: nowrap;
+}
+
+.dossier-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(8, 13, 24, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+}
+.dossier-tab-btn {
+  flex: 1 1 auto;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background-color 0.14s, color 0.14s;
+}
+.dossier-tab-btn:hover { color: var(--text-light); background: rgba(255, 255, 255, 0.06); }
+.dossier-tab-btn.active {
+  background: linear-gradient(180deg, #e2b85f 0%, #bd8a2f 100%);
+  color: #1f140a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.set-bonus-banner {
+  background: rgba(114, 198, 255, 0.12);
+  border-color: rgba(114, 198, 255, 0.42);
+  color: #bce5ff;
+}
+.relic-bonus-banner {
+  background: linear-gradient(90deg, rgba(250, 206, 98, 0.18), rgba(255, 138, 76, 0.1));
+  border-color: rgba(250, 206, 98, 0.65);
+  color: #ffe9a8;
+}
+.pc-aura-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: #ffe08a;
+  font-weight: 600;
+}
+.loadout-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.lc-pill {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+}
+.lc-pill.reaction { border-color: rgba(255, 168, 86, 0.48); color: #ffd49c; }
+.lc-pill.support { border-color: rgba(94, 240, 224, 0.42); color: #9bf7ee; }
+.rank-badge {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 4px;
+  background: rgba(250, 206, 98, 0.22);
+  color: #ffe696;
+}
+
+.promo-branch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.promo-branch-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.promo-branch-card.selected {
+  background: linear-gradient(135deg, rgba(250, 206, 98, 0.16), rgba(24, 20, 32, 0.55));
+  border-color: var(--gold);
+}
+.promo-branch-card.locked { opacity: 0.72; border-style: dashed; }
+.pbc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+.pbc-skill { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+.pbc-skill b { color: var(--gold-bright); }
+
+.skill-tree-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+.skill-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.skill-tree-row.equipped { border-left: 3px solid var(--gold); background: rgba(223, 179, 90, 0.08); }
+.skill-tree-row.locked { opacity: 0.85; border-style: dashed; }
+.str-main { flex: 1; min-width: 0; }
+.str-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+.str-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+
+.perk-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.perk-pick-card {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.perk-pick-card.equipped { border-color: var(--teal); background: rgba(73, 227, 212, 0.1); }
+.ppc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; margin-bottom: 3px; }
+.inherit-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+
+.junction-active-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  margin-bottom: 9px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(114, 198, 255, 0.14), rgba(242, 196, 86, 0.12));
+  border: 1px solid var(--gold);
+}
+.jac-title { font-size: 13px; margin-bottom: 4px; }
+.junction-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+  padding-right: 3px;
+}
+.junction-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: left;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.junction-pick:hover { border-color: var(--gold-dim); background: rgba(255, 255, 255, 0.08); }
+.junction-pick.active { border-color: var(--gold); background: rgba(223, 179, 90, 0.16); }
+.jp-top { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: #fff6e0; }
+.jp-lvl { font-family: var(--font-mono); font-size: 10px; color: var(--gold); }
+.jp-stats { display: flex; flex-wrap: wrap; gap: 3px; }
+.jp-holder { font-size: 10px; color: var(--sky); font-weight: 700; }
+
+.rune-sockets-grid,
+.rune-forge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.rune-socket-box,
+.rune-forge-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rune-socket-box.filled { border-color: rgba(94, 240, 224, 0.55); background: rgba(73, 227, 212, 0.09); }
+.rsb-top,
+.rfc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.rune-satchel-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.rune-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.rr-btns { display: flex; gap: 5px; flex-shrink: 0; }
+.sr-icon-big {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(242, 196, 86, 0.32);
+  flex-shrink: 0;
+}
+
+/* Pre-battle Captain Aura Picker & Bonus Objective */
+.bonus-obj-line {
+  margin: 6px 0 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(250, 206, 98, 0.12);
+  border: 1px solid rgba(250, 206, 98, 0.42);
+  color: #ffe8a6;
+  font-size: 12px;
+}
+.captain-picker-box {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(223, 179, 90, 0.08);
+  border: 1px solid rgba(223, 179, 90, 0.34);
+}
+.cpb-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 11.5px; font-weight: 800; color: var(--gold-bright); }
+.cpb-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.cpb-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-muted);
+}
+.cpb-pill.active { background: rgba(242, 196, 86, 0.25); border-color: var(--gold); color: var(--gold-bright); }
+.cpb-desc { margin-top: 5px; font-size: 11.5px; color: rgba(244, 236, 218, 0.88); }
+
+/* Bestiary Codex Grid */
+.bestiary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.bestiary-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.bestiary-card.boss { border-color: rgba(242, 196, 86, 0.52); background: rgba(242, 196, 86, 0.07); }
+.bestiary-card.unknown { opacity: 0.56; }
+.bc-avatar,
+.bc-avatar-ph {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--gold-dim);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: radial-gradient(circle, #fff7df 0%, #c6a870 100%);
+}
+.bc-avatar-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.bc-body { flex: 1; min-width: 0; }
+.bc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+.bc-skills { margin-top: 3px; font-size: 10.5px; color: var(--teal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Responsive Topbar Fix for Narrow / Split-Pane Viewports (prevents Gold / City Tab overlap) */
+@media (max-width: 920px) {
+  .camp-topbar {
+    height: auto;
+    min-height: 40px;
+    flex-wrap: wrap;
+    padding: 5px 8px;
+    gap: 5px 8px;
+  }
+  .camp-brand { flex: 1 1 auto; }
+  .camp-crest { display: none; }
+  .camp-city-name { font-size: 13px; max-width: 140px; }
+  .gold-readout { padding: 2px 7px; font-size: 11px; }
+  .camp-tabs { order: 3; width: 100%; justify-content: center; }
+  .camp-right { flex: 0 0 auto; gap: 3px; }
+  .camp-right .icon-btn { width: 26px; height: 26px; }
+  .promo-branch-grid,
+  .perk-pick-grid,
+  .junction-card-grid,
+  .rune-sockets-grid,
+  .rune-forge-grid,
+  .bestiary-grid { grid-template-columns: 1fr; }
+}

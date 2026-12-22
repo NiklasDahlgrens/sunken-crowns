@@ -1,10 +1,37 @@
-import { HERO_DEFS, HERO_ORDER, PROMOTION_LEVEL, SKILLS, getHeroRole, getHeroSkills, getHeroTitle, isHeroPromoted } from './data/roster.js';
+import {
+  HERO_DEFS,
+  HERO_ORDER,
+  PROMOTION_LEVEL,
+  SKILLS,
+  getHeroPromotion,
+  getHeroRole,
+  getHeroSkills,
+  getHeroTitle,
+  isHeroPromoted,
+} from './data/roster.js';
+import {
+  CAPTAIN_AURAS,
+  HERO_SKILL_TREES,
+  MAX_EQUIPPED_ACTIVE_SKILLS,
+  MAX_SKILL_RANK,
+  REACTION_SKILLS,
+  SKILL_RANK_COSTS,
+  SUPPORT_PASSIVES,
+  getRankedSkill,
+} from './data/skillTrees.js';
+import {
+  AETHER_RUNES,
+  CONSUMABLES,
+  VALOR_ORDERS,
+  getCardJunctionBonus,
+  getHeroSetBonus,
+} from './data/runes.js';
 import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
 import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
-import { TRIAD_CARD_ORDER } from './data/triad.js';
+import { ELEMENTS, TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
 import { ACHIEVEMENTS, WORLD_CITIES } from './data/worldData.js';
 import { DIFFICULTY_MODES } from './state.js';
 import {
@@ -14,6 +41,7 @@ import {
   FOCUS_STAND_MP,
   SHRINE_HEAL,
   SHRINE_MP,
+  getEffectiveSkill,
   getMoveRange,
   getSkillTargets,
   parseTileKey,
@@ -97,7 +125,8 @@ const KEY_HELP = [
     ['C', 'Center on the hero whose turn it is'],
     ['T', 'Show every tile your foes can strike'],
     ['F', 'Change the battle speed'],
-    ['1 – 4', 'Move, strike and use skills'],
+    ['1 – 6', 'Move, strike and use equipped arts'],
+    ['I', 'Open Tactical Battle Pouch consumables'],
     ['Space', 'Wait, or go on with a conversation'],
     ['Z', 'Take back a move, like a right-click'],
   ]],
@@ -234,9 +263,11 @@ export class GameUI {
 
     // Party & Gear state
     this.selectedHeroId = 'tala';
+    this.dossierTab = 'overview'; // 'overview' | 'skills' | 'junction' | 'bonds'
     this.gearSlot = 'all'; // or a key of GEAR_SLOTS
     this.gearSort = 'best'; // key of GEAR_SORTS
-    this.partyView = ''; // hero, slot and sorting of the last drawing
+    this.partyView = ''; // hero, tab, slot and sorting of the last drawing
+    this.pouchOpen = false;
 
     // Dialogue state
     this.dialogueLines = [];
@@ -280,6 +311,8 @@ export class GameUI {
     this.elChapterBadge = document.getElementById('hud-chapter-badge');
     this.elContractMarks = document.getElementById('hud-contract-marks');
     this.elObjective = document.getElementById('hud-objective');
+    this.elBonusObj = document.getElementById('hud-bonus-obj');
+    this.elCaptainAura = document.getElementById('hud-captain-aura');
     this.elTurnCount = document.getElementById('hud-turn-count');
     this.elBossBars = document.getElementById('boss-bars');
     this.elPhaseBanner = document.getElementById('phase-banner');
@@ -288,7 +321,9 @@ export class GameUI {
     this.elTerrainBadge = document.getElementById('terrain-badge');
     this.elUnitCard = document.getElementById('unit-card');
     this.elCommandDock = document.getElementById('command-dock');
+    this.elValorBar = document.getElementById('valor-bar');
     this.elSkillInfo = document.getElementById('skill-info-bar');
+    this.elPouchDrawer = document.getElementById('pouch-drawer');
     this.elActionRow = document.getElementById('action-buttons');
     this.elForecast = document.getElementById('forecast-tip');
 
@@ -673,12 +708,37 @@ export class GameUI {
     this.elActionRow.addEventListener('click', (e) => {
       const command = e.target.closest('button:not(:disabled)')?.dataset;
       if (command?.cmdUndo) this.game.undoMove();
-      else if (command?.cmdWait) this.game.endActiveUnitTurn();
-      else if (command) {
+      else if (command?.cmdWait) {
+        this.pouchOpen = false;
+        this.game.endActiveUnitTurn();
+      } else if (command?.cmdPouch) {
         sfx.select();
+        if (this.game.commandMode === 'item') {
+          this.pouchOpen = false;
+          this.game.setCommandMode(this.game.activeUnit?.moved ? 'skill' : 'move');
+        } else {
+          this.pouchOpen = !this.pouchOpen;
+          this.renderCommandDock();
+        }
+      } else if (command) {
+        sfx.select();
+        this.pouchOpen = false;
         if (command.cmdMove) this.game.setCommandMode('move');
         else this.game.setCommandMode('skill', command.cmdSkill);
       }
+    });
+    this.elPouchDrawer?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-use-consumable]:not(:disabled)');
+      if (!btn) return;
+      sfx.select();
+      this.pouchOpen = true;
+      this.game.setCommandMode('item', btn.dataset.useConsumable);
+    });
+    this.elValorBar?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-valor-order]:not(:disabled)');
+      if (!btn) return;
+      this.pouchOpen = false;
+      this.game.triggerValorOrder(btn.dataset.valorOrder);
     });
 
     // In a battle Space means Wait, so a clicked button must not keep the focus (captured: before it opens a dialog)…
@@ -876,7 +936,7 @@ export class GameUI {
     const gear = this.listGearFor(heroId);
 
     // Wearing something redraws the page; scroll positions and the focused control survive it.
-    const view = `${heroId} ${this.gearSlot} ${this.gearSort}`;
+    const view = `${heroId} ${this.dossierTab} ${this.gearSlot} ${this.gearSort}`;
     const isSameView = view === this.partyView;
     const scrollers = ['.inv-list', '.party-dossier-col'];
     const offsets = scrollers.map((sel) => (isSameView && this.elCampBody.querySelector(sel)?.scrollTop) || 0);
@@ -893,7 +953,10 @@ export class GameUI {
         <aside class="party-equip-col">${this.formatEquipment(heroId, gear)}</aside>
       </div>`;
 
-    scrollers.forEach((sel, i) => (this.elCampBody.querySelector(sel).scrollTop = offsets[i]));
+    scrollers.forEach((sel, i) => {
+      const el = this.elCampBody.querySelector(sel);
+      if (el) el.scrollTop = offsets[i];
+    });
     if (focused) this.elCampBody.querySelector(focused)?.focus({ preventScroll: true });
 
     const layout = this.elCampBody.querySelector('.party-layout');
@@ -914,16 +977,126 @@ export class GameUI {
     const hero = HERO_DEFS[heroId];
     const control = e.target.closest('button, .equip-slot');
     if (!control) return;
-    const { selectHero, unequip, slotFilter, equipIdx, bondPair, bondRank } = control.dataset;
-    if (selectHero) {
+    const d = control.dataset;
+    if (d.selectHero) {
       sfx.select();
-      this.selectedHeroId = selectHero;
+      this.selectedHeroId = d.selectHero;
       this.renderCampParty();
-    } else if (bondPair && bondRank) {
-      this.playBondScene(bondPair, bondRank);
-    } else if (slotFilter) {
+    } else if (d.dossierTab) {
       sfx.select();
-      this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
+      this.dossierTab = d.dossierTab;
+      this.renderCampParty();
+    } else if (d.setCaptain) {
+      if (camp.setSquadCaptain(d.setCaptain)) {
+        sfx.levelUp();
+        const aura = CAPTAIN_AURAS[d.setCaptain];
+        this.showToast(`★ ${hero.name} appointed Squad Captain (${aura?.name || 'Company Leader'})!`);
+        this.renderCampParty();
+      }
+    } else if (d.promoBranch !== undefined) {
+      if (camp.setHeroPromotionBranch(heroId, Number(d.promoBranch))) {
+        sfx.levelUp();
+        const p = getHeroPromotion(heroId, Number(d.promoBranch));
+        this.showToast(`👑 ${hero.name} promoted path switched to ${p?.className}!`);
+        this.worldUI.render();
+      }
+    } else if (d.unlockSkill) {
+      const res = camp.unlockHeroSkill(heroId, d.unlockSkill);
+      if (res.ok) {
+        sfx.levelUp();
+        this.showToast(`✦ ${hero.name} learned ${SKILLS[d.unlockSkill].name}!`);
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast(res.reason);
+      }
+    } else if (d.rankSkill) {
+      const res = camp.upgradeHeroSkillRank(heroId, d.rankSkill);
+      if (res.ok) {
+        sfx.levelUp();
+        this.showToast(`★ ${SKILLS[d.rankSkill].name} upgraded to Rank ${['I', 'II', 'III'][res.rank - 1]}!`);
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast(res.reason);
+      }
+    } else if (d.toggleSkill) {
+      if (camp.toggleEquipHeroSkill(heroId, d.toggleSkill)) {
+        sfx.equip();
+        this.renderCampParty();
+      } else {
+        sfx.error();
+        this.showToast('Keep at least 1 Combat Art equipped.');
+      }
+    } else if (d.unlockReaction) {
+      const res = camp.unlockHeroReaction(heroId, d.unlockReaction);
+      if (res.ok) {
+        sfx.equip();
+        this.showToast(`⚡ Equipped Reaction: ${REACTION_SKILLS[d.unlockReaction].name}`);
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast(res.reason);
+      }
+    } else if (d.unequipReaction) {
+      camp.equipHeroReaction(heroId, null);
+      sfx.undo();
+      this.renderCampParty();
+    } else if (d.unlockSupport) {
+      const res = camp.unlockHeroSupport(heroId, d.unlockSupport);
+      if (res.ok) {
+        sfx.equip();
+        this.showToast(`✦ Equipped Support: ${SUPPORT_PASSIVES[d.unlockSupport].name}`);
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast(res.reason);
+      }
+    } else if (d.unequipSupport) {
+      camp.equipHeroSupport(heroId, null);
+      sfx.undo();
+      this.renderCampParty();
+    } else if (d.inheritSkill !== undefined) {
+      const sid = d.inheritSkill || null;
+      if (camp.setHeroInheritedSkill(heroId, sid)) {
+        sfx.equip();
+        this.showToast(sid ? `♥ ${hero.name} inherited ${SKILLS[sid].name}!` : 'Cleared Bond Inherited Skill.');
+        this.worldUI.render();
+      }
+    } else if (d.junctionCard !== undefined) {
+      const cid = d.junctionCard || null;
+      if (camp.setHeroJunctionCard(heroId, cid)) {
+        sfx.equip();
+        this.showToast(cid ? `🔮 Junctioned ${TRIAD_CARDS[cid].name} to ${hero.name}!` : `Removed Card Junction from ${hero.name}.`);
+        this.worldUI.render();
+      }
+    } else if (d.equipRune !== undefined && d.runeSlot) {
+      const rid = d.equipRune || null;
+      if (camp.equipRune(heroId, d.runeSlot, rid)) {
+        sfx.equip();
+        this.showToast(
+          rid ? `◈ Socketed ${AETHER_RUNES[rid].name} into ${d.runeSlot}!` : `Unsocketed ${d.runeSlot} rune.`
+        );
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast('No spare copy of that rune available. Craft one below!');
+      }
+    } else if (d.craftRune) {
+      const res = camp.craftRune(d.craftRune);
+      if (res.ok) {
+        sfx.anvil();
+        this.showToast(`◈ Forged ${AETHER_RUNES[d.craftRune].name}!`);
+        this.worldUI.render();
+      } else {
+        sfx.error();
+        this.showToast(res.reason);
+      }
+    } else if (d.bondPair && d.bondRank) {
+      this.playBondScene(d.bondPair, d.bondRank);
+    } else if (d.slotFilter) {
+      sfx.select();
+      this.gearSlot = this.gearSlot === d.slotFilter ? 'all' : d.slotFilter;
       this.renderCampParty();
     } else if (control.id === 'btn-party-rest') {
       this.worldUI.restAtCurrentCity();
@@ -938,11 +1111,11 @@ export class GameUI {
       sfx.equip();
       this.showToast(`✦ Auto-equipped on ${hero.name}: ${names.join(', ')}`);
       this.worldUI.render();
-    } else if (unequip && camp.unequipSlot(heroId, unequip)) {
+    } else if (d.unequip && camp.unequipSlot(heroId, d.unequip)) {
       sfx.undo();
       this.worldUI.render();
-    } else if (equipIdx) {
-      this.wearGear(rows[equipIdx]);
+    } else if (d.equipIdx) {
+      this.wearGear(rows[d.equipIdx]);
     }
   }
 
@@ -960,12 +1133,13 @@ export class GameUI {
     this.worldUI.render();
   }
 
-  /** Plays an unlocked Fire Emblem-style camp Bond dialogue and grants its permanent stat charm. */
+  /** Plays an unlocked Fire Emblem-style camp Bond dialogue with Hearthlight music and grants its permanent stat charm. */
   playBondScene(pairId, rank) {
     const camp = this.game.campaign;
     const res = camp.viewBondScene(pairId, rank);
     if (!res) return;
     sfx.select();
+    music.play('bond_camp');
     const lines = res.pair.scenes[rank].map((beat) => ({
       speaker: beat.speaker,
       title: `♥ ${res.pair.title} · Bond Rank ${rank}`,
@@ -976,6 +1150,7 @@ export class GameUI {
     this.game.dialogueActive = true;
     this.playDialogue(lines, () => {
       this.game.dialogueActive = false;
+      music.play(`city:${camp.world.currentCityId}`);
       if (res.firstView && res.charm) {
         const gain = Object.entries(res.charm)
           .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
@@ -1063,19 +1238,22 @@ export class GameUI {
     const vitals = camp.getHeroVitals(heroId);
     const fatigued = vitals.hp < vitals.maxHp || vitals.mp < vitals.maxMp;
     const promoted = isHeroPromoted(progress.level);
-    const roleLabel = getHeroRole(heroId, progress.level);
+    const roleLabel = getHeroRole(heroId, progress.level, progress.promotionBranch || 0);
     const hasPendingBond = camp.getPendingBondScenes().some(({ pair }) => pair.heroes.includes(heroId));
+    const isCaptain = camp.getSquadCaptain() === heroId;
+    const sp = progress.sp || 0;
     return `
       <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
         <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
         <span class="roster-info">
-          <span class="roster-name">${promoted ? '👑 ' : ''}${esc(def.name)}</span>
+          <span class="roster-name">${isCaptain ? '★ ' : ''}${promoted ? '👑 ' : ''}${esc(def.name)}</span>
           <span class="roster-sub">${esc(roleLabel)} · Lv.${progress.level}${
             fatigued ? ` · <em class="roster-vitals">HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}</em>` : ''
           }</span>
         </span>
         <span class="roster-side">
           ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
+          ${sp >= 30 ? `<span class="roster-sp-dot" title="${sp} Skill Points available">✦ ${sp} SP</span>` : ''}
           ${hasPendingBond ? '<span class="roster-bond-dot" title="Bond conversation ready!">♥ Bond</span>' : ''}
           ${hasUpgrade ? '<span class="roster-upgrade" title="Better gear in the pack">▲ Gear</span>' : ''}
         </span>
@@ -1086,63 +1264,50 @@ export class GameUI {
     const camp = this.game.campaign;
     const def = HERO_DEFS[heroId];
     const progress = camp.heroes[heroId];
-    const { bonus, triadBonus, bondBonus, promoted, total } = camp.getHeroComputedStats(heroId);
-    const triadChips = formatStatChips(triadBonus);
-    const bondChips = formatStatChips(bondBonus);
-    const heroSkills = getHeroSkills(heroId, progress.level);
-    const promo = def.promotion;
-    const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
-    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : `+${BASIC_HIT_MP} MP`);
-    const typePills = [
-      ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
-      ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
-      `<span class="type-pill type-acc">${renderItemSvg('ring', 'item-svg-inline')} Any Accessory</span>`,
-    ];
+    const branch = progress.promotionBranch || 0;
+    const { promoted } = camp.getHeroComputedStats(heroId);
     const vitals = camp.getHeroVitals(heroId);
     const rest = camp.needsRest() ? camp.getRestInfo() : null;
-    const bondRows = BOND_PAIR_LIST.filter(
-      (pair) => pair.heroes.includes(heroId) && pair.heroes.every((id) => camp.unlockedHeroes.includes(id))
-    ).map((pair) => {
-      const otherId = pair.heroes.find((id) => id !== heroId);
-      const other = HERO_DEFS[otherId];
-      const pts = camp.getBondPoints(heroId, otherId);
-      const prog = getBondProgress(pts);
-      const reachedRanks = prog.rank === 'A' ? ['C', 'B', 'A'] : prog.rank === 'B' ? ['C', 'B'] : prog.rank === 'C' ? ['C'] : [];
-      const buttons = ['C', 'B', 'A'].map((r) => {
-        const unlocked = reachedRanks.includes(r);
-        const seen = camp.world.viewedBondScenes.includes(`${pair.id}:${r}`);
-        return `<button class="bond-rank-btn ${unlocked ? (seen ? 'seen' : 'ready') : 'locked'}"
-          data-bond-pair="${pair.id}" data-bond-rank="${r}" ${unlocked ? '' : 'disabled'}
-          title="${unlocked ? (seen ? `Replay Rank ${r} dialogue` : `Watch Rank ${r} dialogue & claim stat charm!`) : `Fight adjacent or heal to reach Rank ${r}`}">
-          ${unlocked && !seen ? '✦ ' : ''}${r}
-        </button>`;
-      });
-      return `
-        <div class="bond-row">
-          <img class="bond-avatar" src="${this.getPortraitUrl(other.spriteKey)}" alt="${esc(other.name)}" />
-          <div class="bond-meta">
-            <div class="bond-title"><strong>${esc(other.name)}</strong> <span class="muted">· ${esc(pair.title)}</span></div>
-            <div class="bond-sub">${
-              prog.rank === 'A'
-                ? '♥ Rank A MAX · Chain Assist active!'
-                : `${prog.rank ? `Rank ${prog.rank}` : 'No Rank'} · ${prog.current}/${prog.needed} pts to Rank ${prog.nextRank}`
-            }</div>
-          </div>
-          <div class="bond-btns">${buttons.join('')}</div>
-        </div>`;
-    });
+    const isCaptain = camp.getSquadCaptain() === heroId;
+    const aura = CAPTAIN_AURAS[heroId];
+    const sp = progress.sp || 0;
+    const hasPendingBond = camp.getPendingBondScenes().some(({ pair }) => pair.heroes.includes(heroId));
+    const activeSockets = (progress.junctionCard ? 1 : 0) + (progress.runes?.weapon ? 1 : 0) + (progress.runes?.armor ? 1 : 0);
+
+    const tabs = [
+      ['overview', '🛡 Overview'],
+      ['skills', `✦ Skills${sp >= 30 ? ` (${sp})` : ''}`],
+      ['junction', `🔮 Runes & Card${activeSockets ? ` (${activeSockets})` : ''}`],
+      ['bonds', `♥ Bonds${hasPendingBond ? ' ✦' : ''}`],
+    ];
+    const body =
+      this.dossierTab === 'skills'
+        ? this.formatDossierSkills(heroId)
+        : this.dossierTab === 'junction'
+          ? this.formatDossierJunction(heroId)
+          : this.dossierTab === 'bonds'
+            ? this.formatDossierBonds(heroId)
+            : this.formatDossierOverview(heroId);
+
     return `
       <div class="dossier-hero-head">
         <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
-        <div>
-          <div class="dossier-kicker">${promoted ? '👑 ' : ''}${esc(getHeroTitle(heroId, progress.level))}${
+        <div class="dossier-head-info">
+          <div class="dossier-kicker">${promoted ? '👑 ' : ''}${esc(getHeroTitle(heroId, progress.level, branch))}${
             def.tacticalRole ? ` · <span class="hp-role role-${def.tacticalRole.category}">${esc(def.tacticalRole.tag)}</span>` : ''
           }</div>
-          <h2 class="dossier-name">${esc(def.name)}</h2>
+          <div class="dossier-name-row">
+            <h2 class="dossier-name">${esc(def.name)}</h2>
+            <span class="sp-pill" title="Skill Points — spend in Skills tab to unlock & rank up arts">✦ ${sp} SP</span>
+            <button class="btn-mini ${isCaptain ? 'captain-active' : ''}" data-set-captain="${heroId}"
+              title="${esc(aura ? `Captain Aura — ${aura.name}: ${aura.summary}` : 'Appoint as Squad Captain')}">
+              ${isCaptain ? '★ Captain' : '☆ Make Captain'}
+            </button>
+          </div>
           <div class="dossier-lvl-row">
-            <span class="lvl-pill ${promoted ? 'promoted' : ''}">Level ${progress.level}${promoted ? ' · Promoted' : ''}</span>
+            <span class="lvl-pill ${promoted ? 'promoted' : ''}">Lv.${progress.level}${promoted ? ' · Master' : ''}</span>
             <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
-            <span class="exp-label">${isMaxLevel(progress) ? 'Highest level' : `${progress.exp} / 100 EXP`}</span>
+            <span class="exp-label">${isMaxLevel(progress) ? 'MAX' : `${progress.exp}/100`}</span>
           </div>
           ${
             rest
@@ -1156,10 +1321,46 @@ export class GameUI {
           }
         </div>
       </div>
+      <div class="dossier-tabs" role="tablist">
+        ${tabs
+          .map(
+            ([id, label]) => `
+            <button class="dossier-tab-btn ${this.dossierTab === id ? 'active' : ''}" data-dossier-tab="${id}" role="tab" aria-selected="${this.dossierTab === id}">
+              ${label}
+            </button>`
+          )
+          .join('')}
+      </div>
+      <div class="dossier-tab-body">${body}</div>`;
+  }
+
+  formatDossierOverview(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    const branch = progress.promotionBranch || 0;
+    const computed = camp.getHeroComputedStats(heroId);
+    const { bonus, triadBonus, bondBonus, junctionBonus, runeBonus, setBonus, promoted, total } = computed;
+    const loadout = camp.getHeroBattleLoadout(heroId);
+    const aura = CAPTAIN_AURAS[heroId];
+    const triadChips = formatStatChips(triadBonus);
+    const bondChips = formatStatChips(bondBonus);
+    const junctionChips = formatStatChips(junctionBonus);
+    const runeChips = formatStatChips(runeBonus);
+    const promo = getHeroPromotion(heroId, branch);
+    const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
+    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : `+${BASIC_HIT_MP} MP`);
+    const typePills = [
+      ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
+      ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
+      `<span class="type-pill type-acc">${renderItemSvg('ring', 'item-svg-inline')} Any Accessory</span>`,
+    ];
+    const roman = ['I', 'II', 'III'];
+    return `
       ${
         promo
           ? `<div class="promo-banner ${promoted ? 'active' : ''}">
-               <span>${promoted ? '👑 Promoted Class:' : `✦ Lv.${PROMOTION_LEVEL} Class Promotion:`} <b>${esc(promo.className)}</b></span>
+               <span>${promoted ? '👑 Master Class:' : `✦ Lv.${PROMOTION_LEVEL} Promotion:`} <b>${esc(promo.className)}</b></span>
                <span class="muted">Master Art: <b>${esc(SKILLS[promo.masterSkill]?.name || '')}</b></span>
              </div>`
           : ''
@@ -1176,9 +1377,33 @@ export class GameUI {
         ).join('')}
       </div>
       ${
+        setBonus
+          ? `<div class="triad-bonus-banner set-bonus-banner">
+              <span>🛡 2-Piece Set Active · <b>${esc(setBonus.name)}</b>:</span>
+              <span>${esc(setBonus.summary)}</span>
+            </div>`
+          : ''
+      }
+      ${
+        loadout.relicSkill && SKILLS[loadout.relicSkill]
+          ? `<div class="triad-bonus-banner relic-bonus-banner">
+              <span>★ Signature Relic Art Unlocked: <b>${esc(SKILLS[loadout.relicSkill].name)}</b></span>
+              <span class="muted">${esc(SKILLS[loadout.relicSkill].desc)}</span>
+            </div>`
+          : ''
+      }
+      ${
+        junctionChips || runeChips
+          ? `<div class="triad-bonus-banner">
+              <span>🔮 Card Junction &amp; Runes:</span>
+              <span class="chip-row">${junctionChips}${runeChips}</span>
+            </div>`
+          : ''
+      }
+      ${
         triadChips
           ? `<div class="triad-bonus-banner">
-              <span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadChips}</span>
+              <span>🃏 Triad Mastery &amp; Elixirs:</span> <span class="chip-row">${triadChips}</span>
             </div>`
           : ''
       }
@@ -1192,33 +1417,387 @@ export class GameUI {
       <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
       <div class="passive-card">
         <div class="pc-top">
-          <span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong>
+          <span class="pc-badge">✦ PASSIVE</span> <strong>${esc(def.passive.name)}</strong>
+          ${aura ? `<span class="pc-aura-note">★ Captain Aura: <b>${esc(aura.name)}</b> (${esc(aura.summary)})</span>` : ''}
         </div>
         <div class="pc-desc">${esc(def.passive.desc)}</div>
       </div>
       <p class="dossier-bio">${esc(def.bio)}</p>
-      <div class="panel-heading">Abilities</div>
-      <div class="dossier-skills">
-        ${[def.basicSkill, ...heroSkills]
-          .map((id) => SKILLS[id])
-          .map(
-            (skill, idx) => `
-            <div class="dossier-skill ${idx === 3 ? 'master-skill' : ''}">
-              <div class="ds-top">
-                <strong>${idx === 3 ? '👑 ' : ''}${esc(skill.name)}</strong>
-                <span class="ds-meta">${formatCost(skill)} · ${formatRange(skill)}${formatShape(skill)}</span>
-              </div>
-              <div class="ds-desc">${esc(skill.desc)}</div>
+      <div class="panel-heading">Active Battle Loadout <span class="muted">(customize in Skills tab)</span></div>
+      ${
+        loadout.reactionId || loadout.supportId
+          ? `<div class="loadout-chips">
+              ${loadout.reactionId ? `<span class="lc-pill reaction">⚡ Reaction: <b>${esc(REACTION_SKILLS[loadout.reactionId].name)}</b></span>` : ''}
+              ${loadout.supportId ? `<span class="lc-pill support">✦ Support: <b>${esc(SUPPORT_PASSIVES[loadout.supportId].name)}</b></span>` : ''}
             </div>`
-          )
+          : ''
+      }
+      <div class="dossier-skills">
+        ${[def.basicSkill, ...(loadout.skills || [])]
+          .map((id) => {
+            const base = SKILLS[id];
+            if (!base) return null;
+            const rank = progress.skillRanks?.[id] || 1;
+            const eff = getRankedSkill(base, rank, { supportId: loadout.supportId });
+            const isRelic = id === loadout.relicSkill;
+            const isMaster = id === promo?.masterSkill;
+            return `
+            <div class="dossier-skill ${isMaster || isRelic ? 'master-skill' : ''}">
+              <div class="ds-top">
+                <strong>${isRelic ? '★ ' : isMaster ? '👑 ' : ''}${esc(eff.name)}${rank > 1 ? ` <em class="rank-badge">Rank ${roman[rank - 1]}</em>` : ''}</strong>
+                <span class="ds-meta">${formatCost(eff)} · ${formatRange(eff)}${formatShape(eff)}</span>
+              </div>
+              <div class="ds-desc">${esc(eff.desc)}</div>
+            </div>`;
+          })
+          .filter(Boolean)
+          .join('')}
+      </div>`;
+  }
+
+  formatDossierSkills(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    const tree = HERO_SKILL_TREES[heroId] || { activeNodes: [], reactions: [], supports: [] };
+    const promoted = isHeroPromoted(progress.level);
+    const branch = progress.promotionBranch || 0;
+    const branches = def.promotionBranches || (def.promotion ? [def.promotion] : []);
+    const available = camp.getHeroAvailableActiveSkills(heroId);
+    const equipped = progress.equippedSkills || [];
+    const sp = progress.sp || 0;
+    const roman = ['I', 'II', 'III'];
+
+    const branchCards = branches
+      .map((p, idx) => {
+        const isSelected = promoted && branch === idx;
+        const mSkill = SKILLS[p.masterSkill];
+        return `
+          <div class="promo-branch-card ${isSelected ? 'selected' : ''} ${promoted ? '' : 'locked'}">
+            <div class="pbc-head">
+              <strong>${idx === 0 ? 'Path A' : 'Path B'} · ${esc(p.className)}</strong>
+              ${
+                promoted
+                  ? isSelected
+                    ? '<span class="badge badge-open">✓ Active</span>'
+                    : `<button class="btn-mini" data-promo-branch="${idx}">Switch Path</button>`
+                  : `<span class="muted">Lv.${PROMOTION_LEVEL}</span>`
+              }
+            </div>
+            <div class="chip-row">${formatStatChips(p.statBonus)}</div>
+            ${mSkill ? `<div class="pbc-skill">👑 <b>${esc(mSkill.name)}</b>: ${esc(mSkill.desc)}</div>` : ''}
+          </div>`;
+      })
+      .join('');
+
+    const learnedRows = available
+      .map((sid) => {
+        const base = SKILLS[sid];
+        if (!base) return '';
+        const rank = progress.skillRanks?.[sid] || 1;
+        const eff = getRankedSkill(base, rank, { supportId: progress.equippedSupport });
+        const nextCost = rank < MAX_SKILL_RANK ? SKILL_RANK_COSTS[rank + 1] : null;
+        const isEq = equipped.includes(sid);
+        return `
+          <div class="skill-tree-row ${isEq ? 'equipped' : ''}">
+            <div class="str-main">
+              <div class="str-top">
+                <strong>${esc(eff.name)} <em class="rank-badge">Rank ${roman[rank - 1]}</em></strong>
+                <span class="ds-meta">${eff.mpCost} MP · ${formatRange(eff)}${formatShape(eff)}</span>
+              </div>
+              <div class="ds-desc">${esc(eff.desc)}</div>
+            </div>
+            <div class="str-actions">
+              <button class="btn-mini ${isEq ? 'active' : ''}" data-toggle-skill="${sid}">
+                ${isEq ? '✓ Equipped' : 'Equip'}
+              </button>
+              ${
+                nextCost
+                  ? `<button class="btn-mini" data-rank-skill="${sid}" ${sp >= nextCost ? '' : 'disabled'}
+                       title="Increase power & crit (+12% Power / -MP or +Crit)">
+                       ▲ Rank ${roman[rank]} (${nextCost} SP)
+                     </button>`
+                  : '<span class="badge badge-clear">MAX</span>'
+              }
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    const lockedNodes = tree.activeNodes
+      .filter((n) => !available.includes(n.id))
+      .map((n) => {
+        const sk = SKILLS[n.id];
+        if (!sk) return '';
+        const canUnlock = progress.level >= n.reqLevel && sp >= n.cost;
+        return `
+          <div class="skill-tree-row locked">
+            <div class="str-main">
+              <div class="str-top">
+                <strong>🔒 ${esc(sk.name)}</strong>
+                <span class="ds-meta">Req Lv.${n.reqLevel} · ${sk.mpCost} MP · ${formatRange(sk)}</span>
+              </div>
+              <div class="ds-desc">${esc(sk.desc)}</div>
+            </div>
+            <div class="str-actions">
+              <button class="btn-primary btn-sm" data-unlock-skill="${n.id}" ${canUnlock ? '' : 'disabled'}>
+                Unlock · ${n.cost} SP
+              </button>
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    const reactionCards = tree.reactions
+      .map((rid) => {
+        const r = REACTION_SKILLS[rid];
+        const unlocked = progress.unlockedReactions?.includes(rid);
+        const isEq = progress.equippedReaction === rid;
+        return `
+          <div class="perk-pick-card ${isEq ? 'equipped' : unlocked ? 'unlocked' : ''}">
+            <div class="ppc-top">
+              <strong>${r.icon} ${esc(r.name)}</strong>
+              ${
+                isEq
+                  ? `<button class="btn-mini active" data-unequip-reaction="1">✓ Active</button>`
+                  : unlocked
+                    ? `<button class="btn-mini" data-unlock-reaction="${rid}">Equip</button>`
+                    : `<button class="btn-mini" data-unlock-reaction="${rid}" ${sp >= r.cost ? '' : 'disabled'}>Unlock ${r.cost} SP</button>`
+              }
+            </div>
+            <div class="ds-desc">${esc(r.desc)}</div>
+          </div>`;
+      })
+      .join('');
+
+    const supportCards = tree.supports
+      .map((sid) => {
+        const s = SUPPORT_PASSIVES[sid];
+        const unlocked = progress.unlockedSupports?.includes(sid);
+        const isEq = progress.equippedSupport === sid;
+        return `
+          <div class="perk-pick-card ${isEq ? 'equipped' : unlocked ? 'unlocked' : ''}">
+            <div class="ppc-top">
+              <strong>${s.icon} ${esc(s.name)}</strong>
+              ${
+                isEq
+                  ? `<button class="btn-mini active" data-unequip-support="1">✓ Active</button>`
+                  : unlocked
+                    ? `<button class="btn-mini" data-unlock-support="${sid}">Equip</button>`
+                    : `<button class="btn-mini" data-unlock-support="${sid}" ${sp >= s.cost ? '' : 'disabled'}>Unlock ${s.cost} SP</button>`
+              }
+            </div>
+            <div class="ds-desc">${esc(s.desc)}</div>
+          </div>`;
+      })
+      .join('');
+
+    const inheritable = camp.getInheritableSkills(heroId);
+    const inheritedId = progress.inheritedSkill;
+
+    return `
+      <div class="panel-heading">👑 Branching Lv.${PROMOTION_LEVEL} Class Promotion <span class="muted">(switch freely at Lv.${PROMOTION_LEVEL}+)</span></div>
+      <div class="promo-branch-grid">${branchCards}</div>
+
+      <div class="panel-heading">⚔ Active Combat Arts <span class="muted">(${equipped.length}/${MAX_EQUIPPED_ACTIVE_SKILLS} equipped · Rank I → III)</span></div>
+      <div class="skill-tree-list">${learnedRows}${lockedNodes}</div>
+
+      <div class="panel-heading">⚡ Reaction Skill <span class="muted">(triggers automatically when attacked · equip 1)</span></div>
+      <div class="perk-pick-grid">${reactionCards}</div>
+
+      <div class="panel-heading">✦ Support Passive <span class="muted">(permanent tactical passive · equip 1)</span></div>
+      <div class="perk-pick-grid">${supportCards}</div>
+
+      <div class="panel-heading">♥ Bond Rank B Skill Inheritance <span class="muted">(borrow 1 ally art!)</span></div>
+      ${
+        inheritable.length
+          ? `<div class="inherit-row">
+              ${inheritable
+                .map(({ skillId, fromName }) => {
+                  const isEq = inheritedId === skillId;
+                  return `<button class="btn-mini ${isEq ? 'active' : ''}" data-inherit-skill="${isEq ? '' : skillId}"
+                    title="${esc(SKILLS[skillId].desc)}">
+                    ${isEq ? '✓ ' : ''}${esc(SKILLS[skillId].name)} <span class="muted">(${esc(fromName.split(' ')[0])})</span>
+                  </button>`;
+                })
+                .join('')}
+            </div>`
+          : '<div class="empty-note">Reach Bond Rank B with any companion to inherit one of their signature Combat Arts!</div>'
+      }`;
+  }
+
+  formatDossierJunction(heroId) {
+    const camp = this.game.campaign;
+    const progress = camp.heroes[heroId];
+    const currentCardId = progress.junctionCard;
+    const currentJunction = currentCardId ? getCardJunctionBonus(currentCardId) : null;
+    const ownedCards = Object.entries(camp.triad.ownedCards || {})
+      .filter(([, count]) => count > 0)
+      .map(([id, count]) => ({ card: TRIAD_CARDS[id], count }))
+      .filter(({ card }) => !!card)
+      .sort((a, b) => b.card.level - a.card.level || b.card.price - a.card.price);
+
+    const wRune = progress.runes?.weapon ? AETHER_RUNES[progress.runes.weapon] : null;
+    const aRune = progress.runes?.armor ? AETHER_RUNES[progress.runes.armor] : null;
+    const ownedRunes = Object.entries(camp.world.ownedRunes || {}).filter(([, c]) => c > 0);
+
+    return `
+      <div class="panel-heading">🔮 FF8 Card Junction <span class="muted">(bind 1 Triad Card to channel its stats &amp; element)</span></div>
+      ${
+        currentJunction
+          ? `<div class="junction-active-card">
+               <div class="jac-main">
+                 <div class="jac-title">${ELEMENTS[currentJunction.element]?.icon || '✦'} <strong>${esc(currentJunction.name)}</strong> <span class="badge badge-open">Lv.${currentJunction.level}</span></div>
+                 <div class="chip-row">${formatStatChips(currentJunction.stats)}${
+                   currentJunction.perk ? `<span class="stat-chip">${esc(currentJunction.perk)}</span>` : ''
+                 }</div>
+               </div>
+               <button class="btn-mini" data-junction-card="">Remove</button>
+             </div>`
+          : '<div class="empty-note">No Triple Triad card junctioned yet. Select a card below to amplify this hero!</div>'
+      }
+      <div class="junction-card-grid">
+        ${ownedCards
+          .slice(0, 18)
+          .map(({ card }) => {
+            const j = getCardJunctionBonus(card.id);
+            const isHere = currentCardId === card.id;
+            const holder = HERO_ORDER.find((hid) => hid !== heroId && camp.heroes[hid]?.junctionCard === card.id);
+            return `
+              <button class="junction-pick ${isHere ? 'active' : ''}" data-junction-card="${card.id}"
+                title="${esc(`${card.name} (Lv.${card.level} ${card.element}): ${j.perk || 'Stat boost'}`)}">
+                <span class="jp-top">
+                  <span>${ELEMENTS[card.element]?.icon || '✦'} <b>${esc(card.name)}</b></span>
+                  <span class="jp-lvl">Lv.${card.level}</span>
+                </span>
+                <span class="jp-stats">${formatStatChips(j.stats)}${j.perk ? `<span class="stat-chip">${esc(j.perk)}</span>` : ''}</span>
+                ${holder ? `<span class="jp-holder">On ${esc(HERO_DEFS[holder].name.split(' ')[0])}</span>` : ''}
+              </button>`;
+          })
           .join('')}
       </div>
+
+      <div class="panel-heading">◈ Aether Rune Sockets <span class="muted">(1 Weapon Rune · 1 Armor Rune)</span></div>
+      <div class="rune-sockets-grid">
+        <div class="rune-socket-box ${wRune ? 'filled' : ''}">
+          <div class="rsb-top">
+            <span>⚔ Weapon Socket</span>
+            ${wRune ? `<button class="btn-mini" data-equip-rune="" data-rune-slot="weapon">Unsocket</button>` : ''}
+          </div>
+          ${
+            wRune
+              ? `<strong>${wRune.icon} ${esc(wRune.name)}</strong>
+                 <div class="chip-row">${formatStatChips(wRune.weaponStats)}</div>
+                 <div class="ds-desc">${esc(wRune.weaponPerk)}</div>`
+              : '<span class="muted">Empty — socket a crafted rune below.</span>'
+          }
+        </div>
+        <div class="rune-socket-box ${aRune ? 'filled' : ''}">
+          <div class="rsb-top">
+            <span>🛡 Armor Socket</span>
+            ${aRune ? `<button class="btn-mini" data-equip-rune="" data-rune-slot="armor">Unsocket</button>` : ''}
+          </div>
+          ${
+            aRune
+              ? `<strong>${aRune.icon} ${esc(aRune.name)}</strong>
+                 <div class="chip-row">${formatStatChips(aRune.armorStats)}</div>
+                 <div class="ds-desc">${esc(aRune.armorPerk)}</div>`
+              : '<span class="muted">Empty — socket a crafted rune below.</span>'
+          }
+        </div>
+      </div>
+
       ${
-        bondRows.length
-          ? `<div class="panel-heading">♥ Hero Bonds <span class="muted">(fight adjacent or heal allies · Rank A unlocks Chain Assist!)</span></div>
-             <div class="bond-section">${bondRows.join('')}</div>`
+        ownedRunes.length
+          ? `<div class="panel-heading">Your Crafted Runes</div>
+             <div class="rune-satchel-list">
+               ${ownedRunes
+                 .map(([rid, totalCount]) => {
+                   const r = AETHER_RUNES[rid];
+                   if (!r) return '';
+                   const free = camp.getFreeRuneCount(rid);
+                   return `
+                     <div class="rune-row">
+                       <div class="rr-main">
+                         <strong>${r.icon} ${esc(r.name)}</strong> <span class="muted">(${free} free / ${totalCount} owned)</span>
+                         <div class="ds-desc">⚔ ${esc(r.weaponPerk)} · 🛡 ${esc(r.armorPerk)}</div>
+                       </div>
+                       <div class="rr-btns">
+                         <button class="btn-mini" data-equip-rune="${rid}" data-rune-slot="weapon" ${free > 0 ? '' : 'disabled'}>→ Weapon</button>
+                         <button class="btn-mini" data-equip-rune="${rid}" data-rune-slot="armor" ${free > 0 ? '' : 'disabled'}>→ Armor</button>
+                       </div>
+                     </div>`;
+                 })
+                 .join('')}
+             </div>`
           : ''
-      }`;
+      }
+
+      <div class="panel-heading">⚒ Aether Rune Forge <span class="muted">(🪙 ${camp.gold} G · 💎 ${camp.world.shards} Shards)</span></div>
+      <div class="rune-forge-grid">
+        ${Object.values(AETHER_RUNES)
+          .map((r) => {
+            const canCraft = camp.gold >= r.cost.gold && camp.world.shards >= r.cost.shards;
+            const owned = camp.world.ownedRunes?.[r.id] || 0;
+            return `
+              <div class="rune-forge-card">
+                <div class="rfc-head">
+                  <strong>${r.icon} ${esc(r.name)}</strong>
+                  ${owned > 0 ? `<span class="badge badge-clear">×${owned}</span>` : ''}
+                </div>
+                <div class="ds-desc"><b>⚔ Wpn:</b> ${esc(r.weaponPerk)}</div>
+                <div class="ds-desc"><b>🛡 Arm:</b> ${esc(r.armorPerk)}</div>
+                <button class="btn-primary btn-sm" data-craft-rune="${r.id}" ${canCraft ? '' : 'disabled'}>
+                  ⚒ Craft · ${r.cost.gold} G · 💎 ${r.cost.shards}
+                </button>
+              </div>`;
+          })
+          .join('')}
+      </div>`;
+  }
+
+  formatDossierBonds(heroId) {
+    const camp = this.game.campaign;
+    const bondRows = BOND_PAIR_LIST.filter(
+      (pair) => pair.heroes.includes(heroId) && pair.heroes.every((id) => camp.unlockedHeroes.includes(id))
+    ).map((pair) => {
+      const otherId = pair.heroes.find((id) => id !== heroId);
+      const other = HERO_DEFS[otherId];
+      const pts = camp.getBondPoints(heroId, otherId);
+      const prog = getBondProgress(pts);
+      const reachedRanks = prog.rank === 'A' ? ['C', 'B', 'A'] : prog.rank === 'B' ? ['C', 'B'] : prog.rank === 'C' ? ['C'] : [];
+      const pct = prog.rank === 'A' ? 100 : Math.min(100, Math.round((prog.current / Math.max(1, prog.needed)) * 100));
+      const buttons = ['C', 'B', 'A'].map((r) => {
+        const unlocked = reachedRanks.includes(r);
+        const seen = camp.world.viewedBondScenes.includes(`${pair.id}:${r}`);
+        return `<button class="bond-rank-btn ${unlocked ? (seen ? 'seen' : 'ready') : 'locked'}"
+          data-bond-pair="${pair.id}" data-bond-rank="${r}" ${unlocked ? '' : 'disabled'}
+          title="${unlocked ? (seen ? `Replay Rank ${r} dialogue` : `Watch Rank ${r} dialogue & claim stat charm!`) : `Fight adjacent or heal to reach Rank ${r}`}">
+          ${unlocked && !seen ? '✦ ' : ''}${r}
+        </button>`;
+      });
+      return `
+        <div class="bond-row">
+          <img class="bond-avatar" src="${this.getPortraitUrl(other.spriteKey)}" alt="${esc(other.name)}" />
+          <div class="bond-meta">
+            <div class="bond-title"><strong>${esc(other.name)}</strong> <span class="muted">· ${esc(pair.title)}</span></div>
+            <div class="bond-sub">${
+              prog.rank === 'A'
+                ? '♥ Rank A MAX · Chain Assist &amp; Skill Inheritance active!'
+                : `${prog.rank ? `Rank ${prog.rank}` : 'No Rank'} · ${prog.current}/${prog.needed} pts to Rank ${prog.nextRank}${
+                    prog.rank === 'B' ? ' · Skill Inheritance unlocked!' : ''
+                  }`
+            }</div>
+            <div class="exp-track" style="margin-top:4px;"><div class="exp-fill" style="width:${pct}%"></div></div>
+          </div>
+          <div class="bond-btns">${buttons.join('')}</div>
+        </div>`;
+    });
+    return `
+      <div class="panel-heading">♥ Fellowship Bonds <span class="muted">(Rank B = Skill Inheritance · Rank A = Chain Assist!)</span></div>
+      <div class="bond-section">
+        ${bondRows.join('') || '<div class="empty-note">Recruit more allies and fight side-by-side to awaken Fellowship Bonds!</div>'}
+      </div>`;
   }
 
   formatEquipment(heroId, { rows, counts, others }) {
@@ -1455,7 +2034,7 @@ export class GameUI {
     this.updateForecast(...this.forecastPointer);
   }
 
-  renderBattleHeader({ code, title, objective, stars }) {
+  renderBattleHeader({ code, title, objective, stars, bonusObjective }) {
     const { kind, veteran } = this.game.encounter;
     this.elChapterBadge.textContent = `${code} · ${title}`;
     this.elObjective.textContent = objective;
@@ -1464,6 +2043,25 @@ export class GameUI {
         ? `<span class="star-rating" title="Difficulty ${stars} of 5">${'★'.repeat(stars)}</span>
            ${veteran ? '<span class="veteran-tag">VETERAN</span>' : ''}`
         : '';
+    if (this.elBonusObj) {
+      if (bonusObjective) {
+        this.elBonusObj.hidden = false;
+        this.elBonusObj.textContent = `✦ Bonus: ${bonusObjective.label}`;
+      } else {
+        this.elBonusObj.hidden = true;
+      }
+    }
+    if (this.elCaptainAura) {
+      const capId = this.game.squadCaptainId;
+      const aura = capId && CAPTAIN_AURAS[capId];
+      if (aura) {
+        this.elCaptainAura.hidden = false;
+        this.elCaptainAura.textContent = `★ ${HERO_DEFS[capId].name.split(' ')[0]} · ${aura.name}`;
+        this.elCaptainAura.title = `Squad Captain Aura (${aura.name}): ${aura.summary}`;
+      } else {
+        this.elCaptainAura.hidden = true;
+      }
+    }
   }
 
   /** Contracts remember the fewest hero turns, so their counter runs in view. */
@@ -1692,29 +2290,92 @@ export class GameUI {
   // COMMAND DOCK
   // =========================================================================
   renderCommandDock() {
-    const { activeUnit: u, battleEnded, dialogueActive, commandMode, busy, moveSnapshot } = this.game;
+    const { activeUnit: u, battleEnded, dialogueActive, commandMode, busy, moveSnapshot, valor, selectedConsumableId } = this.game;
     this.elCommandDock.classList.toggle('hidden', !u || battleEnded || dialogueActive);
     if (!u) return;
     if (u.team !== 'player') {
+      if (this.elValorBar) setHtml(this.elValorBar, '');
+      if (this.elPouchDrawer) this.elPouchDrawer.hidden = true;
       setHtml(this.elSkillInfo, `<span class="enemy-acting-msg">⚔ ${esc(u.name)} is planning their move…</span>`);
       setHtml(this.elActionRow, '');
       return;
     }
 
-    const isMoving = commandMode === 'move';
-    const selected = isMoving ? null : this.game.getSelectedSkill();
-    setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
+    // Compact Shared Valor Bar + 3 Tactical Orders
+    if (this.elValorBar) {
+      const vPct = Math.min(100, Math.max(0, Math.round(valor || 0)));
+      const orderBtns = Object.values(VALOR_ORDERS)
+        .map((ord) => {
+          const ready = vPct >= ord.cost && !busy;
+          return `<button class="valor-btn ${ready ? 'ready' : ''}" data-valor-order="${ord.id}" ${ready ? '' : 'disabled'}
+            title="${esc(`${ord.name} (${ord.cost} Valor): ${ord.summary}`)}">
+            ${ord.icon} <span>${esc(ord.name.split(' ')[0])}</span> <b>${ord.cost}</b>
+          </button>`;
+        })
+        .join('');
+      setHtml(
+        this.elValorBar,
+        `<div class="valor-meter" title="Squad Valor (${vPct}/100) — earned from attacks, crits, assists &amp; heals">
+           <span class="vm-lbl">✦ VALOR</span>
+           <div class="vm-track"><div class="vm-fill" style="width:${vPct}%"></div></div>
+           <span class="vm-num">${vPct}</span>
+         </div>
+         <div class="valor-orders">${orderBtns}</div>`
+      );
+    }
 
-    const skillButton = (skill, i) => {
+    const isMoving = commandMode === 'move';
+    const isItem = commandMode === 'item';
+    const selected = isMoving || isItem ? null : this.game.getSelectedSkill();
+    if (isItem && selectedConsumableId && CONSUMABLES[selectedConsumableId]) {
+      const item = CONSUMABLES[selectedConsumableId];
+      setHtml(
+        this.elSkillInfo,
+        `<span class="si-badge heal">🎒 ${esc(item.name)}</span>
+         <span class="si-text">${esc(item.desc)} <em>(Click a highlighted ally tile · Rng ${item.maxRange})</em></span>`
+      );
+    } else {
+      setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
+    }
+
+    // Battle Pouch Drawer (opens on clicking Pouch or when in item mode)
+    const pouchCounts = this.game.campaign.world.consumables || {};
+    const totalPouch = Object.keys(CONSUMABLES).reduce((s, cid) => s + (pouchCounts[cid] || 0), 0);
+    if (this.elPouchDrawer) {
+      const showPouch = (this.pouchOpen || isItem) && !u.acted && !busy;
+      this.elPouchDrawer.hidden = !showPouch;
+      if (showPouch) {
+        setHtml(
+          this.elPouchDrawer,
+          Object.values(CONSUMABLES)
+            .map((c) => {
+              const cnt = pouchCounts[c.id] || 0;
+              return `<button class="pouch-btn ${isItem && selectedConsumableId === c.id ? 'active' : ''}"
+                data-use-consumable="${c.id}" ${cnt > 0 ? '' : 'disabled'} title="${esc(`${c.name}: ${c.desc}`)}">
+                <span>${c.icon} ${esc(c.name)}</span>
+                <b class="pouch-cnt">×${cnt}</b>
+              </button>`;
+            })
+            .join('')
+        );
+      }
+    }
+
+    const roman = ['', ' II', ' III'];
+    const promo = u.heroId ? getHeroPromotion(u.heroId, u.branch || 0) : null;
+    const skillButton = (skillId, i) => {
+      const skill = getEffectiveSkill(u, skillId);
+      if (!skill) return '';
+      const rank = u.skillRanks?.[skillId] || 1;
       const isSupport = skill.target === 'ally';
-      const isMaster = i === 3;
+      const isSpecial = skillId === promo?.masterSkill || skillId === u.relicSkill;
       const lacksMp = u.mp < skill.mpCost;
-      const cls = [isSupport && 'cmd-heal', isMaster && 'cmd-master', selected === skill && 'active'].filter(Boolean).join(' ');
+      const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active'].filter(Boolean).join(' ');
       return `
         <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''}
           title="${lacksMp ? `Needs ${skill.mpCost} MP` : esc(skill.desc)}">
           <kbd>${i + 2}</kbd>
-          <span>${isMaster ? '👑 ' : ''}${esc(skill.name)}</span>
+          <span>${skillId === u.relicSkill ? '★ ' : isSpecial ? '👑 ' : ''}${esc(skill.name)}${rank > 1 ? `<em class="cmd-rank">${roman[rank - 1]}</em>` : ''}</span>
           <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'gain'}">${
             skill.mpCost ? `${skill.mpCost} MP` : `+${BASIC_HIT_MP} MP`
           }</span>
@@ -1723,6 +2384,7 @@ export class GameUI {
     const canUndo = moveSnapshot && !u.acted && !busy;
     const focusMp = u.acted ? 0 : u.moved ? FOCUS_MOVE_MP : FOCUS_STAND_MP;
     const focused = [...this.elActionRow.children].indexOf(document.activeElement);
+    const activeSkillIds = [u.basicSkill, ...u.skills.slice(0, 5)];
     setHtml(
       this.elActionRow,
       `
@@ -1730,7 +2392,12 @@ export class GameUI {
         ${u.moved || busy ? 'disabled' : ''}>
         <kbd>1</kbd><span>${u.moved ? 'Moved ✓' : 'Move'}</span>
       </button>
-      ${[u.basicSkill, ...u.skills.slice(0, 3)].map((id, i) => skillButton(SKILLS[id], i)).join('')}
+      ${activeSkillIds.map((id, i) => skillButton(id, i)).join('')}
+      <button class="cmd-btn cmd-pouch ${isItem || this.pouchOpen ? 'active' : ''}" data-cmd-pouch="1"
+        ${u.acted || busy || totalPouch === 0 ? 'disabled' : ''}
+        title="Open Battle Pouch consumables (I) — ${totalPouch} items remaining">
+        <kbd>I</kbd><span>🎒 Pouch</span><span class="cmd-mp free">${totalPouch}</span>
+      </button>
       <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'}
         title="Take back the move (Z or right-click)">
         <kbd>Z</kbd><span>Undo</span>
@@ -1816,7 +2483,7 @@ export class GameUI {
     if (this.game.commandMode === 'skill') {
       return this.game.skillTargetSet.has(key) ? this.game.getSelectedSkill() : null;
     }
-    const basic = SKILLS[unit.basicSkill];
+    const basic = getEffectiveSkill(unit, unit.basicSkill);
     const isFoe = this.game.getUnitAt(gx, gz)?.team === 'enemy';
     return isFoe && this.game.computeSkillTiles(unit, basic).has(key) ? basic : null;
   }
@@ -1951,6 +2618,23 @@ export class GameUI {
       ${isContract ? `<p class="res-turns">${this.formatTurnRecord()}</p>` : ''}
       <div class="res-tiles">${this.formatRewardTiles(rewardInfo)}</div>
       ${
+        rewardInfo.mvp
+          ? `<div class="res-mvp-card">
+               <img src="${this.getPortraitUrl(HERO_DEFS[rewardInfo.mvp.heroId]?.spriteKey || 'tala', 'happy')}" alt="" />
+               <div class="rmc-body">
+                 <div class="rmc-kicker">🏆 BATTLE MVP · +${rewardInfo.mvp.bonusSp} SP · +${rewardInfo.mvp.bonusExp} EXP</div>
+                 <strong>${esc(rewardInfo.mvp.name)}</strong>
+                 <span>${rewardInfo.mvp.damage} DMG${rewardInfo.mvp.healing ? ` · ${rewardInfo.mvp.healing} HEAL` : ''}${rewardInfo.mvp.kills ? ` · ${rewardInfo.mvp.kills} KOs` : ''}</span>
+               </div>
+             </div>`
+          : ''
+      }
+      ${
+        rewardInfo.bonusObjective
+          ? `<div class="res-note finale">✦ Bonus Objective Cleared: <b>${esc(rewardInfo.bonusObjective.label)}</b> (+${rewardInfo.bonusObjective.gold} G · +${rewardInfo.bonusObjective.shards} Shard · +${rewardInfo.bonusObjective.sp} SP)!</div>`
+          : ''
+      }
+      ${
         lootItems.length || trophyCard
           ? `<div class="res-finds">
               ${trophyCard ? this.triad.renderCardHTML(trophyCard, { mini: true, badgeText: 'TROPHY' }) : ''}
@@ -1992,11 +2676,13 @@ export class GameUI {
     countUp(this.elResultBox);
   }
 
-  formatRewardTiles({ goldEarned, shardsEarned, repEarned }) {
+  formatRewardTiles({ goldEarned, shardsEarned, repEarned, spGrants }) {
+    const baseSp = spGrants ? Math.max(0, ...Object.values(spGrants)) : 0;
     return [
       ['🪙', goldEarned, 'Gold'],
       ['💎', shardsEarned, 'Shards'],
       ['★', repEarned, 'Reputation'],
+      ['✦', baseSp, 'SP / Hero'],
     ]
       .filter(([, amount]) => amount > 0)
       .map(

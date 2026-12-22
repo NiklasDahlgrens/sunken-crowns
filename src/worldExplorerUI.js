@@ -21,7 +21,9 @@ import {
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
 import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
-import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER } from './data/roster.js';
+import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
+import { CAPTAIN_AURAS } from './data/skillTrees.js';
+import { AETHER_RUNES, CONSUMABLES } from './data/runes.js';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
@@ -191,6 +193,9 @@ const CLICKS = {
   featFilter: (ui, filter) => ui.switchList({ filter }),
   buyItem: (ui, itemId) => ui.buyItem(itemId),
   buyEquip: (ui, itemId, button) => ui.buyItem(itemId, button.dataset.equipHero),
+  buyConsumable: (ui, cid) => ui.buyConsumable(cid),
+  craftRune: (ui, rid) => ui.craftRune(rid),
+  setCaptain: (ui, heroId) => ui.setCaptain(heroId),
   buyCard: (ui, cardId) => ui.buyCard(cardId),
   buyPack: (ui, packId) => ui.buyPack(packId),
   buyKey: (ui, shopId) => ui.buyKeyItem(shopId),
@@ -642,9 +647,9 @@ export class WorldExplorerUI {
   async startNewGamePlus() {
     const camp = this.game.campaign;
     if (!camp.canStartNewGamePlus()) return;
-    const ok = await this.ui.confirmAction({
+    const ok = await this.ui.confirm({
       title: 'Begin New Game+?',
-      message:
+      text:
         'Start a Veteran New Game+ cycle carrying over your Triple Triad card album, Hero Bonds, Feats, Gold, and Arena records while resetting story chapters with tougher foes (+2 Lv.)?',
       confirmLabel: '✦ Begin New Game+',
     });
@@ -952,19 +957,32 @@ export class WorldExplorerUI {
   }
 
   // =========================================================================
-  // SHOPS, PACKS & ANVIL
+  // SHOPS, PACKS, SUPPLIES & ANVIL
   // =========================================================================
   buildShopHTML(shop, tab) {
     const camp = this.game.campaign;
-    const isAnvil = tab === 'anvil' && shop.hasUpgradeAnvil;
+    const activeTab = tab === 'anvil' && shop.hasUpgradeAnvil ? 'anvil' : tab === 'supplies' ? 'supplies' : 'buy';
     const tabs = `
       <div class="shop-modal-tabs">
-        <button class="filter-pill ${isAnvil ? '' : 'active'}" data-shop-tab="buy">🛒 Merchant Goods</button>
-        <button class="filter-pill ${isAnvil ? 'active' : ''}" data-shop-tab="anvil">
-          ⚒ Upgrade Anvil (💎 ${plural(camp.world.shards, 'Shard')})
+        <button class="filter-pill ${activeTab === 'buy' ? 'active' : ''}" data-shop-tab="buy">🛒 Merchant Goods</button>
+        <button class="filter-pill ${activeTab === 'supplies' ? 'active' : ''}" data-shop-tab="supplies">
+          🎒 Pouch &amp; Runes
         </button>
+        ${
+          shop.hasUpgradeAnvil
+            ? `<button class="filter-pill ${activeTab === 'anvil' ? 'active' : ''}" data-shop-tab="anvil">
+                 ⚒ Upgrade Anvil (💎 ${plural(camp.world.shards, 'Shard')})
+               </button>`
+            : ''
+        }
       </div>
     `;
+    const body =
+      activeTab === 'anvil'
+        ? this.buildAnvilHTML(camp)
+        : activeTab === 'supplies'
+          ? this.buildSuppliesHTML(camp)
+          : this.buildGoodsHTML(camp, shop);
     return `
       <div class="npc-dialog-head">
         <img class="npc-dialog-portrait" src="${this.getPortrait(shop.spriteKey)}" alt="" />
@@ -975,8 +993,48 @@ export class WorldExplorerUI {
         <div class="gold-readout">🪙 ${camp.gold} G</div>
       </div>
       <p class="npc-dialog-line">${esc(shop.greeting)}</p>
-      ${shop.hasUpgradeAnvil ? tabs : ''}
-      <div class="modal-scroll">${isAnvil ? this.buildAnvilHTML(camp) : this.buildGoodsHTML(camp, shop)}</div>
+      ${tabs}
+      <div class="modal-scroll">${body}</div>
+    `;
+  }
+
+  buildSuppliesHTML(camp) {
+    const pouchRows = Object.values(CONSUMABLES).map((c) => {
+      const owned = camp.world.consumables?.[c.id] || 0;
+      const isFull = owned >= c.maxStack;
+      const canBuy = !isFull && camp.gold >= c.price;
+      return `
+        <div class="shop-row-card rarity-${c.revive ? 'epic' : 'rare'}">
+          <div class="sr-icon-big">${c.icon}</div>
+          <div class="sr-main">
+            <div class="sr-title">${esc(c.name)} <span class="badge badge-open">In Pouch: ${owned}/${c.maxStack}</span></div>
+            <div class="sr-desc">${esc(c.desc)}</div>
+          </div>
+          <button class="btn-buy" data-buy-consumable="${c.id}" ${canBuy ? '' : 'disabled'}>
+            ${isFull ? '✓ Full' : `🪙 ${c.price} G · Buy`}
+          </button>
+        </div>`;
+    });
+    const runeRows = Object.values(AETHER_RUNES).map((r) => {
+      const owned = camp.world.ownedRunes?.[r.id] || 0;
+      const canCraft = camp.gold >= r.cost.gold && camp.world.shards >= r.cost.shards;
+      return `
+        <div class="shop-row-card rarity-rare">
+          <div class="sr-icon-big">${r.icon}</div>
+          <div class="sr-main">
+            <div class="sr-title">${esc(r.name)} ${owned > 0 ? `<span class="badge badge-clear">Owned ×${owned}</span>` : ''}</div>
+            <div class="sr-desc"><b>⚔ Weapon:</b> ${esc(r.weaponPerk)} · <b>🛡 Armor:</b> ${esc(r.armorPerk)}</div>
+          </div>
+          <button class="btn-primary btn-sm" data-craft-rune="${r.id}" ${canCraft ? '' : 'disabled'}>
+            ⚒ ${r.cost.gold} G · 💎 ${r.cost.shards}
+          </button>
+        </div>`;
+    });
+    return `
+      <div class="shop-section-title">🎒 Tactical Battle Pouch Consumables <span class="muted">(press [I] in battle)</span></div>
+      <div class="shop-rows">${pouchRows.join('')}</div>
+      <div class="shop-section-title">◈ Aether Rune Forge <span class="muted">(💎 ${plural(camp.world.shards, 'Shard')} · socket in Party → Runes)</span></div>
+      <div class="shop-rows">${runeRows.join('')}</div>
     `;
   }
 
@@ -1166,6 +1224,38 @@ export class WorldExplorerUI {
     this.render();
   }
 
+  buyConsumable(cid) {
+    const res = this.game.campaign.buyConsumable(cid);
+    if (!res.ok) {
+      sfx.error();
+      this.ui.showToast(res.reason);
+      return;
+    }
+    sfx.buy();
+    this.ui.showToast(`🎒 Packed ${CONSUMABLES[cid].name} (×${res.count} in Battle Pouch)!`);
+    this.render();
+  }
+
+  craftRune(rid) {
+    const res = this.game.campaign.craftRune(rid);
+    if (!res.ok) {
+      sfx.error();
+      this.ui.showToast(res.reason);
+      return;
+    }
+    sfx.anvil();
+    this.ui.showToast(`◈ Forged ${AETHER_RUNES[rid].name}! Socket it in Party → Runes.`);
+    this.render();
+  }
+
+  setCaptain(heroId) {
+    if (!this.game.campaign.setSquadCaptain(heroId)) return;
+    sfx.select();
+    const aura = CAPTAIN_AURAS[heroId];
+    this.ui.showToast(`★ ${HERO_DEFS[heroId].name} appointed Squad Captain (${aura?.name || ''})!`);
+    this.render();
+  }
+
   buyCard(cardId) {
     const bought = this.game.campaign.buyCard(cardId);
     if (!bought) return;
@@ -1335,6 +1425,11 @@ export class WorldExplorerUI {
         <section>
           <p class="npc-dialog-line">${esc(chapter.summary)}</p>
           <p class="npc-quest-line">▸ ${esc(chapter.objective)}</p>
+          ${
+            chapter.bonusObjective
+              ? `<p class="bonus-obj-line">✦ Bonus Objective: <b>${esc(chapter.bonusObjective.label)}</b> (+${chapter.bonusObjective.gold} G · +${chapter.bonusObjective.shards} Shard · +${chapter.bonusObjective.sp} SP)</p>`
+              : ''
+          }
           <div class="shop-section-title">Enemy Forces</div>
           <div class="foe-list">${this.buildFoeRows(chapter.enemies, false)}</div>
         </section>
@@ -1342,6 +1437,7 @@ export class WorldExplorerUI {
           <div class="shop-section-title">Active Squad · ${party.length} of ${cap}</div>
           <div class="party-picker">${heroes.join('')}</div>
           ${this.buildSquadSynergyHTML(party)}
+          ${this.buildCaptainPickerHTML(camp, party)}
           ${this.buildReadinessHTML(camp, party, recLevel)}
           ${
             benchCount > 0
@@ -1383,6 +1479,31 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** Lets the player choose which deployed hero leads the company and grants their Squad Captain Aura. */
+  buildCaptainPickerHTML(camp, party) {
+    if (!party?.length) return '';
+    const capId = camp.getSquadCaptain(party);
+    const aura = CAPTAIN_AURAS[capId];
+    return `
+      <div class="captain-picker-box">
+        <div class="cpb-head">
+          <span>★ Squad Captain Aura</span>
+          <div class="cpb-pills">
+            ${party
+              .map(
+                (id) => `<button class="cpb-pill ${id === capId ? 'active' : ''}" data-set-captain="${id}"
+                  title="${esc(CAPTAIN_AURAS[id]?.summary || '')}">
+                  ${id === capId ? '★ ' : ''}${esc(HERO_DEFS[id].name.split(' ')[0])}
+                </button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        ${aura ? `<div class="cpb-desc"><b>${esc(aura.name)}:</b> ${esc(aura.summary)}</div>` : ''}
+      </div>
+    `;
+  }
+
   /** The chosen notice: who waits there, what it pays, and who marches. */
   buildContractHTML(contract, { party, veteran }) {
     const camp = this.game.campaign;
@@ -1417,6 +1538,7 @@ export class WorldExplorerUI {
           <div class="shop-section-title">Who marches · ${party.length} of ${seats}</div>
           <div class="party-picker">${heroes.join('')}</div>
           ${this.buildSquadSynergyHTML(party)}
+          ${this.buildCaptainPickerHTML(camp, party)}
           ${this.buildReadinessHTML(camp, party, level)}
           ${
             benchCount > 0
@@ -1671,13 +1793,15 @@ export class WorldExplorerUI {
   }
 
   // =========================================================================
-  // QUESTS & FEATS
+  // QUESTS, FEATS & BESTIARY CODEX
   // =========================================================================
   buildLogHTML(tab, filter) {
     const camp = this.game.campaign;
-    const { activeQuests, achievements } = camp.world;
+    const { activeQuests, achievements, defeatedEnemies = {} } = camp.world;
+    const totalFoes = Object.keys(ENEMY_ARCHETYPES).length;
+    const seenFoes = Object.keys(ENEMY_ARCHETYPES).filter((id) => (defeatedEnemies[id] || 0) > 0).length;
     return `
-      <div class="modal-kicker">JOURNAL &amp; MILESTONES</div>
+      <div class="modal-kicker">JOURNAL, MILESTONES &amp; CODEX</div>
       <h2 class="npc-dialog-name" id="world-modal-title">Sky-Archipelago Log</h2>
       <div class="shop-modal-tabs">
         <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">
@@ -1686,8 +1810,61 @@ export class WorldExplorerUI {
         <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">
           🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})
         </button>
+        <button class="filter-pill ${tab === 'bestiary' ? 'active' : ''}" data-log-tab="bestiary">
+          📖 Bestiary (${seenFoes}/${totalFoes})
+        </button>
       </div>
-      ${tab === 'quests' ? this.buildQuestListHTML(camp) : this.buildFeatListHTML(camp, filter)}
+      ${
+        tab === 'quests'
+          ? this.buildQuestListHTML(camp)
+          : tab === 'bestiary'
+            ? this.buildBestiaryHTML(camp)
+            : this.buildFeatListHTML(camp, filter)
+      }
+    `;
+  }
+
+  buildBestiaryHTML(camp) {
+    const counts = camp.world.defeatedEnemies || {};
+    const entries = Object.entries(ENEMY_ARCHETYPES);
+    const seenCount = entries.filter(([id]) => (counts[id] || 0) > 0).length;
+    const pct = Math.round((seenCount / Math.max(1, entries.length)) * 100);
+    const cards = entries.map(([id, foe]) => {
+      const defeated = counts[id] || 0;
+      if (defeated === 0) {
+        return `
+          <div class="bestiary-card unknown">
+            <div class="bc-avatar-ph">?</div>
+            <div class="bc-body">
+              <div class="bc-top"><strong>???</strong><span class="muted">${foe.isBoss ? '👑 Boss' : 'Undiscovered'}</span></div>
+              <div class="sr-desc">Defeat this adversary in combat to record their tactical dossier.</div>
+            </div>
+          </div>`;
+      }
+      const s = foe.baseStats;
+      const skillNames = [foe.basicSkill, ...(foe.skills || [])]
+        .map((sid) => SKILLS[sid]?.name)
+        .filter(Boolean)
+        .join(' · ');
+      return `
+        <div class="bestiary-card ${foe.isBoss ? 'boss' : ''}">
+          <img class="bc-avatar" src="${this.getPortrait(foe.spriteKey)}" alt="${esc(foe.name)}" />
+          <div class="bc-body">
+            <div class="bc-top">
+              <strong>${foe.isBoss ? '👑 ' : ''}${esc(foe.name)}</strong>
+              <span class="badge badge-clear">×${defeated} defeated</span>
+            </div>
+            <div class="sr-desc">${esc(foe.role)} · <b>HP</b> ${s.maxHp} · <b>ATK</b> ${s.atk} · <b>MAG</b> ${s.mag} · <b>DEF</b> ${s.def} · <b>RES</b> ${s.res} · <b>SPD</b> ${s.spd}</div>
+            <div class="bc-skills">⚔ ${esc(skillNames)}</div>
+          </div>
+        </div>`;
+    });
+    return `
+      <div class="log-progress">
+        <div class="exp-track"><div class="exp-fill" style="width:${pct}%"></div></div>
+        <span class="muted">${seenCount} / ${entries.length} foes documented</span>
+      </div>
+      <div class="modal-scroll"><div class="bestiary-grid">${cards.join('')}</div></div>
     `;
   }
 

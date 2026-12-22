@@ -234,7 +234,19 @@ export class SunkenCrownsGame {
     camp.world.reputation = preview.reputation ?? 0;
     camp.world.cardModUnlocked = camp.world.reputation >= 110;
     camp.world.keyItems = [...(preview.keyItems || [])];
-    if (preview.level) preview.heroes.forEach((id) => (camp.heroes[id].level = preview.level));
+    if (preview.level) {
+      preview.heroes.forEach((id) => {
+        camp.heroes[id].level = preview.level;
+        if (preview.level >= 5) camp.heroes[id].sp = 160;
+      });
+    }
+    if (preview.level >= 8) {
+      camp.world.consumables = { healing_draught: 3, aether_phial: 2, remedy_herb: 2, phoenix_feather: 1 };
+      camp.world.defeatedEnemies = { crimson_lancer: 6, imperial_archer: 4, imperial_captain: 1, watchtower_warden: 1, prince_alaric: 1 };
+      camp.triad.ownedCards.sky_queen_card = 1;
+      camp.triad.ownedCards.tala_card = 1;
+      camp.triad.ownedCards.lucian_card = 1;
+    }
     if (preview.city) camp.world.currentCityId = preview.city;
     if (preview.open) preview.open(this, params);
     else this.openCamp();
@@ -431,8 +443,19 @@ export class SunkenCrownsGame {
         this.ui.playDialogue(def.introDialogue, finishIntro);
       }
     });
-    if (isAnnounced) this.ui.cutscene.playChapterTitleCard(def).then(tellStory);
-    else tellStory();
+    const neededSprites = [
+      ...new Set([
+        ...this.units.map((u) => u.spriteKey),
+        ...(def.introDialogue || []).map((b) => b.spriteKey),
+        ...(def.victoryDialogue || []).map((b) => b.spriteKey),
+      ].filter(Boolean)),
+    ];
+    const beginIntro = ifCurrent(() => {
+      if (isAnnounced) this.ui.cutscene.playChapterTitleCard(def).then(tellStory);
+      else tellStory();
+    });
+    if (this.spriteBank?.ensureReady) this.spriteBank.ensureReady(neededSprites).then(beginIntro);
+    else beginIntro();
   }
 
   spawnUnits({ def, party, veteran }) {

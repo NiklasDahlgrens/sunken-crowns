@@ -999,13 +999,46 @@
   color: var(--gold-bright);
 }
 
-/* Narrow windows / split-panes: drop the turn strip below the top corner pills so nothing collides. */
+/* Narrow windows / split-panes: drop the turn strip below the top corner pills and push Boss HP cleanly underneath. */
 @media (max-width: 1120px) {
   .timeline-label {
     display: none;
   }
   #turn-strip {
-    top: 50px;
+    top: 48px;
+    max-width: calc(100vw - 20px);
+    overflow-x: auto;
+  }
+  #boss-bars {
+    margin-top: 46px;
+  }
+}
+
+@media (max-width: 780px) {
+  .hud-top-left {
+    max-width: min(210px, 44vw);
+  }
+  #boss-bars {
+    width: 210px;
+    margin-top: 48px;
+  }
+  .turn-pip {
+    width: 24px;
+    height: 24px;
+  }
+  .turn-pip.active {
+    width: 28px;
+    height: 28px;
+  }
+  .hud-bottom-left {
+    width: 236px;
+  }
+  #command-dock {
+    max-width: calc(100vw - 258px);
+  }
+  .cmd-btn {
+    padding: 5px 7px;
+    font-size: 11px;
   }
 }
 
@@ -1577,3 +1610,119 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* =========================================================================
+   SOVEREIGN EDITION BATTLE HUD: VALOR ORDERS, BATTLE POUCH, BONUS OBJ & MVP
+   ========================================================================= */
+#hud-bonus-obj {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffe38e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#hud-captain-aura {
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #8df8ee;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#valor-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(13, 19, 32, 0.88);
+  border: 1px solid rgba(242, 196, 86, 0.44);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+}
+#valor-bar:empty { display: none; }
+.valor-meter { display: flex; align-items: center; gap: 5px; }
+.vm-lbl { font-size: 9.5px; font-weight: 900; letter-spacing: 0.08em; color: var(--gold-bright); }
+.vm-track { width: 68px; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.vm-fill { height: 100%; background: linear-gradient(90deg, #d89028, #ffe578); transition: width 0.22s ease-out; }
+.vm-num { font-family: var(--font-mono); font-size: 10px; font-weight: 800; color: #ffe578; min-width: 22px; text-align: right; }
+.valor-orders { display: flex; gap: 4px; }
+.valor-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-muted);
+  transition: transform 0.12s, border-color 0.14s, background-color 0.14s;
+}
+.valor-btn b { font-family: var(--font-mono); font-size: 9.5px; opacity: 0.85; }
+.valor-btn.ready {
+  background: linear-gradient(135deg, rgba(246, 202, 92, 0.32), rgba(212, 134, 38, 0.36));
+  border-color: var(--gold-bright);
+  color: #fff6d2;
+  box-shadow: 0 0 10px rgba(246, 202, 92, 0.34);
+}
+.valor-btn.ready:hover { transform: translateY(-1px); background: rgba(246, 202, 92, 0.45); }
+
+#pouch-drawer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(13, 19, 32, 0.94);
+  border: 1px solid rgba(94, 240, 224, 0.48);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+}
+#pouch-drawer[hidden] { display: none; }
+.pouch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8f8f5;
+}
+.pouch-btn:hover:not(:disabled) { border-color: var(--teal); background: rgba(73, 227, 212, 0.18); }
+.pouch-btn.active { border-color: var(--gold-bright); background: rgba(73, 227, 212, 0.32); color: #fff; }
+.pouch-cnt { font-family: var(--font-mono); font-size: 10px; color: var(--gold-bright); }
+.cmd-rank { font-style: normal; font-family: var(--font-mono); font-size: 9.5px; color: var(--gold-bright); margin-left: 2px; }
+
+.res-mvp-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(246, 202, 92, 0.18), rgba(20, 26, 44, 0.72));
+  border: 1.5px solid var(--gold);
+  text-align: left;
+}
+.res-mvp-card img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid var(--gold-bright);
+  object-fit: cover;
+  background: #f3e6cc;
+}
+.rmc-body { display: flex; flex-direction: column; gap: 2px; }
+.rmc-kicker { font-size: 10px; font-weight: 900; letter-spacing: 0.09em; color: var(--gold-bright); }
+.rmc-body strong { font-family: var(--font-serif); font-size: 16px; color: #fff6e0; }
+.rmc-body span { font-size: 11.5px; color: var(--text-muted); }

@@ -413,7 +413,10 @@ class Portrait {
     this.draw = draw;
     this.image = null;
     if (!outdated) return;
-    for (const img of document.querySelectorAll(`img[src="${outdated}"]`)) img.src = this.url;
+    const fresh = this.url;
+    for (const img of document.querySelectorAll('img')) {
+      if (img.src === outdated) img.src = fresh;
+    }
   }
 }
 
@@ -496,27 +499,55 @@ export async function loadOverlordSprites(onProgress = () => {}) {
   const portraits = createPortraits(figures);
   const bank = createBank(figures, portraits);
 
+  const sheetJobs = new Map();
+  const ensureSheet = (name, onStep) => {
+    if (!sheetJobs.has(name)) sheetJobs.set(name, cutSheet(name, figures, onStep));
+    return sheetJobs.get(name);
+  };
+  const artJobs = new Map();
+  const ensureArt = (file) => {
+    if (!artJobs.has(file)) artJobs.set(file, hangPortraits(file, portraits));
+    return artJobs.get(file);
+  };
+
+  /** Immediately prepares the sheets & painted portraits for the given sprite keys before showing dialogue or combat. */
+  Object.defineProperty(bank, 'ensureReady', {
+    value: async (spriteKeys = []) => {
+      const sheets = new Set();
+      const arts = new Set();
+      for (const key of spriteKeys) {
+        const figName = CAST[key]?.figure;
+        const sheetName = figName && FIGURES[figName]?.sheet;
+        if (sheetName) sheets.add(sheetName);
+        if (PAINTED_PORTRAITS[key]?.art) arts.add(PAINTED_PORTRAITS[key].art);
+      }
+      await Promise.all([
+        ...[...sheets].map((s) => ensureSheet(s).catch(() => {})),
+        ...[...arts].map((f) => ensureArt(f).catch(() => {})),
+      ]);
+    },
+  });
+
   const later = [
-    () => cutSheet('overlord', figures),
-    () => cutSheet('hybrid', figures),
-    () => cutSheet('partyB', figures),
-    () => cutSheet('vaan', figures),
-    () => cutSheet('classic', figures),
-    () => hangPortraits('art_kaelen.jpg', portraits),
-    () => hangPortraits('art_astrid_lucian.jpg', portraits),
-    () => hangPortraits('art_corvus_elowen.jpg', portraits),
-    () => hangPortraits('art_vaan.jpg', portraits),
-    () => hangPortraits('art_alaric.jpg', portraits),
-    () => hangPortraits('portrait_varo.jpg', portraits),
-    () => hangPortraits('portrait_malrik.jpg', portraits),
-    () => hangPortraits('portrait_vance.jpg', portraits),
-    () => hangPortraits('portrait_valerius.jpg', portraits),
-    () => hangPortraits('portrait_vespera.jpg', portraits),
+    () => ensureSheet('hybrid'),
+    () => ensureSheet('overlord'),
+    () => ensureSheet('partyB'),
+    () => ensureSheet('vaan'),
+    () => ensureSheet('classic'),
+    () => ensureArt('art_kaelen.jpg'),
+    () => ensureArt('art_astrid_lucian.jpg'),
+    () => ensureArt('art_corvus_elowen.jpg'),
+    () => ensureArt('art_vaan.jpg'),
+    () => ensureArt('art_alaric.jpg'),
+    () => ensureArt('portrait_varo.jpg'),
+    () => ensureArt('portrait_malrik.jpg'),
+    () => ensureArt('portrait_vance.jpg'),
+    () => ensureArt('portrait_valerius.jpg'),
+    () => ensureArt('portrait_vespera.jpg'),
     () => warmUp(bank),
   ];
-  const hangTala = () => hangPortraits('art_tala.jpg', portraits);
-  const talaHangs = hangTala().catch(() => later.push(hangTala)); // the game can start without it
-  await cutSheet('partyA', figures, onProgress);
+  const talaHangs = ensureArt('art_tala.jpg').catch(() => later.push(() => ensureArt('art_tala.jpg')));
+  await ensureSheet('partyA', onProgress);
   await talaHangs;
   workOff(later);
   return bank;
