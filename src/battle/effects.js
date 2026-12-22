@@ -196,7 +196,7 @@ export class BattleEffects {
   /** Freeze, flash, shake and shockwave of a critical hit. */
   critImpact(position) {
     this.timeline.hitStop(0.055);
-    this.stage.rig.shake(0.18, 0.22);
+    this.stage.rig.shake(0.5);
     this.shockwave(position, 0xffe478, 1.65);
     this.critFlash.classList.remove('active');
     void this.critFlash.offsetWidth; // restarts the CSS animation
@@ -254,7 +254,7 @@ export class BattleEffects {
         const rune = this.groundRune(to, fire ? textures.fireRuneTex : textures.runeCircleTex);
         await timeline.wait(0.2);
         stage.flash(to, fire ? 0xff5a2e : 0x5ef8ff, 7.4);
-        stage.rig.shake(0.14, 0.18);
+        stage.rig.shake(0.4);
         this.shockwave(to, fire ? 0xff7038 : 0x6ef8ff, 2.2);
         this.burst(above(to, 0.72), fire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff], 28, 1.05);
         await rune;
@@ -278,7 +278,7 @@ export class BattleEffects {
         sfx.hawk();
         await this.projectile(above(from, 1), above(to, 0.72), { color: 0xffe48a, arc: 1.55, thickness: 0.16 });
         stage.flash(to, 0xffe28a, 4.8);
-        stage.rig.shake(0.1, 0.14);
+        stage.rig.shake(0.3);
         this.shockwave(to, 0xffe48a, 1.35);
         this.burst(above(to, 0.68), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
         break;
@@ -293,7 +293,7 @@ export class BattleEffects {
         this.slash(to);
         this.shockwave(to, 0x78d4ff, 1.9);
         stage.flash(to, 0x6ec6ff, 5.8);
-        stage.rig.shake(0.16, 0.2);
+        stage.rig.shake(0.5);
         this.burst(above(to, 0.65), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
         await timeline.wait(0.13);
         body.position.copy(home);
@@ -305,7 +305,7 @@ export class BattleEffects {
         this.slash(to);
         await this.projectile(above(from, 0.74), above(to, 0.66), { color: 0xff8848, arc: 0.55, thickness: 0.09 });
         stage.flash(to, 0xff6247, 5.5);
-        stage.rig.shake(0.12, 0.14);
+        stage.rig.shake(0.4);
         this.shockwave(to, 0xff7848, 1.45);
         this.burst(above(to, 0.65), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
         break;
@@ -326,7 +326,7 @@ export class BattleEffects {
           this.slash(to);
           stage.flash(to, accent || 0xffe494, 5);
           if (accent) this.shockwave(to, accent, 1.6);
-          stage.rig.shake(0.11, 0.15);
+          stage.rig.shake(0.3);
           this.burst(above(to, 0.68), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
         });
       }

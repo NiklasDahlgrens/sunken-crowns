@@ -10,7 +10,7 @@ import { Timeline } from './battle/timeline.js';
 import { UnitView } from './battle/unitView.js';
 import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
-import { BATTLE_SPEEDS, settings } from './settings.js';
+import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { loadAllSpriteBanks } from './sprites.js';
 import { Stage } from './stage.js';
@@ -53,6 +53,9 @@ const PAN_KEYS = {
   a: [-1, 0], arrowleft: [-1, 0],
   d: [1, 0], arrowright: [1, 0],
 };
+
+const TITLE_ORBIT = 0.1; // radians per second
+const VICTORY_ORBIT = 0.07;
 
 export class SunkenCrownsGame {
   constructor() {
@@ -198,6 +201,7 @@ export class SunkenCrownsGame {
     this.world.sunbeams.visible = atmosphere;
     this.world.dustGroup.visible = atmosphere;
     this.applyLighting(this.getDefaultLighting());
+    this.stage.rig.frame(this.world);
     this.stage.rig.reset();
   }
 
@@ -302,7 +306,9 @@ export class SunkenCrownsGame {
     this.loadMap(def.map);
     this.spawnUnits(encounter);
     this.ui.showBattleHUD(def);
-    music.play(this.units.some((u) => u.isBoss) ? 'boss' : 'battle');
+    const boss = this.units.find((u) => u.isBoss);
+    music.play(boss ? 'boss' : 'battle');
+    this.stage.rig.establish((boss || this.units.at(-1)).view.group.position);
 
     const ifCurrent = (fn) => () => {
       if (this.battleSessionId === session) fn();
@@ -449,6 +455,7 @@ export class SunkenCrownsGame {
     const { def, kind, veteran } = this.encounter;
     const session = this.battleSessionId;
     sfx.victory();
+    this.setOrbit(VICTORY_ORBIT);
     const rewardInfo =
       kind === 'contract'
         ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
@@ -905,6 +912,11 @@ export class SunkenCrownsGame {
     this.stage.rig.rotate(quarterTurns);
   }
 
+  /** Lets the view circle the island slowly, unless the player prefers less motion. */
+  setOrbit(speed) {
+    this.stage.rig.orbitSpeed = prefersReducedMotion() ? 0 : speed;
+  }
+
   panCamera(dt) {
     let right = 0;
     let back = 0;
@@ -976,7 +988,7 @@ export class SunkenCrownsGame {
     if (this.screen === 'camp' && !this.stage.needsRender) return;
     this.elapsed += dt;
 
-    if (this.screen === 'title') this.stage.rig.targetYaw += dt * 0.1; // slow orbit behind the logo
+    if (this.screen === 'title') this.setOrbit(TITLE_ORBIT);
     if (this.screen === 'battle' && !this.dialogueActive) this.panCamera(dt);
     this.effects.update(this.timeline.update(dt));
     this.stage.update(dt);
