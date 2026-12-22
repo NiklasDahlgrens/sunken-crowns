@@ -204,7 +204,7 @@ export const TOWNSFOLK = {
       role: 'Line Archer',
       spriteKey: 'huntress',
       speed: 5.6,
-      route: [{ x: 70.6, y: 87, wait: 3 }, { x: 73, y: 78.5 }, { x: 75.8, y: 81.8, wait: 4 }],
+      route: [{ x: 70.6, y: 87, wait: 3 }, { x: 74, y: 79.6, wait: 4 }],
       lines: [
         { text: 'New islands on the chart, green ones! I’m going to need longer arrows.', when: cleared(7) },
         {

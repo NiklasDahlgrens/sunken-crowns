@@ -853,7 +853,7 @@ export const WORLD_CITIES = [
         role: 'Back-Alley Shark',
         spriteKey: 'hooded_sage',
         x: 79.5,
-        y: 78.5,
+        y: 81.8,
         challengerId: 'dock_smuggler',
         questId: 'sq_smuggler_alley',
         isHiddenUntil: (camp) => camp.world.discoveredSecrets.includes('secret_dock_crate'),
