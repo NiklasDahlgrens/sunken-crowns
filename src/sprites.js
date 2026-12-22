@@ -479,6 +479,37 @@ export async function loadAllSpriteBanks() {
     extractSheetEntries('./assets/spritesheet.jpg', enemyPixelSpecs, { targetSize: 128, smooth: false }),
   ]);
 
+  const safeCrop = (url, x0, y0, x1, y1) =>
+    loadCroppedPortrait(url, x0, y0, x1, y1).catch(() => null);
+
+  // Load multi-expression Fire Emblem-style portrait variants for the entire main cast!
+  const [
+    talaHappy, talaFierce, talaSurprised, talaThoughtful,
+    kaelenHappy, kaelenFierce, kaelenSurprised, kaelenThoughtful,
+    astridFierce, astridHappy, lucianFierce, lucianHappy,
+    vaanHappy, vaanFierce, corvusFierce, corvusHappy,
+    elowenFierce, alaricFierce,
+  ] = await Promise.all([
+    safeCrop('./assets/expr_tala.jpg', 0.04, 0.03, 0.48, 0.48),
+    safeCrop('./assets/expr_tala.jpg', 0.52, 0.03, 0.96, 0.48),
+    safeCrop('./assets/expr_tala.jpg', 0.04, 0.51, 0.48, 0.97),
+    safeCrop('./assets/expr_tala.jpg', 0.52, 0.51, 0.96, 0.97),
+    safeCrop('./assets/expr_kaelen.jpg', 0.04, 0.03, 0.48, 0.48),
+    safeCrop('./assets/expr_kaelen.jpg', 0.52, 0.03, 0.96, 0.48),
+    safeCrop('./assets/expr_kaelen.jpg', 0.04, 0.51, 0.48, 0.97),
+    safeCrop('./assets/expr_kaelen.jpg', 0.52, 0.51, 0.96, 0.97),
+    safeCrop('./assets/expr_astrid_lucian.jpg', 0.02, 0.03, 0.48, 0.49),
+    safeCrop('./assets/expr_astrid_lucian.jpg', 0.52, 0.03, 0.98, 0.49),
+    safeCrop('./assets/expr_astrid_lucian.jpg', 0.02, 0.52, 0.48, 0.98),
+    safeCrop('./assets/expr_astrid_lucian.jpg', 0.52, 0.52, 0.98, 0.98),
+    safeCrop('./assets/expr_vaan_corvus.jpg', 0.03, 0.03, 0.48, 0.49),
+    safeCrop('./assets/expr_vaan_corvus.jpg', 0.52, 0.03, 0.97, 0.49),
+    safeCrop('./assets/expr_vaan_corvus.jpg', 0.03, 0.51, 0.48, 0.98),
+    safeCrop('./assets/expr_vaan_corvus.jpg', 0.52, 0.51, 0.97, 0.98),
+    safeCrop('./assets/cutin_elowen.jpg', 0.48, 0.06, 0.78, 0.58),
+    safeCrop('./assets/cutin_alaric.jpg', 0.36, 0.02, 0.66, 0.58),
+  ]);
+
   const portraits = {
     tala: pTala,
     kaelen: pKaelen,
@@ -490,10 +521,24 @@ export async function loadAllSpriteBanks() {
     vaan: pVaan,
   };
 
+  const expressions = {
+    tala:   { neutral: pTala,   happy: talaHappy,   fierce: talaFierce,   surprised: talaSurprised,   thoughtful: talaThoughtful },
+    kaelen: { neutral: pKaelen, happy: kaelenHappy, fierce: kaelenFierce, surprised: kaelenSurprised, thoughtful: kaelenThoughtful },
+    astrid: { neutral: pAstrid, happy: astridHappy, fierce: astridFierce },
+    lucian: { neutral: pLucian, happy: lucianHappy, fierce: lucianFierce },
+    vaan:   { neutral: pVaan,   happy: vaanHappy,   fierce: vaanFierce },
+    corvus: { neutral: pCorvus, happy: corvusHappy, fierce: corvusFierce },
+    elowen: { neutral: pElowen, fierce: elowenFierce },
+    alaric: { neutral: pAlaric, fierce: alaricFierce },
+  };
+
   function assemble(a, b, v, sold) {
     const merged = { ...a, ...b, ...v, ...sold };
     for (const [k, url] of Object.entries(portraits)) {
-      if (merged[k]) merged[k].portraitUrl = url;
+      if (merged[k]) {
+        merged[k].portraitUrl = url;
+        merged[k].expressions = expressions[k] || { neutral: url };
+      }
     }
     return merged;
   }

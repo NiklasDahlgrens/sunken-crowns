@@ -51,6 +51,7 @@ function makeSkyTexture(topHex, midHex, botHex, cloudRgba) {
 }
 
 const CUTIN_SPRITE_KEYS = new Set(['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric']);
+const CHAPTER_CUTSCENES = { 1: 'ch1_bridge', 2: 'ch2_watchtower', 3: 'ch3_citadel' };
 
 const LIGHTING_PRESETS = {
   storybook: {
@@ -280,7 +281,13 @@ export class SunkenCrownsGame {
         Object.values(this.campaign.heroes).forEach((h) => (h.level = 4));
       }
       const chId = preview === 'trial' ? 6 : preview === 'bounty1' || preview === 'vaan' ? 4 : preview === 'ch3' ? 3 : 2;
-      this.startChapter(chId);
+      this.startChapter(chId, { skipTitleCard: true, skipStoryCg: true });
+    } else if (preview === 'cutscene') {
+      const sceneId = params.get('scene') || 'prologue_dawn';
+      this.campaign.reset(false);
+      this.campaign.unlockedHeroes = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'vaan'];
+      this.openCamp();
+      this.ui.cutscene.playCutscene(sceneId);
     } else if (preview === 'world_solis') {
       this.campaign.reset(false);
       this.campaign.gold = 340;
@@ -336,33 +343,13 @@ export class SunkenCrownsGame {
     this.cameraTarget.set(0, 0.95, 0);
   }
 
-  startNewCampaign() {
+  async startNewCampaign() {
     this.campaign.reset(true);
+    this.campaign.world.seenCutscenes = ['prologue_dawn'];
     this.campaign.save();
     this.openCamp();
-    // Brief atmospheric opening story beat welcoming Tala to Banaue Aerie!
-    this.dialogueActive = true;
-    this.ui.playDialogue(
-      [
-        {
-          speaker: 'Tala',
-          title: 'Sky-Falconer · Banaue Aerie',
-          spriteKey: 'tala',
-          side: 'left',
-          line: 'Dawn over Banaue Aerie… Imperial banners were spotted near the South Bridge, and my pouch is nearly empty.',
-        },
-        {
-          speaker: 'Tala',
-          title: 'Sky-Falconer · Banaue Aerie',
-          spriteKey: 'tala',
-          side: 'left',
-          line: 'Let’s explore the village first—talk to Kaelen, challenge Old Tomas to Aerie Triad to earn better cards, and visit Mina’s Stall before we march!',
-        },
-      ],
-      () => {
-        this.dialogueActive = false;
-      }
-    );
+    // Play full-screen illustrated Opening Event CG Cutscene ("Dawn Above the Clouds")!
+    await this.ui.cutscene.playCutscene('prologue_dawn');
   }
 
   continueCampaign() {
@@ -382,13 +369,13 @@ export class SunkenCrownsGame {
     this.ui.showCamp(initialMode);
   }
 
-  startChapter(chapterId) {
+  async startChapter(chapterId, opts = {}) {
     const ch = this.campaign.getChapter(chapterId);
     this.activeChapter = ch;
     if (!ch.isBounty) {
       this.campaign.currentChapterId = chapterId;
     }
-    const newlyUnlocked = this.campaign.unlockChapterHeroes(chapterId);
+    this.campaign.unlockChapterHeroes(chapterId);
 
     this.battleSessionId++;
     const session = this.battleSessionId;
@@ -406,36 +393,53 @@ export class SunkenCrownsGame {
     this.spawnChapterUnits(ch);
     this.ui.showBattleHUD(ch);
 
-    // Show chapter title banner + optional "New Ally Joined" celebration + pre-battle story cutscene!
+    // Sweeping Fire Emblem / FFT Chapter Opening Title Card!
+    if (!opts.skipTitleCard) {
+      this.dialogueActive = true;
+      await this.ui.cutscene.playChapterTitleCard(ch);
+      if (this.battleSessionId !== session) return;
+      this.dialogueActive = false;
+    }
+
     const startGameplay = () => {
       if (this.battleSessionId !== session) return;
       this.dialogueActive = false;
       this.advanceTurn(session);
     };
 
-    const runIntroDialogue = () => {
+    const hasSeenRecruit = this.campaign.seenRecruitChapters.includes(chapterId);
+    const recruitsToShow = !hasSeenRecruit && ch.newlyRecruited?.length > 0 ? ch.newlyRecruited : [];
+    const finishIntro = () => {
       if (this.battleSessionId !== session) return;
-      if (ch.introDialogue && ch.introDialogue.length > 0) {
+      if (recruitsToShow.length > 0) {
+        this.campaign.seenRecruitChapters.push(chapterId);
+        this.campaign.save();
         this.dialogueActive = true;
-        this.ui.playDialogue(ch.introDialogue, startGameplay);
+        this.ui.showRecruitBanner(recruitsToShow, startGameplay);
       } else {
         startGameplay();
       }
     };
 
-    // Show newly joined hero celebration modal on first arrival in each chapter!
-    const hasSeenRecruit = this.campaign.seenRecruitChapters.includes(chapterId);
-    const recruitsToShow = !hasSeenRecruit && ch.newlyRecruited?.length > 0 ? ch.newlyRecruited : [];
-    if (recruitsToShow.length > 0) {
-      this.campaign.seenRecruitChapters.push(chapterId);
+    // Play full-screen illustrated Story Event CG Cutscene on first entry to main story chapters (Ch I–III)!
+    const csId = CHAPTER_CUTSCENES[chapterId];
+    if (!this.campaign.world.seenCutscenes) this.campaign.world.seenCutscenes = [];
+    const shouldPlayCg =
+      csId &&
+      !opts.skipStoryCg &&
+      !this.campaign.completedChapters.includes(chapterId) &&
+      !this.campaign.world.seenCutscenes.includes(csId);
+
+    if (shouldPlayCg) {
+      this.campaign.world.seenCutscenes.push(csId);
       this.campaign.save();
+      await this.ui.cutscene.playCutscene(csId);
+      finishIntro();
+    } else if (!opts.skipStoryCg && ch.introDialogue && ch.introDialogue.length > 0) {
       this.dialogueActive = true;
-      this.ui.playDialogue(ch.introDialogue, () => {
-        if (this.battleSessionId !== session) return;
-        this.ui.showRecruitBanner(recruitsToShow, startGameplay);
-      });
+      this.ui.playDialogue(ch.introDialogue, finishIntro);
     } else {
-      runIntroDialogue();
+      finishIntro();
     }
   }
 
@@ -656,6 +660,9 @@ export class SunkenCrownsGame {
       statuses: { marked: 0, aegis: 0, burn: 0 },
       animState: 'idle',
       animPhase: Math.random() * 6,
+      hitTiltTimer: 0,
+      hitTiltDir: 1,
+      spinAngle: 0,
       group,
       spriteMesh,
       spriteMat: mat,
@@ -1445,6 +1452,8 @@ export class SunkenCrownsGame {
 
       uHere.hp = Math.max(0, uHere.hp - finalDmg);
       uHere.animState = 'hit';
+      uHere.hitTiltTimer = 0.28;
+      uHere.hitTiltDir = uHere.facing === 'right' ? -1 : 1;
       this.updateUnitHpBar(uHere);
 
       if (uHere.statuses.marked > 0 && skill.inflict !== 'marked') uHere.statuses.marked = 0;
@@ -1573,111 +1582,220 @@ export class SunkenCrownsGame {
 
   handleUnitKO(v) {
     v.alive = false;
-    v.group.visible = false;
-    const vp = v.group.position.clone().add(new THREE.Vector3(0, 0.6, 0));
-    this.spawnPixelBurst(vp, [0xffdf85, 0xffffff, v.team === 'enemy' ? 0xe65045 : 0x5ef0e4], 24, 0.95);
-    this.spawnShockwaveRing(v.group.position, v.team === 'enemy' ? 0xff7060 : 0x5ef0e4, 1.5);
+    v.hpGroup.visible = false;
+    v.ring.visible = false;
+    v.facingMesh.visible = false;
+    const vp = v.group.position.clone().add(new THREE.Vector3(0, 0.65, 0));
+    this.spawnPixelBurst(vp, [0xffdf85, 0xffffff, v.team === 'enemy' ? 0xe65045 : 0x5ef0e4], 28, 1.05);
+    this.spawnShockwaveRing(v.group.position, v.team === 'enemy' ? 0xff7060 : 0x5ef0e4, 1.65);
     if (this.showDangerZone) this.renderDangerOverlays();
+
+    // Smooth JRPG spirit-dissolve ascend animation before removing the sprite!
+    const startY = v.group.position.y;
+    const start = performance.now();
+    const dur = this.scaledMs(360);
+    v.spriteMat.transparent = true;
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      v.group.position.y = startY + ease * 0.52;
+      v.spriteMesh.scale.set(1 - ease * 0.45, 1 + ease * 0.35, 1);
+      v.spriteMat.opacity = Math.max(0, 1 - t);
+      if (t < 1) requestAnimationFrame(anim);
+      else v.group.visible = false;
+    };
+    requestAnimationFrame(anim);
   }
 
   async playSkillVFX(attacker, skill, startPos, tgtPos) {
     const vfx = skill.vfx;
     if (vfx === 'red_spiral') {
       sfx.redSpiral();
-      this.flashSpellLight(startPos, 0xff5a38, 5.2);
+      const origY = attacker.group.position.y;
+      attacker.group.position.y = origY + 0.28;
+      this.flashSpellLight(startPos, 0xff5a38, 5.4);
       const runeDone = this.spawnGroundRune(tgtPos, this.textures.fireRuneTex);
       const vortexDone = this.spawnRedSpiralVortex(tgtPos);
       await this.sleep(190);
-      this.flashSpellLight(tgtPos, 0xff4228, 8.2);
-      this.triggerShake(0.2, 0.28);
-      this.spawnShockwaveRing(tgtPos, 0xff4838, 2.5);
-      this.spawnShockwaveRing(tgtPos, 0xffe478, 1.9);
+      this.flashSpellLight(tgtPos, 0xff4228, 8.6);
+      this.triggerShake(0.22, 0.3);
+      this.spawnShockwaveRing(tgtPos, 0xff4838, 2.6);
+      this.spawnShockwaveRing(tgtPos, 0xffe478, 2.0);
       this.spawnPixelBurst(
         tgtPos.clone().add(new THREE.Vector3(0, 0.85, 0)),
         [0xff3b2e, 0xff8838, 0xffe478, 0xffffff],
-        34,
-        1.25
+        36,
+        1.3
       );
       await Promise.all([runeDone, vortexDone]);
-    } else if (vfx === 'flare' || vfx === 'frost') {
+      attacker.group.position.y = origY;
+    } else if (vfx === 'flare') {
       sfx.spell();
-      const isFire = vfx === 'flare';
-      this.flashSpellLight(startPos, isFire ? 0xff6b3d : 0x6ef8ff, 4.4);
-      const runeDone = this.spawnGroundRune(tgtPos, isFire ? this.textures.fireRuneTex : this.textures.runeCircleTex);
-      await this.sleep(200);
-      this.flashSpellLight(tgtPos, isFire ? 0xff5a2e : 0x5ef8ff, 7.4);
+      this.flashSpellLight(startPos, 0xff6b3d, 4.6);
+      const runeDone = this.spawnGroundRune(tgtPos, this.textures.fireRuneTex);
+      await this.spawnCrimsonMeteor(tgtPos);
+      sfx.meteorCrash();
+      this.flashSpellLight(tgtPos, 0xff4e24, 8.5);
+      this.triggerShake(0.22, 0.28);
+      this.spawnShockwaveRing(tgtPos, 0xff5a2e, 2.45);
+      this.spawnShockwaveRing(tgtPos, 0xffe478, 1.75);
+      this.spawnPixelBurst(
+        tgtPos.clone().add(new THREE.Vector3(0, 0.78, 0)),
+        [0xff3b24, 0xff9838, 0xffe885, 0xffffff],
+        34,
+        1.22
+      );
+      await runeDone;
+    } else if (vfx === 'frost') {
+      sfx.spell();
+      this.flashSpellLight(startPos, 0x6ef8ff, 4.4);
+      const runeDone = this.spawnGroundRune(tgtPos, this.textures.runeCircleTex);
+      const spikesDone = this.spawnFrostSpikes(tgtPos);
+      await this.sleep(150);
+      sfx.iceShatter();
+      this.flashSpellLight(tgtPos, 0x5ef8ff, 7.6);
       this.triggerShake(0.14, 0.18);
-      this.spawnShockwaveRing(tgtPos, isFire ? 0xff7038 : 0x6ef8ff, 2.2);
+      this.spawnShockwaveRing(tgtPos, 0x7ef8ff, 2.1);
       this.spawnPixelBurst(
         tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
-        isFire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff],
-        28,
-        1.05
+        [0x6ef8ff, 0xffffff, 0x9bc8ff, 0xd8f8ff],
+        30,
+        1.1
       );
-      await runeDone;
-    } else if (vfx === 'sanctuary' || vfx === 'holy_ray') {
+      await Promise.all([runeDone, spikesDone]);
+    } else if (vfx === 'sanctuary') {
       sfx.heal();
-      this.flashSpellLight(startPos, 0xffe999, 4.0);
+      this.flashSpellLight(startPos, 0xffe999, 4.2);
       const runeDone = this.spawnGroundRune(tgtPos, this.textures.sanctuaryRuneTex);
-      if (vfx === 'holy_ray') {
-        this.spawnLightPillar(tgtPos, 0xffe88c);
-      }
-      await this.sleep(180);
+      const domeDone = this.spawnSanctuaryDome(tgtPos, skill.grantBuff === 'aegis' ? 0xffe278 : 0x7cf2ba);
+      this.spawnRosePetalStorm(tgtPos, skill.grantBuff === 'aegis' ? [0xffe066, 0xffb86c, 0xfff5d4] : [0x7cf2ba, 0xfff4b0, 0xffffff]);
+      await this.sleep(170);
       this.flashSpellLight(tgtPos, 0xffe88c, 6.2);
-      this.spawnShockwaveRing(tgtPos, vfx === 'holy_ray' ? 0xffe88c : 0x7ef5d8, 1.75);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.88);
-      await runeDone;
+      this.spawnShockwaveRing(tgtPos, 0x7ef5d8, 1.9);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.9);
+      await Promise.all([runeDone, domeDone]);
+    } else if (vfx === 'holy_ray') {
+      sfx.heal();
+      this.flashSpellLight(startPos, 0xffe999, 4.4);
+      const runeDone = this.spawnGroundRune(tgtPos, this.textures.sanctuaryRuneTex);
+      const pillarDone = this.spawnCelestialLightPillar(tgtPos, 0xffe88c);
+      await this.sleep(170);
+      this.flashSpellLight(tgtPos, 0xfff2a6, 7.8);
+      this.triggerShake(0.14, 0.18);
+      this.spawnShockwaveRing(tgtPos, 0xffe88c, 2.0);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.78, 0)), [0xfff4b0, 0xffe278, 0xffffff], 28, 0.95);
+      await Promise.all([runeDone, pillarDone]);
     } else if (vfx === 'hawk') {
       sfx.hawk();
-      await this.launchProjectile(
-        startPos.clone().add(new THREE.Vector3(0, 1.0, 0)),
-        tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
-        0xffe48a,
-        1.55,
-        0.16
-      );
-      this.flashSpellLight(tgtPos, 0xffe28a, 4.8);
-      this.triggerShake(0.1, 0.14);
-      this.spawnShockwaveRing(tgtPos, 0xffe48a, 1.35);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
+      this.flashSpellLight(startPos, 0x5ef0e0, 4.0);
+      await this.spawnHaribonEagleDive(startPos, tgtPos);
+      this.flashSpellLight(tgtPos, 0xffe28a, 5.8);
+      this.triggerShake(0.14, 0.18);
+      this.spawnShockwaveRing(tgtPos, 0xffe48a, 1.75);
+      this.spawnShockwaveRing(tgtPos, 0x5ef0e0, 1.3);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xffe48a, 0xc88a48, 0x5ef0e0, 0xffffff], 24, 0.85);
     } else if (vfx === 'dragoon_jump') {
       sfx.jump();
       const origPos = attacker.group.position.clone();
-      const peak = startPos.clone().lerp(tgtPos, 0.5).add(new THREE.Vector3(0, 2.8, 0));
-      const t0 = performance.now();
-      const dur = this.scaledMs(330);
+      const skyHigh = origPos.clone().add(new THREE.Vector3(0, 5.6, 0));
+      const tAscend = performance.now();
+      const durUp = this.scaledMs(190);
+      // 1. Vanishing Dragoon Sky-Ascent!
       await new Promise((resolve) => {
         const anim = (now) => {
-          const k = Math.min(1, (now - t0) / dur);
-          if (k < 0.5) attacker.group.position.lerpVectors(origPos, peak, k * 2);
-          else attacker.group.position.lerpVectors(peak, tgtPos.clone().add(new THREE.Vector3(0, 0.35, 0)), (k - 0.5) * 2);
+          const k = Math.min(1, (now - tAscend) / durUp);
+          const ease = k * k;
+          attacker.group.position.lerpVectors(origPos, skyHigh, ease);
+          attacker.spriteMesh.scale.set(1 - k * 0.35, 1 + k * 0.55, 1);
           if (k < 1) requestAnimationFrame(anim);
           else resolve();
         };
         requestAnimationFrame(anim);
       });
+      // 2. Sapphire Target Lock-On Beam before meteoric dive!
+      this.spawnLightPillar(tgtPos, 0x66c8ff);
+      await this.sleep(110);
+      const tDive = performance.now();
+      const durDown = this.scaledMs(160);
+      const highDrop = tgtPos.clone().add(new THREE.Vector3(0, 5.4, 0));
+      const impactPos = tgtPos.clone().add(new THREE.Vector3(0, 0.25, 0));
+      await new Promise((resolve) => {
+        const anim = (now) => {
+          const k = Math.min(1, (now - tDive) / durDown);
+          attacker.group.position.lerpVectors(highDrop, impactPos, k * k);
+          attacker.spriteMesh.scale.set(0.82, 1.35, 1);
+          if (k < 1) requestAnimationFrame(anim);
+          else resolve();
+        };
+        requestAnimationFrame(anim);
+      });
+      attacker.spriteMesh.scale.set(1, 1, 1);
+      sfx.iceShatter();
+      this.spawnLightningBolts(tgtPos, 0x78e4ff);
       this.spawnSlashArc(tgtPos);
-      this.spawnShockwaveRing(tgtPos, 0x78d4ff, 1.9);
-      this.flashSpellLight(tgtPos, 0x6ec6ff, 5.8);
-      this.triggerShake(0.16, 0.2);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
-      await this.sleep(130);
+      this.spawnShockwaveRing(tgtPos, 0x78d4ff, 2.3);
+      this.spawnShockwaveRing(tgtPos, 0xffffff, 1.55);
+      this.flashSpellLight(tgtPos, 0x6ec6ff, 7.6);
+      this.triggerShake(0.22, 0.26);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0x78d4ff, 0xffffff, 0xffe48a], 30, 1.05);
+      await this.sleep(140);
       attacker.group.position.copy(origPos);
     } else if (vfx === 'gunblade') {
       sfx.gunblade();
-      await this.lungeUnit(attacker, tgtPos, 0.18, 95);
+      await this.lungeUnit(attacker, tgtPos, 0.22, 110, () => {
+        this.spawnMuzzleCone(startPos.clone().add(new THREE.Vector3(0, 0.72, 0)), tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)));
+      });
       this.spawnSlashArc(tgtPos);
       await this.launchProjectile(
         startPos.clone().add(new THREE.Vector3(0, 0.74, 0)),
         tgtPos.clone().add(new THREE.Vector3(0, 0.66, 0)),
         0xff8848,
-        0.55,
-        0.09
+        0.38,
+        0.11
       );
-      this.flashSpellLight(tgtPos, 0xff6247, 5.5);
-      this.triggerShake(0.12, 0.14);
-      this.spawnShockwaveRing(tgtPos, 0xff7848, 1.45);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
+      this.flashSpellLight(tgtPos, 0xff6247, 6.2);
+      this.triggerShake(0.15, 0.18);
+      this.spawnShockwaveRing(tgtPos, 0xff7848, 1.65);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xff6b4a, 0xffe478, 0xffffff, 0xc8ccd6], 24, 0.85);
+    } else if (vfx === 'wind_slash') {
+      sfx.windDash();
+      if (skill.id === 'pilfer_strike') {
+        await this.playPhantomDashBlitz(attacker, tgtPos);
+      } else {
+        await this.playWhirlwindStrike(attacker, tgtPos);
+      }
+    } else if (vfx === 'holy_slash') {
+      sfx.slash();
+      await this.lungeUnit(attacker, tgtPos, 0.34, 150, () => {
+        this.spawnSlashArc(tgtPos);
+        this.spawnRosePetalStorm(tgtPos, [0xffe066, 0xffa6b8, 0xfff5d4]);
+        this.flashSpellLight(tgtPos, 0xffe278, 6.0);
+        this.spawnShockwaveRing(tgtPos, 0xffe278, 1.85);
+        this.triggerShake(0.13, 0.16);
+        this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.7, 0)), [0xffe478, 0x7cf2ba, 0xffffff], 22, 0.8);
+      });
+    } else if (vfx === 'solar_slash') {
+      sfx.windDash();
+      const origY = attacker.group.position.y;
+      attacker.group.position.y = origY + 0.32;
+      this.flashSpellLight(startPos, 0xffe066, 6.2);
+      await this.sleep(110);
+      await this.spawnSolarCrescentWave(startPos, tgtPos);
+      attacker.group.position.y = origY;
+      this.spawnSlashArc(tgtPos);
+      this.flashSpellLight(tgtPos, 0xffe066, 7.2);
+      this.spawnShockwaveRing(tgtPos, 0xffe066, 2.2);
+      this.triggerShake(0.18, 0.22);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xffe066, 0xffaa38, 0xffffff], 28, 0.95);
+    } else if (skill.linePierce) {
+      sfx.windDash();
+      await this.lungeUnit(attacker, tgtPos, 0.26, 130, () => {
+        this.spawnPiercingLanceBeam(startPos, tgtPos);
+        this.flashSpellLight(tgtPos, 0x78d8ff, 6.2);
+        this.spawnShockwaveRing(tgtPos, 0x78d8ff, 1.75);
+        this.triggerShake(0.13, 0.16);
+        this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0x78d8ff, 0xffffff, 0xffe48a], 22, 0.8);
+      });
     } else if (vfx === 'arrow' || vfx === 'bolt') {
       sfx.select();
       await this.launchProjectile(
@@ -1687,16 +1805,12 @@ export class SunkenCrownsGame {
         0.95,
         0.075
       );
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xfff2a6, 0xffffff], 12, 0.55);
+      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xfff2a6, 0xffffff], 14, 0.58);
     } else {
       sfx.slash();
       await this.lungeUnit(attacker, tgtPos, 0.32, 130, () => {
         this.spawnSlashArc(tgtPos);
-        const accent = vfx === 'solar_slash' ? 0xffe066 : vfx === 'wind_slash' ? 0x6ef8e8 : 0xffe494;
-        this.flashSpellLight(tgtPos, accent, 5.0);
-        if (vfx === 'solar_slash' || vfx === 'wind_slash' || vfx === 'holy_slash') {
-          this.spawnShockwaveRing(tgtPos, accent, 1.6);
-        }
+        this.flashSpellLight(tgtPos, 0xffe494, 5.0);
         this.triggerShake(0.11, 0.15);
         this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
       });
@@ -1860,6 +1974,562 @@ export class SunkenCrownsGame {
   }
 
   // =========================================================================
+  // BESPOKE 3D SIGNATURE SKILL CHOREOGRAPHIES (JRPG / FIRE EMBLEM OVERHAUL)
+  // =========================================================================
+
+  // Tala — Haribon Dive: Articulated 3D flapping Philippine Eagle swooping diagonally from high sky!
+  spawnHaribonEagleDive(startPos, tgtPos) {
+    const eagle = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14, 0.52, 6),
+      new THREE.MeshBasicMaterial({ color: 0xb67b3c, toneMapped: false })
+    );
+    body.rotation.x = Math.PI / 2;
+    const crest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.14, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0xfff5dc, toneMapped: false })
+    );
+    crest.position.set(0, 0.05, 0.24);
+    const beak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.05, 0.14, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffd24c, toneMapped: false })
+    );
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.02, 0.36);
+
+    const wingGeo = new THREE.BoxGeometry(0.56, 0.04, 0.24);
+    wingGeo.translate(0.28, 0, 0);
+    const wingMat = new THREE.MeshBasicMaterial({ color: 0xd9a156, toneMapped: false });
+    const leftWing = new THREE.Mesh(wingGeo, wingMat);
+    const rightWing = new THREE.Mesh(wingGeo, wingMat);
+    rightWing.scale.x = -1;
+    eagle.add(body, crest, beak, leftWing, rightWing);
+    this.vfxGroup.add(eagle);
+
+    const p0 = startPos.clone().add(new THREE.Vector3(0, 2.9, 0));
+    const pMid = startPos.clone().lerp(tgtPos, 0.55).add(new THREE.Vector3(0, 3.8, 0));
+    const pHit = tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0));
+    const pExit = tgtPos.clone().add(tgtPos.clone().sub(startPos).normalize().multiplyScalar(2.4)).add(new THREE.Vector3(0, 3.2, 0));
+
+    const start = performance.now();
+    const dur = this.scaledMs(370);
+    let hitFlashed = false;
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        let pos;
+        if (t < 0.72) {
+          const u = t / 0.72;
+          // Quadratic Bezier high-arc stoop straight through target!
+          const a = p0.clone().lerp(pMid, u);
+          const b = pMid.clone().lerp(pHit, u);
+          pos = a.lerp(b, u);
+        } else {
+          if (!hitFlashed) {
+            hitFlashed = true;
+            this.spawnSlashArc(tgtPos);
+          }
+          const u = (t - 0.72) / 0.28;
+          pos = pHit.clone().lerp(pExit, u);
+        }
+        const prev = eagle.position.clone();
+        eagle.position.copy(pos);
+        if (t > 0.02) eagle.lookAt(pos.clone().add(pos.clone().sub(prev)));
+        const flap = Math.sin(t * Math.PI * 10) * 0.62;
+        leftWing.rotation.z = flap;
+        rightWing.rotation.z = -flap;
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          eagle.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+          this.vfxGroup.remove(eagle);
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Tala — Gale Kampilan: Full 360° spinning whirlwind lunge with rising turquoise wind ribbons!
+  async playWhirlwindStrike(attacker, tgtPos) {
+    const orig = attacker.group.position.clone();
+    const near = orig.clone().lerp(tgtPos, 0.55);
+    near.y = orig.y + 0.14;
+    const dur = this.scaledMs(310);
+    const start = performance.now();
+    let hitDone = false;
+    await new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        if (t < 0.52) {
+          const u = t / 0.52;
+          attacker.group.position.lerpVectors(orig, near, 1 - Math.pow(1 - u, 3));
+          attacker.spinAngle = u * Math.PI * 2;
+        } else {
+          if (!hitDone) {
+            hitDone = true;
+            this.spawnSlashArc(tgtPos);
+            this.spawnShockwaveRing(tgtPos, 0x5ef0e0, 2.0);
+            this.spawnShockwaveRing(tgtPos, 0xffe478, 1.45);
+            this.flashSpellLight(tgtPos, 0x5ef0e0, 6.2);
+            this.triggerShake(0.14, 0.18);
+            this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0x5ef0e0, 0xffe478, 0xffffff], 26, 0.92);
+          }
+          const u = (t - 0.52) / 0.48;
+          attacker.group.position.lerpVectors(near, orig, u * u);
+          attacker.spinAngle = (1 - u) * Math.PI * 0.4;
+        }
+        if (t < 1) requestAnimationFrame(anim);
+        else resolve();
+      };
+      requestAnimationFrame(anim);
+    });
+    attacker.spinAngle = 0;
+    attacker.group.position.copy(orig);
+  }
+
+  // Vaan — Pilfer Strike: Blinding 3-point phantom afterimage triangle blitz + stolen gold burst!
+  async playPhantomDashBlitz(attacker, tgtPos) {
+    const orig = attacker.group.position.clone();
+    const offsets = [
+      new THREE.Vector3(0.62, 0.12, -0.45),
+      new THREE.Vector3(-0.62, 0.16, 0.35),
+      new THREE.Vector3(0.18, 0.1, 0.55),
+    ];
+    for (let i = 0; i < offsets.length; i++) {
+      // Leave a shimmering turquoise-gold ghost silhouette behind!
+      const ghostMat = attacker.spriteMat.clone();
+      ghostMat.transparent = true;
+      ghostMat.opacity = 0.55;
+      ghostMat.color = new THREE.Color(i % 2 === 0 ? 0x6ef8e8 : 0xffe478);
+      const ghost = new THREE.Mesh(attacker.spriteMesh.geometry.clone(), ghostMat);
+      ghost.position.copy(attacker.group.position).add(new THREE.Vector3(0, 0.02, 0));
+      ghost.rotation.copy(attacker.spriteMesh.rotation);
+      this.vfxGroup.add(ghost);
+      const gStart = performance.now();
+      const fadeGhost = (now) => {
+        const k = Math.min(1, (now - gStart) / this.scaledMs(220));
+        ghostMat.opacity = (1 - k) * 0.52;
+        if (k < 1) requestAnimationFrame(fadeGhost);
+        else {
+          this.vfxGroup.remove(ghost);
+          ghost.geometry.dispose();
+          ghostMat.dispose();
+        }
+      };
+      requestAnimationFrame(fadeGhost);
+
+      attacker.group.position.copy(tgtPos).add(offsets[i]);
+      this.spawnSlashArc(tgtPos);
+      if (i === 1) {
+        this.flashSpellLight(tgtPos, 0xffe066, 6.4);
+        this.triggerShake(0.14, 0.18);
+        this.spawnShockwaveRing(tgtPos, 0xffe066, 1.8);
+        this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.78, 0)), [0xffe066, 0xffd038, 0x5ef0e0, 0xffffff], 28, 0.96);
+      }
+      await this.sleep(82);
+    }
+    attacker.group.position.copy(orig);
+  }
+
+  // Kaelen — Flintlock Muzzle Flash Cone + Powder Smoke!
+  spawnMuzzleCone(from, to) {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.78, 10, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffb848,
+        transparent: true,
+        opacity: 0.92,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    cone.position.copy(from);
+    cone.lookAt(to);
+    cone.rotateX(Math.PI / 2);
+    this.vfxGroup.add(cone);
+    const start = performance.now();
+    const dur = this.scaledMs(160);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      cone.scale.set(1 + t * 0.6, 1 + t * 0.4, 1 + t * 0.6);
+      cone.material.opacity = (1 - t) * 0.92;
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        this.vfxGroup.remove(cone);
+        cone.geometry.dispose();
+        cone.material.dispose();
+      }
+    };
+    requestAnimationFrame(anim);
+  }
+
+  // Astrid & Elowen — Swirling Golden Rose Petal Storm!
+  spawnRosePetalStorm(pos, colors = [0xffe066, 0xffa6b8, 0xfff5d4]) {
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    const petals = [];
+    for (let i = 0; i < 20; i++) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.14, 0.08),
+        new THREE.MeshBasicMaterial({
+          color: colors[i % colors.length],
+          transparent: true,
+          opacity: 0.92,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      group.add(m);
+      petals.push({
+        mesh: m,
+        angle: (i / 20) * Math.PI * 4,
+        rad: 0.3 + (i % 5) * 0.2,
+        yOff: (i / 20) * 1.4,
+      });
+    }
+    this.vfxGroup.add(group);
+    const start = performance.now();
+    const dur = this.scaledMs(480);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      for (const p of petals) {
+        const a = p.angle + t * Math.PI * 2.8;
+        p.mesh.position.set(Math.cos(a) * p.rad * (0.7 + t * 0.5), 0.15 + p.yOff + t * 1.1, Math.sin(a) * p.rad * (0.7 + t * 0.5));
+        p.mesh.rotation.set(t * 5, a, t * 4);
+        p.mesh.material.opacity = t < 0.65 ? 0.92 : (1 - t) / 0.35;
+      }
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        petals.forEach((p) => {
+          p.mesh.geometry.dispose();
+          p.mesh.material.dispose();
+        });
+        this.vfxGroup.remove(group);
+      }
+    };
+    requestAnimationFrame(anim);
+  }
+
+  // Astrid & Elowen — Expanding Translucent 3D Sanctuary Dome!
+  spawnSanctuaryDome(pos, colorHex = 0x7cf2ba) {
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.42,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    dome.position.set(pos.x, pos.y + 0.04, pos.z);
+    this.vfxGroup.add(dome);
+    const start = performance.now();
+    const dur = this.scaledMs(440);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        dome.scale.setScalar(0.3 + ease * 1.15);
+        dome.material.opacity = t < 0.4 ? (t / 0.4) * 0.44 : (1 - (t - 0.4) / 0.6) * 0.44;
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          this.vfxGroup.remove(dome);
+          dome.geometry.dispose();
+          dome.material.dispose();
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Elowen — Hallowed Ray: Triple-Layered Concentric Spinning Celestial Pillar!
+  spawnCelestialLightPillar(pos, colorHex = 0xffe88c) {
+    const group = new THREE.Group();
+    group.position.set(pos.x, pos.y, pos.z);
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 6.0, 14, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+    );
+    core.position.y = 3.0;
+    const outer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.62, 6.0, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+    );
+    outer.position.y = 3.0;
+    const rings = [0, 1, 2].map((idx) => {
+      const r = new THREE.Mesh(
+        new THREE.TorusGeometry(0.55 + idx * 0.12, 0.045, 8, 24),
+        new THREE.MeshBasicMaterial({ color: idx === 1 ? 0xffffff : colorHex, transparent: true, opacity: 0.9, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      r.rotation.x = Math.PI / 2;
+      r.position.y = 2.6 + idx * 0.85;
+      group.add(r);
+      return r;
+    });
+    group.add(core, outer);
+    this.vfxGroup.add(group);
+
+    const start = performance.now();
+    const dur = this.scaledMs(460);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        outer.rotation.y = t * 5;
+        core.scale.set(1 - t * 0.45, 1, 1 - t * 0.45);
+        outer.scale.set(0.8 + Math.sin(t * Math.PI) * 0.4, 1, 0.8 + Math.sin(t * Math.PI) * 0.4);
+        const fade = t < 0.25 ? t / 0.25 : (1 - (t - 0.25) / 0.75);
+        core.material.opacity = fade * 0.92;
+        outer.material.opacity = fade * 0.56;
+        rings.forEach((r, idx) => {
+          r.position.y = Math.max(0.15, (2.6 + idx * 0.85) * (1 - t * 0.88));
+          r.material.opacity = fade * 0.9;
+        });
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          group.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+          this.vfxGroup.remove(group);
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Lucian — Jagged 3D Electric Lightning Bolts on Dragoon Slam!
+  spawnLightningBolts(pos, colorHex = 0x78e4ff) {
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    for (let b = 0; b < 3; b++) {
+      const ang = (b / 3) * Math.PI * 2 + 0.4;
+      for (let seg = 0; seg < 4; seg++) {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.9, 0.07),
+          new THREE.MeshBasicMaterial({ color: seg % 2 === 0 ? 0xffffff : colorHex, transparent: true, opacity: 0.95, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        const jitter = (seg % 2 === 0 ? 1 : -1) * 0.18;
+        m.position.set(Math.cos(ang) * 0.28 + jitter, 0.45 + seg * 0.75, Math.sin(ang) * 0.28);
+        m.rotation.z = jitter * 1.6;
+        group.add(m);
+      }
+    }
+    this.vfxGroup.add(group);
+    const start = performance.now();
+    const dur = this.scaledMs(240);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      group.children.forEach((m) => (m.material.opacity = (1 - t) * 0.95));
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        group.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        });
+        this.vfxGroup.remove(group);
+      }
+    };
+    requestAnimationFrame(anim);
+  }
+
+  // Lucian — Wyvern Pierce: Piercing Sapphire 3D Energy Lance Beam!
+  spawnPiercingLanceBeam(from, to) {
+    const dir = to.clone().sub(from);
+    const dist = Math.max(1.2, dir.length() + 1.0);
+    const mid = from.clone().add(dir.clone().normalize().multiplyScalar(dist * 0.5));
+    mid.y += 0.68;
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.16, dist, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x78dcff, transparent: true, opacity: 0.92, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beam.position.copy(mid);
+    beam.lookAt(to.clone().add(new THREE.Vector3(0, 0.68, 0)));
+    beam.rotateX(Math.PI / 2);
+    this.vfxGroup.add(beam);
+    const start = performance.now();
+    const dur = this.scaledMs(260);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      beam.scale.set(1 + t * 0.5, 1, 1 + t * 0.5);
+      beam.material.opacity = (1 - t) * 0.92;
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        this.vfxGroup.remove(beam);
+        beam.geometry.dispose();
+        beam.material.dispose();
+      }
+    };
+    requestAnimationFrame(anim);
+  }
+
+  // Corvus — Crimson Flare: Blazing 3D Descending Meteor!
+  spawnCrimsonMeteor(tgtPos) {
+    const meteor = new THREE.Group();
+    const core = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.36, 1),
+      new THREE.MeshBasicMaterial({ color: 0xff5a28, toneMapped: false })
+    );
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.52, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffc848, transparent: true, opacity: 0.5, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    meteor.add(core, halo);
+    const from = tgtPos.clone().add(new THREE.Vector3(1.8, 5.4, -1.2));
+    const impact = tgtPos.clone().add(new THREE.Vector3(0, 0.45, 0));
+    meteor.position.copy(from);
+    this.vfxGroup.add(meteor);
+    const start = performance.now();
+    const dur = this.scaledMs(250);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const ease = t * t;
+        meteor.position.lerpVectors(from, impact, ease);
+        core.rotation.x += 0.25;
+        core.rotation.y += 0.22;
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          meteor.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+          this.vfxGroup.remove(meteor);
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Corvus — Ashen Frost: 6 Erupting Translucent Crystalline 3D Ice Spikes!
+  spawnFrostSpikes(tgtPos) {
+    const group = new THREE.Group();
+    group.position.copy(tgtPos);
+    const spikes = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const h = 0.85 + (i % 2) * 0.35;
+      const spike = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, h, 5),
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0x7ef8ff : 0xd8f8ff,
+          transparent: true,
+          opacity: 0.88,
+          toneMapped: false,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      spike.position.set(Math.cos(ang) * 0.44, -0.2, Math.sin(ang) * 0.44);
+      spike.rotation.z = -Math.cos(ang) * 0.28;
+      spike.rotation.x = Math.sin(ang) * 0.28;
+      group.add(spike);
+      spikes.push({ mesh: spike, targetY: h * 0.46 });
+    }
+    this.vfxGroup.add(group);
+    const start = performance.now();
+    const dur = this.scaledMs(440);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const rise = t < 0.35 ? 1 - Math.pow(1 - t / 0.35, 3) : 1;
+        const fade = t < 0.7 ? 0.9 : (1 - (t - 0.7) / 0.3) * 0.9;
+        for (const s of spikes) {
+          s.mesh.position.y = -0.2 + rise * (s.targetY + 0.2);
+          s.mesh.material.opacity = fade;
+        }
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          spikes.forEach((s) => {
+            s.mesh.geometry.dispose();
+            s.mesh.material.dispose();
+          });
+          this.vfxGroup.remove(group);
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Prince Alaric — Radiant Sunder: Sweeping Giant Golden Crescent Wave!
+  spawnSolarCrescentWave(from, to) {
+    const arc = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.96, 20, 1, -Math.PI * 0.45, Math.PI * 0.9),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe066,
+        transparent: true,
+        opacity: 0.96,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    arc.rotation.x = -Math.PI / 2;
+    const p0 = from.clone().add(new THREE.Vector3(0, 0.72, 0));
+    const p1 = to.clone().add(new THREE.Vector3(0, 0.72, 0));
+    arc.position.copy(p0);
+    this.vfxGroup.add(arc);
+    const start = performance.now();
+    const dur = this.scaledMs(220);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        arc.position.lerpVectors(p0, p1, 1 - Math.pow(1 - t, 2));
+        arc.scale.setScalar(0.85 + t * 0.85);
+        arc.rotation.z = t * 1.4;
+        arc.material.opacity = 1 - t * 0.65;
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          this.vfxGroup.remove(arc);
+          arc.geometry.dispose();
+          arc.material.dispose();
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // Synced Hero Victory Hop Celebration with Golden Confetti!
+  playVictoryCelebration() {
+    const winners = this.units.filter((u) => u.alive && u.team === 'player');
+    const origins = winners.map((u) => u.group.position.y);
+    winners.forEach((u) => {
+      this.spawnPixelBurst(u.group.position.clone().add(new THREE.Vector3(0, 1.15, 0)), [0xffe478, 0x5ef0e0, 0xffffff], 18, 0.85);
+    });
+    const start = performance.now();
+    const dur = this.scaledMs(440);
+    return new Promise((resolve) => {
+      const anim = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const hop = Math.sin(t * Math.PI) * 0.45;
+        winners.forEach((u, idx) => {
+          u.group.position.y = origins[idx] + hop;
+        });
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          winners.forEach((u, idx) => (u.group.position.y = origins[idx]));
+          resolve();
+        }
+      };
+      requestAnimationFrame(anim);
+    });
+  }
+
+  // =========================================================================
   // SMART ENEMY AI
   // =========================================================================
   async runEnemyTurn(enemy, session) {
@@ -1977,15 +2647,18 @@ export class SunkenCrownsGame {
         if (this.battleSessionId !== session) return;
         this.ui.showVictoryModal(ch, rewardInfo);
       };
-      if (ch.victoryDialogue && ch.victoryDialogue.length > 0) {
-        this.dialogueActive = true;
-        this.ui.playDialogue(ch.victoryDialogue, () => {
-          this.dialogueActive = false;
+      this.playVictoryCelebration().then(() => {
+        if (this.battleSessionId !== session) return;
+        if (ch.victoryDialogue && ch.victoryDialogue.length > 0) {
+          this.dialogueActive = true;
+          this.ui.playDialogue(ch.victoryDialogue, () => {
+            this.dialogueActive = false;
+            showVictory();
+          });
+        } else {
           showVictory();
-        });
-      } else {
-        showVictory();
-      }
+        }
+      });
       return true;
     }
     if (!heroesLeft) {
@@ -2292,6 +2965,16 @@ export class SunkenCrownsGame {
 
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.key.toLowerCase());
+      if (this.ui.cutscene?.active) {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          this.ui.cutscene.advance();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.ui.cutscene.finish();
+        }
+        return;
+      }
       if (this.dialogueActive) {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
@@ -2505,9 +3188,21 @@ export class SunkenCrownsGame {
     this.tileOverlays.forEach((o) => (o.mesh.material.opacity = o.baseOpacity * pulse));
 
     const spriteTint = new THREE.Color(LIGHTING_PRESETS[this.styleConfig.lighting].spriteTint);
+    const hitFlashColor = new THREE.Color(0xffb8a8);
     this.units.forEach((u) => {
       if (!u.alive) return;
-      u.spriteMesh.rotation.set(-0.18, this.cameraYaw, 0);
+      const isActive = u === this.activeUnit;
+      const aimingSkill = isActive && this.commandMode === 'skill' && !this.busy && !this.dialogueActive;
+
+      let tiltZ = 0;
+      if (u.hitTiltTimer > 0) {
+        u.hitTiltTimer = Math.max(0, u.hitTiltTimer - dt);
+        tiltZ = u.hitTiltDir * Math.sin((u.hitTiltTimer / 0.28) * Math.PI) * 0.24;
+      } else if (aimingSkill) {
+        tiltZ = (u.facing === 'right' ? -1 : 1) * (0.045 + Math.sin(this.elapsed * 7.5) * 0.015);
+      }
+
+      u.spriteMesh.rotation.set(-0.18, this.cameraYaw + (u.spinAngle || 0), tiltZ);
       u.hpGroup.rotation.set(-0.18, this.cameraYaw, 0);
 
       const frameKey = u.animState === 'hit' ? 'hit' : 'idle0';
@@ -2518,13 +3213,18 @@ export class SunkenCrownsGame {
       }
 
       u.spriteMat.color.copy(spriteTint);
+      if (u.hitTiltTimer > 0) {
+        u.spriteMat.color.lerp(hitFlashColor, Math.min(1, (u.hitTiltTimer / 0.28) * 0.72));
+      }
 
       const breath = Math.sin(this.elapsed * 3.8 + u.animPhase);
       if (u.animState === 'action') u.spriteMesh.scale.set(1.08, 1.08, 1);
       else if (u.animState === 'hit') u.spriteMesh.scale.set(0.92, 1.08, 1);
-      else if (!this.busy) u.spriteMesh.scale.set(1 - breath * 0.015, 1 + breath * 0.025, 1);
+      else if (aimingSkill) {
+        const readyPulse = Math.sin(this.elapsed * 7.5);
+        u.spriteMesh.scale.set(1.04 + readyPulse * 0.025, 0.97 - readyPulse * 0.02, 1);
+      } else if (!this.busy) u.spriteMesh.scale.set(1 - breath * 0.015, 1 + breath * 0.025, 1);
 
-      const isActive = u === this.activeUnit;
       u.ring.scale.setScalar(isActive ? 1.18 + Math.sin(this.elapsed * 6) * 0.08 : 0.92);
       u.ring.material.opacity = isActive ? 0.96 : 0.36;
       u.ring.material.color.setHex(

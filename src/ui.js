@@ -12,6 +12,7 @@ import { CHAPTERS } from './data/chapters.js';
 import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
+import { CutsceneEngine } from './cutsceneEngine.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 
@@ -90,6 +91,7 @@ export class GameUI {
     this.cacheEls();
     this.triad = new TriadController(this);
     this.worldUI = new WorldExplorerUI(this);
+    this.cutscene = new CutsceneEngine(this);
     this.bindStaticEvents();
   }
 
@@ -194,8 +196,13 @@ export class GameUI {
     });
   }
 
-  getPortraitUrl(spriteKey) {
-    return this.game.spriteBank?.[spriteKey]?.portraitUrl || '';
+  getPortraitUrl(spriteKey, mood = 'neutral') {
+    const entry = this.game.spriteBank?.[spriteKey];
+    if (!entry) return '';
+    if (mood && mood !== 'neutral' && entry.expressions?.[mood]) {
+      return entry.expressions[mood];
+    }
+    return entry.portraitUrl || '';
   }
 
   showToast(msg) {
@@ -1045,15 +1052,21 @@ export class GameUI {
     this.elDlgNext.textContent =
       this.dialogueIndex === this.dialogueLines.length - 1 ? 'Continue ⚔' : 'Next ▸';
 
-    const pUrl = this.getPortraitUrl(beat.spriteKey);
+    const mood = beat.mood || (beat.line.includes('!') ? 'fierce' : 'neutral');
+    const pUrl = this.getPortraitUrl(beat.spriteKey, mood);
     if (pUrl) this.elDlgPortrait.src = pUrl;
 
     this.typingFullText = beat.line;
     this.typingCharIdx = 0;
     this.elDlgText.textContent = '';
 
+    let blipTick = 0;
     this.typingTimer = setInterval(() => {
       this.typingCharIdx += 2;
+      blipTick++;
+      if (blipTick % 3 === 1) {
+        sfx.voiceBlip(beat.spriteKey, mood);
+      }
       if (this.typingCharIdx >= this.typingFullText.length) {
         this.elDlgText.textContent = this.typingFullText;
         this.stopTyping();

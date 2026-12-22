@@ -18,6 +18,7 @@ import {
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
 import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
+import { STORY_CUTSCENES, CUTSCENE_ORDER } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
@@ -73,8 +74,8 @@ export class WorldExplorerUI {
     }
   }
 
-  getPortrait(spriteKey) {
-    return this.ui.getPortraitUrl(spriteKey);
+  getPortrait(spriteKey, mood = 'neutral') {
+    return this.ui.getPortraitUrl(spriteKey, mood);
   }
 
   flushNotifications() {
@@ -226,6 +227,7 @@ export class WorldExplorerUI {
           }</span>
         </div>
         <div class="wh-actions">
+          <button class="hud-pill-btn" id="btn-open-chronicle" title="Replay Illustrated Story Cutscenes">🎬 Story</button>
           <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${camp.world.activeQuests.length})</button>
           <button class="hud-pill-btn" id="btn-open-feats">🏆 Feats (${camp.world.achievements.length}/${ACHIEVEMENTS.length})</button>
           <button class="hud-pill-btn" id="btn-open-saves">💾 Save (Slot ${camp.activeSlot})</button>
@@ -291,7 +293,10 @@ export class WorldExplorerUI {
       this.render();
     } else if (spot.kind === 'battle') {
       this.destroyWalkEngine();
-      this.game.startChapter(spot.chapterId);
+      const ch = camp.getChapter(spot.chapterId);
+      this.ui.cutscene.playScreenTransition(`Marching to ${ch?.title || spot.name}`, () => {
+        this.game.startChapter(spot.chapterId);
+      });
     } else if (spot.kind === 'tournament') {
       this.modal = { kind: 'tournament', data: { tournamentId: spot.tournamentId } };
       this.render();
@@ -482,6 +487,7 @@ export class WorldExplorerUI {
     else if (kind === 'tournament') inner = this.buildTournamentModalInner(data.tournamentId);
     else if (kind === 'quests') inner = this.buildQuestsModalInner(data.tab || 'quests');
     else if (kind === 'saves') inner = this.buildSavesModalInner();
+    else if (kind === 'chronicle') inner = this.buildChronicleModalInner();
 
     return `
       <div class="world-modal-backdrop" id="world-modal-backdrop">
@@ -538,9 +544,10 @@ export class WorldExplorerUI {
       `
       : '';
 
+    const npcMood = beaten ? 'happy' : spot.recruitHeroId && canRecruit ? 'happy' : 'neutral';
     return `
       <div class="npc-dialog-head">
-        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey)}" alt="${esc(spot.name)}" />
+        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey, npcMood)}" alt="${esc(spot.name)}" />
         <div>
           <div class="modal-kicker">${esc(spot.role)}</div>
           <h2 class="npc-dialog-name">${esc(spot.name)}</h2>
@@ -773,6 +780,39 @@ export class WorldExplorerUI {
     return `
       <div class="shop-section-title">⚒ Reinforce Weapons &amp; Armor (Sky-Shards: 💎 ${camp.world.shards})</div>
       <div class="shop-scroll"><div class="shop-rows">${rows}</div></div>
+    `;
+  }
+
+  buildChronicleModalInner() {
+    const camp = this.game.campaign;
+    const cards = CUTSCENE_ORDER.map((id) => {
+      const cs = STORY_CUTSCENES[id];
+      const unlocked = !cs.unlockCheck || cs.unlockCheck(camp);
+      return `
+        <div class="chronicle-card ${unlocked ? 'unlocked' : 'locked'}">
+          <div class="cc-thumb">
+            <img class="cc-img ${unlocked ? '' : 'is-locked'}" src="${cs.cgUrl}" alt="${esc(cs.title)}" loading="eager" />
+            ${unlocked ? '' : `<div class="cc-locked-ph">🔒 Advance Story to Unlock</div>`}
+            <span class="cc-badge">${esc(cs.chapterCode)}</span>
+          </div>
+          <div class="cc-body">
+            <div class="cc-meta">
+              <strong>${esc(cs.title)}</strong>
+              <span>${esc(cs.subtitle)}</span>
+            </div>
+            ${
+              unlocked
+                ? `<button class="btn-primary btn-sm" data-play-cutscene="${id}">▶ Watch</button>`
+                : `<button class="btn-ghost btn-sm" disabled>Locked</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `
+      <div class="modal-kicker">🎬 STORY CHRONICLE &amp; EVENT GALLERY</div>
+      <h2 class="npc-dialog-name" style="margin:4px 0 12px;">Illustrated Story Cutscenes</h2>
+      <div class="shop-scroll"><div class="chronicle-grid">${cards}</div></div>
     `;
   }
 
@@ -1040,7 +1080,11 @@ export class WorldExplorerUI {
           this.modal = { kind: 'shop', data: { shopId: spot.shopId, tab: 'buy' } };
           this.render();
         } else if (spot.kind === 'battle') {
-          this.game.startChapter(spot.chapterId);
+          this.destroyWalkEngine();
+          const ch = camp.getChapter(spot.chapterId);
+          this.ui.cutscene.playScreenTransition(`Marching to ${ch?.title || spot.name}`, () => {
+            this.game.startChapter(spot.chapterId);
+          });
         } else if (spot.kind === 'tournament') {
           this.modal = { kind: 'tournament', data: { tournamentId: spot.tournamentId } };
           this.render();
@@ -1060,6 +1104,22 @@ export class WorldExplorerUI {
       }
     });
 
+    body.querySelector('#btn-open-chronicle')?.addEventListener('click', () => {
+      sfx.select();
+      this.modal = { kind: 'chronicle', data: {} };
+      this.render();
+    });
+    body.querySelectorAll('[data-play-cutscene]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.playCutscene;
+        sfx.select();
+        this.modal = null;
+        this.render();
+        await this.ui.cutscene.playCutscene(id);
+        this.render();
+      });
+    });
+
     // World Map Node selection & Flying!
     body.querySelectorAll('[data-map-city]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1072,11 +1132,13 @@ export class WorldExplorerUI {
       const targetId = e.currentTarget.dataset.travelTo;
       if (camp.travelToCity(targetId)) {
         sfx.hawk();
-        this.mode = 'city';
         const dest = camp.getCurrentCity();
-        this.ui.showToast(`⛵ Arrived at ${dest.name}!`);
-        this.flushNotifications();
-        this.render();
+        this.ui.cutscene.playScreenTransition(`Sailing to ${dest.name}`, () => {
+          this.mode = 'city';
+          this.ui.showToast(`⛵ Arrived at ${dest.name}!`);
+          this.flushNotifications();
+          this.render();
+        });
       }
     });
     body.querySelector('#btn-enter-current-city')?.addEventListener('click', () => {

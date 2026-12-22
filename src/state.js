@@ -73,6 +73,7 @@ function createFreshWorldState() {
     completedQuests: [],
     achievements: [],
     tournamentsWon: [],
+    seenCutscenes: [],
     packsOpened: 0,
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
@@ -241,6 +242,7 @@ export class CampaignState {
             completedQuests: Array.isArray(data.world.completedQuests) ? [...data.world.completedQuests] : [],
             achievements: Array.isArray(data.world.achievements) ? [...data.world.achievements] : [],
             tournamentsWon: Array.isArray(data.world.tournamentsWon) ? [...data.world.tournamentsWon] : [],
+            seenCutscenes: Array.isArray(data.world.seenCutscenes) ? [...data.world.seenCutscenes] : [],
           }
         : freshWorld;
 

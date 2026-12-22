@@ -107,6 +107,48 @@ class SoundFX {
     });
     this.tone(140, 0.28, 'square', 0.075, 58, 0.24);
   }
+  chapterCard() {
+    // Resonant JRPG Chapter Title Card harp + warm brass swell
+    [293.7, 440, 587.3, 740, 880].forEach((f, i) => {
+      this.tone(f, 0.42, 'triangle', 0.055, f * 1.005, i * 0.065);
+    });
+    this.tone(146.8, 0.65, 'sine', 0.065, 146.8, 0);
+  }
+  windDash() {
+    this.tone(680, 0.11, 'sine', 0.045, 1280);
+    this.tone(440, 0.14, 'triangle', 0.04, 880, 0.03);
+  }
+  iceShatter() {
+    [1320, 1760, 2093, 1568].forEach((f, i) => {
+      this.tone(f, 0.12, 'triangle', 0.045, f * 0.85, i * 0.035);
+    });
+  }
+  meteorCrash() {
+    this.tone(420, 0.22, 'sawtooth', 0.05, 95, 0);
+    this.tone(130, 0.34, 'square', 0.075, 42, 0.18);
+  }
+  // Fire Emblem / Triangle Strategy-inspired character vocal-cadence dialogue blips
+  voiceBlip(spriteKey = 'tala', mood = 'neutral') {
+    const profiles = {
+      tala:   { base: 520, wave: 'sine',     vol: 0.032 },
+      kaelen: { base: 295, wave: 'triangle', vol: 0.035 },
+      astrid: { base: 440, wave: 'triangle', vol: 0.032 },
+      lucian: { base: 265, wave: 'triangle', vol: 0.033 },
+      elowen: { base: 590, wave: 'sine',     vol: 0.030 },
+      corvus: { base: 215, wave: 'sawtooth', vol: 0.022 },
+      vaan:   { base: 465, wave: 'triangle', vol: 0.034 },
+      alaric: { base: 250, wave: 'triangle', vol: 0.038 },
+      soldier:{ base: 225, wave: 'square',   vol: 0.022 },
+      enemy_archer: { base: 340, wave: 'triangle', vol: 0.028 },
+      enemy_mage:   { base: 235, wave: 'sawtooth', vol: 0.022 },
+    };
+    const p = profiles[spriteKey] || profiles.tala;
+    const moodMult =
+      mood === 'fierce' ? 1.12 : mood === 'happy' ? 1.07 : mood === 'surprised' ? 1.18 : mood === 'thoughtful' ? 0.92 : 1.0;
+    const jitter = 0.93 + Math.random() * 0.14;
+    const f = p.base * moodMult * jitter;
+    this.tone(f, 0.048, p.wave, p.vol, f * (mood === 'surprised' ? 1.12 : 0.96));
+  }
 }
 
 export const sfx = new SoundFX();

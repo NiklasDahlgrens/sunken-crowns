@@ -81,6 +81,15 @@ const CITY_CONFIGS = {
   },
 };
 
+const COMPANION_BANTER = {
+  kaelen: ['Stay sharp—and keep your coin close.', 'Think anyone here plays high-stakes Triad?', 'Good wind for a sky-ship today!'],
+  astrid: ['The people here deserve peace, Tala.', 'My shield stands ready beside you.', 'Let us check on the guards too.'],
+  lucian: ['Quiet towns make me twitchy.', 'Notice the high vantage points around here?', 'Let’s move before dusk hits.'],
+  elowen: ['The lantern light feels warm here.', 'Remember to stock up on herbs and wards.', 'What a lovely breeze!'],
+  corvus: ['Hmm… faint Sky-Anchor resonance nearby.', 'Do not linger too long, Falconer.', 'Check the stalls for rare runes.'],
+  vaan: ['Whoa—look at this place! Treasure’s gotta be close!', 'Bet I can beat anyone here at Triad!', 'Hey Tala, race you to the pier!'],
+};
+
 const imageCache = new Map();
 function getCachedBgImage(url) {
   if (imageCache.has(url)) return imageCache.get(url);
@@ -111,11 +120,25 @@ export class CityWalkEngine {
       x: savedPos ? savedPos.x : this.cfg.spawn.x,
       y: savedPos ? savedPos.y : this.cfg.spawn.y,
       facing: 'right',
+      facingScale: 1,
       moving: false,
       sprinting: false,
       walkCycle: 0,
       stepCooldown: 0,
+      afterimageCooldown: 0,
+      squashX: 1,
+      squashY: 1,
+      wasAirborne: false,
     };
+
+    // Silky 2.5D camera parallax offset (overscales painted backdrop slightly)
+    this.panX = 0;
+    this.panY = 0;
+
+    // Sprint ghost afterimages, NPC greeting hops & companion banter
+    this.afterimages = [];
+    this.npcAnimState = new Map();
+    this.companionBanter = { timer: 4.5, vis: 0, heroId: null, line: '' };
 
     // Breadcrumb trail for up to 2 companion followers (e.g. Kaelen & Astrid!)
     this.trail = [];
@@ -426,6 +449,55 @@ export class CityWalkEngine {
       if (p.life > 0.42) this.dustPuffs.splice(i, 1);
     }
 
+    // Fade sprint ghost afterimages smoothly
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life += dt;
+      if (this.afterimages[i].life > 0.28) this.afterimages.splice(i, 1);
+    }
+
+    // Decay NPC greeting hops
+    for (const st of this.npcAnimState.values()) {
+      if (st.hopTimer > 0) st.hopTimer = Math.max(0, st.hopTimer - dt);
+    }
+
+    // Gentle 2.5D parallax camera tracking Tala's normalized stage position
+    const targetPanX = ((this.player.x - 50) / 50) * -22;
+    const targetPanY = ((this.player.y - 60) / 40) * -12;
+    this.panX += (targetPanX - this.panX) * Math.min(1, dt * 4.5);
+    this.panY += (targetPanY - this.panY) * Math.min(1, dt * 4.5);
+
+    // Smooth turn-flip scale & squash-and-stretch spring recovery
+    const targetFacingScale = this.player.facing === 'right' ? 1 : -1;
+    this.player.facingScale += (targetFacingScale - this.player.facingScale) * Math.min(1, dt * 16);
+    this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 12);
+    this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 12);
+
+    // Occasional friendly companion town banter bubbles
+    if (this.companionBanter.vis > 0) {
+      this.companionBanter.vis = Math.max(0, this.companionBanter.vis - dt);
+    } else if (!this.isPaused()) {
+      this.companionBanter.timer -= dt;
+      if (this.companionBanter.timer <= 0) {
+        const itemsNow = this.getActiveInteractables();
+        const stationaryNow = new Set(
+          itemsNow.filter((i) => i.kind === 'spot' && i.data.kind === 'npc').map((i) => i.data.spriteKey)
+        );
+        const activeFollowers = this.game.campaign.unlockedHeroes
+          .filter((hid) => hid !== 'tala' && !stationaryNow.has(hid))
+          .slice(0, 2);
+        if (activeFollowers.length > 0) {
+          const picked = activeFollowers[Math.floor(Math.random() * activeFollowers.length)];
+          const pool = COMPANION_BANTER[picked];
+          if (pool && pool.length) {
+            this.companionBanter.heroId = picked;
+            this.companionBanter.line = pool[Math.floor(Math.random() * pool.length)];
+            this.companionBanter.vis = 3.8;
+          }
+        }
+        this.companionBanter.timer = 9.5 + Math.random() * 6.5;
+      }
+    }
+
     if (this.isPaused()) {
       this.keys.clear();
       this.player.moving = false;
@@ -479,17 +551,44 @@ export class CityWalkEngine {
     }
 
     if (this.player.moving) {
-      this.player.walkCycle += dt * (this.player.sprinting ? 14 : 10);
+      const prevSin = Math.abs(Math.sin(this.player.walkCycle));
+      this.player.walkCycle += dt * (this.player.sprinting ? 14.5 : 10.2);
+      const curSin = Math.abs(Math.sin(this.player.walkCycle));
+
+      // Detect foot-plant touchdown for tactile squash-and-stretch bounce!
+      if (prevSin > 0.25 && curSin <= 0.25) {
+        this.player.squashX = this.player.sprinting ? 1.13 : 1.07;
+        this.player.squashY = this.player.sprinting ? 0.89 : 0.94;
+      } else if (curSin > 0.85) {
+        this.player.squashX = 0.95;
+        this.player.squashY = 1.06;
+      }
+
+      // Translucent turquoise sprint afterimages when holding Shift!
+      if (this.player.sprinting) {
+        this.player.afterimageCooldown -= dt;
+        if (this.player.afterimageCooldown <= 0) {
+          this.player.afterimageCooldown = 0.065;
+          this.afterimages.push({
+            x: this.player.x,
+            y: this.player.y,
+            facing: this.player.facing,
+            bounce: curSin * 8,
+            life: 0,
+          });
+        }
+      }
+
       this.player.stepCooldown -= dt;
       if (this.player.stepCooldown <= 0) {
-        this.player.stepCooldown = this.player.sprinting ? 0.2 : 0.29;
+        this.player.stepCooldown = this.player.sprinting ? 0.19 : 0.28;
         sfx.step();
         this.dustPuffs.push({
           x: this.player.x + (Math.random() - 0.5) * 1.2,
           y: this.player.y + 0.5,
-          vx: (this.player.facing === 'right' ? -1 : 1) * (1.8 + Math.random() * 1.4),
+          vx: (this.player.facing === 'right' ? -1 : 1) * (this.player.sprinting ? 3.2 : 1.8 + Math.random() * 1.4),
           vy: -1.4 - Math.random() * 1.2,
-          size: 3 + Math.random() * 2.5,
+          size: (this.player.sprinting ? 4.2 : 3) + Math.random() * 2.5,
           life: 0,
         });
       }
@@ -502,12 +601,24 @@ export class CityWalkEngine {
       this.savePosition();
     }
 
-    // Find closest nearby interactable for floating [E] prompt!
+    // Find closest nearby interactable for floating [E] prompt & trigger NPC greeting hops!
     const items = this.getActiveInteractables();
     let best = null;
     let bestD = 11.2;
     for (const it of items) {
       const d = Math.hypot((it.x - this.player.x) * 1.0, (it.y - this.player.y) * 1.25);
+      if (it.kind === 'spot' && it.data.kind === 'npc') {
+        let st = this.npcAnimState.get(it.id);
+        if (!st) {
+          st = { wasNear: false, hopTimer: 0 };
+          this.npcAnimState.set(it.id, st);
+        }
+        const nearNow = d < 12.5;
+        if (nearNow && !st.wasNear) {
+          st.hopTimer = 0.38;
+        }
+        st.wasNear = nearNow;
+      }
       if (d < bestD) {
         bestD = d;
         best = it;
@@ -524,19 +635,42 @@ export class CityWalkEngine {
     return 0.72 + t * 0.48;
   }
 
-  drawSpriteCharacter(spriteKey, xNorm, yNorm, facing, { bounce = 0, lean = 0, ringColor = null, scaleMult = 1.0, label = '', sub = '', tag = null } = {}) {
+  drawSpriteCharacter(
+    spriteKey,
+    xNorm,
+    yNorm,
+    facing,
+    {
+      bounce = 0,
+      lean = 0,
+      ringColor = null,
+      scaleMult = 1.0,
+      squashX = 1.0,
+      squashY = 1.0,
+      turnWidth = 1.0,
+      alpha = 1.0,
+      label = '',
+      sub = '',
+      tag = null,
+      emote = null,
+    } = {}
+  ) {
     const ctx = this.ctx;
     const px = (xNorm / 100) * this.w;
     const py = (yNorm / 100) * this.h;
     const dScale = this.depthScaleAt(yNorm) * scaleMult;
     const spriteSize = Math.round(74 * dScale);
 
-    // 1. Grounded contact shadow
+    // 1. Grounded contact shadow (shrinks subtly while jumping/bouncing!)
     ctx.save();
-    ctx.fillStyle = 'rgba(12, 16, 26, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(px, py, spriteSize * 0.32, spriteSize * 0.11, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = alpha;
+    const shadowShrink = Math.max(0.72, 1 - bounce * 0.028);
+    if (alpha > 0.7) {
+      ctx.fillStyle = 'rgba(12, 16, 26, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(px, py, spriteSize * 0.32 * shadowShrink, spriteSize * 0.11 * shadowShrink, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Optional glowing selection / player ground ring
     if (ringColor) {
@@ -547,7 +681,7 @@ export class CityWalkEngine {
       ctx.stroke();
     }
 
-    // 2. Crisp HD-2D sprite from spriteBank
+    // 2. Crisp HD-2D sprite from spriteBank with smooth turn-flip & squash/stretch!
     const bank = this.game.spriteBank;
     const tex = bank?.[spriteKey]?.[facing]?.idle0;
     const img = tex?.image;
@@ -555,9 +689,32 @@ export class CityWalkEngine {
       ctx.imageSmoothingEnabled = false;
       ctx.translate(px, py - bounce * dScale);
       if (lean) ctx.rotate(lean);
+      const sx = Math.max(0.28, Math.abs(turnWidth)) * squashX;
+      ctx.scale(sx, squashY);
       ctx.drawImage(img, -spriteSize * 0.5, -spriteSize * 0.92, spriteSize, spriteSize);
     }
     ctx.restore();
+
+    // 2b. Floating animated JRPG emote bubble (greeting / quest / triad / discovery)
+    if (emote) {
+      const bob = Math.sin(this.elapsed * 6.5) * 3;
+      const ex = px + spriteSize * 0.36;
+      const ey = py - spriteSize * 0.9 - bounce * dScale + bob;
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 22, 38, 0.92)';
+      ctx.strokeStyle = '#ffe478';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '700 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff9df';
+      ctx.fillText(emote, ex, ey + 0.5);
+      ctx.restore();
+    }
 
     // 3. Crisp floating tag + nameplate (for NPCs)
     if (label) {
@@ -764,24 +921,53 @@ export class CityWalkEngine {
     if (!this.w || !this.h) return;
     ctx.clearRect(0, 0, this.w, this.h);
 
-    // 1. Hand-painted storybook city backdrop (cover fit!)
+    // 1. Hand-painted storybook city backdrop with subtle 2.5D parallax camera pan (overscaled 5% for edge-free glide!)
     if (this.bgImg && this.bgImg.complete && this.bgImg.naturalWidth > 0) {
       const imgAspect = this.bgImg.naturalWidth / this.bgImg.naturalHeight;
       const cvsAspect = this.w / this.h;
+      const overscan = 1.06;
       let dw, dh, dx, dy;
       if (cvsAspect > imgAspect) {
-        dw = this.w;
-        dh = this.w / imgAspect;
-        dx = 0;
-        dy = (this.h - dh) / 2;
+        dw = this.w * overscan;
+        dh = dw / imgAspect;
+        dx = (this.w - dw) / 2 + this.panX;
+        dy = (this.h - dh) / 2 + this.panY;
       } else {
-        dh = this.h;
-        dw = this.h * imgAspect;
-        dx = (this.w - dw) / 2;
-        dy = 0;
+        dh = this.h * overscan;
+        dw = dh * imgAspect;
+        dx = (this.w - dw) / 2 + this.panX;
+        dy = (this.h - dh) / 2 + this.panY;
       }
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(this.bgImg, dx, dy, dw, dh);
+    }
+
+    // 1a. Warm drifting diagonal sunlit shafts (God Rays) in morning/golden/dawn towns!
+    if (this.cfg.ambient === 'morning' || this.cfg.ambient === 'golden' || this.cfg.ambient === 'dawn') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const rayColor =
+        this.cfg.ambient === 'golden'
+          ? 'rgba(255, 212, 128, 0.085)'
+          : this.cfg.ambient === 'dawn'
+          ? 'rgba(218, 224, 255, 0.075)'
+          : 'rgba(255, 245, 198, 0.075)';
+      for (let r = 0; r < 3; r++) {
+        const drift = Math.sin(this.elapsed * 0.35 + r * 2.1) * 28;
+        const rx = this.w * (0.2 + r * 0.28) + drift + this.panX * 0.6;
+        const grad = ctx.createLinearGradient(rx, 0, rx - 150, this.h * 0.85);
+        grad.addColorStop(0, rayColor);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(rx - 36, 0);
+        ctx.lineTo(rx + 68, 0);
+        ctx.lineTo(rx - 90, this.h * 0.88);
+        ctx.lineTo(rx - 195, this.h * 0.88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Subtle atmospheric framing vignette so HUD & sprites pop cleanly
@@ -883,18 +1069,31 @@ export class CityWalkEngine {
       } else if (it.data.kind === 'npc') {
         const sp = it.data;
         const isNear = this.nearestTarget?.id === it.id || this.hoveredTarget?.id === it.id;
-        // Turn gently toward Tala when she walks close!
+        // Turn gently toward Tala when she walks close & do a joyful greeting hop!
         const facing = Math.abs(this.player.x - it.x) < 22 ? (this.player.x >= it.x ? 'right' : 'left') : 'left';
         const idleBreath = Math.sin(this.elapsed * 3.1 + it.x) * 1.4;
+        const animSt = this.npcAnimState.get(it.id);
+        const hopLift = animSt && animSt.hopTimer > 0 ? Math.sin((animSt.hopTimer / 0.38) * Math.PI) * 11 : 0;
+        const tag = this.getNpcTag(sp);
+        const npcEmote = isNear
+          ? tag?.text?.includes('JOIN') || tag?.text?.includes('QUEST')
+            ? '❗'
+            : tag?.text?.includes('DUEL')
+            ? '🃏'
+            : '💬'
+          : null;
         drawables.push({
           y: it.y,
           draw: () =>
             this.drawSpriteCharacter(sp.spriteKey, it.x, it.y, facing, {
-              bounce: Math.max(0, idleBreath),
+              bounce: Math.max(0, idleBreath) + hopLift,
+              squashX: hopLift > 2 ? 0.94 : 1 + Math.sin(this.elapsed * 3.1 + it.x) * 0.015,
+              squashY: hopLift > 2 ? 1.07 : 1 - Math.sin(this.elapsed * 3.1 + it.x) * 0.015,
               ringColor: isNear ? '#ffe478' : 'rgba(223, 179, 90, 0.35)',
               label: sp.name,
               sub: sp.role,
-              tag: this.getNpcTag(sp),
+              tag,
+              emote: npcEmote,
             }),
         });
       } else {
@@ -936,30 +1135,77 @@ export class CityWalkEngine {
     followers.forEach((hid, idx) => {
       const sampleIdx = Math.min(this.trail.length - 1, (idx + 1) * 14);
       const pt = this.trail[sampleIdx] || { x: this.player.x - 5 * (idx + 1), y: this.player.y, facing: this.player.facing };
-      const bounce = this.player.moving ? Math.abs(Math.sin(this.player.walkCycle - (idx + 1) * 1.1)) * 5 : 0;
+      const stride = this.player.moving ? Math.abs(Math.sin(this.player.walkCycle - (idx + 1) * 1.1)) : 0;
+      const bounce = this.player.moving
+        ? stride * (this.player.sprinting ? 6.8 : 5)
+        : Math.max(0, Math.sin(this.elapsed * 3.2 + idx * 1.8)) * 1.1;
+      const fLean = this.player.moving ? (pt.facing === 'right' ? 0.045 : -0.045) : 0;
       drawables.push({
         y: pt.y,
-        draw: () =>
+        draw: () => {
           this.drawSpriteCharacter(hid, pt.x, pt.y, pt.facing, {
             bounce,
+            lean: fLean,
+            squashX: stride > 0.8 ? 0.96 : 1.02,
+            squashY: stride > 0.8 ? 1.05 : 0.98,
             scaleMult: 0.94,
-          }),
+          });
+          // Cozy companion town banter bubble!
+          if (this.companionBanter.vis > 0 && this.companionBanter.heroId === hid && this.companionBanter.line) {
+            const cx = (pt.x / 100) * this.w;
+            const cy = (pt.y / 100) * this.h - 74 * this.depthScaleAt(pt.y);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, this.companionBanter.vis * 1.4) * 0.94;
+            this.drawPill(
+              Math.max(110, Math.min(this.w - 110, cx)),
+              Math.max(66, cy),
+              `“${this.companionBanter.line}”`,
+              'rgba(16, 26, 44, 0.88)',
+              '#ffe9a6',
+              'rgba(94, 240, 224, 0.55)'
+            );
+            ctx.restore();
+          }
+        },
       });
     });
 
-    // Tala (Player!)
+    // Sprint ghost afterimages (translucent turquoise speed trail behind Tala!)
+    for (const ghost of this.afterimages) {
+      const k = 1 - ghost.life / 0.28;
+      drawables.push({
+        y: ghost.y - 0.02,
+        draw: () =>
+          this.drawSpriteCharacter('tala', ghost.x, ghost.y, ghost.facing, {
+            bounce: ghost.bounce,
+            scaleMult: 1.02,
+            alpha: k * 0.34,
+          }),
+      });
+    }
+
+    // Tala (Player!) with smooth turn-flip width, squash-and-stretch stride, wind-sway & discovery emote!
     const pBounce = this.player.moving
-      ? Math.abs(Math.sin(this.player.walkCycle)) * (this.player.sprinting ? 8 : 5.5)
-      : Math.max(0, Math.sin(this.elapsed * 3.6)) * 1.2;
-    const pLean = this.player.moving ? (this.player.facing === 'right' ? 0.05 : -0.05) : 0;
+      ? Math.abs(Math.sin(this.player.walkCycle)) * (this.player.sprinting ? 8.5 : 5.5)
+      : Math.max(0, Math.sin(this.elapsed * 3.6)) * 1.4;
+    const pLean = this.player.moving
+      ? this.player.facing === 'right'
+        ? this.player.sprinting ? 0.095 : 0.05
+        : this.player.sprinting ? -0.095 : -0.05
+      : Math.sin(this.elapsed * 1.9) * 0.015;
+    const nearSecret = this.nearestTarget?.kind === 'secret';
     drawables.push({
       y: this.player.y,
       draw: () =>
         this.drawSpriteCharacter('tala', this.player.x, this.player.y, this.player.facing, {
           bounce: pBounce,
           lean: pLean,
-          ringColor: '#5ef0e0',
+          squashX: this.player.squashX,
+          squashY: this.player.squashY,
+          turnWidth: this.player.facingScale,
+          ringColor: this.player.sprinting ? '#ffe478' : '#5ef0e0',
           scaleMult: 1.04,
+          emote: nearSecret ? '✦' : null,
         }),
     });
 
