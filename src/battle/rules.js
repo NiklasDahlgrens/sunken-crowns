@@ -27,14 +27,18 @@
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS } from '../data/roster.js';
 
 export const TURN_CT = 100;
-export const TURN_MP_REGEN = 6;
+export const TURN_MP_REGEN = 2;
+export const BASIC_HIT_MP = 4;
 export const SHRINE_HEAL = 8;
+export const SHRINE_MP = 4;
 export const BURN_DAMAGE = 10;
 export const CHILL_SLOW = 2;
 export const STATUS_TURNS = 2;
 export const CRIT_MULT = 1.4;
 export const MAX_ACTION_EXP = 50;
-export const LANTERN_MP = 4;
+export const LANTERN_MP = 6;
+export const FOCUS_STAND_MP = 8;
+export const FOCUS_MOVE_MP = 4;
 export const GAMBIT_MP = 8;
 export const GAMBIT_CT = 20;
 const MAX_WAIT_CT = 40;
@@ -94,9 +98,9 @@ function createUnit(fields) {
   };
 }
 
-export function createHeroUnit(heroId, { level, stats, gx, gz }) {
+export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = null }) {
   const def = HERO_DEFS[heroId];
-  return createUnit({
+  const unit = createUnit({
     id: heroId,
     heroId,
     name: def.name,
@@ -114,6 +118,9 @@ export function createHeroUnit(heroId, { level, stats, gx, gz }) {
     barks: def.barks,
     isBoss: false,
   });
+  if (Number.isFinite(hp)) unit.hp = Math.min(unit.stats.maxHp, Math.max(1, Math.round(hp)));
+  if (Number.isFinite(mp)) unit.mp = Math.min(unit.stats.maxMp, Math.max(0, Math.round(mp)));
+  return unit;
 }
 
 export function scaleEnemyStats(baseStats, level) {
@@ -217,12 +224,18 @@ export function forecastTurnOrder(units, activeUnit, count = 8) {
   return order.slice(0, count);
 }
 
-/** Ending a turn without acting saves some CT, so the unit's next turn comes sooner. */
+/** Ending a turn without acting focuses the unit: saves CT and recovers MP (+8 standing, +4 after moving). */
 export function applyWaitBonus(unit) {
-  if (!unit.acted) unit.ct = Math.max(unit.ct, Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24)));
+  if (unit.acted) return { ctGain: 0, mpGain: 0 };
+  const prevCt = unit.ct;
+  const prevMp = unit.mp;
+  unit.ct = Math.max(unit.ct, Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24)));
+  const focusMp = unit.moved ? FOCUS_MOVE_MP : FOCUS_STAND_MP;
+  unit.mp = Math.min(unit.stats.maxMp, unit.mp + focusMp);
+  return { ctGain: unit.ct - prevCt, mpGain: unit.mp - prevMp };
 }
 
-/** Start-of-turn upkeep: MP, status countdown, shrine healing and burn. A boss phase may add to `units`. */
+/** Start-of-turn upkeep: MP, status countdown, shrine healing/MP and burn. A boss phase may add to `units`. */
 export function startTurn(grid, unit, units = [unit]) {
   if (!unit.alive) return [];
   const events = [];
@@ -233,8 +246,16 @@ export function startTurn(grid, unit, units = [unit]) {
   if (statuses.marked > 0) statuses.marked -= 1;
   if (!isOnHold(grid, units, unit)) unit.hold = 0;
 
-  if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine' && unit.hp < stats.maxHp) {
-    events.push(heal(unit, SHRINE_HEAL, 'shrine'));
+  if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine') {
+    const mpGain = Math.min(SHRINE_MP, stats.maxMp - unit.mp);
+    if (mpGain > 0) unit.mp += mpGain;
+    if (unit.hp < stats.maxHp) {
+      const ev = heal(unit, SHRINE_HEAL, 'shrine');
+      if (mpGain > 0) ev.mp = mpGain;
+      events.push(ev);
+    } else if (mpGain > 0) {
+      events.push({ type: 'mp', unit, amount: mpGain, source: 'shrine' });
+    }
   }
   if (statuses.burn > 0) {
     statuses.burn -= 1;
@@ -642,6 +663,13 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
   if (skill.drain) {
     const event = heal(attacker, Math.round(dealt * skill.drain), 'drain');
     if (event.amount > 0) events.push(event);
+  }
+  if (skill.mpCost === 0 && hits.length > 0 && attacker.alive && attacker.mp < attacker.stats.maxMp) {
+    const mpGain = Math.min(BASIC_HIT_MP, attacker.stats.maxMp - attacker.mp);
+    if (mpGain > 0) {
+      attacker.mp += mpGain;
+      events.push({ type: 'mp', unit: attacker, amount: mpGain, source: 'basic' });
+    }
   }
   for (const { target } of hits) enterDuePhases(grid, units, target, events);
   return exp;

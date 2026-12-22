@@ -548,3 +548,43 @@ describe('cards', () => {
     assert.equal(reloaded.getElixirDosesLeft('tala', 'swift_tonic'), 0);
   });
 });
+
+
+describe('resting & vitals', () => {
+  test('post-battle fatigue persists until rested at a city hearth or inn', () => {
+    const { total } = camp.getHeroComputedStats('tala');
+    assert.equal(camp.needsRest(), false);
+    camp.recordBattleVitals([{ heroId: 'tala', hp: 0, mp: 4 }]);
+    const fatigued = camp.getHeroVitals('tala');
+    assert.equal(camp.needsRest(), true);
+    assert.equal(fatigued.hp, Math.ceil(total.maxHp * 0.35), 'KO’d heroes recover to 35% HP floor');
+    assert.equal(fatigued.mp, 4 + Math.ceil(total.maxMp * 0.15), 'post-battle +15% MP breather');
+
+    // Banaue Hearth is always free
+    const goldBefore = camp.gold;
+    const rested = camp.restAtCity('banaue_aerie');
+    assert.equal(rested.ok, true);
+    assert.equal(rested.cost, 0);
+    assert.equal(camp.gold, goldBefore);
+    assert.equal(camp.needsRest(), false);
+    assert.deepEqual(camp.getHeroVitals('tala'), {
+      hp: total.maxHp,
+      maxHp: total.maxHp,
+      mp: total.maxMp,
+      maxMp: total.maxMp,
+    });
+  });
+
+  test('city inns charge their fee and refuse when short on gold', () => {
+    camp.recordBattleVitals([{ heroId: 'tala', hp: 20, mp: 0 }]);
+    camp.gold = 10;
+    assert.equal(camp.restAtCity('port_solis').ok, false);
+    assert.equal(camp.needsRest(), true);
+    camp.gold = 100;
+    const paid = camp.restAtCity('port_solis');
+    assert.equal(paid.ok, true);
+    assert.equal(paid.cost, 25);
+    assert.equal(camp.gold, 75);
+    assert.equal(camp.needsRest(), false);
+  });
+});

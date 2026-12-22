@@ -151,7 +151,7 @@ describe('threat', () => {
   test('looks ahead to the MP of the next turn', () => {
     const lancer = (mp) => createFighter({ gx: 4, gz: 4, mp, skills: ['haribon_dive'], stats: { mov: 0 } });
     const reach = (unit) => computeThreat(field, [unit], unit).has('4,0');
-    assert.deepEqual([reach(lancer(1)), reach(lancer(2)), reach(lancer(8))], [false, true, true]);
+    assert.deepEqual([reach(lancer(9)), reach(lancer(10)), reach(lancer(12))], [false, true, true]);
   });
 
   test('shrinks when the unit is chilled and vanishes when it falls', () => {

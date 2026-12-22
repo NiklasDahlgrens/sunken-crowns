@@ -20,7 +20,7 @@ const brief = (events) =>
 
 describe('attacks', () => {
   test('cost MP, end the action and deal what the forecast promised', () => {
-    const attacker = createFighter({ id: 'a', team: 'player', gx: 4, gz: 5, mp: 12 });
+    const attacker = createFighter({ id: 'a', team: 'player', gx: 4, gz: 5, mp: 20 });
     const target = createFighter({ id: 't', gx: 4, gz: 4, dir: { x: 1, z: 0 } });
     const { amount, tags } = computeCombatOutcome(field, [attacker, target], attacker, SKILLS.sky_jump, target);
     const { events, exp } = use('sky_jump', attacker, [attacker, target], [4, 4]);
@@ -29,7 +29,15 @@ describe('attacks', () => {
         type: 'damage', unit: target, amount, hp: 100 - amount, crit: false, tags, killed: false, source: 'skill',
       },
     ]);
-    assert.deepEqual([attacker.mp, attacker.acted, exp], [12 - SKILLS.sky_jump.mpCost, true, 15]);
+    assert.deepEqual([attacker.mp, attacker.acted, exp], [20 - SKILLS.sky_jump.mpCost, true, 15]);
+  });
+
+  test('basic attacks restore 4 MP on hit, capped at max MP', () => {
+    const attacker = createFighter({ id: 'a', team: 'player', gx: 4, gz: 5, mp: 10 });
+    const target = createFighter({ id: 't', gx: 4, gz: 4 });
+    const { events } = use('basic_melee', attacker, [attacker, target], [4, 4]);
+    assert.equal(attacker.mp, 14);
+    assert.deepEqual(events.at(-1), { type: 'mp', unit: attacker, amount: 4, source: 'basic' });
   });
 
   test('critical hits deal 140%', () => {
@@ -280,7 +288,7 @@ describe('misuse is harmless', () => {
           ];
           const { events, exp } = use(skill, units[0], units, [gx, gz], { grid });
           assert.ok(Number.isFinite(exp) && events.every((e) => Number.isFinite(e.hp ?? 0)));
-          assert.equal(units[0].mp, 0);
+          assert.ok(units[0].mp >= 0 && units[0].mp <= (skill.mpCost === 0 ? 4 : 0));
           assert.equal(new Set(units.map((u) => `${u.gx},${u.gz}`)).size, 3);
           const hits = events.filter((e) => e.type === 'damage').map((e) => e.unit);
           assert.equal(new Set(hits).size, hits.length, 'nobody is hit twice');

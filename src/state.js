@@ -45,6 +45,14 @@ const CONTRACT_EVENT_MULT = 1.5;
 const MATCH_TALLY = { win: 'wins', draw: 'draws', lose: 'losses' };
 const COUNT_LIMIT = 999_999_999;
 
+export const CITY_INNS = {
+  banaue_aerie: { name: 'Banaue Hearth', cost: 0 },
+  port_solis: { name: 'Gilded Lantern Inn', cost: 25 },
+  watchtower_outpost: { name: 'Cliffside Campfire', cost: 20 },
+  observatory_quarter: { name: 'Starlight Tea Salon', cost: 30 },
+  mist_hollow: { name: 'Cloud-Mist Spring', cost: 30 },
+};
+
 const emptyStats = () => ({ maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 });
 
 function addStats(total, stats) {
@@ -95,6 +103,7 @@ function createFreshWorldState() {
     contractParty: [], // heroes picked for the last contract
     townsfolkMet: [],
     tournamentRun: null, // the paid cup in progress: { id, round }
+    heroVitals: {}, // heroId -> { hp, mp } carried over from battle until rested at a city hearth/inn
   };
 }
 
@@ -228,6 +237,17 @@ function repairTournamentRun(raw) {
   return cup && Number.isInteger(round) && cup.rounds[round] ? { id, round } : null;
 }
 
+function repairVitals(raw) {
+  const vitals = {};
+  for (const [heroId, entry] of Object.entries(asRecord(raw))) {
+    if (!has(HERO_DEFS, heroId) || !isRecord(entry)) continue;
+    const hp = isCount(entry.hp) ? Math.max(1, Math.floor(entry.hp)) : null;
+    const mp = isCount(entry.mp) ? Math.floor(entry.mp) : null;
+    if (hp !== null || mp !== null) vitals[heroId] = { hp, mp };
+  }
+  return vitals;
+}
+
 function repairWorld(raw, unlockedHeroes) {
   const fresh = createFreshWorldState();
   const saved = asRecord(raw);
@@ -257,6 +277,7 @@ function repairWorld(raw, unlockedHeroes) {
     contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
     townsfolkMet: knownOnly(saved.townsfolkMet, isTownsperson),
     tournamentRun: repairTournamentRun(saved.tournamentRun),
+    heroVitals: repairVitals(saved.heroVitals),
   };
 }
 
@@ -771,6 +792,53 @@ export class CampaignState {
   }
 
   /** At the level cap the EXP bar stays full, however much more a hero earns. */
+  getHeroVitals(heroId) {
+    const { total } = this.getHeroComputedStats(heroId);
+    const saved = this.world.heroVitals?.[heroId];
+    const hp = saved?.hp != null ? Math.min(total.maxHp, Math.max(1, saved.hp)) : total.maxHp;
+    const mp = saved?.mp != null ? Math.min(total.maxMp, Math.max(0, saved.mp)) : total.maxMp;
+    return { hp, maxHp: total.maxHp, mp, maxMp: total.maxMp };
+  }
+
+  needsRest() {
+    return this.unlockedHeroes.some((id) => {
+      const { hp, maxHp, mp, maxMp } = this.getHeroVitals(id);
+      return hp < maxHp || mp < maxMp;
+    });
+  }
+
+  getRestInfo(cityId = this.world.currentCityId) {
+    const inn = CITY_INNS[cityId] || { name: 'Campfire', cost: 0 };
+    return { ...inn, needed: this.needsRest(), canAfford: this.gold >= inn.cost };
+  }
+
+  /** Carries post-battle fatigue into the open world (KO'd heroes recover to 35% HP, all get +15% MP breather). */
+  recordBattleVitals(heroUnits) {
+    this.world.heroVitals ??= {};
+    for (const u of heroUnits) {
+      if (!u.heroId) continue;
+      const { total } = this.getHeroComputedStats(u.heroId);
+      const hpFloor = Math.ceil(total.maxHp * 0.35);
+      const hp = Math.min(total.maxHp, Math.max(hpFloor, u.hp));
+      const mp = Math.min(total.maxMp, u.mp + Math.ceil(total.maxMp * 0.15));
+      if (hp < total.maxHp || mp < total.maxMp) this.world.heroVitals[u.heroId] = { hp, mp };
+      else delete this.world.heroVitals[u.heroId];
+    }
+    this.save();
+  }
+
+  /** Rests the whole company at the current city's Hearth, Inn, or Campfire, restoring 100% HP and MP. */
+  restAtCity(cityId = this.world.currentCityId, { free = false } = {}) {
+    const inn = CITY_INNS[cityId] || { name: 'Campfire', cost: 0 };
+    const cost = free ? 0 : inn.cost;
+    if (!free && !this.needsRest()) return { ok: false, reason: 'Already at full HP and MP.' };
+    if (this.gold < cost) return { ok: false, reason: `Need ${cost} G to rest at ${inn.name} (Banaue Hearth is free!).` };
+    this.gold -= cost;
+    this.world.heroVitals = {};
+    this.save();
+    return { ok: true, innName: inn.name, cost };
+  }
+
   grantExp(heroId, amount) {
     const prog = this.heroes[heroId];
     if (!prog) return { leveledUp: false };

@@ -568,7 +568,7 @@ export const CHAPTERS = [
       {
         speaker: 'Captain Varo',
         title: 'Imperial Bridge Garrison',
-        spriteKey: 'soldier',
+        spriteKey: 'captain_varo',
         side: 'right',
         line: 'By order of Prince Alaric, this isle’s Sky-Anchor is forfeit! Burn the crossing if the locals resist.',
       },

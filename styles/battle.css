@@ -120,20 +120,18 @@
 .chapter-pill,
 #turn-strip,
 #unit-card,
-#skill-info-bar,
-#lab-drawer {
+#skill-info-bar {
   pointer-events: auto;
 }
 
 #turn-strip,
 .hud-bottom-left,
 #command-dock,
-#boss-bars,
-#lab-drawer {
+#boss-bars {
   transition: opacity 0.2s ease, visibility 0.2s;
 }
 
-#battle-hud.cutscene-mode :is(#turn-strip, .hud-bottom-left, #command-dock, #boss-bars, #lab-drawer) {
+#battle-hud.cutscene-mode :is(#turn-strip, .hud-bottom-left, #command-dock, #boss-bars) {
   opacity: 0;
   visibility: hidden;
 }

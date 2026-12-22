@@ -61,7 +61,7 @@ export const STORY_CUTSCENES = {
       {
         speaker: 'Captain Varo',
         title: 'Imperial Bridge Garrison',
-        spriteKey: 'soldier',
+        spriteKey: 'captain_varo',
         mood: 'fierce',
         side: 'right',
         line: 'By decree of Prince Alaric Aurelius, seize the outer Sky-Anchor! Burn the bridge if the villagers stand in your path!',

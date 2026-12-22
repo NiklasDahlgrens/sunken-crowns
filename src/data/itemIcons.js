@@ -1,0 +1,115 @@
+// Hand-crafted RPG SVG symbols for every weapon type, armor weight class, and accessory.
+// Designed to pair cleanly with the illustrated Overlord parchment-and-gold UI.
+
+const SVG_PATHS = {
+  // === 6 WEAPON TYPES ===
+  blade: `<path d="M18.8 3.2c-2.6 1-5.8 3.8-8.6 7.5l-2.6 3.5 2.4 2.4 3.5-2.6c3.8-2.8 6.4-6.4 6.6-9.5l-1.3-1.3Z" fill="currentColor" opacity="0.92"/><path d="M18.5 4.2 10 13.5" stroke="#fff7dc" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/><path d="M6.4 13.4l4.2 4.2-1.4 1.4-1.5-1.5-2.8 2.8-1.6-1.6 2.8-2.8-1.1-1.1Z" fill="#e6b95c"/>`,
+
+  gunblade: `<path d="M20.2 3.8 11.4 12.6l2.4 2.4 7.8-7.8c.5-.5.5-1.2 0-1.7l-1.4-1.7Z" fill="currentColor" opacity="0.94"/><path d="M19.4 5.2 12.8 11.8" stroke="#fff7dc" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/><rect x="8.2" y="11.6" width="4.4" height="3.2" rx="0.9" transform="rotate(-45 10.4 13.2)" fill="#e6b95c"/><path d="M7.6 14.8 4.2 18.2l1.8 2.2 2.4-2.4c.8.6 1.9.5 2.6-.2l1-1-1.8-1.8-2.6-.2Z" fill="#c9933b"/><circle cx="10.4" cy="13.2" r="1" fill="#182032"/>`,
+
+  sword: `<path d="M19.5 3.5 16 4.2 8.2 12l3.8 3.8 7.8-7.8.7-3.5Z" fill="currentColor" opacity="0.94"/><path d="M18.5 5.5 10.4 13.6" stroke="#fff7dc" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/><path d="M6.2 11.4l6.4 6.4-1.6 1.6-2-2-2.6 2.6a1.4 1.4 0 1 1-2-2l2.6-2.6-2.4-2.4Z" fill="#e6b95c"/>`,
+
+  lance: `<path d="M20.6 3.4 13.5 6.8l1.6 1.6-1.5 1.5 1 1 1.5-1.5 1.6 1.6 2.9-7.6Z" fill="currentColor" opacity="0.96"/><path d="M14.2 9.8 4 20" stroke="#e6b95c" stroke-width="2.4" stroke-linecap="round"/><path d="M11.6 8.2l4.2 4.2-1.2 1.2-4.2-4.2Z" fill="#fff3c4" opacity="0.85"/>`,
+
+  staff: `<path d="M5.2 19.6 14.4 10.4" stroke="#c9933b" stroke-width="2.4" stroke-linecap="round"/><path d="M15.8 4.2a4.6 4.6 0 1 0 4 4.2 3.2 3.2 0 1 1-4-4.2Z" fill="#e6b95c"/><polygon points="16.8,5.4 18.3,7.6 16.8,9.8 15.3,7.6" fill="currentColor"/><circle cx="16.8" cy="7.6" r="1.2" fill="#fff9e2"/>`,
+
+  crozier: `<path d="M6 20V9.5a5.2 5.2 0 0 1 10.4 0c0 2.1-1.3 3.4-2.8 3.4" fill="none" stroke="#e6b95c" stroke-width="2.3" stroke-linecap="round"/><rect x="13.4" y="10.4" width="5.2" height="6.8" rx="2.2" fill="currentColor" opacity="0.95"/><rect x="12.8" y="9.5" width="6.4" height="1.5" rx="0.7" fill="#e6b95c"/><rect x="12.8" y="16.8" width="6.4" height="1.5" rx="0.7" fill="#e6b95c"/><circle cx="16" cy="13.8" r="1.5" fill="#fffbe6"/>`,
+
+  // === 4 ARMOR WEIGHT CLASSES ===
+  cloth: `<path d="M9.5 4.2 12 6.4l2.5-2.2 4.5 2.4 1.5 4.2-3 1.4 1.2 8.2H5.3l1.2-8.2-3-1.4L5 6.6Z" fill="currentColor" opacity="0.9"/><path d="M12 6.4v14M9.5 4.2 12 9.5l2.5-5.3" fill="none" stroke="#ffe599" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.2 14.5h9.6" stroke="#ffe599" stroke-width="1.5" stroke-linecap="round"/>`,
+
+  leather: `<path d="M8.4 4.2 12 6.8l3.6-2.6 4 2.2-1.1 4.4-1.8-.4.4 9.6H6.9l.4-9.6-1.8.4-1.1-4.4Z" fill="currentColor" opacity="0.92"/><path d="M7 13.8h10" stroke="#e6b95c" stroke-width="2"/><rect x="10.8" y="12.5" width="2.4" height="2.6" rx="0.5" fill="#fff4cf"/><path d="M9 6.2 12 10.5l3-4.3" fill="none" stroke="#fff3c8" stroke-width="1.2" opacity="0.75"/>`,
+
+  mail: `<path d="M7.8 4.2 12 6.5l4.2-2.3 4.3 2.5-1.2 4.4-2-.4v9.3H6.7v-9.3l-2 .4-1.2-4.4Z" fill="currentColor" opacity="0.92"/><path d="M8 9.2h8M7.6 12.2h8.8M7.6 15.2h8.8M7.6 18h8.8" stroke="#182236" stroke-width="1.15" stroke-dasharray="2 1.6" opacity="0.55"/><path d="M8.8 5.2 12 7.2l3.2-2" fill="none" stroke="#ffe599" stroke-width="1.3"/>`,
+
+  plate: `<path d="M12 3.2 19.6 6v6.8c0 4.8-3.2 7.8-7.6 9.2-4.4-1.4-7.6-4.4-7.6-9.2V6Z" fill="currentColor" opacity="0.94"/><path d="M12 3.2 19.6 6v6.8c0 4.8-3.2 7.8-7.6 9.2" fill="#000" opacity="0.16"/><path d="M12 5.4v14.2M6.8 10.2h10.4" stroke="#ffe599" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="10.2" r="1.8" fill="#fff7dc"/>`,
+
+  // === ACCESSORIES & BESPOKE RELICS ===
+  ring: `<circle cx="12" cy="13.8" r="6.2" fill="none" stroke="#e6b95c" stroke-width="2.6"/><polygon points="12,3.4 15.6,7.4 12,10.6 8.4,7.4" fill="currentColor"/><polygon points="12,3.4 15.6,7.4 12,7.4" fill="#fff" opacity="0.45"/>`,
+
+  charm: `<path d="M18.6 3.8C13 5.2 8.4 10.4 6 19.6l2.4-1.4c4.8-2.2 9.4-7.2 10.8-13Z" fill="currentColor" opacity="0.94"/><path d="M6.4 19.2 17.6 6.2" stroke="#fff6d4" stroke-width="1.4" stroke-linecap="round"/><circle cx="17.8" cy="5.8" r="1.2" fill="#ffe599"/>`,
+
+  relic: `<polygon points="12,2.6 14.5,9.5 21.4,12 14.5,14.5 12,21.4 9.5,14.5 2.6,12 9.5,9.5" fill="currentColor"/><circle cx="12" cy="12" r="2.7" fill="#fff7dc"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="#e6b95c" stroke-width="1.2" opacity="0.7"/>`,
+
+  boots: `<path d="M8 4.4h5.6v7.4l4.8 2.6c1 .5 1.4 1.6 1.4 2.7v2.3H6.2v-2.4L7.8 12V4.4Z" fill="currentColor" opacity="0.94"/><path d="M6.2 17.4h13.6v2H6.2Z" fill="#e6b95c"/><path d="M4.2 6.8c2-.2 3.4-.8 4.4-1.8M3.6 9.8c2 .1 3.5-.4 4.8-1.4" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round"/>`,
+
+  crown: `<path d="M3.6 17.2 5.2 8l4.4 4.2L12 5.8l2.4 6.4L18.8 8l1.6 9.2Z" fill="currentColor"/><rect x="3.8" y="17" width="16.4" height="2.6" rx="1" fill="#ffe599"/><circle cx="12" cy="4.8" r="1.3" fill="#fff8dc"/><circle cx="5" cy="7.2" r="1.1" fill="#ffe599"/><circle cx="19" cy="7.2" r="1.1" fill="#ffe599"/>`,
+
+  watch: `<circle cx="12" cy="13.2" r="7.2" fill="currentColor" opacity="0.92"/><circle cx="12" cy="13.2" r="5.3" fill="#182236"/><circle cx="12" cy="13.2" r="7.2" fill="none" stroke="#e6b95c" stroke-width="1.8"/><path d="M12 9.6v3.8l2.8 1.6" fill="none" stroke="#ffe599" stroke-width="1.6" stroke-linecap="round"/><rect x="10.2" y="3.2" width="3.6" height="2.4" rx="0.8" fill="#e6b95c"/>`,
+
+  lens: `<circle cx="11" cy="11" r="6" fill="currentColor" opacity="0.88"/><circle cx="11" cy="11" r="4.1" fill="#9ae8ff" opacity="0.45"/><circle cx="11" cy="11" r="6" fill="none" stroke="#e6b95c" stroke-width="1.9"/><path d="M15.6 15.6 20 20" stroke="#e6b95c" stroke-width="2.6" stroke-linecap="round"/><path d="M8.8 9.2a2.6 2.6 0 0 1 2.8-1" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round"/>`,
+
+  dice: `<rect x="4.5" y="4.5" width="15" height="15" rx="3.2" fill="currentColor" stroke="#e6b95c" stroke-width="1.5"/><circle cx="8.6" cy="8.6" r="1.3" fill="#182236"/><circle cx="15.4" cy="8.6" r="1.3" fill="#182236"/><circle cx="12" cy="12" r="1.4" fill="#ffe599"/><circle cx="8.6" cy="15.4" r="1.3" fill="#182236"/><circle cx="15.4" cy="15.4" r="1.3" fill="#182236"/>`,
+
+  badge: `<polygon points="12,3 14.7,8.4 20.6,9.2 16.3,13.4 17.3,19.4 12,16.5 6.7,19.4 7.7,13.4 3.4,9.2 9.3,8.4" fill="currentColor" stroke="#ffe599" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="11.6" r="2.4" fill="#fff7dc"/>`,
+
+  pearl: `<circle cx="12" cy="12" r="7.2" fill="currentColor"/><circle cx="9.6" cy="9.4" r="2.2" fill="#fff" opacity="0.72"/><path d="M5 17.6q3.5-2.6 7 0t7 0" fill="none" stroke="#9cf5ff" stroke-width="1.6" stroke-linecap="round"/>`,
+
+  // Slot defaults (for empty slots or slot filter tabs)
+  weapon: `<path d="M19.5 3.5 16 4.2 8.2 12l3.8 3.8 7.8-7.8.7-3.5Z" fill="currentColor"/><path d="M6.2 11.4l6.4 6.4-1.6 1.6-2-2-2.6 2.6a1.4 1.4 0 1 1-2-2l2.6-2.6-2.4-2.4Z" fill="#e6b95c"/>`,
+  armor: `<path d="M12 3.2 19.6 6v6.8c0 4.8-3.2 7.8-7.6 9.2-4.4-1.4-7.6-4.4-7.6-9.2V6Z" fill="currentColor"/><path d="M12 5.4v14.2M6.8 10.2h10.4" stroke="#ffe599" stroke-width="1.6" stroke-linecap="round"/>`,
+  accessory: `<circle cx="12" cy="13.8" r="6.2" fill="none" stroke="#e6b95c" stroke-width="2.4"/><polygon points="12,3.4 15.6,7.4 12,10.6 8.4,7.4" fill="currentColor"/>`,
+};
+
+const ITEM_ICON_OVERRIDES = {
+  sky_scout_boots: 'boots',
+  first_falconer_crown: 'crown',
+  chrono_pocketwatch: 'watch',
+  eagle_eye_monocle: 'lens',
+  corsair_spyglass: 'lens',
+  gamblers_dice: 'dice',
+  bounty_hunters_badge: 'badge',
+  tidal_pearl: 'pearl',
+};
+
+const ICON_COLORS = {
+  blade: '#90f2e6',
+  gunblade: '#ffb074',
+  sword: '#f5d27a',
+  lance: '#8cd0ff',
+  staff: '#d69eff',
+  crozier: '#ffe896',
+  cloth: '#8ad4ff',
+  leather: '#d8ae74',
+  mail: '#86e8c8',
+  plate: '#f0ca6c',
+  ring: '#8ce6ff',
+  charm: '#a6f0d8',
+  relic: '#ffe27a',
+  boots: '#7cf0d8',
+  crown: '#ffe378',
+  watch: '#ffd670',
+  lens: '#90e0ff',
+  dice: '#f7ead2',
+  badge: '#ffd264',
+  pearl: '#9cf0ff',
+  weapon: '#f5d27a',
+  armor: '#9bf7c5',
+  accessory: '#a8dcff',
+};
+
+/** Resolves the most specific icon key for an item object or type descriptor. */
+export function getItemIconKey(item) {
+  if (!item) return 'relic';
+  if (item.id && ITEM_ICON_OVERRIDES[item.id]) return ITEM_ICON_OVERRIDES[item.id];
+  if (item.itemType && SVG_PATHS[item.itemType]) return item.itemType;
+  if (item.slot && SVG_PATHS[item.slot]) return item.slot;
+  return 'relic';
+}
+
+/** Inline SVG glyph (use inside pills, reward chips, and slot headers). */
+export function renderItemSvg(itemOrKey, cls = 'item-svg') {
+  const key = typeof itemOrKey === 'string' ? itemOrKey : getItemIconKey(itemOrKey);
+  const paths = SVG_PATHS[key] || SVG_PATHS.relic;
+  const color = ICON_COLORS[key] || '#ffe27a';
+  return `<svg viewBox="0 0 24 24" class="${cls}" style="color:${color}" aria-hidden="true">${paths}</svg>`;
+}
+
+/** Framed RPG equipment emblem box tinted by rarity (common / rare / epic). */
+export function renderItemBadge(item, size = 'md') {
+  if (!item) {
+    return `<span class="item-icon-box size-${size} empty">${renderItemSvg('relic')}</span>`;
+  }
+  const rarity = item.rarity || 'common';
+  return `<span class="item-icon-box size-${size} rarity-${rarity}">${renderItemSvg(item)}</span>`;
+}

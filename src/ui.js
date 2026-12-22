@@ -1,12 +1,17 @@
 import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
+import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
 import { TRIAD_CARD_ORDER } from './data/triad.js';
 import { ACHIEVEMENTS, WORLD_CITIES } from './data/worldData.js';
 import {
+  BASIC_HIT_MP,
   BURN_DAMAGE,
+  FOCUS_MOVE_MP,
+  FOCUS_STAND_MP,
   SHRINE_HEAL,
+  SHRINE_MP,
   getMoveRange,
   getSkillTargets,
   parseTileKey,
@@ -18,7 +23,6 @@ import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
-import { LIGHTING_PRESETS } from './lighting.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
@@ -67,22 +71,11 @@ const STATUS_META = {
   chill: { icon: '❄', label: 'Chill', text: 'Moves 2 tiles less' },
 };
 
-const LIGHT_LABELS = {
-  day: 'Sunlit Day',
-  golden: 'Golden Dusk',
-  dawn: 'Crisp Dawn',
-  storybook: 'Storybook',
-  dusk: 'Canyon Dusk',
-  mist: 'Morning Mist',
-  starlight: 'Starlight',
-  abyss: 'Drowned Abyss',
-};
-
 const DEFEAT_TIPS = [
-  `Sanctuary Shrines restore ${SHRINE_HEAL} HP a turn. Fight from one, and never let a foe stand on it.`,
+  `Sanctuary Shrines restore ${SHRINE_HEAL} HP and ${SHRINE_MP} MP a turn. Fight from one, and never let a foe stand on it.`,
   'Strikes from behind deal 30% more damage, strikes from the side 15%. High ground adds another 20%.',
   'Press T to see every tile your foes can strike, and stay just outside it until they come to you.',
-  'A hero who waits without acting comes back sooner. Let the foe walk into your first strike.',
+  `Low on MP? Basic attacks restore +${BASIC_HIT_MP} MP on hit, and Focus (Space) restores +${FOCUS_STAND_MP} MP while speeding up your next turn.`,
 ];
 
 const FORECAST_DISTANCE = 88; // px between the pointer and the forecast
@@ -170,9 +163,9 @@ const formatStat = (key, value) => `${value}${key === 'crit' ? '%' : ''}`;
 const formatUpgradeLevel = (level) => (level > 0 ? ` <span class="badge badge-open">+${level}</span>` : '');
 
 function formatTypePill(item) {
-  const { icon, label } = getItemTypeMeta(item);
+  const { label } = getItemTypeMeta(item);
   const cls = { weapon: 'type-weapon', armor: `type-armor-${item.itemType}`, accessory: 'type-acc' }[item.slot];
-  return `<span class="type-pill ${cls}">${icon} ${esc(label)}</span>`;
+  return `<span class="type-pill ${cls}">${renderItemSvg(item, 'item-svg-inline')} ${esc(label)}</span>`;
 }
 
 /** A selector that finds the same control again after a redraw: by its id or its one data attribute. */
@@ -295,13 +288,9 @@ export class GameUI {
     this.elActionRow = document.getElementById('action-buttons');
     this.elForecast = document.getElementById('forecast-tip');
 
-    this.elLabDrawer = document.getElementById('lab-drawer');
-    this.elBtnLab = document.getElementById('btn-lab-toggle');
-    this.elBtnStyleQuick = document.getElementById('btn-style-quick');
     this.elBtnDanger = document.getElementById('btn-danger');
     this.elBtnSpeed = document.getElementById('btn-speed');
     this.elHudSpeed = document.getElementById('hud-speed');
-    this.elTiltOverlay = document.getElementById('tilt-shift');
 
     this.elDialogue = document.getElementById('story-dialogue');
     this.elDlgPortrait = document.getElementById('dlg-portrait');
@@ -599,73 +588,6 @@ export class GameUI {
     });
     this.elResultModal.addEventListener('keydown', (e) => e.stopPropagation());
 
-    document.getElementById('lab-lights').innerHTML = Object.entries(LIGHT_LABELS)
-      .filter(([key]) => LIGHTING_PRESETS[key])
-      .map(([key, label]) => `<button class="lab-btn" data-light="${key}">${label}</button>`)
-      .join('');
-
-    // Quick Art Style cycle
-    this.elBtnStyleQuick.addEventListener('click', () => {
-      const order = ['hybrid', 'uo', 'pixel'];
-      const next = order[(order.indexOf(this.game.styleConfig.artMode) + 1) % order.length];
-      this.game.applyArtMode(next);
-    });
-
-    // Art Style Lab drawer
-    this.elBtnLab.addEventListener('click', () => {
-      sfx.select();
-      this.toggleLab(!this.elLabDrawer.classList.contains('open'));
-    });
-
-    document.querySelectorAll('[data-art]').forEach((btn) => {
-      btn.addEventListener('click', () => this.game.applyArtMode(btn.dataset.art));
-    });
-
-    document.querySelectorAll('[data-light]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.game.applyLighting(btn.dataset.light);
-      });
-    });
-
-    document.querySelectorAll('[data-scale]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        const scale = parseFloat(btn.dataset.scale);
-        this.game.applySpriteScale(scale);
-        document.querySelectorAll('[data-scale]').forEach((b) =>
-          b.classList.toggle('active', b === btn)
-        );
-      });
-    });
-
-    document.getElementById('chk-ink').addEventListener('change', (e) => {
-      this.game.styleConfig.inkOutlines = e.target.checked;
-      const isUO = this.game.styleConfig.artMode === 'uo';
-      this.game.inkPass.inkStrength = e.target.checked ? (isUO ? 0.65 : 0.72) : 0.0;
-    });
-
-    document.getElementById('chk-tiltshift').addEventListener('change', (e) => {
-      this.game.styleConfig.tiltShift = e.target.checked;
-      const isUO = this.game.styleConfig.artMode === 'uo';
-      this.game.inkPass.tiltShift = e.target.checked ? (isUO ? 0.45 : 1.0) : 0.0;
-      this.elTiltOverlay.style.opacity = e.target.checked ? '1' : '0';
-    });
-
-    document.getElementById('chk-atmo').addEventListener('change', (e) => {
-      this.game.styleConfig.atmosphere = e.target.checked;
-      if (this.game.world) {
-        this.game.world.cloudGroup.visible = e.target.checked;
-        this.game.world.sunbeams.visible = e.target.checked;
-        this.game.world.dustGroup.visible = e.target.checked;
-      }
-    });
-
-    document.getElementById('chk-gridglow').addEventListener('change', (e) => {
-      this.game.styleConfig.gridOpacity = e.target.checked ? 0.9 : 0.35;
-      this.game.renderOverlays();
-    });
-
     // Dialogue controls
     this.elDlgNext.addEventListener('click', () => this.advanceDialogue());
     this.elDlgSkip.addEventListener('click', () => this.skipDialogue());
@@ -708,11 +630,6 @@ export class GameUI {
     return false;
   }
 
-  toggleLab(open) {
-    this.elLabDrawer.classList.toggle('open', open);
-    this.elBtnLab.classList.toggle('active', open);
-  }
-
   // =========================================================================
   // START-UP (the screen itself lives in index.html, because it has to work without any module)
   // =========================================================================
@@ -738,7 +655,6 @@ export class GameUI {
     this.elHud.classList.remove('cutscene-mode');
     this.closePanel(this.elRecruitModal);
     this.closePanel(this.elResultModal);
-    this.toggleLab(false);
     this.hideForecast();
     this.hidePhaseBanner();
     this.hideCutIn();
@@ -904,6 +820,9 @@ export class GameUI {
       sfx.select();
       this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
       this.renderCampParty();
+    } else if (control.id === 'btn-party-rest') {
+      this.worldUI.restAtCurrentCity();
+      this.renderCampParty();
     } else if (control.id === 'btn-auto-equip') {
       const names = camp.autoEquipBest(heroId);
       if (names.length === 0) {
@@ -1009,12 +928,16 @@ export class GameUI {
         </div>`;
     }
     const hasUpgrade = camp.inventory.some((itemId) => this.isUpgradeFor(heroId, itemId));
+    const vitals = camp.getHeroVitals(heroId);
+    const fatigued = vitals.hp < vitals.maxHp || vitals.mp < vitals.maxMp;
     return `
       <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
         <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
         <span class="roster-info">
           <span class="roster-name">${esc(def.name)}</span>
-          <span class="roster-sub">${esc(def.role)} · Lv.${progress.level}</span>
+          <span class="roster-sub">${esc(def.role)} · Lv.${progress.level}${
+            fatigued ? ` · <em class="roster-vitals">HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}</em>` : ''
+          }</span>
         </span>
         <span class="roster-side">
           ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
@@ -1030,12 +953,14 @@ export class GameUI {
     const { bonus, triadBonus, total } = camp.getHeroComputedStats(heroId);
     const triadChips = formatStatChips(triadBonus);
     const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
-    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : 'Basic');
+    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : `+${BASIC_HIT_MP} MP`);
     const typePills = [
       ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
       ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
-      '<span class="type-pill type-acc">💍 Any Accessory</span>',
+      `<span class="type-pill type-acc">${renderItemSvg('ring', 'item-svg-inline')} Any Accessory</span>`,
     ];
+    const vitals = camp.getHeroVitals(heroId);
+    const rest = camp.needsRest() ? camp.getRestInfo() : null;
     return `
       <div class="dossier-hero-head">
         <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
@@ -1047,6 +972,16 @@ export class GameUI {
             <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
             <span class="exp-label">${isMaxLevel(progress) ? 'Highest level' : `${progress.exp} / 100 EXP`}</span>
           </div>
+          ${
+            rest
+              ? `<div class="dossier-vitals-row">
+                   <span>Current: <b>HP ${vitals.hp}/${vitals.maxHp}</b> · <b>MP ${vitals.mp}/${vitals.maxMp}</b></span>
+                   <button class="btn-mini" id="btn-party-rest" ${rest.canAfford ? '' : 'disabled'}>
+                     ⛺ Rest at ${esc(rest.name)} (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
+                   </button>
+                 </div>`
+              : ''
+          }
         </div>
       </div>
       <div class="panel-heading">Combat Attributes <span class="muted">(point at gear to compare)</span></div>
@@ -1096,22 +1031,31 @@ export class GameUI {
   formatEquipment(heroId, { rows, counts, others }) {
     const camp = this.game.campaign;
     const { equip } = camp.heroes[heroId];
-    const slots = Object.entries(GEAR_SLOTS).map(([slot, { icon, label }]) => {
+    const slots = Object.entries(GEAR_SLOTS).map(([slot, { label }]) => {
       const item = ITEMS[equip[slot]];
       const level = item ? camp.getItemUpgradeLevel(item.id) : 0;
       const name = item ? `${esc(item.name)}${formatUpgradeLevel(level)}` : `<i>No ${label.toLowerCase()} yet</i>`;
+      const emblem = item
+        ? renderItemBadge(item, 'md')
+        : `<span class="item-icon-box size-md empty">${renderItemSvg(slot)}</span>`;
       return `
         <div class="equip-slot ${item ? `rarity-${item.rarity}` : ''} ${this.gearSlot === slot ? 'slot-focused' : ''}"
           data-slot-filter="${slot}" title="${label}">
-          <div class="es-name">
-            <span>${icon} ${name}</span>
-            ${item ? formatTypePill(item) : ''}
-            ${item && slot !== 'weapon' ? `<button class="btn-mini" data-unequip="${slot}">Unequip</button>` : ''}
+          ${emblem}
+          <div class="es-body">
+            <div class="es-name">
+              <span>${name}</span>
+              ${item ? formatTypePill(item) : ''}
+              ${item && slot !== 'weapon' ? `<button class="btn-mini" data-unequip="${slot}">Unequip</button>` : ''}
+            </div>
+            ${item ? `<div class="es-stats">${formatStatChips(getUpgradedItemStats(item.id, level))}</div>` : ''}
           </div>
-          ${item ? `<div class="es-stats">${formatStatChips(getUpgradedItemStats(item.id, level))}</div>` : ''}
         </div>`;
     });
-    const filters = [['all', 'All'], ...Object.entries(GEAR_SLOTS).map(([slot, { icon }]) => [slot, icon])];
+    const filters = [
+      ['all', 'All'],
+      ...Object.entries(GEAR_SLOTS).map(([slot]) => [slot, renderItemSvg(slot, 'item-svg-inline')]),
+    ];
     const list = rows.map((row, i) => this.formatGearRow(row, i));
     const firstWorn = rows.findIndex((row) => row.wearerId);
     if (firstWorn >= 0) list.splice(firstWorn, 0, '<div class="inv-divider">Worn by the others</div>');
@@ -1162,7 +1106,8 @@ export class GameUI {
     return `
       <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}"
         title="${esc(item.desc)}">
-        <div>
+        ${renderItemBadge(item, 'sm')}
+        <div class="inv-main">
           <div class="inv-title">
             ${isUpgrade ? '<span class="inv-better" title="Upgrade">▲</span>' : ''}
             <span>${esc(item.name)}${level}${amount}</span>
@@ -1571,10 +1516,13 @@ export class GameUI {
           title="${lacksMp ? `Needs ${skill.mpCost} MP` : esc(skill.desc)}">
           <kbd>${i + 2}</kbd>
           <span>${esc(skill.name)}</span>
-          <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'free'}">${skill.mpCost} MP</span>
+          <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'gain'}">${
+            skill.mpCost ? `${skill.mpCost} MP` : `+${BASIC_HIT_MP} MP`
+          }</span>
         </button>`;
     };
     const canUndo = moveSnapshot && !u.acted && !busy;
+    const focusMp = u.acted ? 0 : u.moved ? FOCUS_MOVE_MP : FOCUS_STAND_MP;
     const focused = [...this.elActionRow.children].indexOf(document.activeElement);
     setHtml(
       this.elActionRow,
@@ -1588,9 +1536,15 @@ export class GameUI {
         title="Take back the move (Z or right-click)">
         <kbd>Z</kbd><span>Undo</span>
       </button>
-      <button class="cmd-btn" data-cmd-wait="1" ${busy ? 'disabled' : ''}
-        title="End the turn; whoever holds back acts sooner next time">
-        <kbd>Space</kbd><span>Wait</span>
+      <button class="cmd-btn ${focusMp ? 'cmd-focus' : ''}" data-cmd-wait="1" ${busy ? 'disabled' : ''}
+        title="${
+          focusMp
+            ? `Hold your action to Focus: restores +${focusMp} MP and speeds up your next turn`
+            : 'End the turn'
+        }">
+        <kbd>Space</kbd><span>${focusMp ? 'Focus' : 'Wait'}</span>${
+          focusMp ? `<span class="cmd-mp gain">+${focusMp} MP</span>` : ''
+        }
       </button>`
     );
     // A command changes the row, and whoever steers with the keyboard should not lose the place in it.
@@ -1833,11 +1787,14 @@ export class GameUI {
     const [best] = campaign.getItemUpgradeAdvice(itemId).upgradedFor;
     return `
       <div class="res-loot-item rarity-${item.rarity}">
-        <div class="rli-name">
-          ${esc(item.name)}${formatUpgradeLevel(level)}
-          ${best ? `<span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+        ${renderItemBadge(item, 'sm')}
+        <div class="rli-body">
+          <div class="rli-name">
+            ${esc(item.name)}${formatUpgradeLevel(level)}
+            ${best ? `<span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+          </div>
+          <div class="rli-stats">${formatStatChips(getUpgradedItemStats(itemId, level))}</div>
         </div>
-        <div class="rli-stats">${formatStatChips(getUpgradedItemStats(itemId, level))}</div>
       </div>`;
   }
 

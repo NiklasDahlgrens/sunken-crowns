@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sunken Crowns — HD-2D Tactical RPG PoC</title>
+  <title>Sunken Crowns — Illustrated Tactical RPG</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141c2e'/%3E%3Cpath d='M6 22 4.5 10l6.5 5L16 7l5 8 6.5-5L26 22Z' fill='%23dfb35a' stroke='%23ffe294' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
@@ -21,7 +21,7 @@
     }
   </script>
 </head>
-<body>
+<body class="theme-uo">
   <!-- Line icons for the round buttons; they take the color of the button. -->
   <svg id="icons" aria-hidden="true">
     <symbol id="icon-music" viewBox="0 0 24 24">
@@ -264,11 +264,9 @@
     <!-- Top-Center: CT Speed Turn Timeline -->
     <div id="turn-strip" aria-label="Turn Order Timeline"></div>
 
-    <!-- Top-Right: Art Style, Restart, Settings & Boss HP -->
+    <!-- Top-Right: Restart, Fullscreen, Settings & Boss HP -->
     <div class="hud-top-right">
       <div class="hud-options">
-        <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style"></button>
-        <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
         <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
         <button class="icon-btn" data-fs-toggle>
           <svg><use href="#icon-fullscreen" /></svg>
@@ -279,39 +277,6 @@
       </div>
       <div id="boss-bars"></div>
     </div>
-
-    <!-- Collapsible Art Style Lab Drawer -->
-    <aside id="lab-drawer" aria-label="Art Style Lab">
-      <div>
-        <div class="lab-section-title">Art Direction</div>
-        <div class="lab-btn-row">
-          <button class="lab-btn active" data-art="hybrid">Hybrid</button>
-          <button class="lab-btn" data-art="uo">Overlord</button>
-          <button class="lab-btn" data-art="pixel">Classic</button>
-        </div>
-      </div>
-      <div>
-        <div class="lab-section-title">Lighting Mood</div>
-        <div id="lab-lights" class="lab-btn-row four"></div>
-      </div>
-      <div>
-        <div class="lab-section-title">Sprite Scale</div>
-        <div class="lab-btn-row">
-          <button class="lab-btn" data-scale="0.88">Compact</button>
-          <button class="lab-btn active" data-scale="1.0">Standard</button>
-          <button class="lab-btn" data-scale="1.12">Heroic</button>
-        </div>
-      </div>
-      <div>
-        <div class="lab-section-title">Diorama Effects</div>
-        <div class="lab-checks">
-          <label><input type="checkbox" id="chk-ink" checked /> Ink Outlines</label>
-          <label><input type="checkbox" id="chk-tiltshift" checked /> Tilt-Shift</label>
-          <label><input type="checkbox" id="chk-atmo" checked /> Sky &amp; Clouds</label>
-          <label><input type="checkbox" id="chk-gridglow" checked /> Bright Grid</label>
-        </div>
-      </div>
-    </aside>
 
     <!-- Bottom-Left: Hovered Terrain Badge & Active/Inspected Unit Card -->
     <div class="hud-bottom-left">

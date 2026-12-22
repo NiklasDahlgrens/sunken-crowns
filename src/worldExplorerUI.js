@@ -20,6 +20,7 @@ import {
   getTournamentRound,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
+import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
@@ -88,7 +89,11 @@ function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [],
   if (gold) chips.push(`<span class="gold-pill">🪙 ${gold} G</span>`);
   if (shards) chips.push(`<span class="loot-pill rarity-rare">💎 ${plural(shards, 'Shard')}</span>`);
   if (rep) chips.push(`<span class="loot-pill">★ ${rep} Rep</span>`);
-  for (const id of items) chips.push(`<span class="loot-pill rarity-${ITEMS[id].rarity}">🎁 ${esc(ITEMS[id].name)}</span>`);
+  for (const id of items) {
+    chips.push(
+      `<span class="loot-pill rarity-${ITEMS[id].rarity}">${renderItemSvg(ITEMS[id], 'item-svg-inline')} ${esc(ITEMS[id].name)}</span>`
+    );
+  }
   if (card) chips.push(`<span class="loot-pill rarity-epic">🃏 ${esc(TRIAD_CARDS[card].name)}</span>`);
   if (unlockCardMod) chips.push('<span class="loot-pill rarity-epic">✦ Card-Mod Forge unlocked</span>');
   if (heroBlessing) {
@@ -159,6 +164,7 @@ const CLICKS = {
   'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
+  'btn-rest-city': (ui) => ui.restAtCurrentCity(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
   'btn-event-map': (ui) => ui.openMap(ui.game.campaign.getActiveWorldEvent().cityId),
@@ -381,6 +387,17 @@ export class WorldExplorerUI {
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'Every Secret Found' : plural(total - done, 'Hidden Secret');
     const news = esc(`${evt.title}: ${evt.desc}`);
+    const rest = camp.getRestInfo(city.id);
+    const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
+    const restBtn = rest.needed
+      ? `<button class="hud-pill-btn rest-pill needs-rest" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}
+           title="Restore full HP & MP for your entire company at ${esc(rest.name)}">
+           ⛺ Rest · ${restPrice}
+         </button>`
+      : `<button class="hud-pill-btn rest-pill" id="btn-rest-city" disabled
+           title="${esc(rest.name)} — Company is at full HP & MP">
+           ⛺ Rested
+         </button>`;
     return `
       <div class="city-title-pill">
         <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
@@ -392,6 +409,7 @@ export class WorldExplorerUI {
             ? `<div class="event-pill active-here" title="${news}">✦ EVENT HERE<span>: ${esc(evt.desc)}</span></div>`
             : `<button class="event-pill" id="btn-event-map" title="${news}">✦ Event<span>: ${esc(evt.title)}</span> ▸</button>`
         }
+        ${restBtn}
         <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
       </div>
     `;
@@ -400,6 +418,20 @@ export class WorldExplorerUI {
   enterCity() {
     sfx.select();
     this.mode = 'city';
+    this.render();
+  }
+
+  restAtCurrentCity() {
+    const camp = this.game.campaign;
+    const res = camp.restAtCity(camp.world.currentCityId);
+    if (!res.ok) {
+      sfx.error();
+      this.ui.showToast(res.reason);
+      return;
+    }
+    sfx.heal();
+    const fee = res.cost > 0 ? ` (−${res.cost} G)` : ' (Free)';
+    this.ui.showToast(`⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`);
     this.render();
   }
 
@@ -952,7 +984,7 @@ export class WorldExplorerUI {
     const item = ITEMS[id];
     const isOpen = camp.world.reputation >= minRep;
     const buyState = isOpen && camp.gold >= item.price ? '' : 'disabled';
-    const { icon, label } = getItemTypeMeta(item);
+    const { label } = getItemTypeMeta(item);
     const typeClass = { armor: `type-armor-${item.itemType}`, weapon: 'type-weapon' }[item.slot] || 'type-acc';
     const { allEligible, upgradedFor } = camp.getItemUpgradeAdvice(id);
     const users =
@@ -965,10 +997,11 @@ export class WorldExplorerUI {
     const [best] = isOpen ? upgradedFor : [];
     return `
       <div class="shop-row-card rarity-${item.rarity} ${isOpen ? '' : 'locked-row'}">
+        ${renderItemBadge(item, 'md')}
         <div class="sr-main">
           <div class="sr-title">
             <span>${esc(item.name)}</span>
-            <span class="type-pill ${typeClass}">${icon} ${esc(label)}</span>
+            <span class="type-pill ${typeClass}">${renderItemSvg(item, 'item-svg-inline')} ${esc(label)}</span>
             ${best ? `<span class="upgrade-tag">▲ Upgrade for ${esc(best.name)}</span>` : ''}
           </div>
           <div class="sr-desc">${desc}</div>
@@ -998,7 +1031,8 @@ export class WorldExplorerUI {
       const isMax = level >= MAX_UPGRADE_LEVEL;
       const canPay = camp.gold >= gold && camp.world.shards >= shards;
       return `
-        <div class="shop-row-card">
+        <div class="shop-row-card rarity-${ITEMS[id].rarity}">
+          ${renderItemBadge(ITEMS[id], 'md')}
           <div class="sr-main">
             <div class="sr-title">
               ${esc(ITEMS[id].name)} ${level > 0 ? `<span class="badge badge-open">+${level}</span>` : ''}
@@ -1306,7 +1340,20 @@ export class WorldExplorerUI {
         : gap > -2
         ? ['even', 'A fair fight. Good gear and high ground will help.']
         : ['hard', 'This will be hard. Train or upgrade your gear first.'];
-    return `<p class="readiness ${mood}">${text}</p>`;
+    const tired = party.some((id) => {
+      const { hp, maxHp, mp, maxMp } = camp.getHeroVitals(id);
+      return hp < maxHp || mp < maxMp;
+    });
+    const rest = tired ? camp.getRestInfo() : null;
+    const restHint = rest
+      ? `<div class="readiness even" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;">
+           <span>⛺ Some heroes are low on HP or MP from prior combat.</span>
+           <button class="btn-mini" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}>
+             Rest at ${esc(rest.name)} (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
+           </button>
+         </div>`
+      : '';
+    return `<p class="readiness ${mood}">${text}</p>${restHint}`;
   }
 
   toggleHero(heroId) {

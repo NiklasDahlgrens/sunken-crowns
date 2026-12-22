@@ -16,7 +16,7 @@ import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
-import { loadAllSpriteBanks } from './sprites.js';
+import { loadOverlordSprites } from './sprites.js';
 import { Stage } from './stage.js';
 import { CampaignState } from './state.js';
 import { createTextures } from './textures.js';
@@ -115,18 +115,13 @@ export class SunkenCrownsGame {
     this.unitsGroup = new THREE.Group();
     scene.add(this.unitsGroup);
 
-    this.spriteBanks = null; // art mode -> sprite bank
     this.spriteBank = null;
     this.world = null;
 
     this.styleConfig = {
-      artMode: 'hybrid',
-      lighting: 'day',
+      lighting: 'storybook',
       spriteScale: 1.0,
       gridOpacity: 0.9,
-      tiltShift: true,
-      atmosphere: true,
-      inkOutlines: true,
     };
 
     // Battle state
@@ -177,10 +172,9 @@ export class SunkenCrownsGame {
   }
 
   async initAsync() {
-    this.spriteBanks = await loadAllSpriteBanks((ratio) => this.ui.setBootProgress(ratio * 0.9));
-    this.spriteBank = this.spriteBanks[this.styleConfig.artMode];
+    this.spriteBank = await loadOverlordSprites((ratio) => this.ui.setBootProgress(ratio * 0.9));
+    this.applyOverlordStyle();
     this.loadMap(CHAPTERS[0].map); // the title screen floats over the first battlefield
-    this.applyArtMode(this.styleConfig.artMode, true);
     const params = new URLSearchParams(window.location.search);
     if (!this.openPreview(params.get('preview'), params)) {
       this.ui.showTitle();
@@ -225,11 +219,10 @@ export class SunkenCrownsGame {
         ...this.world.getNonTerrainGroups(),
       ]);
     }
-    const { artMode, atmosphere } = this.styleConfig;
-    this.world.foliageGroup.visible = artMode === 'uo';
-    this.world.cloudGroup.visible = atmosphere;
-    this.world.sunbeams.visible = atmosphere;
-    this.world.dustGroup.visible = atmosphere;
+    this.world.foliageGroup.visible = true;
+    this.world.cloudGroup.visible = true;
+    this.world.sunbeams.visible = true;
+    this.world.dustGroup.visible = true;
     this.applyLighting(this.getDefaultLighting());
     this.stage.rig.frame(this.world);
     this.stage.rig.reset();
@@ -371,7 +364,8 @@ export class SunkenCrownsGame {
       .filter(({ id }) => this.campaign.unlockedHeroes.includes(id))
       .map(({ id, gx, gz }) => {
         const { total: stats } = this.campaign.getHeroComputedStats(id);
-        return rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz });
+        const { hp, mp } = this.campaign.getHeroVitals(id);
+        return rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz, hp, mp });
       });
     const enemies = def.enemies.map((spawn, i) => rules.createEnemyUnit(spawn, i, veteran ? VETERAN_LEVELS : 0));
     this.units = [...heroes, ...enemies];
@@ -490,6 +484,7 @@ export class SunkenCrownsGame {
 
   async finishVictory() {
     const { def, kind, veteran } = this.encounter;
+    this.campaign.recordBattleVitals(this.units.filter((u) => u.heroId));
     const rewardInfo =
       kind === 'contract'
         ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
@@ -509,6 +504,7 @@ export class SunkenCrownsGame {
   }
 
   async finishDefeat() {
+    this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
     sfx.defeat();
     await this.timeline.wait(FALL_PAUSE);
     this.ui.showDefeatModal(this.activeChapter);
@@ -567,7 +563,11 @@ export class SunkenCrownsGame {
     const u = this.getCommandableUnit();
     if (!u) return;
     sfx.select();
-    rules.applyWaitBonus(u);
+    const { mpGain } = rules.applyWaitBonus(u);
+    if (mpGain > 0) {
+      this.effects.mend(u.view);
+      this.effects.say(u.view, `+${mpGain} MP`, { tag: '✦ FOCUS', kind: 'buff', color: '#78d8ff' });
+    }
     this.moveSnapshot = null;
     this.overlays.clear();
     this.ui.hideForecast();
@@ -584,12 +584,11 @@ export class SunkenCrownsGame {
 
   paintRanges(u) {
     const opacity = this.styleConfig.gridOpacity;
-    const painted = this.styleConfig.artMode === 'uo';
     const tex = {
-      move: painted ? this.textures.uoMoveTile : this.textures.moveTile,
-      attack: painted ? this.textures.uoAttackTile : this.textures.attackTile,
-      splash: painted ? this.textures.uoAoeTile : this.textures.aoeTile,
-      heal: painted ? this.textures.uoHealTile : this.textures.healTile,
+      move: this.textures.uoMoveTile,
+      attack: this.textures.uoAttackTile,
+      splash: this.textures.uoAoeTile,
+      heal: this.textures.uoHealTile,
     };
     const addKeys = (keys, texture, lift) => {
       for (const key of keys) {
@@ -812,6 +811,13 @@ export class SunkenCrownsGame {
         return this.playDamage(event, cast);
       case 'heal':
         return this.playHeal(event);
+      case 'mp':
+        effects.say(view, `+${event.amount} MP`, {
+          tag: event.source === 'shrine' ? 'SHRINE' : 'MOMENTUM',
+          kind: 'buff',
+          color: '#78d8ff',
+        });
+        break;
       case 'buff':
         sfx.guard();
         effects.guard(view);
@@ -861,8 +867,8 @@ export class SunkenCrownsGame {
   /** A heal may also ward, cleanse or restore MP, and an amount of 0 means that it only did that. */
   playHeal({ unit, amount, hp, source, buff, mp, cleansed }) {
     const { effects } = this;
-    const extra = mp ? `LANTERN +${mp} MP` : cleansed ? 'CLEANSED' : buff ? 'AEGIS WARD' : 'SANCTUARY';
-    const tag = { shrine: 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED' }[source] || extra;
+    const extra = mp ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP` : cleansed ? 'CLEANSED' : buff ? 'AEGIS WARD' : 'SANCTUARY';
+    const tag = { shrine: mp ? `SHRINE +${mp} MP` : 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED' }[source] || extra;
     this.showHp(unit, hp);
     effects.mend(unit.view);
     if (source !== 'skill') sfx.heal(); // a healing skill has already sounded
@@ -1086,16 +1092,9 @@ export class SunkenCrownsGame {
         // Whoever taps through the story does not mean to skip the first turn with the last tap.
         if (performance.now() - this.storyEndedAt > STORY_GRACE) this.endActiveUnitTurn();
         break;
-      case 'escape': {
-        const lab = document.getElementById('lab-drawer');
-        if (lab?.classList.contains('open')) {
-          lab.classList.remove('open');
-          document.getElementById('btn-lab-toggle')?.classList.remove('active');
-        } else {
-          this.stepBack();
-        }
+      case 'escape':
+        this.stepBack();
         break;
-      }
       default:
     }
   }
@@ -1124,53 +1123,24 @@ export class SunkenCrownsGame {
   }
 
   getDefaultLighting() {
-    if (this.styleConfig.artMode === 'uo') return 'storybook';
-    return this.world.mapDef.defaultLighting || 'day';
+    const mood = this.world.mapDef.defaultLighting || 'day';
+    return mood === 'day' ? 'storybook' : mood;
+  }
+
+  applyOverlordStyle() {
+    document.body.classList.add('theme-uo');
+    this.inkPass.canvasGrain = 0.03;
+    this.inkPass.vignetteStrength = 0.25;
+    this.inkPass.painterlyGrade = 1.0;
+    this.inkPass.tiltShift = 0.45;
+    this.inkPass.inkStrength = 0.65;
   }
 
   applyLighting(presetKey) {
-    if (!LIGHTING_PRESETS[presetKey]) presetKey = 'day';
+    if (!LIGHTING_PRESETS[presetKey]) presetKey = 'storybook';
     this.styleConfig.lighting = presetKey;
     this.stage.applyLighting(presetKey);
     this.units.forEach((u) => u.view.setTint(LIGHTING_PRESETS[presetKey].spriteTint));
-    document.querySelectorAll('[data-light]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.light === presetKey);
-    });
-  }
-
-  applyArtMode(modeKey, silent = false) {
-    this.styleConfig.artMode = modeKey;
-    const isHybrid = modeKey === 'hybrid';
-    const isUO = modeKey === 'uo';
-    this.spriteBank = this.spriteBanks[modeKey];
-
-    document.body.classList.toggle('theme-uo', isHybrid || isUO);
-    this.world.foliageGroup.visible = isUO;
-    this.inkPass.canvasGrain = isUO ? 0.03 : 0.0;
-    this.inkPass.vignetteStrength = isUO ? 0.26 : isHybrid ? 0.08 : 0.0;
-    this.inkPass.painterlyGrade = isUO ? 1.0 : isHybrid ? 0.16 : 0.0;
-    this.inkPass.tiltShift = this.styleConfig.tiltShift ? (isUO ? 0.45 : 1.0) : 0.0;
-    this.inkPass.inkStrength = this.styleConfig.inkOutlines ? (isUO ? 0.65 : 0.72) : 0.0;
-
-    this.applyLighting(this.getDefaultLighting());
-    this.units.forEach((u) => u.view.setSprites(this.spriteBank));
-
-    const quickBtn = document.getElementById('btn-style-quick');
-    if (quickBtn) {
-      quickBtn.textContent = isHybrid ? '⚜ Hybrid HD-2D' : isUO ? '⚔ Overlord' : '✦ Classic HD-2D';
-    }
-    document.querySelectorAll('[data-art]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.art === modeKey);
-    });
-
-    this.renderOverlays();
-    this.ui.updateBattleHUD();
-    if (!silent) sfx.select();
-  }
-
-  applySpriteScale(scale) {
-    this.styleConfig.spriteScale = scale;
-    this.units.forEach((u) => u.view.setScale(scale));
   }
 
   // =========================================================================

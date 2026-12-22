@@ -828,6 +828,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--accent, #ffe48a);
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
 }
 

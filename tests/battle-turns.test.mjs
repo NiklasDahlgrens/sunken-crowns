@@ -79,35 +79,37 @@ describe('turn order', () => {
     }
   });
 
-  test('waiting saves 24 CT, 12 after a move, up to 40 and only without acting', () => {
+  test('waiting focuses: saves CT and restores 8 MP standing, 4 MP after moving', () => {
     const wait = (fields) => {
-      const unit = createFighter(fields);
+      const unit = createFighter({ mp: 10, ...fields });
       applyWaitBonus(unit);
-      return unit.ct;
+      return [unit.ct, unit.mp];
     };
-    assert.equal(wait({ ct: 3 }), 27);
-    assert.equal(wait({ ct: 3, moved: true }), 15);
-    assert.equal(wait({ ct: 30 }), 40);
-    assert.equal(wait({ ct: 3, acted: true }), 3);
-    assert.equal(wait({ ct: 70 }), 70, 'waiting never costs CT');
+    assert.deepEqual(wait({ ct: 3 }), [27, 18]);
+    assert.deepEqual(wait({ ct: 3, moved: true }), [15, 14]);
+    assert.deepEqual(wait({ ct: 30 }), [40, 18]);
+    assert.deepEqual(wait({ ct: 3, acted: true }), [3, 10]);
+    assert.deepEqual(wait({ ct: 70 }), [70, 18], 'waiting never costs CT');
   });
 });
 
 describe('start of a turn', () => {
-  test('clears the last turn and restores 6 MP, never above the maximum', () => {
+  test('clears the last turn and restores 2 MP, never above the maximum', () => {
     const unit = createFighter({ mp: 10, moved: true, acted: true, tilesMovedThisTurn: 3 });
     assert.deepEqual(startTurn(field, unit), []);
-    assert.deepEqual([unit.mp, unit.moved, unit.acted, unit.tilesMovedThisTurn], [16, false, false, 0]);
-    unit.mp = 38;
+    assert.deepEqual([unit.mp, unit.moved, unit.acted, unit.tilesMovedThisTurn], [12, false, false, 0]);
+    unit.mp = 39;
     startTurn(field, unit);
     assert.equal(unit.mp, 40);
   });
 
-  test('a shrine heals 8 HP, up to the maximum and silently when nothing is missing', () => {
+  test('a shrine heals 8 HP and restores 4 MP, silently when both are full', () => {
     const shrine = createGrid(sketchMap('1*'));
-    const unit = createFighter({ hp: 87 });
-    assert.deepEqual(startTurn(shrine, unit), [{ type: 'heal', unit, amount: 8, hp: 95, source: 'shrine' }]);
-    assert.deepEqual(startTurn(shrine, unit).map((e) => e.amount), [5]);
+    const unit = createFighter({ hp: 87, mp: 30 });
+    assert.deepEqual(startTurn(shrine, unit), [{ type: 'heal', unit, amount: 8, hp: 95, source: 'shrine', mp: 4 }]);
+    assert.equal(unit.mp, 36);
+    assert.deepEqual(startTurn(shrine, unit).map((e) => [e.type, e.amount, e.mp]), [['heal', 5, 2]]);
+    assert.equal(unit.mp, 40);
     assert.deepEqual(startTurn(shrine, unit), []);
   });
 

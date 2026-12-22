@@ -13,7 +13,7 @@ export const SKILLS = {
     target: 'enemy',
     aoe: false,
     vfx: 'slash',
-    desc: 'Standard close-quarters weapon strike.',
+    desc: 'Standard close-quarters weapon strike. Restores +4 MP on hit.',
   },
   basic_lance: {
     id: 'basic_lance',
@@ -26,7 +26,7 @@ export const SKILLS = {
     target: 'enemy',
     aoe: false,
     vfx: 'slash',
-    desc: 'Long-reach polearm thrust striking up to 2 tiles away.',
+    desc: 'Long-reach polearm thrust striking up to 2 tiles away. Restores +4 MP on hit.',
   },
   basic_staff: {
     id: 'basic_staff',
@@ -39,7 +39,7 @@ export const SKILLS = {
     target: 'enemy',
     aoe: false,
     vfx: 'bolt',
-    desc: 'Quick zero-cost pulse of staff energy.',
+    desc: 'Quick zero-cost pulse of staff energy. Restores +4 MP on hit.',
   },
   basic_bow: {
     id: 'basic_bow',
@@ -59,7 +59,7 @@ export const SKILLS = {
   haribon_dive: {
     id: 'haribon_dive',
     name: 'Haribon Dive',
-    mpCost: 8,
+    mpCost: 12,
     minRange: 2,
     maxRange: 5,
     power: 1.15,
@@ -76,7 +76,7 @@ export const SKILLS = {
   gale_kampilan: {
     id: 'gale_kampilan',
     name: 'Gale Kampilan',
-    mpCost: 10,
+    mpCost: 16,
     minRange: 1,
     maxRange: 1,
     power: 1.38,
@@ -95,7 +95,7 @@ export const SKILLS = {
   trigger_draw: {
     id: 'trigger_draw',
     name: 'Trigger-Draw',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 1,
     maxRange: 2,
     power: 1.32,
@@ -111,7 +111,7 @@ export const SKILLS = {
   concussion_shot: {
     id: 'concussion_shot',
     name: 'Breaker Shot',
-    mpCost: 12,
+    mpCost: 16,
     minRange: 1,
     maxRange: 3,
     power: 1.05,
@@ -129,7 +129,7 @@ export const SKILLS = {
   oath_cleave: {
     id: 'oath_cleave',
     name: 'Oath Cleave',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 1,
     maxRange: 1,
     power: 1.3,
@@ -145,7 +145,7 @@ export const SKILLS = {
   rose_aegis: {
     id: 'rose_aegis',
     name: 'Rose Aegis',
-    mpCost: 12,
+    mpCost: 16,
     minRange: 0,
     maxRange: 2,
     power: 0.7,
@@ -163,7 +163,7 @@ export const SKILLS = {
   sky_jump: {
     id: 'sky_jump',
     name: 'Sky-Jump',
-    mpCost: 12,
+    mpCost: 16,
     minRange: 1,
     maxRange: 3,
     power: 1.42,
@@ -180,7 +180,7 @@ export const SKILLS = {
   dragon_sweep: {
     id: 'dragon_sweep',
     name: 'Wyvern Pierce',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 1,
     maxRange: 2,
     power: 1.18,
@@ -198,7 +198,7 @@ export const SKILLS = {
   crimson_flare: {
     id: 'crimson_flare',
     name: 'Crimson Flare',
-    mpCost: 14,
+    mpCost: 20,
     minRange: 1,
     maxRange: 3,
     power: 1.35,
@@ -215,7 +215,7 @@ export const SKILLS = {
   frost_bind: {
     id: 'frost_bind',
     name: 'Ashen Frost',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 1,
     maxRange: 4,
     power: 1.18,
@@ -234,7 +234,7 @@ export const SKILLS = {
   sanctuary_cure: {
     id: 'sanctuary_cure',
     name: 'Sanctuary Cure',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 0,
     maxRange: 3,
     power: 1.55,
@@ -250,7 +250,7 @@ export const SKILLS = {
   hallowed_ray: {
     id: 'hallowed_ray',
     name: 'Hallowed Ray',
-    mpCost: 12,
+    mpCost: 16,
     minRange: 1,
     maxRange: 3,
     power: 1.25,
@@ -268,7 +268,7 @@ export const SKILLS = {
   pilfer_strike: {
     id: 'pilfer_strike',
     name: 'Pilfer Strike',
-    mpCost: 8,
+    mpCost: 12,
     minRange: 1,
     maxRange: 1,
     power: 1.24,
@@ -285,7 +285,7 @@ export const SKILLS = {
   red_spiral: {
     id: 'red_spiral',
     name: 'Red Spiral',
-    mpCost: 14,
+    mpCost: 20,
     minRange: 1,
     maxRange: 2,
     power: 1.44,
@@ -304,7 +304,7 @@ export const SKILLS = {
   radiant_sunder: {
     id: 'radiant_sunder',
     name: 'Radiant Sunder',
-    mpCost: 12,
+    mpCost: 14,
     minRange: 1,
     maxRange: 2,
     power: 1.34,
@@ -320,7 +320,7 @@ export const SKILLS = {
   imperial_flare: {
     id: 'imperial_flare',
     name: 'Synod Ember',
-    mpCost: 10,
+    mpCost: 14,
     minRange: 1,
     maxRange: 3,
     power: 1.05,
@@ -705,7 +705,7 @@ export const HERO_DEFS = {
     passive: {
       id: 'lantern_grace',
       name: 'Lantern’s Grace',
-      desc: 'Healing any ally also restores +4 MP to them and grants a warm sanctuary surge.',
+      desc: 'Healing any ally also restores +6 MP to them and grants a warm sanctuary surge.',
     },
     baseStats: { maxHp: 68, maxMp: 38, atk: 10, mag: 20, def: 7, res: 15, spd: 11, mov: 3, jmp: 1, crit: 8 },
     growth: { maxHp: 6, maxMp: 4, atk: 1, mag: 2, def: 1, res: 2, spd: 0.5 },
@@ -778,7 +778,7 @@ export const ENEMY_ARCHETYPES = {
   imperial_captain: {
     name: 'Captain Varo',
     role: 'Bridge Commander',
-    spriteKey: 'soldier',
+    spriteKey: 'captain_varo',
     isBoss: true,
     stats: { maxHp: 96, maxMp: 24, atk: 24, mag: 10, def: 12, res: 8, spd: 11, mov: 3, jmp: 1, crit: 10 },
     basicSkill: 'basic_lance',

@@ -1,14 +1,11 @@
 import * as THREE from 'three';
 import { CAST, FIGURES, PAINTED_MOODS, PAINTED_PORTRAITS, SHEETS } from './data/spriteCast.js';
 
-// The illustrated cast. Every figure is cut out of its magenta sheet once; art modes, palette variants and
-// portraits derive from that cut the first time something asks for them. Only Tala's two files are loaded before
-// the title: the banks are complete from the start, and an entry whose picture is still on its way fills in later.
+// The illustrated cast in painterly Overlord style. Every figure is cut out of its magenta sheet once; smooth
+// painted sprites, palette variants and portraits derive from that cut the first time something asks for them.
+// Only Tala's two files are loaded before the title: the rest follows in the background, most needed first.
 
-const PAINTED_SIZE = 256; // Overlord mode: the smooth painting itself
-const CLASSIC_SIZE = 128; // Classic mode: figures of the pixel-art sheet
-const HYBRID_GRAIN = 68; // pixels per side of a painting turned into HD-2D pixels
-const CLASSIC_GRAIN = 54;
+const PAINTED_SIZE = 256; // Full-detail hand-painted Overlord sprites
 const PORTRAIT_SIZE = 160;
 
 // =========================================================================
@@ -213,7 +210,6 @@ class Figure {
   constructor(spec) {
     this.spec = spec;
     this.painting = null;
-    this.classic = null;
     this.bust = null;
     this.waiting = [];
   }
@@ -222,7 +218,6 @@ class Figure {
     const { spec } = this;
     const cut = cutFigure(sheet, spec);
     this.painting = fitFigure(cut, spec, PAINTED_SIZE, true);
-    if (spec.sheet === 'classic') this.classic = fitFigure(cut, spec, CLASSIC_SIZE, false);
     if (spec.head) {
       const [x, y, size] = spec.head;
       const source = { x: x - spec.x0, y, w: size, h: size };
@@ -259,37 +254,8 @@ function dyed({ canvas, x, y, step }, dyes) {
 }
 
 // =========================================================================
-// ART MODES
+// PAINTED SPRITE BANK (OVERLORD STYLE)
 // =========================================================================
-/** Turns a painting into chunky HD-2D pixels with a dark outline; `size` is the number of pixels per side. */
-function pixelize(painting, size) {
-  const canvas = createCanvas(size);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.imageSmoothingQuality = 'medium';
-  ctx.drawImage(painting, 0, 0, size, size);
-  const image = ctx.getImageData(0, 0, size, size);
-  const { data } = image;
-  const solid = new Uint8Array(size * size);
-  for (let i = 0, o = 0; i < solid.length; i++, o += 4) {
-    solid[i] = data[o + 3] < 130 ? 0 : 1;
-    data[o + 3] = solid[i] * 255;
-    const average = (data[o] + data[o + 1] + data[o + 2]) / 3;
-    for (let c = o; solid[i] && c < o + 3; c++) {
-      const vivid = Math.max(0, Math.min(255, average + (data[c] - average) * 1.1));
-      data[c] = Math.round(vivid / 14) * 14;
-    }
-  }
-  for (let y = 1; y < size - 1; y++) {
-    for (let x = 1; x < size - 1; x++) {
-      const i = y * size + x;
-      if (solid[i] || !(solid[i - 1] || solid[i + 1] || solid[i - size] || solid[i + size])) continue;
-      data.set([31, 22, 18, 255], i * 4);
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  return canvas;
-}
-
 function mirror(source) {
   const canvas = createCanvas(source.width);
   const ctx = canvas.getContext('2d');
@@ -360,19 +326,15 @@ function createEntry(figure, portrait, draw, smooth = false) {
   return entry;
 }
 
-/** Art mode -> sprite key -> entry. */
-function createBanks(figures, portraits) {
-  const banks = { hybrid: {}, uo: {}, pixel: {} };
-  for (const [key, { figure, classic, grain = HYBRID_GRAIN, dyes }] of Object.entries(CAST)) {
+/** Sprite key -> smooth painted Overlord entry. */
+function createBank(figures, portraits) {
+  const bank = {};
+  for (const [key, { figure, dyes }] of Object.entries(CAST)) {
     const painted = figures[figure];
     const paint = () => dyed(painted.painting, dyes);
-    banks.hybrid[key] = createEntry(painted, portraits[key], () => pixelize(paint(), grain));
-    banks.uo[key] = createEntry(painted, portraits[key], paint, true);
-    banks.pixel[key] = classic
-      ? createEntry(figures[classic], portraits[key], () => dyed(figures[classic].classic, dyes))
-      : createEntry(painted, portraits[key], () => pixelize(paint(), CLASSIC_GRAIN));
+    bank[key] = createEntry(painted, portraits[key], paint, true);
   }
-  return banks;
+  return bank;
 }
 
 // =========================================================================
@@ -525,32 +487,33 @@ async function workOff(jobs) {
 }
 
 /**
- * Loads the cast and returns art mode -> sprite key -> entry. Resolves when Tala is ready: the title shows her
- * portrait and the screen after it her figure. The rest follows in the background, most needed first.
+ * Loads the illustrated Overlord cast and returns sprite key -> entry. Resolves when Tala is ready: the title shows
+ * her portrait and the screen after it her figure. The rest follows in the background, most needed first.
  */
-export async function loadAllSpriteBanks(onProgress = () => {}) {
+export async function loadOverlordSprites(onProgress = () => {}) {
   const figures = {};
   for (const [name, spec] of Object.entries(FIGURES)) figures[name] = new Figure(spec);
   const portraits = createPortraits(figures);
-  const banks = createBanks(figures, portraits);
+  const bank = createBank(figures, portraits);
 
   const later = [
+    () => cutSheet('overlord', figures),
     () => cutSheet('hybrid', figures),
     () => cutSheet('partyB', figures),
     () => cutSheet('vaan', figures),
     () => cutSheet('classic', figures),
-    () => cutSheet('overlord', figures),
     () => hangPortraits('art_kaelen.jpg', portraits),
     () => hangPortraits('art_astrid_lucian.jpg', portraits),
     () => hangPortraits('art_corvus_elowen.jpg', portraits),
     () => hangPortraits('art_vaan.jpg', portraits),
     () => hangPortraits('art_alaric.jpg', portraits),
-    () => warmUp(banks.hybrid), // the mode the game starts in
+    () => hangPortraits('portrait_varo.jpg', portraits),
+    () => warmUp(bank),
   ];
   const hangTala = () => hangPortraits('art_tala.jpg', portraits);
   const talaHangs = hangTala().catch(() => later.push(hangTala)); // the game can start without it
   await cutSheet('partyA', figures, onProgress);
   await talaHangs;
   workOff(later);
-  return banks;
+  return bank;
 }

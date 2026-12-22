@@ -146,10 +146,10 @@ describe('passives', () => {
     }
   });
 
-  test('Lantern’s Grace: heals announce the 4 MP they restore', () => {
+  test('Lantern’s Grace: heals announce the 6 MP they restore', () => {
     const { units, a, t } = duel({ attacker: { passive: elowen.passive }, target: { team: 'player' } });
     assert.deepEqual(computeCombatOutcome(field, units, a, SKILLS.sanctuary_cure, t), {
-      isHeal: true, amount: 41, critChance: 0, tags: ['CLEANSE', '✦ LANTERN +4 MP'],
+      isHeal: true, amount: 41, critChance: 0, tags: ['CLEANSE', '✦ LANTERN +6 MP'],
     });
     assert.deepEqual(computeCombatOutcome(field, units, { ...a, passive: null }, SKILLS.rose_aegis, t), {
       isHeal: true, amount: 24, critChance: 0, tags: ['AEGIS -25% DMG'],

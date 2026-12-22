@@ -6,7 +6,7 @@ const SPRITES = [
   'tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric', 'soldier', 'enemy_archer', 'enemy_mage',
   'lion_knight', 'arcanist', 'ranger', 'sorceress', 'huntress', 'halberdier', 'hooded_sage', 'pikeman',
   'drowned_queen', 'sky_queen', 'drowned_guard', 'mist_arcanist', 'poacher', 'reaver', 'storm_halberdier',
-  'smuggler', 'first_falconer',
+  'smuggler', 'first_falconer', 'captain_varo',
 ];
 const EFFECTS = [
   'slash', 'arrow', 'bolt', 'hawk', 'wind_slash', 'gunblade', 'holy_slash', 'sanctuary', 'dragoon_jump', 'flare',
@@ -34,7 +34,7 @@ test('every skill has a cost, a range and an effect the game knows', () => {
     assertPlainText(skill.desc, id);
     assert.ok(['atk', 'mag'].includes(skill.scale), id);
     assert.ok(['enemy', 'ally'].includes(skill.target), id);
-    assert.ok(skill.mpCost === 0 || within(skill.mpCost, [8, 16]), `${id}: ${skill.mpCost} MP`);
+    assert.ok(skill.mpCost === 0 || within(skill.mpCost, [8, 20]), `${id}: ${skill.mpCost} MP`);
     assert.ok(within(skill.power, [0.6, 1.55]), `${id}: power ${skill.power}`);
     assert.ok(skill.minRange >= 0 && skill.minRange <= skill.maxRange && skill.maxRange <= 5, id);
     assert.ok(EFFECTS.includes(skill.vfx), `${id}: ${skill.vfx}`);
