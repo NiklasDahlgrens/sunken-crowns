@@ -332,6 +332,34 @@ export class BattleEffects {
     });
   }
 
+  /** Radiant sovereign burst when a hero ascends at Level 5 Class Promotion. */
+  promote(view) {
+    const ground = view.group.position;
+    this.column(ground, 0xffd24d, { width: 2.0, height: 5.8, seconds: 0.95, light: 1.8 });
+    this.ring(ground, 0xffef9e, { size: 3.8, seconds: 0.78 });
+    this.burst(view.getPoint(0.75), 0xffe478, { size: 3.1, seconds: 0.52, light: 1.6 });
+    this.rig.punch(0.055);
+    this.rig.shake(0.28);
+    this.particles.emit('star', above(ground, 0.2), {
+      colors: [0xffe478, 0xff9a3c, 0xffffff, 0x7ef2ff], count: 36, radius: 0.65, lift: [1.4, 3.2], speed: [0.2, 0.8],
+      delay: [0, 0.35], size: [0.12, 0.26], life: [0.7, 1.2], spin: [2, 6], grow: 0.35,
+    });
+  }
+
+  /** Golden Bond-A Chain Assist link strike from an adjacent bonded ally onto the target. */
+  chainAssist(allyView, targetView) {
+    const from = allyView.getPoint(0.65);
+    const to = targetView.getPoint(0.65);
+    allyView.headFor(targetView.group.position);
+    this.streak(from, to, 0xffd86b, { height: 0.44, seconds: 0.28, light: 1.9 });
+    this.burst(to, 0xffe478, { size: 2.4, seconds: 0.32, light: 1.5 });
+    this.slash(to, Math.PI * 0.35, { color: 0xffd86b, size: 2.8, seconds: 0.3, light: 1.7 });
+    this.ring(targetView.group.position, 0xffd86b, { size: 2.6, seconds: 0.4 });
+    this.timeline.hitStop(0.08);
+    this.rig.shake(0.36);
+    this.rig.punch(0.045);
+  }
+
   // -------------------------------------------------------------------------
   // Text
   // -------------------------------------------------------------------------

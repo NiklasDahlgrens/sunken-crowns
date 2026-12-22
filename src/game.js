@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, getContract } from './data/contracts.js';
-import { SKILLS } from './data/roster.js';
+import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -61,7 +61,21 @@ const PREVIEW_ROUTES = {
 };
 
 // The painted scene that opens a chapter the first time it is played.
-const CHAPTER_CUTSCENES = { 1: 'ch1_bridge', 2: 'ch2_watchtower', 3: 'ch3_citadel' };
+const CHAPTER_CUTSCENES = {
+  1: 'ch1_bridge',
+  2: 'ch2_watchtower',
+  3: 'ch3_citadel',
+  4: 'ch4_corsair',
+  6: 'ch6_mist_sanctum',
+};
+
+const ARENA_ROSTERS = [
+  ['crimson_lancer', 'imperial_archer', 'imperial_mage', 'crimson_lancer'],
+  ['storm_halberdier', 'imperial_archer', 'synod_acolyte', 'shadow_rogue', 'imperial_mage'],
+  ['imperial_captain', 'storm_halberdier', 'imperial_archer', 'synod_acolyte', 'imperial_mage'],
+  ['watchtower_warden', 'crimson_lancer', 'storm_halberdier', 'imperial_mage', 'synod_acolyte'],
+  ['prince_alaric', 'storm_halberdier', 'crimson_lancer', 'imperial_archer', 'synod_acolyte', 'imperial_mage'],
+];
 
 // Keys that slide the battle camera, as [right, back].
 const PAN_KEYS = {
@@ -299,6 +313,38 @@ export class SunkenCrownsGame {
     return true;
   }
 
+  /** Launches an escalating wave in the Endless Sky-Arena Gauntlet (unlocked after Chapter III). */
+  startArenaWave(wave = 1, { party = null } = {}) {
+    const safeWave = Math.max(1, Math.floor(wave));
+    const arenaMaps = [CHAPTERS[0], CHAPTERS[1], CHAPTERS[2], CHAPTERS[5]].filter(Boolean);
+    const template = arenaMaps[(safeWave - 1) % arenaMaps.length];
+    const pool = ARENA_ROSTERS[(safeWave - 1) % ARENA_ROSTERS.length];
+    const baseLevel = 4 + Math.floor(safeWave * 1.3);
+    const enemies = pool.map((archetype, i) => {
+      const slot = template.enemies[i % template.enemies.length];
+      return { archetype, gx: slot.gx, gz: slot.gz, level: baseLevel + (i === 0 && safeWave % 3 === 0 ? 1 : 0) };
+    });
+    const def = {
+      id: `arena_wave_${safeWave}`,
+      code: `SKY-ARENA · WAVE ${safeWave}`,
+      title: safeWave % 3 === 0 ? `Champion Wave ${safeWave}` : `Sky-Arena Trial — Wave ${safeWave}`,
+      subtitle: `Escalating Gauntlet · Enemy Lv. ${baseLevel}`,
+      objective: `Defeat all ${enemies.length} arena challengers to advance to Wave ${safeWave + 1}`,
+      map: template.map,
+      heroSpawns: template.heroSpawns,
+      maxParty: Math.min(5, template.heroSpawns.length),
+      enemies,
+      introDialogue: [],
+      victoryDialogue: [],
+    };
+    const chosen = party?.length
+      ? [...new Set(party)].filter((id) => this.campaign.unlockedHeroes.includes(id)).slice(0, def.maxParty)
+      : this.campaign.getDefaultBattleParty(def);
+    if (party?.length) this.campaign.setBattleParty(chosen);
+    this.startEncounter({ kind: 'arena', def, party: chosen, wave: safeWave }, { isAnnounced: false });
+    return true;
+  }
+
   restartEncounter() {
     if (this.encounter) this.startEncounter(this.encounter);
   }
@@ -387,9 +433,12 @@ export class SunkenCrownsGame {
       .map(({ id, gx, gz }) => {
         const { total: stats } = this.campaign.getHeroComputedStats(id);
         const { hp, mp } = this.campaign.getHeroVitals(id);
-        return rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz, hp, mp });
+        const bonds = this.campaign.getHeroBondsMap(id);
+        return rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz, hp, mp, bonds });
       });
-    const enemies = def.enemies.map((spawn, i) => rules.createEnemyUnit(spawn, i, veteran ? VETERAN_LEVELS : 0));
+    const difficulty = this.campaign.getDifficulty();
+    const extraLevels = (veteran ? VETERAN_LEVELS : 0) + (this.campaign.world.ngPlusCount || 0) * 2;
+    const enemies = def.enemies.map((spawn, i) => rules.createEnemyUnit(spawn, i, extraLevels, difficulty));
     this.units = [...heroes, ...enemies];
     this.units.forEach((unit) => this.createView(unit));
     preloadCutIns(this.units);
@@ -526,9 +575,11 @@ export class SunkenCrownsGame {
       reserveExp
     );
     const rewardInfo = {
-      ...(kind === 'contract'
-        ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
-        : this.campaign.completeChapter(def.id)),
+      ...(kind === 'arena'
+        ? { ...this.campaign.recordArenaWave(this.encounter.wave), arenaWave: this.encounter.wave }
+        : kind === 'contract'
+          ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
+          : this.campaign.completeChapter(def.id)),
       reserveUpdates,
     };
     sfx.victory();
@@ -541,10 +592,20 @@ export class SunkenCrownsGame {
 
     const session = this.battleSessionId;
     this.dialogueActive = true;
-    this.ui.playDialogue(def.victoryDialogue, () => {
+    const showFinalModal = () => {
       if (this.battleSessionId !== session) return;
       this.dialogueActive = false;
       this.ui.showVictoryModal(def, rewardInfo);
+    };
+    this.ui.playDialogue(def.victoryDialogue, () => {
+      if (this.battleSessionId !== session) return;
+      if (kind === 'chapter' && def.id === 3 && !this.campaign.world.seenCutscenes.includes('epilogue_lanterns')) {
+        this.campaign.world.seenCutscenes.push('epilogue_lanterns');
+        this.campaign.save();
+        this.ui.cutscene.playCutscene('epilogue_lanterns').then(showFinalModal);
+      } else {
+        showFinalModal();
+      }
     });
   }
 
@@ -887,6 +948,17 @@ export class SunkenCrownsGame {
         sfx.coin();
         effects.say(view, `+${event.amount} G`, { tag: '🪙 PILFERED!', kind: 'levelup' });
         break;
+      case 'bond': {
+        const res = this.campaign.addBondPoints(event.a, event.b, event.amount);
+        if (res?.leveledUp) {
+          effects.say(view, `BOND RANK ${res.rank}!`, { tag: '♥ FELLOWSHIP', kind: 'levelup' });
+          // Refresh live bond maps on active units so Rank A Chain Assist unlocks right away!
+          for (const u of this.units) if (u.heroId) u.bonds = this.campaign.getHeroBondsMap(u.heroId);
+        }
+        break;
+      }
+      case 'assist':
+        return this.playAssist(event);
       case 'knockback':
         return knockBack(effects, view, this.getFooting(event.to.gx, event.to.gz));
       case 'summon':
@@ -924,6 +996,22 @@ export class SunkenCrownsGame {
       source: cast?.attacker.view.group.position,
       vfx: isBurn ? 'flare' : cast?.skill.vfx,
       crit,
+      killed,
+    });
+  }
+
+  /** Plays a Bond-A adjacent Chain Assist follow-up strike! */
+  playAssist({ unit, ally, amount, hp, killed }) {
+    this.showHp(unit, hp);
+    sfx.crit();
+    if (killed) sfx.knockOut();
+    this.effects.chainAssist(ally.view, unit.view);
+    this.effects.say(unit.view, `-${amount}`, { tag: `♥ CHAIN ASSIST · ${ally.name.split(' ')[0]}!`, kind: 'crit' });
+    if (ally.heroId) this.effects.bark(ally, killed ? 'kill' : 'crit', { mood: 'fierce', cooldownMs: 1200 });
+    return this.effects.landHit(unit.view, {
+      source: ally.view.group.position,
+      vfx: 'slash',
+      crit: true,
       killed,
     });
   }
@@ -966,20 +1054,31 @@ export class SunkenCrownsGame {
   }
 
   async grantExp(hero, exp) {
-    const { leveledUp, newLevel } = this.campaign.grantExp(hero.heroId, exp);
+    const { leveledUp, promotedNow, promotion, newLevel } = this.campaign.grantExp(hero.heroId, exp);
     if (!leveledUp) return;
     sfx.levelUp();
     const { total } = this.campaign.getHeroComputedStats(hero.heroId);
     const hpGain = Math.max(15, total.maxHp - hero.stats.maxHp);
     hero.level = newLevel;
+    hero.role = getHeroRole(hero.heroId, newLevel);
+    hero.skills = getHeroSkills(hero.heroId, newLevel);
     hero.stats = { ...total };
     hero.hp = Math.min(total.maxHp, hero.hp + hpGain);
     hero.mp = total.maxMp;
     this.showHp(hero, hero.hp);
-    this.effects.levelUp(hero.view);
-    this.effects.say(hero.view, `LEVEL ${newLevel}!`, { tag: '★ LEVEL UP', kind: 'levelup' });
+    if (promotedNow && promotion) {
+      hero.promoted = true;
+      this.effects.promote(hero.view);
+      this.effects.say(hero.view, `${promotion.className.toUpperCase()}!`, {
+        tag: `👑 PROMOTION · ${SKILLS[promotion.masterSkill]?.name || ''}`,
+        kind: 'levelup',
+      });
+    } else {
+      this.effects.levelUp(hero.view);
+      this.effects.say(hero.view, `LEVEL ${newLevel}!`, { tag: '★ LEVEL UP', kind: 'levelup' });
+    }
     this.effects.bark(hero, 'levelUp', { mood: 'happy', cooldownMs: 1000 });
-    await this.timeline.wait(0.6);
+    await this.timeline.wait(promotedNow ? 0.95 : 0.6);
   }
 
   // =========================================================================
@@ -1152,6 +1251,9 @@ export class SunkenCrownsGame {
         break;
       case '4':
         if (u?.skills[1]) this.setCommandMode('skill', u.skills[1]);
+        break;
+      case '5':
+        if (u?.skills[2]) this.setCommandMode('skill', u.skills[2]);
         break;
       case 'z':
         this.undoMove();

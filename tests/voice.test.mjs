@@ -39,9 +39,10 @@ test('every special ability with a cut-in quote has all 3 recorded battle-cry va
   }
 });
 
-test('every illustrated story cutscene beat has a matching voice clip', () => {
+test('every voiced illustrated story cutscene beat has a matching voice clip', () => {
   for (const id of CUTSCENE_ORDER) {
     const cs = STORY_CUTSCENES[id];
+    if (cs.unvoiced) continue;
     cs.beats.forEach((_, idx) => {
       assert.ok(VOICE_CLIPS.has(`cs_${id}_${idx}`), `missing voice clip for ${id} beat ${idx}`);
     });

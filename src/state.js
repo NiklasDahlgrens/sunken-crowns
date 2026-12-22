@@ -1,4 +1,5 @@
-import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
+import { HERO_DEFS, HERO_ORDER, PROMOTION_LEVEL, getHeroRole, isHeroPromoted } from './data/roster.js';
+import { BOND_PAIRS, BOND_PAIR_LIST, bondPairKey, getBondRank } from './data/bonds.js';
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_REWARD_MULT, getContract } from './data/contracts.js';
@@ -53,6 +54,36 @@ export const CITY_INNS = {
   mist_hollow: { name: 'Cloud-Mist Spring', cost: 30 },
 };
 
+export const DIFFICULTY_MODES = Object.freeze({
+  story: {
+    id: 'story',
+    name: 'Story',
+    enemyDmgMult: 0.8,
+    enemyHpMult: 0.88,
+    expMult: 1.25,
+    goldMult: 1.1,
+    blurb: 'Relaxed story pace (−20% foe damage, +25% EXP)',
+  },
+  tactical: {
+    id: 'tactical',
+    name: 'Tactical',
+    enemyDmgMult: 1.0,
+    enemyHpMult: 1.0,
+    expMult: 1.0,
+    goldMult: 1.0,
+    blurb: 'Balanced classic tactics challenge (Recommended)',
+  },
+  veteran: {
+    id: 'veteran',
+    name: 'Veteran',
+    enemyDmgMult: 1.18,
+    enemyHpMult: 1.2,
+    expMult: 1.1,
+    goldMult: 1.35,
+    blurb: 'Fierce foes (+20% HP, +18% DMG, +35% Gold)',
+  },
+});
+
 const emptyStats = () => ({ maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 });
 
 function addStats(total, stats) {
@@ -105,6 +136,12 @@ function createFreshWorldState() {
     townsfolkMet: [],
     tournamentRun: null, // the paid cup in progress: { id, round }
     heroVitals: {}, // heroId -> { hp, mp } carried over from battle until rested at a city hearth/inn
+    bonds: {}, // canonical pairKey -> points
+    viewedBondScenes: [], // "kaelen+tala:C", etc.
+    difficulty: 'tactical',
+    ngPlusCount: 0,
+    arenaBestWave: 0,
+    arenaTotalClears: 0,
   };
 }
 
@@ -249,6 +286,17 @@ function repairVitals(raw) {
   return vitals;
 }
 
+function repairBonds(raw) {
+  const bonds = {};
+  for (const [key, val] of Object.entries(asRecord(raw))) {
+    const [a, b] = key.split('+');
+    if (has(HERO_DEFS, a) && has(HERO_DEFS, b) && a < b && asCount(val) > 0) {
+      bonds[key] = Math.min(99, asCount(val));
+    }
+  }
+  return bonds;
+}
+
 function repairWorld(raw, unlockedHeroes) {
   const fresh = createFreshWorldState();
   const saved = asRecord(raw);
@@ -280,6 +328,15 @@ function repairWorld(raw, unlockedHeroes) {
     townsfolkMet: knownOnly(saved.townsfolkMet, isTownsperson),
     tournamentRun: repairTournamentRun(saved.tournamentRun),
     heroVitals: repairVitals(saved.heroVitals),
+    bonds: repairBonds(saved.bonds),
+    viewedBondScenes: knownOnly(saved.viewedBondScenes, (id) => {
+      const [pair, rank] = String(id).split(':');
+      return !!BOND_PAIRS[pair]?.scenes?.[rank];
+    }),
+    difficulty: has(DIFFICULTY_MODES, saved.difficulty) ? saved.difficulty : fresh.difficulty,
+    ngPlusCount: asCount(saved.ngPlusCount),
+    arenaBestWave: asCount(saved.arenaBestWave),
+    arenaTotalClears: asCount(saved.arenaTotalClears),
   };
 }
 
@@ -772,21 +829,162 @@ export class CampaignState {
     return lvl + 1;
   }
 
-  // Compute full effective stats (Base + Level Growths + Upgraded Gear + Triad Mastery + Card-Mod Elixirs!)
+  // Compute full effective stats (Base + Level Growths + Lv.5 Promotion + Upgraded Gear + Triad Mastery + Bond Charms!)
   getHeroComputedStats(heroId) {
-    const { baseStats, growth } = HERO_DEFS[heroId];
+    const { baseStats, growth, promotion } = HERO_DEFS[heroId];
     const { level, equip } = this.heroes[heroId];
     const base = addStats(emptyStats(), baseStats);
     for (const [stat, perLevel] of Object.entries(growth)) base[stat] += Math.floor(perLevel * (level - 1));
+    const promoted = isHeroPromoted(level);
+    if (promoted && promotion?.statBonus) addStats(base, promotion.statBonus);
 
     const triadBonus = this.getTriadMasteryBonuses().totals;
     addStats(triadBonus, this.triad.heroStatBonuses[heroId] || {});
 
-    const bonus = { ...triadBonus };
+    const bondBonus = emptyStats();
+    for (const key of this.world.viewedBondScenes || []) {
+      const [pairId, rank] = key.split(':');
+      const pair = BOND_PAIRS[pairId];
+      if (pair?.heroes.includes(heroId) && pair.charm?.[rank]) addStats(bondBonus, pair.charm[rank]);
+    }
+
+    const bonus = addStats({ ...triadBonus }, bondBonus);
     for (const itemId of Object.values(equip)) {
       if (itemId) addStats(bonus, getUpgradedItemStats(itemId, this.getItemUpgradeLevel(itemId)));
     }
-    return { base, bonus, triadBonus, total: addStats({ ...base }, bonus) };
+    return {
+      base,
+      bonus,
+      triadBonus,
+      bondBonus,
+      promoted,
+      className: getHeroRole(heroId, level),
+      total: addStats({ ...base }, bonus),
+    };
+  }
+
+  // =========================================================================
+  // HERO BONDS, DIFFICULTY MODES, SKY-ARENA & NEW GAME+
+  // =========================================================================
+  getDifficulty() {
+    return DIFFICULTY_MODES[this.world.difficulty] || DIFFICULTY_MODES.tactical;
+  }
+
+  setDifficulty(mode) {
+    if (!has(DIFFICULTY_MODES, mode)) return false;
+    this.world.difficulty = mode;
+    this.save();
+    return true;
+  }
+
+  getBondPoints(a, b) {
+    const key = bondPairKey(a, b);
+    return key ? this.world.bonds?.[key] || 0 : 0;
+  }
+
+  getBondRank(a, b) {
+    return getBondRank(this.getBondPoints(a, b));
+  }
+
+  /** Returns map of allyHeroId -> 'C' | 'B' | 'A' for battle combat & Chain Assist lookup. */
+  getHeroBondsMap(heroId) {
+    const map = {};
+    for (const other of HERO_ORDER) {
+      if (other === heroId) continue;
+      const rank = this.getBondRank(heroId, other);
+      if (rank) map[other] = rank;
+    }
+    return map;
+  }
+
+  addBondPoints(a, b, amount = 1) {
+    const key = bondPairKey(a, b);
+    if (!key || !has(HERO_DEFS, a) || !has(HERO_DEFS, b) || amount <= 0) return null;
+    this.world.bonds ??= {};
+    const prevPts = this.world.bonds[key] || 0;
+    const prevRank = getBondRank(prevPts);
+    const nextPts = Math.min(99, prevPts + amount);
+    this.world.bonds[key] = nextPts;
+    const nextRank = getBondRank(nextPts);
+    if (nextRank && nextRank !== prevRank) {
+      const [h1, h2] = key.split('+').map((id) => HERO_DEFS[id].name.split(' ')[0]);
+      const extra = nextRank === 'A' ? ' — Chain Assist Unlocked!' : BOND_PAIRS[key] ? ' — Camp Dialogue Ready!' : '';
+      this.pushNote(`♥ Bond Rank ${nextRank}: ${h1} & ${h2}${extra}`, 'unlock');
+      this.save();
+      return { key, rank: nextRank, leveledUp: true };
+    }
+    this.save();
+    return { key, rank: nextRank, leveledUp: false };
+  }
+
+  getPendingBondScenes() {
+    const pending = [];
+    for (const pair of BOND_PAIR_LIST) {
+      if (!pair.heroes.every((id) => this.unlockedHeroes.includes(id))) continue;
+      const pts = this.world.bonds?.[pair.id] || 0;
+      const reached = getBondRank(pts);
+      const ranks = reached === 'A' ? ['C', 'B', 'A'] : reached === 'B' ? ['C', 'B'] : reached === 'C' ? ['C'] : [];
+      for (const rank of ranks) {
+        const sceneKey = `${pair.id}:${rank}`;
+        if (!this.world.viewedBondScenes.includes(sceneKey)) pending.push({ pair, rank, sceneKey });
+      }
+    }
+    return pending;
+  }
+
+  viewBondScene(pairId, rank) {
+    const pair = BOND_PAIRS[pairId];
+    if (!pair?.scenes?.[rank]) return null;
+    const sceneKey = `${pairId}:${rank}`;
+    const firstView = !this.world.viewedBondScenes.includes(sceneKey);
+    if (firstView) {
+      this.world.viewedBondScenes.push(sceneKey);
+      this.commit();
+    }
+    return { pair, rank, charm: pair.charm?.[rank] || null, firstView };
+  }
+
+  canStartNewGamePlus() {
+    return this.completedChapters.includes(3);
+  }
+
+  /** Carries over Triple Triad album, Bonds, Feats, Gold & Arena records into a tougher New Game+ cycle. */
+  startNewGamePlus(slot = this.activeSlot) {
+    if (!this.canStartNewGamePlus()) return false;
+    const keepGold = this.gold;
+    const keepTriad = structuredClone(this.triad);
+    const keepBonds = { ...(this.world.bonds || {}) };
+    const keepViewed = [...(this.world.viewedBondScenes || [])];
+    const keepFeats = [...(this.world.achievements || [])];
+    const keepArenaBest = this.world.arenaBestWave || 0;
+    const keepArenaClears = this.world.arenaTotalClears || 0;
+    const nextCycle = (this.world.ngPlusCount || 0) + 1;
+
+    this.reset(false, slot);
+    this.gold = keepGold;
+    this.triad = keepTriad;
+    this.world.bonds = keepBonds;
+    this.world.viewedBondScenes = keepViewed;
+    this.world.achievements = keepFeats;
+    this.world.arenaBestWave = keepArenaBest;
+    this.world.arenaTotalClears = keepArenaClears;
+    this.world.ngPlusCount = nextCycle;
+    this.world.difficulty = 'veteran';
+    this.pushNote(`✦ New Game+ Cycle ${nextCycle} begun! Cards, Bonds, Gold & Feats carried over.`, 'unlock');
+    this.commit();
+    return true;
+  }
+
+  recordArenaWave(wave) {
+    const gold = Math.round((55 + wave * 45) * this.getDifficulty().goldMult);
+    const shards = wave % 2 === 0 ? 1 : 0;
+    const rep = 20 + wave * 10;
+    const isNewRecord = wave > (this.world.arenaBestWave || 0);
+    if (isNewRecord) this.world.arenaBestWave = wave;
+    this.world.arenaTotalClears = (this.world.arenaTotalClears || 0) + 1;
+    const paid = this.grantRewards({ gold, shards, rep });
+    this.commit();
+    return { wave, isNewRecord, ...paid };
   }
 
   isMaxLevel(heroId) {
@@ -890,16 +1088,28 @@ export class CampaignState {
 
   grantExp(heroId, amount) {
     const prog = this.heroes[heroId];
-    if (!prog) return { leveledUp: false };
+    if (!prog) return { leveledUp: false, promotedNow: false };
     const levelBefore = prog.level;
-    prog.exp += amount;
+    const scaled = Math.max(1, Math.round(amount * this.getDifficulty().expMult));
+    prog.exp += scaled;
     while (prog.exp >= EXP_PER_LEVEL && !this.isMaxLevel(heroId)) {
       prog.exp -= EXP_PER_LEVEL;
       prog.level += 1;
     }
     if (this.isMaxLevel(heroId)) prog.exp = EXP_PER_LEVEL;
+    const promotedNow = levelBefore < PROMOTION_LEVEL && prog.level >= PROMOTION_LEVEL;
+    if (promotedNow) {
+      const promo = HERO_DEFS[heroId].promotion;
+      this.pushNote(`👑 Class Promotion: ${HERO_DEFS[heroId].name} ascended to ${promo.className}!`, 'unlock');
+    }
     this.commit();
-    return { leveledUp: prog.level > levelBefore, newLevel: prog.level, gains: HERO_DEFS[heroId].growth };
+    return {
+      leveledUp: prog.level > levelBefore,
+      promotedNow,
+      promotion: promotedNow ? HERO_DEFS[heroId].promotion : null,
+      newLevel: prog.level,
+      gains: HERO_DEFS[heroId].growth,
+    };
   }
 
   completeChapter(chapterId) {

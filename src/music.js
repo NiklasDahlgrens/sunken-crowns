@@ -20,20 +20,34 @@ const CAN_PLAY = typeof Worker === 'function' && typeof AudioBuffer === 'functio
 
 // Maps every game track ID to its studio-mastered orchestral MP3 in assets/music/.
 export const OST_TRACKS = Object.freeze({
-  title: { file: 'title', title: 'Elegy of the Sunken Sky', loop: true, fadeIn: 0.35 },
-  map: { file: 'map', title: 'Winds Across the Broken Sky', loop: true, fadeIn: 0.7 },
-  'city:banaue_aerie': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
-  'city:port_solis': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
-  'city:watchtower_outpost': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
-  'city:observatory_quarter': { file: 'starlight_mystic', title: 'Starlight Observatory', loop: true, fadeIn: 0.8 },
-  'city:mist_hollow': { file: 'starlight_mystic', title: 'Starlight Observatory', loop: true, fadeIn: 0.8 },
-  battle: { file: 'battle', title: 'Blades of the Sky-Anchors', loop: true, fadeIn: 0.25 },
-  boss: { file: 'boss', title: 'Sovereign of the Sunken Crown', loop: true, fadeIn: 0.25 },
-  triad: { file: 'triad', title: 'Shuffle of the Sky-Taverns', loop: true, fadeIn: 0.3 },
-  triad_final: { file: 'triad', title: 'Shuffle of the Sky-Taverns', loop: true, fadeIn: 0.3 },
-  victory: { file: 'victory', title: 'Banner Raised in Sunlight', loop: true, fadeIn: 0.08 },
-  defeat: { file: 'title', title: 'Elegy of the Sunken Sky', loop: true, fadeIn: 0.8 },
+  title: { file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Main Theme', loop: true, fadeIn: 0.35 },
+  map: { file: 'map', title: 'Winds Across the Broken Sky', subtitle: 'World Overworld', loop: true, fadeIn: 0.7 },
+  'city:banaue_aerie': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', subtitle: 'Banaue Aerie', loop: true, fadeIn: 0.7 },
+  'city:port_solis': { file: 'port_solis', title: 'Sails of Port Solis', subtitle: 'Port Solis Sky-Harbor', loop: true, fadeIn: 0.65 },
+  'city:watchtower_outpost': { file: 'watchtower', title: 'Bastion Above the Clouds', subtitle: 'Weeping Watchtower', loop: true, fadeIn: 0.7 },
+  'city:observatory_quarter': { file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist', loop: true, fadeIn: 0.8 },
+  'city:mist_hollow': { file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist', loop: true, fadeIn: 0.8 },
+  battle: { file: 'battle', title: 'Blades of the Sky-Anchors', subtitle: 'Tactical Battle', loop: true, fadeIn: 0.25 },
+  boss: { file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Royal Boss Clash', loop: true, fadeIn: 0.25 },
+  triad: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
+  triad_final: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
+  victory: { file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory Fanfare', loop: true, fadeIn: 0.08 },
+  defeat: { file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Fallen Echo', loop: true, fadeIn: 0.8 },
 });
+
+// Unique soundtrack catalogue for the in-game Jukebox (10 original studio orchestral themes).
+export const JUKEBOX_TRACKS = Object.freeze([
+  { id: 'title', file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Title Screen · Solo Piano & Cello' },
+  { id: 'map', file: 'map', title: 'Winds Across the Broken Sky', subtitle: 'Overworld · Symphonic March' },
+  { id: 'city:banaue_aerie', file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', subtitle: 'Banaue Aerie · Highland Sanctuary' },
+  { id: 'city:port_solis', file: 'port_solis', title: 'Sails of Port Solis', subtitle: 'Port Solis · Mediterranean Sky-Harbor' },
+  { id: 'city:watchtower_outpost', file: 'watchtower', title: 'Bastion Above the Clouds', subtitle: 'Weeping Watchtower · Frontier Keep' },
+  { id: 'city:observatory_quarter', file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist Hollow · Nocturne' },
+  { id: 'battle', file: 'battle', title: 'Blades of the Sky-Anchors', subtitle: 'Tactical Battle · Orchestral Clash' },
+  { id: 'boss', file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Boss Battle · Citadel Showdown' },
+  { id: 'triad', file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad · Tavern Groove' },
+  { id: 'victory', file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory · Brass Fanfare & March' },
+]);
 
 // ==========================================
 // STUDIO OST BUFFERS & PROCEDURAL SAMPLES
@@ -258,7 +272,18 @@ class MusicEngine {
     this.wanted = null; // the track that should sound: null while the music is off
     this.player = null; // plays the track that does sound
     this.timer = null;
+    this.trackListeners = new Set();
     audio.onUpdate(() => this.refresh());
+  }
+
+  /** Subscribes to track switches: `fn({ id, file, title, subtitle })`. */
+  onTrackChange(fn) {
+    this.trackListeners.add(fn);
+    return () => this.trackListeners.delete(fn);
+  }
+
+  getNowPlaying() {
+    return this.current ? OST_TRACKS[this.current] || null : null;
   }
 
   /** Changes to a track of the score. Asking for the current one changes nothing; an unknown id means silence. */
@@ -302,6 +327,7 @@ class MusicEngine {
       const soon = graph.context.currentTime + LEAD_IN;
       if (next.kind === 'ost') {
         this.player = new StudioTrackPlayer(graph, next, soon);
+        this.trackListeners.forEach((fn) => fn({ id: next.id, ...next.ost }));
       } else {
         const inStep = last?.track?.beat === next.track.beat;
         this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);

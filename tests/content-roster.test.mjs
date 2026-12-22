@@ -6,7 +6,7 @@ const SPRITES = [
   'tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric', 'soldier', 'enemy_archer', 'enemy_mage',
   'lion_knight', 'arcanist', 'ranger', 'sorceress', 'huntress', 'halberdier', 'hooded_sage', 'pikeman',
   'drowned_queen', 'sky_queen', 'drowned_guard', 'mist_arcanist', 'poacher', 'reaver', 'storm_halberdier',
-  'smuggler', 'first_falconer', 'captain_varo',
+  'smuggler', 'first_falconer', 'captain_varo', 'warden_malrik',
 ];
 const EFFECTS = [
   'slash', 'arrow', 'bolt', 'hawk', 'wind_slash', 'gunblade', 'holy_slash', 'sanctuary', 'dragoon_jump', 'flare',

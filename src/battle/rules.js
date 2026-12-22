@@ -24,7 +24,8 @@
 //   { type: 'summon',    unit }             a new unit joined `units`
 // `hp` is the unit's HP right after that event. A heal of 0 HP cleansed the unit or restored MP.
 
-import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS } from '../data/roster.js';
+import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS, getHeroRole, getHeroSkills, isHeroPromoted } from '../data/roster.js';
+import { BOND_COMBAT_BONUSES } from '../data/bonds.js';
 
 export const TURN_CT = 100;
 export const TURN_MP_REGEN = 2;
@@ -98,13 +99,14 @@ function createUnit(fields) {
   };
 }
 
-export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = null }) {
+export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = null, bonds = null }) {
   const def = HERO_DEFS[heroId];
   const unit = createUnit({
     id: heroId,
     heroId,
     name: def.name,
-    role: def.role,
+    role: getHeroRole(heroId, level),
+    promoted: isHeroPromoted(level),
     spriteKey: def.spriteKey,
     team: 'player',
     level,
@@ -113,8 +115,9 @@ export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = n
     dir: { x: 0, z: -1 }, // facing north toward the enemies
     stats: { ...stats },
     basicSkill: def.basicSkill,
-    skills: [...def.skills],
+    skills: getHeroSkills(heroId, level),
     passive: def.passive || null,
+    bonds: bonds || {},
     barks: def.barks,
     isBoss: false,
   });
@@ -137,10 +140,14 @@ export function scaleEnemyStats(baseStats, level) {
   };
 }
 
-/** `spawn` is an entry of an encounter's `enemies` list; `extraLevels` is used by veteran contracts. */
-export function createEnemyUnit(spawn, index, extraLevels = 0) {
+/** `spawn` is an entry of an encounter's `enemies` list; `extraLevels` is used by veteran contracts & arena waves. */
+export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null) {
   const arch = ENEMY_ARCHETYPES[spawn.archetype];
   const level = (spawn.level || 1) + extraLevels;
+  const stats = scaleEnemyStats(arch.stats, level);
+  if (difficulty?.enemyHpMult && difficulty.enemyHpMult !== 1) {
+    stats.maxHp = Math.max(20, Math.round(stats.maxHp * difficulty.enemyHpMult));
+  }
   return createUnit({
     id: `enemy_${index}_${spawn.archetype}`,
     heroId: null,
@@ -152,7 +159,8 @@ export function createEnemyUnit(spawn, index, extraLevels = 0) {
     gx: spawn.gx,
     gz: spawn.gz,
     dir: { x: 0, z: 1 }, // facing south toward the heroes
-    stats: scaleEnemyStats(arch.stats, level),
+    stats,
+    dmgMult: difficulty?.enemyDmgMult ?? 1,
     basicSkill: arch.basicSkill,
     skills: [...arch.skills],
     passive: arch.passive || null,
@@ -161,6 +169,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0) {
     hold: spawn.hold || 0,
     phases: arch.phases || [],
     extraLevels, // units it summons get them too
+    difficulty,
   });
 }
 
@@ -414,6 +423,20 @@ function isGuardedByRose(units, target) {
   );
 }
 
+function getBestAdjacentBond(units, attacker) {
+  if (!attacker.heroId || !attacker.bonds) return null;
+  const order = { A: 3, B: 2, C: 1 };
+  let best = null;
+  for (const ally of units) {
+    if (!ally.alive || ally.team !== attacker.team || !ally.heroId || ally.id === attacker.id) continue;
+    if (getDistance(attacker, ally) !== 1) continue;
+    const rank = attacker.bonds[ally.heroId];
+    if (!rank) continue;
+    if (!best || order[rank] > order[best.rank]) best = { ally, rank };
+  }
+  return best;
+}
+
 /** Deterministic damage or heal preview. The hover forecast, the AI and the real hit all use it. */
 export function computeCombatOutcome(grid, units, attacker, skill, target, { isSplash = false } = {}) {
   if (skill.target === 'ally') {
@@ -474,6 +497,15 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 0.85;
     tags.push('🛡 ROSE BULWARK -15%');
   }
+
+  const bond = getBestAdjacentBond(units, attacker);
+  if (bond) {
+    const bonus = BOND_COMBAT_BONUSES[bond.rank];
+    raw *= bonus.dmgMult;
+    critChance += bonus.crit;
+    tags.push(bonus.label);
+  }
+  if (attacker.dmgMult && attacker.dmgMult !== 1) raw *= attacker.dmgMult;
 
   if (hasPassive(attacker, 'sky_pirate_fortune')) {
     critChance += 12;
@@ -612,6 +644,9 @@ function supportAllies(attacker, skill, hits, events) {
     }
     if (event.amount > 0 || event.cleansed || event.mp) events.push(event);
     else if (event.buff) events.push({ type: 'buff', unit: target, status: event.buff });
+    if (attacker.heroId && target.heroId && attacker.heroId !== target.heroId) {
+      events.push({ type: 'bond', unit: target, a: attacker.heroId, b: target.heroId, amount: 2 });
+    }
   }
   return helped ? SUPPORT_EXP : 0;
 }
@@ -651,6 +686,26 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
         tag: '✦ CORSAIR GAMBIT',
         text: `+${GAMBIT_MP} MP · +${GAMBIT_CT} CT`,
       });
+    }
+  }
+
+  // Hero Bond growth + Bond Rank A Chain Assist follow-up strike!
+  if (attacker.heroId && hits.length > 0) {
+    const adjacentAllies = units.filter(
+      (ally) => ally.alive && ally.team === attacker.team && ally.heroId && ally.id !== attacker.id && getDistance(attacker, ally) === 1
+    );
+    for (const ally of adjacentAllies) {
+      events.push({ type: 'bond', unit: ally, a: attacker.heroId, b: ally.heroId, amount: 1 });
+    }
+    const primary = hits[0]?.target;
+    if (!skill.aoe && primary?.alive) {
+      const chainAlly = adjacentAllies.find((ally) => attacker.bonds?.[ally.heroId] === 'A');
+      if (chainAlly) {
+        const assistDmg = Math.max(6, Math.round(chainAlly.stats.atk * 0.45 + chainAlly.stats.mag * 0.15));
+        const assistHit = damage(primary, assistDmg, { tags: ['♥ CHAIN ASSIST'], source: 'assist' });
+        events.push({ ...assistHit, type: 'assist', ally: chainAlly });
+        if (assistHit.killed) exp += scaleActionExp(KILL_EXP, attacker.level, primary.level);
+      }
     }
   }
 
@@ -695,7 +750,7 @@ function enterDuePhases(grid, units, unit, events) {
     for (const spawn of phase.summon || []) {
       const tile = findFreeTile(grid, units, spawn);
       if (!tile) continue; // not a single free tile left
-      const summoned = createEnemyUnit({ ...spawn, ...tile }, units.length, unit.extraLevels);
+      const summoned = createEnemyUnit({ ...spawn, ...tile }, units.length, unit.extraLevels, unit.difficulty);
       units.push(summoned);
       events.push({ type: 'summon', unit: summoned });
     }

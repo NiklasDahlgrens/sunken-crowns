@@ -657,7 +657,7 @@ export const CHAPTERS = [
       {
         speaker: 'Warden Malrik',
         title: 'Anchor Inquisitor',
-        spriteKey: 'soldier',
+        spriteKey: 'warden_malrik',
         side: 'right',
         line: 'The outer islands are already dying! Better their crystal cores sustain the Capital than crumble for peasants.',
       },

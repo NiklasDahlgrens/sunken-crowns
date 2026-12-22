@@ -1,10 +1,12 @@
-import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
+import { HERO_DEFS, HERO_ORDER, PROMOTION_LEVEL, SKILLS, getHeroRole, getHeroSkills, getHeroTitle, isHeroPromoted } from './data/roster.js';
+import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
 import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
 import { TRIAD_CARD_ORDER } from './data/triad.js';
 import { ACHIEVEMENTS, WORLD_CITIES } from './data/worldData.js';
+import { DIFFICULTY_MODES } from './state.js';
 import {
   BASIC_HIT_MP,
   BURN_DAMAGE,
@@ -24,7 +26,7 @@ import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
-import { music } from './music.js';
+import { JUKEBOX_TRACKS, music } from './music.js';
 import { sfx } from './sfx.js';
 import { voice } from './voice.js';
 
@@ -311,7 +313,21 @@ export class GameUI {
     this.elResultBox = document.getElementById('result-box');
 
     this.elToast = document.getElementById('toast');
+    this.elNowPlaying = document.getElementById('now-playing-pill');
     this.voiceBarkTimer = null;
+    this.nowPlayingTimer = null;
+    music.onTrackChange((track) => this.showNowPlaying(track));
+  }
+
+  /** Shows a subtle bottom-left translucent pill whenever the orchestral theme changes. */
+  showNowPlaying(track) {
+    if (!track?.title || !this.elNowPlaying) return;
+    this.elNowPlaying.innerHTML = `<span class="np-note">♪</span> <span class="np-title">${esc(track.title)}</span>${
+      track.subtitle ? ` <span class="np-sub">· ${esc(track.subtitle)}</span>` : ''
+    }`;
+    this.elNowPlaying.classList.add('show');
+    clearTimeout(this.nowPlayingTimer);
+    this.nowPlayingTimer = setTimeout(() => this.elNowPlaying?.classList.remove('show'), 2800);
   }
 
   /** Shows a subtle character expression portrait + spoken voice bark pill (exploration, victory, Triad, etc.). */
@@ -465,6 +481,29 @@ export class GameUI {
           <span>${speed}×</span>
         </label>`
     ).join('');
+    const camp = this.game.campaign;
+    const currentDiff = camp.getDifficulty().id;
+    const diffPills = Object.values(DIFFICULTY_MODES)
+      .map(
+        (d) => `
+        <label class="set-pill" title="${esc(d.blurb)}">
+          <input type="radio" name="campaign-difficulty" value="${d.id}" data-difficulty="1"
+            ${currentDiff === d.id ? 'checked' : ''} />
+          <span>${esc(d.name)}</span>
+        </label>`
+      )
+      .join('');
+    const currentFile = music.getNowPlaying()?.file;
+    const jukeboxRows = JUKEBOX_TRACKS.map(
+      (t) => `
+        <button type="button" class="jukebox-item ${currentFile === t.file ? 'playing' : ''}" data-jukebox-track="${t.id}">
+          <span class="jb-icon">${currentFile === t.file ? '♪' : '▶'}</span>
+          <span class="jb-meta">
+            <strong>${esc(t.title)}</strong>
+            <small>${esc(t.subtitle)}</small>
+          </span>
+        </button>`
+    ).join('');
     const keyList = ([place, keys]) => `
       <section>
         <h3>${place}</h3>
@@ -473,7 +512,7 @@ export class GameUI {
 
     const closed = this.openDialog(
       'settings-dialog',
-      `<h2>Settings</h2>
+      `<h2>Settings &amp; Soundtrack</h2>
       <div class="set-columns">
         <section>
           <h3>Sound</h3>
@@ -483,7 +522,12 @@ export class GameUI {
           ${volumeRow('sfxVolume', 'Effects volume')}
         </section>
         <section>
-          <h3>Battle</h3>
+          <h3>Battle &amp; Difficulty</h3>
+          <div class="set-row" role="radiogroup" aria-label="Difficulty">
+            <span>Difficulty</span>
+            <span class="set-pills">${diffPills}</span>
+          </div>
+          <p class="set-diff-blurb" id="set-diff-blurb">${esc(camp.getDifficulty().blurb)}</p>
           <div class="set-row" role="radiogroup" aria-label="Battle speed">
             <span>Battle speed</span>
             <span class="set-pills">${speedPills}</span>
@@ -491,6 +535,10 @@ export class GameUI {
           ${switchRow('screenShake', 'Screen shake', settings.get('screenShake'))}
         </section>
       </div>
+      <section class="jukebox-section">
+        <h3>♪ Orchestral Soundtrack Jukebox (${JUKEBOX_TRACKS.length} Original Themes)</h3>
+        <div class="jukebox-grid">${jukeboxRows}</div>
+      </section>
       <div class="set-columns set-keys">${KEY_HELP.map(keyList).join('')}</div>
       <div class="dialog-actions">
         <button class="btn-primary" value="done">Done</button>
@@ -498,7 +546,14 @@ export class GameUI {
     );
     const dialog = document.querySelector('.settings-dialog[open]');
     dialog.addEventListener('input', ({ target }) => {
+      if (target.dataset.difficulty) {
+        camp.setDifficulty(target.value);
+        const blurb = dialog.querySelector('#set-diff-blurb');
+        if (blurb) blurb.textContent = camp.getDifficulty().blurb;
+        return;
+      }
       const key = target.dataset.setting;
+      if (!key) return;
       if (target.type === 'range') {
         settings.set(key, Number(target.value) / 100);
         target.nextElementSibling.textContent = `${target.value}%`;
@@ -508,6 +563,19 @@ export class GameUI {
         // The switch reads "Sound", the setting is `muted`.
         settings.set(key, key === 'muted' ? !target.checked : target.checked);
       }
+    });
+    dialog.addEventListener('click', (e) => {
+      const jb = e.target.closest('[data-jukebox-track]');
+      if (!jb) return;
+      sfx.select();
+      if (!settings.get('music')) settings.set('music', true);
+      if (settings.get('muted')) settings.set('muted', false);
+      music.play(jb.dataset.jukeboxTrack);
+      dialog.querySelectorAll('.jukebox-item').forEach((el) => {
+        const active = el === jb;
+        el.classList.toggle('playing', active);
+        el.querySelector('.jb-icon').textContent = active ? '♪' : '▶';
+      });
     });
     dialog.addEventListener('change', () => sfx.select()); // also lets the player hear the chosen volume
     await closed;
@@ -846,11 +914,13 @@ export class GameUI {
     const hero = HERO_DEFS[heroId];
     const control = e.target.closest('button, .equip-slot');
     if (!control) return;
-    const { selectHero, unequip, slotFilter, equipIdx } = control.dataset;
+    const { selectHero, unequip, slotFilter, equipIdx, bondPair, bondRank } = control.dataset;
     if (selectHero) {
       sfx.select();
       this.selectedHeroId = selectHero;
       this.renderCampParty();
+    } else if (bondPair && bondRank) {
+      this.playBondScene(bondPair, bondRank);
     } else if (slotFilter) {
       sfx.select();
       this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
@@ -888,6 +958,33 @@ export class GameUI {
         : `Equipped ${item.name} on ${hero.name}`
     );
     this.worldUI.render();
+  }
+
+  /** Plays an unlocked Fire Emblem-style camp Bond dialogue and grants its permanent stat charm. */
+  playBondScene(pairId, rank) {
+    const camp = this.game.campaign;
+    const res = camp.viewBondScene(pairId, rank);
+    if (!res) return;
+    sfx.select();
+    const lines = res.pair.scenes[rank].map((beat) => ({
+      speaker: beat.speaker,
+      title: `♥ ${res.pair.title} · Bond Rank ${rank}`,
+      spriteKey: beat.spriteKey,
+      mood: beat.mood || 'happy',
+      line: beat.line,
+    }));
+    this.game.dialogueActive = true;
+    this.playDialogue(lines, () => {
+      this.game.dialogueActive = false;
+      if (res.firstView && res.charm) {
+        const gain = Object.entries(res.charm)
+          .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
+          .join(', ');
+        sfx.levelUp();
+        this.showToast(`♥ Bond Rank ${rank} Charm Unlocked (${res.pair.title}): ${gain} to both heroes!`);
+      }
+      this.renderCampParty();
+    });
   }
 
   /**
@@ -965,17 +1062,21 @@ export class GameUI {
     const hasUpgrade = camp.inventory.some((itemId) => this.isUpgradeFor(heroId, itemId));
     const vitals = camp.getHeroVitals(heroId);
     const fatigued = vitals.hp < vitals.maxHp || vitals.mp < vitals.maxMp;
+    const promoted = isHeroPromoted(progress.level);
+    const roleLabel = getHeroRole(heroId, progress.level);
+    const hasPendingBond = camp.getPendingBondScenes().some(({ pair }) => pair.heroes.includes(heroId));
     return `
       <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
         <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
         <span class="roster-info">
-          <span class="roster-name">${esc(def.name)}</span>
-          <span class="roster-sub">${esc(def.role)} · Lv.${progress.level}${
+          <span class="roster-name">${promoted ? '👑 ' : ''}${esc(def.name)}</span>
+          <span class="roster-sub">${esc(roleLabel)} · Lv.${progress.level}${
             fatigued ? ` · <em class="roster-vitals">HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}</em>` : ''
           }</span>
         </span>
         <span class="roster-side">
           ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
+          ${hasPendingBond ? '<span class="roster-bond-dot" title="Bond conversation ready!">♥ Bond</span>' : ''}
           ${hasUpgrade ? '<span class="roster-upgrade" title="Better gear in the pack">▲ Gear</span>' : ''}
         </span>
       </button>`;
@@ -985,8 +1086,11 @@ export class GameUI {
     const camp = this.game.campaign;
     const def = HERO_DEFS[heroId];
     const progress = camp.heroes[heroId];
-    const { bonus, triadBonus, total } = camp.getHeroComputedStats(heroId);
+    const { bonus, triadBonus, bondBonus, promoted, total } = camp.getHeroComputedStats(heroId);
     const triadChips = formatStatChips(triadBonus);
+    const bondChips = formatStatChips(bondBonus);
+    const heroSkills = getHeroSkills(heroId, progress.level);
+    const promo = def.promotion;
     const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
     const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : `+${BASIC_HIT_MP} MP`);
     const typePills = [
@@ -996,16 +1100,47 @@ export class GameUI {
     ];
     const vitals = camp.getHeroVitals(heroId);
     const rest = camp.needsRest() ? camp.getRestInfo() : null;
+    const bondRows = BOND_PAIR_LIST.filter(
+      (pair) => pair.heroes.includes(heroId) && pair.heroes.every((id) => camp.unlockedHeroes.includes(id))
+    ).map((pair) => {
+      const otherId = pair.heroes.find((id) => id !== heroId);
+      const other = HERO_DEFS[otherId];
+      const pts = camp.getBondPoints(heroId, otherId);
+      const prog = getBondProgress(pts);
+      const reachedRanks = prog.rank === 'A' ? ['C', 'B', 'A'] : prog.rank === 'B' ? ['C', 'B'] : prog.rank === 'C' ? ['C'] : [];
+      const buttons = ['C', 'B', 'A'].map((r) => {
+        const unlocked = reachedRanks.includes(r);
+        const seen = camp.world.viewedBondScenes.includes(`${pair.id}:${r}`);
+        return `<button class="bond-rank-btn ${unlocked ? (seen ? 'seen' : 'ready') : 'locked'}"
+          data-bond-pair="${pair.id}" data-bond-rank="${r}" ${unlocked ? '' : 'disabled'}
+          title="${unlocked ? (seen ? `Replay Rank ${r} dialogue` : `Watch Rank ${r} dialogue & claim stat charm!`) : `Fight adjacent or heal to reach Rank ${r}`}">
+          ${unlocked && !seen ? '✦ ' : ''}${r}
+        </button>`;
+      });
+      return `
+        <div class="bond-row">
+          <img class="bond-avatar" src="${this.getPortraitUrl(other.spriteKey)}" alt="${esc(other.name)}" />
+          <div class="bond-meta">
+            <div class="bond-title"><strong>${esc(other.name)}</strong> <span class="muted">· ${esc(pair.title)}</span></div>
+            <div class="bond-sub">${
+              prog.rank === 'A'
+                ? '♥ Rank A MAX · Chain Assist active!'
+                : `${prog.rank ? `Rank ${prog.rank}` : 'No Rank'} · ${prog.current}/${prog.needed} pts to Rank ${prog.nextRank}`
+            }</div>
+          </div>
+          <div class="bond-btns">${buttons.join('')}</div>
+        </div>`;
+    });
     return `
       <div class="dossier-hero-head">
         <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
         <div>
-          <div class="dossier-kicker">${esc(def.title)}${
+          <div class="dossier-kicker">${promoted ? '👑 ' : ''}${esc(getHeroTitle(heroId, progress.level))}${
             def.tacticalRole ? ` · <span class="hp-role role-${def.tacticalRole.category}">${esc(def.tacticalRole.tag)}</span>` : ''
           }</div>
           <h2 class="dossier-name">${esc(def.name)}</h2>
           <div class="dossier-lvl-row">
-            <span class="lvl-pill">Level ${progress.level}</span>
+            <span class="lvl-pill ${promoted ? 'promoted' : ''}">Level ${progress.level}${promoted ? ' · Promoted' : ''}</span>
             <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
             <span class="exp-label">${isMaxLevel(progress) ? 'Highest level' : `${progress.exp} / 100 EXP`}</span>
           </div>
@@ -1021,6 +1156,14 @@ export class GameUI {
           }
         </div>
       </div>
+      ${
+        promo
+          ? `<div class="promo-banner ${promoted ? 'active' : ''}">
+               <span>${promoted ? '👑 Promoted Class:' : `✦ Lv.${PROMOTION_LEVEL} Class Promotion:`} <b>${esc(promo.className)}</b></span>
+               <span class="muted">Master Art: <b>${esc(SKILLS[promo.masterSkill]?.name || '')}</b></span>
+             </div>`
+          : ''
+      }
       <div class="panel-heading">Combat Attributes <span class="muted">(point at gear to compare)</span></div>
       <div class="stats-grid">
         ${STAT_META.map(
@@ -1039,6 +1182,13 @@ export class GameUI {
             </div>`
           : ''
       }
+      ${
+        bondChips
+          ? `<div class="triad-bonus-banner bond-charm-banner">
+              <span>♥ Fellowship Bond Charms:</span> <span class="chip-row">${bondChips}</span>
+            </div>`
+          : ''
+      }
       <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
       <div class="passive-card">
         <div class="pc-top">
@@ -1049,20 +1199,26 @@ export class GameUI {
       <p class="dossier-bio">${esc(def.bio)}</p>
       <div class="panel-heading">Abilities</div>
       <div class="dossier-skills">
-        ${[def.basicSkill, ...def.skills]
+        ${[def.basicSkill, ...heroSkills]
           .map((id) => SKILLS[id])
           .map(
-            (skill) => `
-            <div class="dossier-skill">
+            (skill, idx) => `
+            <div class="dossier-skill ${idx === 3 ? 'master-skill' : ''}">
               <div class="ds-top">
-                <strong>${esc(skill.name)}</strong>
+                <strong>${idx === 3 ? '👑 ' : ''}${esc(skill.name)}</strong>
                 <span class="ds-meta">${formatCost(skill)} · ${formatRange(skill)}${formatShape(skill)}</span>
               </div>
               <div class="ds-desc">${esc(skill.desc)}</div>
             </div>`
           )
           .join('')}
-      </div>`;
+      </div>
+      ${
+        bondRows.length
+          ? `<div class="panel-heading">♥ Hero Bonds <span class="muted">(fight adjacent or heal allies · Rank A unlocks Chain Assist!)</span></div>
+             <div class="bond-section">${bondRows.join('')}</div>`
+          : ''
+      }`;
   }
 
   formatEquipment(heroId, { rows, counts, others }) {
@@ -1494,10 +1650,13 @@ export class GameUI {
   /** The painted banner of a special ability. A click or tap sets `skipped`; the battle decides when it ends. */
   showCutIn(unit, skill) {
     const isEnemy = unit.team === 'enemy';
-    const picked = skill?.id ? voice.pickSkillCutIn(skill.id, skill.cutinQuote || unit.barks?.[0]) : null;
-    const quote = picked?.text || skill.cutinQuote || unit.barks?.[0];
+    const voiceSkillId = skill?.cutinVoiceSkill || skill?.id;
+    const picked = voiceSkillId ? voice.pickSkillCutIn(voiceSkillId, skill.bannerQuote || skill.cutinQuote || unit.barks?.[0]) : null;
+    const quote = skill.bannerQuote || picked?.text || skill.cutinQuote || unit.barks?.[0];
     document.getElementById('cutin-art').src = getCutInUrl(unit.spriteKey);
-    document.getElementById('cutin-kicker').textContent = `${isEnemy ? 'SOVEREIGN ART' : 'COMBAT ART'} · ${unit.name}`;
+    document.getElementById('cutin-kicker').textContent = `${
+      isEnemy ? 'SOVEREIGN ART' : skill.bannerQuote ? 'MASTER ART' : 'COMBAT ART'
+    } · ${unit.name}`;
     document.getElementById('cutin-skill-name').textContent = skill.name.toUpperCase();
     document.getElementById('cutin-quote').textContent = quote ? `“${quote}”` : '';
     this.elCutIn.style.setProperty('--cutin-accent', skill.cutinColor || (isEnemy ? '#ff6257' : '#ffe066'));
@@ -1548,13 +1707,14 @@ export class GameUI {
 
     const skillButton = (skill, i) => {
       const isSupport = skill.target === 'ally';
+      const isMaster = i === 3;
       const lacksMp = u.mp < skill.mpCost;
-      const cls = [isSupport && 'cmd-heal', selected === skill && 'active'].filter(Boolean).join(' ');
+      const cls = [isSupport && 'cmd-heal', isMaster && 'cmd-master', selected === skill && 'active'].filter(Boolean).join(' ');
       return `
         <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''}
           title="${lacksMp ? `Needs ${skill.mpCost} MP` : esc(skill.desc)}">
           <kbd>${i + 2}</kbd>
-          <span>${esc(skill.name)}</span>
+          <span>${isMaster ? '👑 ' : ''}${esc(skill.name)}</span>
           <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'gain'}">${
             skill.mpCost ? `${skill.mpCost} MP` : `+${BASIC_HIT_MP} MP`
           }</span>
@@ -1570,7 +1730,7 @@ export class GameUI {
         ${u.moved || busy ? 'disabled' : ''}>
         <kbd>1</kbd><span>${u.moved ? 'Moved ✓' : 'Move'}</span>
       </button>
-      ${[u.basicSkill, ...u.skills.slice(0, 2)].map((id, i) => skillButton(SKILLS[id], i)).join('')}
+      ${[u.basicSkill, ...u.skills.slice(0, 3)].map((id, i) => skillButton(SKILLS[id], i)).join('')}
       <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'}
         title="Take back the move (Z or right-click)">
         <kbd>Z</kbd><span>Undo</span>
@@ -1752,17 +1912,24 @@ export class GameUI {
     const { encounter, campaign } = this.game;
     const { firstClear, lootItems, trophyCard } = rewardInfo;
     const isContract = encounter.kind === 'contract';
-    const next = isContract ? null : getNextStoryChapter(def.id);
+    const isArena = encounter.kind === 'arena';
+    const next = isContract || isArena ? null : getNextStoryChapter(def.id);
     const nextCity = next && WORLD_CITIES.find((c) => c.spots.some((spot) => spot.chapterId === next.id));
     const canFightNext =
       next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
     const hasUpgrade = lootItems.some((id) => campaign.getItemUpgradeAdvice(id).upgradedFor.length > 0);
 
-    const kicker = isContract
-      ? `${encounter.veteran ? 'VETERAN ' : ''}CONTRACT FULFILLED${firstClear ? '' : ' AGAIN'}`
-      : `${def.code} ${firstClear ? 'COMPLETE' : 'WON AGAIN'}`;
+    const kicker = isArena
+      ? `SKY-ARENA · WAVE ${rewardInfo.arenaWave} CLEARED${rewardInfo.isNewRecord ? ' ★ NEW RECORD!' : ''}`
+      : isContract
+        ? `${encounter.veteran ? 'VETERAN ' : ''}CONTRACT FULFILLED${firstClear ? '' : ' AGAIN'}`
+        : `${def.code} ${firstClear ? 'COMPLETE' : 'WON AGAIN'}`;
     let note = '';
-    if (def.victoryNote) {
+    if (isArena) {
+      note = `<div class="res-note">🏆 Sky-Arena Best Wave: <b>Wave ${campaign.world.arenaBestWave}</b> · Keep pushing into Wave ${
+        rewardInfo.arenaWave + 1
+      } for larger Gold &amp; Shard payouts!</div>`;
+    } else if (def.victoryNote) {
       note = `<div class="res-note finale">${esc(def.victoryNote)}${this.formatJourneyChips()}</div>`;
     } else if (firstClear && next) {
       const place = canFightNext ? `The battle waits at ${nextCity.name}.` : `To get there: ${nextCity.unlockHint}.`;
@@ -1801,10 +1968,23 @@ export class GameUI {
       }
       ${note}`,
       [
+        ...(isArena
+          ? [
+              {
+                id: 'arena-next',
+                label: `⚔ Advance to Wave ${rewardInfo.arenaWave + 1}`,
+                run: () => this.game.startArenaWave(rewardInfo.arenaWave + 1, { party: encounter.party }),
+              },
+            ]
+          : []),
         { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
-        canFightNext
-          ? { id: 'next', label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
-          : { id: 'replay', label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
+        ...(isArena
+          ? []
+          : [
+              canFightNext
+                ? { id: 'next', label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
+                : { id: 'replay', label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
+            ]),
         ...(hasUpgrade ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
       ]
     );

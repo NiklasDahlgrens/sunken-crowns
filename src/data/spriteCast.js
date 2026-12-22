@@ -91,6 +91,8 @@ export const PAINTED_PORTRAITS = {
   vaan: { art: 'art_vaan.jpg', left: 0.58, top: 0.03, right: 0.87, bottom: 0.54 },
   alaric: { art: 'art_alaric.jpg', left: 0.58, top: 0.01, right: 0.89, bottom: 0.54 },
   captain_varo: { art: 'portrait_varo.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  warden_malrik: { art: 'portrait_malrik.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  dorian: { art: 'portrait_vance.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
 };
 
 // =========================================================================
@@ -180,6 +182,8 @@ export const CAST = {
   vaan: { figure: 'vaan' },
   alaric: { figure: 'alaric' },
   captain_varo: { figure: 'halberdier' },
+  warden_malrik: { figure: 'halberdier' },
+  dorian: { figure: 'ranger', classic: 'bowman' },
   soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
   enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },
   enemy_mage: { figure: 'arcanist', classic: 'hooded_sage', grain: 62, dyes: [imperialIndigos] },
@@ -311,9 +315,13 @@ export const PAINTED_MOODS = {
     happy: { art: 'expr_vaan_corvus.jpg', left: 0.52, top: 0.51, right: 0.97, bottom: 0.98 },
   },
   elowen: {
-    fierce: { art: 'cutin_elowen.jpg', left: 0.48, top: 0.06, right: 0.78, bottom: 0.58 },
+    happy: { art: 'expr_elowen_alaric.jpg', left: 0.03, top: 0.02, right: 0.48, bottom: 0.49 },
+    fierce: { art: 'expr_elowen_alaric.jpg', left: 0.52, top: 0.02, right: 0.97, bottom: 0.49 },
+    thoughtful: { art: 'expr_elowen_alaric.jpg', left: 0.03, top: 0.02, right: 0.48, bottom: 0.49 },
   },
   alaric: {
-    fierce: { art: 'cutin_alaric.jpg', left: 0.36, top: 0.02, right: 0.66, bottom: 0.58 },
+    happy: { art: 'expr_elowen_alaric.jpg', left: 0.03, top: 0.51, right: 0.48, bottom: 0.98 },
+    neutral: { art: 'expr_elowen_alaric.jpg', left: 0.03, top: 0.51, right: 0.48, bottom: 0.98 },
+    fierce: { art: 'expr_elowen_alaric.jpg', left: 0.52, top: 0.51, right: 0.97, bottom: 0.98 },
   },
 };

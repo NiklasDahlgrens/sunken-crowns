@@ -167,6 +167,8 @@ const CLICKS = {
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
   'btn-rest-city': (ui) => ui.restAtCurrentCity(),
+  'btn-enter-arena': (ui) => ui.enterSkyArena(),
+  'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
   'btn-event-map': (ui) => ui.openMap(ui.game.campaign.getActiveWorldEvent().cityId),
@@ -602,7 +604,54 @@ export class WorldExplorerUI {
           <span class="exp-label">${reputation}${next ? ` / ${next.minRep}` : ' MAX'}</span>
         </div>
       </div>
+      ${this.buildArenaCardHTML(camp)}
     `;
+  }
+
+  buildArenaCardHTML(camp) {
+    const unlocked = camp.completedChapters.includes(3);
+    const best = camp.world.arenaBestWave || 0;
+    const ng = camp.world.ngPlusCount || 0;
+    return `
+      <div class="arena-card ${unlocked ? 'unlocked' : 'locked'}">
+        <div class="panel-heading">⚔ Sky-Arena Gauntlet ${ng ? `· NG+${ng}` : ''}</div>
+        <div class="arena-sub">${
+          unlocked
+            ? best > 0
+              ? `Best Record: <b>Wave ${best}</b> · Escalating tactical waves &amp; Shards!`
+              : 'Escalating tactical trials atop the clouds — endless waves, bosses &amp; Shards!'
+            : 'Unlocks after clearing Chapter III (Crown Citadel).'
+        }</div>
+        ${
+          unlocked
+            ? `<button class="btn-primary btn-sm" id="btn-enter-arena">⚔ Enter Wave 1</button>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  enterSkyArena() {
+    if (!this.game.campaign.completedChapters.includes(3)) return;
+    sfx.select();
+    this.ui.cutscene.playScreenTransition('SKY-ARENA · WAVE 1', () => this.game.startArenaWave(1));
+  }
+
+  async startNewGamePlus() {
+    const camp = this.game.campaign;
+    if (!camp.canStartNewGamePlus()) return;
+    const ok = await this.ui.confirmAction({
+      title: 'Begin New Game+?',
+      message:
+        'Start a Veteran New Game+ cycle carrying over your Triple Triad card album, Hero Bonds, Feats, Gold, and Arena records while resetting story chapters with tougher foes (+2 Lv.)?',
+      confirmLabel: '✦ Begin New Game+',
+    });
+    if (!ok) return;
+    camp.startNewGamePlus(camp.activeSlot);
+    this.closeModal();
+    this.mode = 'city';
+    this.render();
+    this.ui.showToast(`✦ New Game+ Cycle ${camp.world.ngPlusCount} started! Cards, Bonds & Gold preserved.`);
   }
 
   openMap(cityId = this.game.campaign.world.currentCityId) {
@@ -1752,15 +1801,28 @@ export class WorldExplorerUI {
   }
 
   buildSavesHTML() {
-    const slots = this.game.campaign.getSaveSlotsSummary();
+    const camp = this.game.campaign;
+    const slots = camp.getSaveSlotsSummary();
+    const canNgPlus = camp.canStartNewGamePlus();
     return `
-      <div class="modal-kicker">CAMPAIGN SAVES</div>
+      <div class="modal-kicker">CAMPAIGN SAVES${camp.world.ngPlusCount ? ` · NEW GAME+ ${camp.world.ngPlusCount}` : ''}</div>
       <h2 class="npc-dialog-name" id="world-modal-title">Save &amp; Load Journal</h2>
       <p class="muted">
         Your adventure saves itself into the active slot after every battle, match, quest and purchase.
         Copy it into another slot to keep a backup.
       </p>
       <div class="shop-rows">${slots.map((slot) => this.buildSlotHTML(slot)).join('')}</div>
+      ${
+        canNgPlus
+          ? `<div class="ngplus-card">
+               <div>
+                 <div class="ngp-title">✦ New Game+ Unlocked (Cycle ${(camp.world.ngPlusCount || 0) + 1})</div>
+                 <div class="muted">Keep all Triple Triad cards, Hero Bonds, Feats &amp; Gold — replay the story on Veteran scaling (+2 Enemy Lv.).</div>
+               </div>
+               <button class="btn-primary btn-sm" id="btn-start-ngplus">✦ Start New Game+</button>
+             </div>`
+          : ''
+      }
     `;
   }
 

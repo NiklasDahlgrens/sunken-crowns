@@ -1,4 +1,32 @@
-// Hero Roster Definitions, Skills, Growth Rates, and Enemy Archetypes
+// Hero Roster Definitions, Skills, Class Promotions, Growth Rates, and Enemy Archetypes
+
+export const PROMOTION_LEVEL = 5;
+
+export function isHeroPromoted(level) {
+  return (level || 1) >= PROMOTION_LEVEL;
+}
+
+export function getHeroRole(heroId, level = 1) {
+  const def = HERO_DEFS[heroId];
+  if (!def) return '';
+  return isHeroPromoted(level) && def.promotion ? def.promotion.className : def.role;
+}
+
+export function getHeroTitle(heroId, level = 1) {
+  const def = HERO_DEFS[heroId];
+  if (!def) return '';
+  return isHeroPromoted(level) && def.promotion ? def.promotion.title : def.title;
+}
+
+export function getHeroSkills(heroId, level = 1) {
+  const def = HERO_DEFS[heroId];
+  if (!def) return [];
+  const list = [...def.skills];
+  if (isHeroPromoted(level) && def.promotion?.masterSkill && !list.includes(def.promotion.masterSkill)) {
+    list.push(def.promotion.masterSkill);
+  }
+  return list;
+}
 
 export const SKILLS = {
   // === BASIC ATTACKS (0 MP) ===
@@ -298,6 +326,137 @@ export const SKILLS = {
     cutinQuote: 'Quickening—RED SPIRAL!!',
     cutinColor: '#ff4838',
     desc: 'Vaan’s iconic Quickening! Unleashes a blazing crimson cyclone across a cross AoE, scorching all foes.',
+  },
+
+  // === LEVEL 5 CLASS PROMOTION MASTER SKILLS ===
+  tempest_descent: {
+    id: 'tempest_descent',
+    name: 'Tempest Descent',
+    mpCost: 18,
+    minRange: 1,
+    maxRange: 4,
+    power: 1.46,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: true,
+    ignoreLowGround: true,
+    inflict: 'marked',
+    vfx: 'hawk',
+    cutinVoiceSkill: 'haribon_dive',
+    bannerQuote: 'Heavens and earth—Tempest Descent!',
+    cutinColor: '#49e3d4',
+    desc: 'Promoted Master Art: Haribon calls a highland cyclone across a cross AoE, MARKING every target.',
+  },
+  broadside_barrage: {
+    id: 'broadside_barrage',
+    name: 'Broadside Barrage',
+    mpCost: 18,
+    minRange: 1,
+    maxRange: 3,
+    power: 1.4,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: true,
+    bonusCrit: 25,
+    vfx: 'gunblade',
+    cutinVoiceSkill: 'trigger_draw',
+    bannerQuote: 'Full cylinder—Broadside Barrage!',
+    cutinColor: '#ff7a48',
+    desc: 'Promoted Master Art: Fan-fires explosive flintlock shells across a cross AoE with +25% Crit.',
+  },
+  sovereign_bastion: {
+    id: 'sovereign_bastion',
+    name: 'Sovereign Bastion',
+    mpCost: 18,
+    minRange: 1,
+    maxRange: 2,
+    power: 1.46,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: false,
+    allySplashHeal: 22,
+    selfBuff: 'aegis',
+    vfx: 'solar_slash',
+    cutinVoiceSkill: 'rose_aegis',
+    bannerQuote: 'Golden Rose—Sovereign Bastion!',
+    cutinColor: '#ffe278',
+    desc: 'Promoted Master Art: Radiant Templar wave strike that heals adjacent allies (+22 HP) and raises Aegis.',
+  },
+  heavenfall_lance: {
+    id: 'heavenfall_lance',
+    name: 'Heavenfall Lance',
+    mpCost: 20,
+    minRange: 1,
+    maxRange: 4,
+    power: 1.54,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: false,
+    ignoreLowGround: true,
+    pierceDef: 0.45,
+    knockback: true,
+    vfx: 'dragoon_jump',
+    cutinVoiceSkill: 'sky_jump',
+    bannerQuote: 'Shatter the clouds—Heavenfall!',
+    cutinColor: '#66c8ff',
+    desc: 'Promoted Master Art: Plunges from high altitude, piercing 45% DEF and blasting the foe backward.',
+  },
+  astral_revival: {
+    id: 'astral_revival',
+    name: 'Astral Revival',
+    mpCost: 20,
+    minRange: 0,
+    maxRange: 4,
+    power: 1.55,
+    scale: 'mag',
+    target: 'ally',
+    aoe: true,
+    cleanse: true,
+    grantBuff: 'aegis',
+    vfx: 'sanctuary',
+    cutinVoiceSkill: 'sanctuary_cure',
+    bannerQuote: 'Dawn eternal—Astral Revival!',
+    cutinColor: '#7cf2ba',
+    desc: 'Promoted Master Art: Bathes distant allies in radiant dawn light, massively healing, cleansing, and warding.',
+  },
+  eclipse_nova: {
+    id: 'eclipse_nova',
+    name: 'Eclipse Nova',
+    mpCost: 20,
+    minRange: 1,
+    maxRange: 4,
+    power: 1.52,
+    scale: 'mag',
+    target: 'enemy',
+    aoe: true,
+    ignoreLowGround: true,
+    inflict: 'burn',
+    delayCt: 30,
+    vfx: 'flare',
+    cutinVoiceSkill: 'crimson_flare',
+    bannerQuote: 'Stars collapse—Eclipse Nova!',
+    cutinColor: '#ff5238',
+    desc: 'Promoted Master Art: Drops a collapsing star across a cross AoE, scorching foes and delaying turns.',
+  },
+  pyroclasm: {
+    id: 'pyroclasm',
+    name: 'Pyroclasm',
+    mpCost: 20,
+    minRange: 1,
+    maxRange: 3,
+    power: 1.52,
+    scale: 'atk',
+    target: 'enemy',
+    aoe: true,
+    ignoreLowGround: true,
+    bonusCrit: 20,
+    inflict: 'burn',
+    stealGold: 25,
+    vfx: 'red_spiral',
+    cutinVoiceSkill: 'red_spiral',
+    bannerQuote: 'Quickening—PYROCLASM!!',
+    cutinColor: '#ff4838',
+    desc: 'Promoted Master Art: Ultimate Sky-Lord Quickening—blazing cross AoE with +20% Crit, Burn, and +25G pilfer.',
   },
 
   // === BOSS / ENEMY SPECIALS ===
@@ -620,6 +779,12 @@ export const HERO_DEFS = {
       name: 'Highland Gale',
       desc: '+15% DMG and +10% CRIT when attacking from higher ground (or Elev 3+).',
     },
+    promotion: {
+      className: 'Haribon Sovereign',
+      title: 'Haribon Sovereign · Star-Blade',
+      masterSkill: 'tempest_descent',
+      statBonus: { maxHp: 12, maxMp: 6, atk: 3, spd: 1, mov: 1 },
+    },
     baseStats: { maxHp: 76, maxMp: 28, atk: 20, mag: 12, def: 9, res: 9, spd: 14, mov: 4, jmp: 2, crit: 12 },
     growth: { maxHp: 7, maxMp: 3, atk: 2, mag: 1, def: 1, res: 1, spd: 0.5 },
     basicSkill: 'basic_melee',
@@ -642,6 +807,12 @@ export const HERO_DEFS = {
       id: 'corsair_gambit',
       name: 'Corsair’s Gambit',
       desc: 'Landing a Critical Hit restores +8 MP and boosts next-turn initiative (+20 CT).',
+    },
+    promotion: {
+      className: 'Corsair Captain',
+      title: 'Corsair Captain · Trigger-Blade',
+      masterSkill: 'broadside_barrage',
+      statBonus: { maxHp: 10, maxMp: 6, atk: 3, crit: 8, spd: 1 },
     },
     baseStats: { maxHp: 74, maxMp: 26, atk: 21, mag: 10, def: 8, res: 8, spd: 13, mov: 4, jmp: 2, crit: 15 },
     growth: { maxHp: 7, maxMp: 3, atk: 2, mag: 1, def: 1, res: 1, spd: 0.5 },
@@ -666,6 +837,12 @@ export const HERO_DEFS = {
       name: 'Bulwark of the Rose',
       desc: 'Allies standing orthogonally adjacent to Astrid take -15% damage from all attacks.',
     },
+    promotion: {
+      className: 'Solar Templar',
+      title: 'Solar Templar · Golden Rose',
+      masterSkill: 'sovereign_bastion',
+      statBonus: { maxHp: 16, maxMp: 6, atk: 2, def: 3, res: 2 },
+    },
     baseStats: { maxHp: 96, maxMp: 26, atk: 19, mag: 14, def: 14, res: 10, spd: 10, mov: 3, jmp: 1, crit: 8 },
     growth: { maxHp: 10, maxMp: 3, atk: 2, mag: 1, def: 2, res: 1, spd: 0.5 },
     basicSkill: 'basic_melee',
@@ -688,6 +865,12 @@ export const HERO_DEFS = {
       id: 'skyward_momentum',
       name: 'Skyward Momentum',
       desc: 'Moving 3 or more tiles before attacking grants +20% damage on that strike.',
+    },
+    promotion: {
+      className: 'Wyvern Marshal',
+      title: 'Wyvern Marshal · Sky-Dragoon',
+      masterSkill: 'heavenfall_lance',
+      statBonus: { maxHp: 14, maxMp: 6, atk: 3, def: 2, jmp: 1 },
     },
     baseStats: { maxHp: 84, maxMp: 28, atk: 22, mag: 10, def: 11, res: 9, spd: 12, mov: 4, jmp: 2, crit: 12 },
     growth: { maxHp: 8, maxMp: 3, atk: 2, mag: 1, def: 1, res: 1, spd: 0.5 },
@@ -712,6 +895,12 @@ export const HERO_DEFS = {
       name: 'Lantern’s Grace',
       desc: 'Healing any ally also restores +6 MP to them and grants a warm sanctuary surge.',
     },
+    promotion: {
+      className: 'Dawn Saint',
+      title: 'Dawn Saint · Sanctuary Light',
+      masterSkill: 'astral_revival',
+      statBonus: { maxHp: 10, maxMp: 10, mag: 4, res: 3 },
+    },
     baseStats: { maxHp: 68, maxMp: 38, atk: 10, mag: 20, def: 7, res: 15, spd: 11, mov: 3, jmp: 1, crit: 8 },
     growth: { maxHp: 6, maxMp: 4, atk: 1, mag: 2, def: 1, res: 2, spd: 0.5 },
     basicSkill: 'basic_staff',
@@ -734,6 +923,12 @@ export const HERO_DEFS = {
       id: 'forbidden_resonance',
       name: 'Forbidden Resonance',
       desc: 'Spells deal +25% bonus damage against Marked or Burning targets.',
+    },
+    promotion: {
+      className: 'Void Archmage',
+      title: 'Void Archmage · Star-Eater',
+      masterSkill: 'eclipse_nova',
+      statBonus: { maxHp: 8, maxMp: 10, mag: 4, res: 2, crit: 6 },
     },
     baseStats: { maxHp: 64, maxMp: 42, atk: 10, mag: 24, def: 6, res: 14, spd: 12, mov: 3, jmp: 1, crit: 12 },
     growth: { maxHp: 5, maxMp: 4, atk: 1, mag: 3, def: 1, res: 2, spd: 0.5 },
@@ -758,6 +953,12 @@ export const HERO_DEFS = {
       id: 'sky_pirate_fortune',
       name: 'Sky-Pirate’s Fortune',
       desc: '+12% CRIT chance; every attack pilfers +8 Gold (+18 Gold on KO) straight to your purse!',
+    },
+    promotion: {
+      className: 'Sky-Lord',
+      title: 'Sky-Lord of Rabanastre',
+      masterSkill: 'pyroclasm',
+      statBonus: { maxHp: 12, maxMp: 8, atk: 3, spd: 2, crit: 8 },
     },
     baseStats: { maxHp: 78, maxMp: 30, atk: 21, mag: 13, def: 9, res: 10, spd: 15, mov: 5, jmp: 2, crit: 18 },
     growth: { maxHp: 7, maxMp: 3, atk: 2, mag: 1, def: 1, res: 1, spd: 0.5 },
@@ -813,7 +1014,7 @@ export const ENEMY_ARCHETYPES = {
   watchtower_warden: {
     name: 'Warden Malrik',
     role: 'Anchor Inquisitor',
-    spriteKey: 'soldier',
+    spriteKey: 'warden_malrik',
     isBoss: true,
     stats: { maxHp: 132, maxMp: 30, atk: 26, mag: 12, def: 15, res: 10, spd: 12, mov: 3, jmp: 1, crit: 10 },
     basicSkill: 'basic_lance',
@@ -999,6 +1200,12 @@ export const ENEMY_ARCHETYPES = {
       id: 'corsair_gambit',
       name: 'Corsair’s Gambit',
       desc: 'Landing a Critical Hit restores +8 MP and boosts next-turn initiative (+20 CT).',
+    },
+    promotion: {
+      className: 'Corsair Captain',
+      title: 'Corsair Captain · Trigger-Blade',
+      masterSkill: 'broadside_barrage',
+      statBonus: { maxHp: 10, maxMp: 6, atk: 3, crit: 8, spd: 1 },
     },
     phases: [
       {

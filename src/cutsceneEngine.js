@@ -17,7 +17,13 @@ const MOTE_COLORS = {
   crystal: ['#6ef8ff', '#ffe48a', '#9bf7e4'],
   sparks: ['#ffe478', '#ff9b48', '#ffffff'],
 };
-const SCENE_TRACKS = { town: 'city:banaue_aerie', battle: 'battle' };
+const SCENE_TRACKS = {
+  town: 'city:banaue_aerie',
+  port_solis: 'city:port_solis',
+  mystic: 'city:observatory_quarter',
+  title: 'title',
+  battle: 'battle',
+};
 
 const byId = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
