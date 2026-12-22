@@ -538,6 +538,7 @@ button.triad-card.selected:hover {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
   gap: 18px;
   padding: 10px 18px 12px;
@@ -975,7 +976,11 @@ button.triad-card.selected:hover {
     --cell-h: clamp(96px, min((100vh - 350px) / 3, 14vw), 188px);
   }
 
-  /* Two lines high on both sides, so the hands stay level. */
+  /* Both hands start at one height, however many lines the opponent has to say. */
+  .tt-side {
+    align-self: start;
+  }
+
   .tt-aside {
     display: flex;
     flex-wrap: wrap;
@@ -988,6 +993,12 @@ button.triad-card.selected:hover {
 
   .tt-foot {
     width: calc(100% + 16px);
+  }
+}
+
+@media (hover: none) {
+  .tt-side.player .tt-aside {
+    display: none;
   }
 }
 
