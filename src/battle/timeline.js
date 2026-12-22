@@ -8,7 +8,6 @@ export const EASE = {
   linear: (k) => k,
   in: (k) => k * k,
   out: (k) => 1 - (1 - k) * (1 - k),
-  inCubic: (k) => k ** 3,
   outCubic: (k) => 1 - (1 - k) ** 3,
   inOut: (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2),
   outBack: (k) => 1 + (BACK + 1) * (k - 1) ** 3 + BACK * (k - 1) ** 2, // overshoots a little, then settles

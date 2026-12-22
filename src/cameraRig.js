@@ -65,6 +65,7 @@ export class CameraRig {
     this.magnify = new Spring(1, 12);
     this.sweep = new Spring(0, SWEEP.pace); // 1 at the start of the opening sweep, 0 when it is over
     this.sweepPoint = new THREE.Vector3();
+    this.towardCamera = new THREE.Vector3(0, 0, 1); // moving along it changes depth, not the place on screen
     this.orbitSpeed = 0; // radians per second
 
     this.focus = new THREE.Vector3(); // offset of the view from the middle of the island, on the ground plane
@@ -265,13 +266,10 @@ export class CameraRig {
       const start = this.toPlane(this.sweepPoint, this.yaw);
       lookAt.lerp(this.toGround(start.x, start.y + CHEST_HEIGHT, this.yaw), sweep);
     }
-    const { camera } = this;
-    const horizontal = Math.cos(this.pitch) * DISTANCE;
-    camera.position.set(
-      lookAt.x + Math.sin(this.yaw) * horizontal,
-      lookAt.y + Math.sin(this.pitch) * DISTANCE,
-      lookAt.z + Math.cos(this.yaw) * horizontal
-    );
+    const { camera, towardCamera } = this;
+    const level = Math.cos(this.pitch);
+    towardCamera.set(Math.sin(this.yaw) * level, Math.sin(this.pitch), Math.cos(this.yaw) * level);
+    camera.position.copy(lookAt).addScaledVector(towardCamera, DISTANCE);
     camera.lookAt(lookAt);
 
     // The HUD insets and the shake move the frame, not the camera, so depth and clipping never change.
