@@ -1,20 +1,27 @@
-// Battle rules: movement, targeting, damage, statuses and the CT turn order. No rendering, DOM or timers here, so
-// the same code runs in the game, in the AI's planning and in the Node tests.
+// Battle rules: movement, targeting, damage, statuses, boss phases and the CT turn order. No rendering, DOM or
+// timers here, so the same code runs in the game, in the AI's planning and in the Node tests.
 //
 // `grid` is anything with { w, d, getCell(gx, gz), isWalkable(gx, gz) }: a DioramaWorld or createGrid(mapDef).
-// `unit` is a plain battle unit (see createHeroUnit / createEnemyUnit).
+// `units` lists everyone in the battle. The fallen stay in it, and units summoned by a boss are added to it.
+// `unit` is a plain battle unit (see createHeroUnit / createEnemyUnit). Its `statuses` hold how many of the
+// unit's own turns each status still lasts:
+//   marked  takes 25% more damage, until the next hit uses it up
+//   aegis   takes 25% less damage
+//   burn    loses BURN_DAMAGE HP when its turn starts
+//   chill   walks CHILL_SLOW tiles less
 //
-// resolveSkill() and startTurn() change the units and return what happened as an ordered list of events, which the
-// presentation plays back:
-//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine' | 'drain', buff?, mp? }
+// resolveSkill() and startTurn() change the units and return what happened as an ordered list of events, which
+// the presentation plays back:
+//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine' | 'drain',
+//                        buff?: 'aegis', mp?: MP restored, cleansed?: true }
 //   { type: 'buff',      unit, status: 'aegis' }
 //   { type: 'damage',    unit, amount, hp, crit, tags, killed, source: 'skill' | 'burn' }
 //   { type: 'status',    unit, status: 'marked' | 'burn' | 'chill', turns }
 //   { type: 'knockback', unit, from: { gx, gz }, to: { gx, gz } }
-//   { type: 'passive',   unit, tag, text }  a hero's passive trait paid off
-//   { type: 'phase',     unit, phase }   a boss enters its next phase
-//   { type: 'summon',    unit }          a new unit joined `units`
-// `hp` is the unit's HP right after that event.
+//   { type: 'passive',   unit, tag, text }  a passive trait paid off
+//   { type: 'phase',     unit, phase }      a boss enters its next phase
+//   { type: 'summon',    unit }             a new unit joined `units`
+// `hp` is the unit's HP right after that event. A heal of 0 HP cleansed the unit or restored MP.
 
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS } from '../data/roster.js';
 
@@ -22,24 +29,31 @@ export const TURN_CT = 100;
 export const TURN_MP_REGEN = 6;
 export const SHRINE_HEAL = 8;
 export const BURN_DAMAGE = 10;
+export const CHILL_SLOW = 2;
+export const STATUS_TURNS = 2;
 export const CRIT_MULT = 1.4;
 export const MAX_ACTION_EXP = 75;
 export const LANTERN_MP = 4;
 export const GAMBIT_MP = 8;
 export const GAMBIT_CT = 20;
 const MAX_WAIT_CT = 40;
+const HIT_EXP = 24;
+const KILL_EXP = 48;
+const SUPPORT_EXP = 26;
+const AILMENTS = ['marked', 'burn', 'chill'];
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export const tileKey = (gx, gz) => `${gx},${gz}`;
 export const parseTileKey = (key) => key.split(',').map(Number);
+/** Grid steps between two units or tiles, whatever lies between them. */
+export const getDistance = (a, b) => Math.abs(a.gx - b.gx) + Math.abs(a.gz - b.gz);
 
 export function createGrid(mapDef) {
-  const getCell = (gx, gz) => {
-    const cell = mapDef.cells[gz]?.[gx];
-    if (!cell || cell.t === 'void') return null;
-    return { gx, gz, ...cell };
-  };
+  const cells = mapDef.cells.map((row, gz) =>
+    row.map((cell, gx) => (cell.t === 'void' ? null : { gx, gz, ...cell }))
+  );
+  const getCell = (gx, gz) => cells[gz]?.[gx] || null;
   return {
     w: mapDef.w,
     d: mapDef.d,
@@ -56,15 +70,19 @@ export function createGrid(mapDef) {
 // ---------------------------------------------------------------------------
 function createUnit(fields) {
   return {
+    hold: 0, // see isOnHold()
+    phases: [],
+    phaseIndex: 0, // the phase that comes next
     ...fields,
     hp: fields.stats.maxHp,
     mp: fields.stats.maxMp,
     ct: 0, // identical start for both teams: only Speed decides who acts first
     alive: true,
+    onTurn: false, // from startTurn() until the clock moves on
     moved: false,
     acted: false,
     tilesMovedThisTurn: 0,
-    statuses: { marked: 0, aegis: 0, burn: 0 },
+    statuses: { marked: 0, aegis: 0, burn: 0, chill: 0 },
   };
 }
 
@@ -91,7 +109,7 @@ export function createHeroUnit(heroId, { level, stats, gx, gz }) {
 }
 
 export function scaleEnemyStats(baseStats, level) {
-  const bonus = Math.max(0, level - 1);
+  const bonus = Math.max(0, (level || 1) - 1);
   return {
     ...baseStats,
     maxHp: baseStats.maxHp + bonus * 10,
@@ -124,6 +142,9 @@ export function createEnemyUnit(spawn, index, extraLevels = 0) {
     passive: arch.passive || null,
     barks: arch.barks,
     isBoss: !!arch.isBoss,
+    hold: spawn.hold || 0,
+    phases: arch.phases || [],
+    extraLevels, // units it summons get them too
   });
 }
 
@@ -155,14 +176,22 @@ export function compareTurnReady(a, b) {
   return a.id.localeCompare(b.id);
 }
 
-/** Ticks CT by Speed until someone is ready, pays that unit's turn cost and returns it. */
+/** Ends the current turn, ticks CT by Speed until someone is ready, pays that unit's turn cost and returns it. */
 export function advanceClock(units) {
+  units.forEach(endTurn);
   const alive = units.filter((u) => u.alive && u.stats.spd > 0);
   if (alive.length === 0) return null;
   while (!alive.some((u) => u.ct >= TURN_CT)) alive.forEach((u) => (u.ct += u.stats.spd));
   const next = alive.filter((u) => u.ct >= TURN_CT).sort(compareTurnReady)[0];
   next.ct -= TURN_CT;
   return next;
+}
+
+// The other statuses count down as a turn starts. Chill has to outlast the turn it slows.
+function endTurn(unit) {
+  if (!unit.onTurn) return;
+  unit.onTurn = false;
+  if (unit.statuses.chill > 0) unit.statuses.chill -= 1;
 }
 
 /** The next `count` turns, starting with the unit that is acting now. */
@@ -181,24 +210,27 @@ export function forecastTurnOrder(units, activeUnit, count = 8) {
 
 /** Ending a turn without acting saves some CT, so the unit's next turn comes sooner. */
 export function applyWaitBonus(unit) {
-  if (!unit.acted) unit.ct = Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24));
+  if (!unit.acted) unit.ct = Math.max(unit.ct, Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24)));
 }
 
-/** Start-of-turn upkeep: MP, Aegis countdown, shrine healing and burn. */
-export function startTurn(grid, unit) {
+/** Start-of-turn upkeep: MP, status countdown, shrine healing and burn. A boss phase may add to `units`. */
+export function startTurn(grid, unit, units = [unit]) {
+  if (!unit.alive) return [];
   const events = [];
-  unit.moved = false;
-  unit.acted = false;
-  unit.tilesMovedThisTurn = 0;
-  unit.mp = Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN);
-  if (unit.statuses.aegis > 0) unit.statuses.aegis -= 1;
+  const { stats, statuses } = unit;
+  Object.assign(unit, { onTurn: true, moved: false, acted: false, tilesMovedThisTurn: 0 });
+  unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN);
+  if (statuses.aegis > 0) statuses.aegis -= 1;
+  if (statuses.marked > 0) statuses.marked -= 1;
+  if (!isOnHold(grid, units, unit)) unit.hold = 0;
 
-  if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine' && unit.hp < unit.stats.maxHp) {
+  if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine' && unit.hp < stats.maxHp) {
     events.push(heal(unit, SHRINE_HEAL, 'shrine'));
   }
-  if (unit.statuses.burn > 0) {
-    unit.statuses.burn -= 1;
+  if (statuses.burn > 0) {
+    statuses.burn -= 1;
     events.push(damage(unit, BURN_DAMAGE, { source: 'burn' }));
+    enterDuePhases(grid, units, unit, events);
   }
   return events;
 }
@@ -206,39 +238,70 @@ export function startTurn(grid, unit) {
 // ---------------------------------------------------------------------------
 // Movement & targeting
 // ---------------------------------------------------------------------------
-/** How many tiles the unit can walk this turn. */
+/** How many tiles the unit can walk on its turn. Chill slows it down but never pins it. */
 export function getMoveRange(unit) {
-  return unit.stats.mov;
+  const { mov } = unit.stats;
+  return unit.statuses.chill > 0 ? Math.min(mov, Math.max(1, mov - CHILL_SLOW)) : mov;
 }
 
-/** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). Allies can be passed, not foes. */
-export function computeReachable(grid, units, unit) {
-  const start = { gx: unit.gx, gz: unit.gz };
-  const paths = new Map([[tileKey(unit.gx, unit.gz), [start]]]);
-  let frontier = [start];
-  for (let step = 0; step < getMoveRange(unit); step++) {
+/**
+ * Every tile a unit could get to in `steps`, as a Map of tile key -> path (start tile included), nearest first.
+ * Its jump limits how far it climbs, foes among `units` bar the way, allies do not. With several `starts`, each
+ * path begins at the nearest one.
+ */
+export function explorePaths(grid, units, unit, { starts, steps = Infinity } = {}) {
+  const foes = units.filter((u) => u.alive && u.team !== unit.team);
+  let frontier = starts || [{ gx: unit.gx, gz: unit.gz }];
+  const paths = new Map(frontier.map((tile) => [tileKey(tile.gx, tile.gz), [tile]]));
+  for (let step = 0; step < steps && frontier.length > 0; step++) {
     const next = [];
     for (const from of frontier) {
-      const fromCell = grid.getCell(from.gx, from.gz);
+      const { h } = grid.getCell(from.gx, from.gz);
       const path = paths.get(tileKey(from.gx, from.gz));
       for (const [dx, dz] of ORTHOGONAL) {
         const to = { gx: from.gx + dx, gz: from.gz + dz };
         const key = tileKey(to.gx, to.gz);
-        if (paths.has(key) || !grid.isWalkable(to.gx, to.gz)) continue;
-        if (Math.abs(grid.getCell(to.gx, to.gz).h - fromCell.h) > unit.stats.jmp) continue;
-        const occupant = getUnitAt(units, to.gx, to.gz);
-        if (occupant && occupant.team !== unit.team) continue;
+        if (paths.has(key) || !grid.isWalkable(to.gx, to.gz) || getUnitAt(foes, to.gx, to.gz)) continue;
+        if (Math.abs(grid.getCell(to.gx, to.gz).h - h) > unit.stats.jmp) continue;
         paths.set(key, [...path, to]);
         next.push(to);
       }
     }
     frontier = next;
   }
-  for (const key of [...paths.keys()]) {
-    const [gx, gz] = parseTileKey(key);
-    if (getUnitAt(units, gx, gz) || (gx === unit.gx && gz === unit.gz)) paths.delete(key);
-  }
   return paths;
+}
+
+/** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). */
+export function computeReachable(grid, units, unit) {
+  const paths = explorePaths(grid, units, unit, { steps: getMoveRange(unit) });
+  paths.delete(tileKey(unit.gx, unit.gz));
+  units.filter((u) => u.alive).forEach((u) => paths.delete(tileKey(u.gx, u.gz)));
+  return paths;
+}
+
+/** A guard on hold stays at its post until a foe is within `hold` steps of walking, or until it gets hurt. */
+export function isOnHold(grid, units, unit) {
+  if (unit.hold <= 0) return false;
+  const nearby = explorePaths(grid, [], unit, { steps: unit.hold });
+  return !units.some((u) => u.alive && u.team !== unit.team && nearby.has(tileKey(u.gx, u.gz)));
+}
+
+export function getUsableSkills(unit) {
+  return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
+}
+
+/** Skills the unit can pay for once its next turn has restored some MP. */
+export function getNextTurnSkills(unit) {
+  return getUsableSkills({ ...unit, mp: Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN) });
+}
+
+/** Whether a skill used from the tile `from` could be aimed at (gx, gz), as far as distance is concerned. */
+export function isInRange(from, skill, gx, gz) {
+  const dx = Math.abs(gx - from.gx);
+  const dz = Math.abs(gz - from.gz);
+  const isAligned = !skill.linePierce || dx === 0 || dz === 0;
+  return isAligned && dx + dz >= skill.minRange && dx + dz <= skill.maxRange;
 }
 
 /** Tiles the skill can be aimed at from the unit's position, as a Set of tile keys. */
@@ -247,35 +310,42 @@ export function computeSkillTiles(grid, unit, skill) {
   if (!skill) return tiles;
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
-      if (!grid.isWalkable(gx, gz)) continue;
-      const distance = Math.abs(gx - unit.gx) + Math.abs(gz - unit.gz);
-      if (distance < skill.minRange || distance > skill.maxRange) continue;
-      if (skill.linePierce && gx !== unit.gx && gz !== unit.gz) continue;
-      tiles.add(tileKey(gx, gz));
+      if (isInRange(unit, skill, gx, gz) && grid.isWalkable(gx, gz)) tiles.add(tileKey(gx, gz));
     }
   }
   return tiles;
 }
 
-/** Every tile the unit could hit on its next turn: moving first, then using any skill it can pay for. */
+/** Every tile the unit could hit on its next turn: moving first, then using any skill it can pay for by then. */
 export function computeThreat(grid, units, unit) {
   const threat = new Set();
-  const stops = [[{ gx: unit.gx, gz: unit.gz }], ...computeReachable(grid, units, unit).values()];
-  const skills = getUsableSkills(unit).filter((skill) => skill.target === 'enemy');
-  for (const path of stops) {
-    const from = { ...unit, ...path[path.length - 1] };
-    for (const skill of skills) computeSkillTiles(grid, from, skill).forEach((key) => threat.add(key));
-  }
+  if (unit.alive) addThreat(grid, units, unit, threat);
   return threat;
 }
 
 /** The danger zone: every tile some unit of the team could hit on its next turn. */
 export function computeTeamThreat(grid, units, team) {
   const threat = new Set();
-  for (const unit of units) {
-    if (unit.alive && unit.team === team) computeThreat(grid, units, unit).forEach((key) => threat.add(key));
-  }
+  units.filter((u) => u.alive && u.team === team).forEach((unit) => addThreat(grid, units, unit, threat));
   return threat;
+}
+
+function addThreat(grid, units, unit, threat) {
+  const stops = [unit, ...Array.from(computeReachable(grid, units, unit).values(), (path) => path.at(-1))];
+  const skills = getNextTurnSkills(unit).filter((skill) => skill.target === 'enemy');
+  const reach = getMoveRange(unit) + Math.max(0, ...skills.map((skill) => skill.maxRange + (skill.aoe ? 1 : 0)));
+  const canAimAt = (skill, gx, gz) => stops.some((stop) => isInRange(stop, skill, gx, gz));
+
+  for (let gz = 0; gz < grid.d; gz++) {
+    for (let gx = 0; gx < grid.w; gx++) {
+      if (getDistance(unit, { gx, gz }) > reach || !grid.isWalkable(gx, gz)) continue;
+      const splashes = (skill) =>
+        ORTHOGONAL.some(([dx, dz]) => grid.isWalkable(gx + dx, gz + dz) && canAimAt(skill, gx + dx, gz + dz));
+      if (skills.some((skill) => canAimAt(skill, gx, gz) || (skill.aoe && splashes(skill)))) {
+        threat.add(tileKey(gx, gz));
+      }
+    }
+  }
 }
 
 /** Coordinates hit when aiming at a tile. The first entry of an area skill is its centre; the rest take splash. */
@@ -284,7 +354,8 @@ export function getSkillAffectedCoords(attacker, skill, gx, gz) {
   if (skill.linePierce) {
     const dx = Math.sign(gx - attacker.gx);
     const dz = Math.sign(gz - attacker.gz);
-    return Array.from({ length: skill.maxRange }, (_, i) => [attacker.gx + dx * (i + 1), attacker.gz + dz * (i + 1)]);
+    const steps = Array.from({ length: skill.maxRange }, (_, i) => i + 1);
+    return steps.map((n) => [attacker.gx + dx * n, attacker.gz + dz * n]);
   }
   return [[gx, gz]];
 }
@@ -309,7 +380,7 @@ function isGuardedByRose(units, target) {
       ally.team === target.team &&
       ally.id !== target.id &&
       hasPassive(ally, 'rose_bulwark') &&
-      Math.abs(ally.gx - target.gx) + Math.abs(ally.gz - target.gz) === 1
+      getDistance(ally, target) === 1
   );
 }
 
@@ -401,8 +472,10 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   }
   if (skill.inflict === 'marked') tags.push('INFLICTS MARK');
   if (skill.inflict === 'burn') tags.push('INFLICTS BURN');
+  if (skill.inflict === 'chill') tags.push('INFLICTS CHILL');
   if (skill.knockback) tags.push('KNOCKBACK');
   if (skill.delayCt) tags.push('DELAY TURN');
+  if (skill.drain) tags.push('DRAINS LIFE');
 
   return {
     isHeal: false,
@@ -412,29 +485,57 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   };
 }
 
-function heal(unit, amount, source, buff = null) {
+/** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
+export function getHpAfter(unit, amount) {
+  return Math.max(isPhaseDue(unit, 1) ? 1 : 0, unit.hp - amount);
+}
+
+function heal(unit, amount, source) {
   const before = unit.hp;
   unit.hp = Math.min(unit.stats.maxHp, unit.hp + amount);
-  return { type: 'heal', unit, amount: unit.hp - before, hp: unit.hp, source, buff };
+  return { type: 'heal', unit, amount: unit.hp - before, hp: unit.hp, source };
 }
 
 function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
-  unit.hp = Math.max(0, unit.hp - amount);
-  if (unit.hp === 0) unit.alive = false;
+  unit.hp = getHpAfter(unit, amount);
+  unit.alive = unit.hp > 0;
+  unit.hold = 0;
   return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
+}
+
+function inflict(unit, status) {
+  unit.statuses[status] = STATUS_TURNS;
+  return { type: 'status', unit, status, turns: STATUS_TURNS };
+}
+
+/** Pushes the target one tile away from the attacker, unless something solid or a high ledge stops it. */
+function knockBack(grid, units, attacker, target) {
+  const from = { gx: target.gx, gz: target.gz };
+  const to = {
+    gx: from.gx + Math.sign(from.gx - attacker.gx),
+    gz: from.gz + Math.sign(from.gz - attacker.gz),
+  };
+  if (!grid.isWalkable(to.gx, to.gz) || getUnitAt(units, to.gx, to.gz)) return null;
+  if (grid.getCell(to.gx, to.gz).h > grid.getCell(from.gx, from.gz).h + 1) return null;
+  Object.assign(target, to);
+  return { type: 'knockback', unit: target, from, to };
 }
 
 /**
  * Pays for and applies a skill aimed at (gx, gz). Returns { events, exp }.
- * Targets are fixed before the first hit, so a unit knocked into another affected tile is never hit twice.
+ * Targets and numbers are settled before the first hit: everyone takes what the forecast showed, and nobody is
+ * hit twice after being pushed into another affected tile.
  */
 export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.random }) {
-  const events = [];
-  let exp = 0;
-  const targets = getSkillTargets(units, attacker, skill, gx, gz);
+  if (!attacker.alive) return { events: [], exp: 0 };
+  const hits = getSkillTargets(units, attacker, skill, gx, gz).map(({ unit, isSplash }) => ({
+    target: unit,
+    outcome: computeCombatOutcome(grid, units, attacker, skill, unit, { isSplash }),
+  }));
   attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
   attacker.acted = true;
 
+  const events = [];
   if (skill.allySplashHeal) {
     for (const [dx, dz] of ORTHOGONAL) {
       const ally = getUnitAt(units, attacker.gx + dx, attacker.gz + dz);
@@ -444,33 +545,58 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
     }
   }
   if (skill.selfBuff === 'aegis') {
-    attacker.statuses.aegis = 2;
+    attacker.statuses.aegis = STATUS_TURNS;
     events.push({ type: 'buff', unit: attacker, status: 'aegis' });
   }
+  const exp =
+    skill.target === 'ally'
+      ? supportAllies(attacker, skill, hits, events)
+      : strikeFoes({ grid, units, attacker, skill, rng }, hits, events);
+  return { events, exp: Math.min(MAX_ACTION_EXP, exp) };
+}
 
-  for (const { unit: target, isSplash } of targets) {
-    const outcome = computeCombatOutcome(grid, units, attacker, skill, target, { isSplash });
-    if (outcome.isHeal) {
-      if (skill.cleanse) {
-        target.statuses.burn = 0;
-        target.statuses.marked = 0;
-      }
-      if (skill.grantBuff === 'aegis') target.statuses.aegis = 2;
-      const event = heal(target, outcome.amount, 'skill', skill.grantBuff || null);
-      if (hasPassive(attacker, 'lantern_grace')) {
-        event.mp = LANTERN_MP;
-        target.mp = Math.min(target.stats.maxMp, target.mp + LANTERN_MP);
-      }
-      events.push(event);
-      exp = Math.max(exp, 26);
-      continue;
+/** Heals, cleanses and wards. Returns the EXP: nothing when nobody needed any of it. */
+function supportAllies(attacker, skill, hits, events) {
+  let helped = false;
+  for (const { target, outcome } of hits) {
+    const { stats, statuses } = target;
+    const event = heal(target, outcome.amount, 'skill');
+    if (skill.cleanse && AILMENTS.some((status) => statuses[status] > 0)) {
+      AILMENTS.forEach((status) => (statuses[status] = 0));
+      event.cleansed = true;
     }
+    if (skill.grantBuff === 'aegis' && statuses.aegis < STATUS_TURNS) {
+      statuses.aegis = STATUS_TURNS;
+      event.buff = 'aegis';
+    }
+    helped ||= event.amount > 0 || !!event.cleansed || !!event.buff;
+    if (hasPassive(attacker, 'lantern_grace') && target.mp < stats.maxMp) {
+      event.mp = Math.min(LANTERN_MP, stats.maxMp - target.mp);
+      target.mp += event.mp;
+    }
+    if (event.amount > 0 || event.cleansed || event.mp) events.push(event);
+    else if (event.buff) events.push({ type: 'buff', unit: target, status: event.buff });
+  }
+  return helped ? SUPPORT_EXP : 0;
+}
 
+/** Rolls and applies every hit, then what follows from the whole attack. Returns the EXP. */
+function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
+  let exp = 0;
+  let dealt = 0;
+  for (const { target, outcome } of hits) {
     const crit = rng() * 100 < outcome.critChance;
-    const amount = crit ? Math.round(outcome.amount * CRIT_MULT) : outcome.amount;
-    const event = damage(target, amount, { crit, tags: outcome.tags });
-    events.push(event);
-    exp += event.killed ? 48 : 24;
+    const before = target.hp;
+    const hit = damage(target, crit ? Math.round(outcome.amount * CRIT_MULT) : outcome.amount, {
+      crit,
+      tags: outcome.tags,
+    });
+    events.push(hit);
+    dealt += before - target.hp;
+    exp += hit.killed ? KILL_EXP : HIT_EXP;
+    target.statuses.marked = 0; // spent by this hit
+    if (skill.inflict && target.alive) events.push(inflict(target, skill.inflict));
+    if (skill.delayCt) target.ct = Math.max(0, target.ct - skill.delayCt);
     if (crit && hasPassive(attacker, 'corsair_gambit')) {
       attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + GAMBIT_MP);
       attacker.ct = Math.min(TURN_CT - 5, attacker.ct + GAMBIT_CT);
@@ -481,28 +607,58 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
         text: `+${GAMBIT_MP} MP · +${GAMBIT_CT} CT`,
       });
     }
+  }
 
-    if (skill.inflict === 'marked') target.statuses.marked = 2;
-    else target.statuses.marked = 0; // a mark is spent by the next hit
-    if (skill.inflict === 'burn') target.statuses.burn = 2;
-    if (skill.delayCt) target.ct = Math.max(0, target.ct - skill.delayCt);
+  if (skill.knockback) {
+    // The farthest foe moves first and so makes room for the one in front of it.
+    const pushed = hits.map((hit) => hit.target).filter((target) => target.alive);
+    pushed.sort((a, b) => getDistance(attacker, b) - getDistance(attacker, a));
+    events.push(...pushed.map((target) => knockBack(grid, units, attacker, target)).filter(Boolean));
+  }
+  if (skill.drain) {
+    const event = heal(attacker, Math.round(dealt * skill.drain), 'drain');
+    if (event.amount > 0) events.push(event);
+  }
+  for (const { target } of hits) enterDuePhases(grid, units, target, events);
+  return exp;
+}
 
-    if (skill.knockback && target.alive) {
-      const from = { gx: target.gx, gz: target.gz };
-      const to = {
-        gx: target.gx + Math.sign(target.gx - attacker.gx),
-        gz: target.gz + Math.sign(target.gz - attacker.gz),
-      };
-      const open = grid.isWalkable(to.gx, to.gz) && !getUnitAt(units, to.gx, to.gz);
-      if (open && grid.getCell(to.gx, to.gz).h <= grid.getCell(from.gx, from.gz).h + 1) {
-        Object.assign(target, to);
-        events.push({ type: 'knockback', unit: target, from, to });
-      }
+// ---------------------------------------------------------------------------
+// Boss phases
+// ---------------------------------------------------------------------------
+/** Whether the unit would be in its next phase with this much HP. */
+function isPhaseDue(unit, hp) {
+  const phase = unit.phases[unit.phaseIndex];
+  return !!phase && hp < phase.hpBelow * unit.stats.maxHp;
+}
+
+/** Starts every phase the unit has been beaten down to: new stats, new skills and the help it calls. */
+function enterDuePhases(grid, units, unit, events) {
+  while (unit.alive && isPhaseDue(unit, unit.hp)) {
+    const phase = unit.phases[unit.phaseIndex];
+    unit.phaseIndex += 1;
+    for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
+    if (phase.skills) unit.skills = [...phase.skills];
+    events.push({ type: 'phase', unit, phase });
+    for (const spawn of phase.summon || []) {
+      const tile = findFreeTile(grid, units, spawn);
+      if (!tile) continue; // not a single free tile left
+      const summoned = createEnemyUnit({ ...spawn, ...tile }, units.length, unit.extraLevels);
+      units.push(summoned);
+      events.push({ type: 'summon', unit: summoned });
     }
   }
-  return { events, exp: Math.min(MAX_ACTION_EXP, exp) };
 }
 
-export function getUsableSkills(unit) {
-  return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
+/** The free tile nearest to the wanted one, or null on a full map. */
+function findFreeTile(grid, units, wanted) {
+  let nearest = null;
+  for (let gz = 0; gz < grid.d; gz++) {
+    for (let gx = 0; gx < grid.w; gx++) {
+      if (nearest && getDistance({ gx, gz }, wanted) >= getDistance(nearest, wanted)) continue;
+      if (grid.isWalkable(gx, gz) && !getUnitAt(units, gx, gz)) nearest = { gx, gz };
+    }
+  }
+  return nearest;
 }
+
