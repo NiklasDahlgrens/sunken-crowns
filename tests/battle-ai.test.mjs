@@ -55,11 +55,11 @@ describe('attacking', () => {
   });
 
   test('knows that a boss does not fall before its last phase', () => {
-    const boss = enemy(3, 2, { hp: 10, isBoss: true, phases: [{ hpBelow: 0.05, name: 'Last stand' }] });
+    const phases = [{ hpBelow: 0.05, name: 'Last stand' }];
+    const boss = enemy(3, 2, { hp: 10, isBoss: true, phases, stats: { atk: 60 } });
     const guard = enemy(5, 2, { hp: 10 });
     assert.equal(decide([hero(4, 4), boss, guard]).aim, '5,2');
     boss.phaseIndex = 1;
-    boss.stats.atk = 60;
     assert.equal(decide([hero(4, 4), boss, guard]).aim, '3,2');
   });
 
@@ -199,6 +199,15 @@ describe('support', () => {
     front.statuses.aegis = 2;
     assert.notEqual(decide([guardian, front, ...foes]).skill, 'rose_aegis');
   });
+
+  test('wards the whole front in the middle of a fight, but only once the last ward is gone', () => {
+    const fight = (aegis) => {
+      const front = [3, 4, 5].map((gx) => enemy(gx, 4, { statuses: { aegis }, skills: ['rose_aegis'] }));
+      const foes = [3, 4, 5].map((gx) => hero(gx, 5, { stats: { atk: 40 } }));
+      return decide([...front, ...foes], { unit: front[1] }).skill;
+    };
+    assert.deepEqual([0, 1, 2].map(fight), ['rose_aegis', 'basic_melee', 'basic_melee']);
+  });
 });
 
 describe('closing in', () => {
@@ -300,14 +309,15 @@ describe('closing in', () => {
   });
 
   test('raises wards on the way without losing time', () => {
-    const knight = enemy(4, 0, { skills: ['rose_aegis'] });
-    const units = [knight, hero(4, 8, { stats: { maxHp: 999, atk: 90, mov: 5 } })];
+    const grid = createGrid(openField(3, 11));
+    const knight = enemy(1, 0, { skills: ['rose_aegis'] });
+    const units = [knight, hero(1, 10, { stats: { maxHp: 999, atk: 90, mov: 8 } })];
     const used = [];
     while (used.length < 9 && !used.includes('basic_melee')) {
-      startTurn(field, knight, units);
-      const { path, skill, tx, tz } = planEnemyTurn({ grid: field, units, unit: knight });
+      startTurn(grid, knight, units);
+      const { path, skill, tx, tz } = planEnemyTurn({ grid, units, unit: knight });
       Object.assign(knight, path.at(-1));
-      if (skill) resolveSkill({ grid: field, units, attacker: knight, skill, gx: tx, gz: tz, rng: () => 0.9 });
+      if (skill) resolveSkill({ grid, units, attacker: knight, skill, gx: tx, gz: tz, rng: () => 0.9 });
       used.push(skill?.id);
     }
     assert.deepEqual(used, ['rose_aegis', 'rose_aegis', 'basic_melee']);
@@ -357,6 +367,9 @@ describe('every plan', () => {
   test('ends facing the nearest foe unless the unit attacks', () => {
     const near = hero(4, 8);
     assert.deepEqual(decide([enemy(4, 0), hero(0, 8), near]).plan.face, { gx: 4, gz: 8 });
+    const healer = enemy(4, 0, { hp: 20, basicSkill: 'basic_staff', skills: ['sanctuary_cure'] });
+    const help = decide([healer, hero(0, 8), near]).plan;
+    assert.deepEqual([help.skill.id, help.face], ['sanctuary_cure', { gx: 4, gz: 8 }]);
     const attack = decide([enemy(4, 0), hero(4, 1)]).plan;
     assert.ok(attack.skill && !('face' in attack));
   });

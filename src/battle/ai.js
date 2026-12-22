@@ -60,8 +60,9 @@ export function planEnemyTurn({ grid, units, unit }) {
   const scene = surveyScene(grid, units, unit, foes);
   const stops = findStops(scene);
   const actions = stops.flatMap((stop) => findActions(scene, stop));
-  const urgent = actions.filter(({ isUrgent }) => isUrgent);
-  const options = urgent.length > 0 ? urgent : weighAdvance(scene, stops, actions);
+  const contacts = new Set(actions.filter(({ isUrgent }) => isUrgent).map(({ stop }) => stop));
+  const options =
+    contacts.size > 0 ? actions.filter(({ stop }) => contacts.has(stop)) : weighAdvance(scene, stops, actions);
 
   const getScore = ({ stop, gain }) => stop.value + gain;
   const { stop, skill, tx, tz } = options.reduce((best, o) => (getScore(o) > getScore(best) ? o : best));
@@ -128,7 +129,7 @@ function rateTile(scene, ghost) {
   return value;
 }
 
-/** With nothing urgent in reach, getting there comes before everything else. Wards are raised on the way. */
+/** With nothing urgent in reach, getting there comes first. Wards and small heals happen on the way. */
 function weighAdvance(scene, stops, actions) {
   const countTurns = createApproach(scene);
   const options = [...stops.map((stop) => ({ stop, gain: 0 })), ...actions];
@@ -191,7 +192,7 @@ function findAims(grid, skill, targets) {
   return [...aims.values()];
 }
 
-/** Attacks and care for the badly hurt are urgent. Wards are not: whoever waits to raise them never arrives. */
+/** Attacks and care for the badly hurt are urgent. A ward is not, so nobody hangs back just to raise one. */
 function rateAction(scene, { ghost, cast }, skill, gx, gz) {
   let gain = -skill.mpCost * MP_PRICE;
   let care = 0;
@@ -247,8 +248,9 @@ function rateHeal(scene, ally, amount) {
   return healed * (0.5 + (0.7 * missing) / ally.stats.maxHp) + (isRescue ? RESCUE_BONUS : 0);
 }
 
-/** An Aegis lasts two turns: it softens the blows to come next for sure and probably some later ones. */
-function rateAegis(scene, unit) {
-  const missing = (STATUS_TURNS - unit.statuses.aegis) / STATUS_TURNS;
-  return missing * AEGIS_SHARE * (getDanger(scene, unit) + scene.hardest / 2);
+/** A new Aegis softens the blows to come next and probably a later one, a renewed one only the latter. */
+function rateAegis(scene, { gx, gz, hp, statuses }) {
+  const next = statuses.aegis === 0 ? Math.min(hp, getDanger(scene, { gx, gz })) : 0;
+  const later = statuses.aegis < STATUS_TURNS ? Math.min(hp, scene.hardest) / 2 : 0;
+  return (next + later) * AEGIS_SHARE;
 }
