@@ -1000,8 +1000,8 @@ export const CHAPTERS = [
       { id: 'kaelen', gx: 7, gz: 8 },
       { id: 'astrid', gx: 6, gz: 8 },
       { id: 'lucian', gx: 4, gz: 8 },
-      { id: 'elowen', gx: 5, gz: 9 },
-      { id: 'corvus', gx: 6, gz: 9 },
+      { id: 'elowen', gx: 4, gz: 9 },
+      { id: 'corvus', gx: 3, gz: 9 },
     ],
     enemies: [
       { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 11 },

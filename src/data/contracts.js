@@ -84,7 +84,7 @@ export const CONTRACTS = [
     stars: 1,
     level: 2,
     map: BATTLE_MAPS.terrace_fields,
-    deploySpots: [{ gx: 3, gz: 7 }, { gx: 4, gz: 8 }, { gx: 2, gz: 7 }, { gx: 5, gz: 8 }],
+    deploySpots: [{ gx: 3, gz: 7 }, { gx: 5, gz: 8 }, { gx: 2, gz: 7 }, { gx: 6, gz: 8 }],
     enemies: [
       { archetype: 'sky_poacher', gx: 7, gz: 4, level: 2 },
       { archetype: 'sky_poacher', gx: 2, gz: 2, level: 2, hold: 5 },
@@ -197,7 +197,7 @@ export const CONTRACTS = [
     stars: 2,
     level: 4,
     map: BATTLE_MAPS.red_gorge,
-    deploySpots: [{ gx: 3, gz: 7 }, { gx: 4, gz: 8 }, { gx: 6, gz: 8 }, { gx: 2, gz: 8 }],
+    deploySpots: [{ gx: 3, gz: 7 }, { gx: 5, gz: 8 }, { gx: 6, gz: 8 }, { gx: 2, gz: 8 }],
     enemies: [
       { archetype: 'storm_halberdier', gx: 4, gz: 3, level: 6, hold: 4 },
       { archetype: 'storm_halberdier', gx: 8, gz: 3, level: 6 },
@@ -235,7 +235,7 @@ export const CONTRACTS = [
     stars: 3,
     level: 6,
     map: BATTLE_MAPS.red_gorge,
-    deploySpots: [{ gx: 3, gz: 7 }, { gx: 5, gz: 7 }, { gx: 4, gz: 8 }, { gx: 6, gz: 8 }, { gx: 2, gz: 8 }],
+    deploySpots: [{ gx: 3, gz: 7 }, { gx: 5, gz: 7 }, { gx: 5, gz: 8 }, { gx: 3, gz: 8 }, { gx: 2, gz: 8 }],
     enemies: [
       { archetype: 'warlord_hadrik', gx: 4, gz: 2, level: 8 },
       { archetype: 'storm_halberdier', gx: 4, gz: 4, level: 7, hold: 3 },
@@ -276,7 +276,7 @@ export const CONTRACTS = [
     stars: 3,
     level: 6,
     map: BATTLE_MAPS.orrery_court,
-    deploySpots: [{ gx: 4, gz: 7 }, { gx: 6, gz: 7 }, { gx: 5, gz: 8 }, { gx: 3, gz: 8 }, { gx: 7, gz: 8 }],
+    deploySpots: [{ gx: 4, gz: 7 }, { gx: 6, gz: 7 }, { gx: 4, gz: 8 }, { gx: 6, gz: 8 }, { gx: 3, gz: 8 }],
     enemies: [
       { archetype: 'imperial_mage', gx: 3, gz: 3, level: 8 },
       { archetype: 'imperial_mage', gx: 7, gz: 3, level: 8 },
@@ -314,7 +314,7 @@ export const CONTRACTS = [
     stars: 4,
     level: 8,
     map: BATTLE_MAPS.orrery_court,
-    deploySpots: [{ gx: 4, gz: 7 }, { gx: 6, gz: 7 }, { gx: 5, gz: 8 }, { gx: 3, gz: 8 }, { gx: 7, gz: 8 }],
+    deploySpots: [{ gx: 4, gz: 7 }, { gx: 6, gz: 7 }, { gx: 4, gz: 8 }, { gx: 6, gz: 8 }, { gx: 3, gz: 8 }],
     enemies: [
       { archetype: 'magister_orsolo', gx: 5, gz: 1, level: 10 },
       { archetype: 'crimson_lancer', gx: 3, gz: 4, level: 10 },
@@ -357,7 +357,7 @@ export const CONTRACTS = [
     stars: 4,
     level: 8,
     map: BATTLE_MAPS.mist_causeway,
-    deploySpots: [{ gx: 3, gz: 8 }, { gx: 4, gz: 8 }, { gx: 3, gz: 9 }, { gx: 4, gz: 9 }, { gx: 2, gz: 9 }],
+    deploySpots: [{ gx: 3, gz: 8 }, { gx: 4, gz: 8 }, { gx: 3, gz: 9 }, { gx: 5, gz: 8 }, { gx: 2, gz: 9 }],
     enemies: [
       { archetype: 'drowned_guard', gx: 4, gz: 5, level: 10, hold: 3 },
       { archetype: 'drowned_guard', gx: 1, gz: 5, level: 10 },
@@ -395,7 +395,7 @@ export const CONTRACTS = [
     stars: 5,
     level: 9,
     map: BATTLE_MAPS.mist_causeway,
-    deploySpots: [{ gx: 3, gz: 8 }, { gx: 4, gz: 8 }, { gx: 3, gz: 9 }, { gx: 4, gz: 9 }, { gx: 2, gz: 9 }],
+    deploySpots: [{ gx: 3, gz: 8 }, { gx: 4, gz: 8 }, { gx: 3, gz: 9 }, { gx: 5, gz: 8 }, { gx: 2, gz: 9 }],
     enemies: [
       { archetype: 'sir_aldric', gx: 3, gz: 1, level: 11 },
       { archetype: 'lion_templar', gx: 2, gz: 1, level: 11 },
