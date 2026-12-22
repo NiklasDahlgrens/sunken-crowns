@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CAST, FIGURES, PAINTED_PORTRAITS, SHEETS } from './data/spriteCast.js';
 
-// The illustrated cast. Every figure is cut out of its magenta sheet once; art modes, palette variants and portraits
-// derive from that cut the first time something asks for them. Only Tala's two files are loaded before the title:
-// the banks are complete from the start, and an entry whose picture is still on its way fills itself in.
+// The illustrated cast. Every figure is cut out of its magenta sheet once; art modes, palette variants and
+// portraits derive from that cut the first time something asks for them. Only Tala's two files are loaded before
+// the title: the banks are complete from the start, and an entry whose picture is still on its way fills in later.
 
 const PAINTED_SIZE = 256; // Overlord mode: the smooth painting itself
 const CLASSIC_SIZE = 128; // Classic mode: figures of the pixel-art sheet
@@ -71,7 +71,7 @@ function findBackground({ data, width, height }, isNeighbour) {
   return background;
 }
 
-/** Cleans the outer three pixels of the figure: strongly tinted ones go, slightly tinted ones lose their magenta. */
+/** Cleans the outer three pixels of the figure: strongly tinted ones go, slightly tinted ones lose the magenta. */
 function despillEdges({ data, width, height }, background) {
   for (let ring = 0; ring < 3; ring++) {
     const before = background.slice();
@@ -166,8 +166,8 @@ function cutFigure(sheet, { x0, x1, isNeighbour, seams, maxMagenta }) {
 }
 
 /**
- * Draws `source`, a rectangle of the strip, into a square canvas. The result is a "picture": the canvas, the position
- * (x, y) of its corner on the sheet and the size `step` of its pixels there, so dyes know where they are.
+ * Draws `source`, a rectangle of the strip, into a square canvas. The result is a "picture": the canvas, the
+ * position (x, y) of its corner on the sheet and the size `step` of its pixels there, so dyes know where they are.
  */
 function takePicture(strip, x0, source, size, target, smooth) {
   const canvas = createCanvas(size);
@@ -338,7 +338,7 @@ function lazy(target, name, make) {
   });
 }
 
-/** One sprite bank entry: { right, left: { idle0, hit }, portraitUrl }. `draw` makes the figure as it was painted. */
+/** One sprite bank entry: { right, left: { idle0, hit }, portraitUrl }. `draw` makes the figure as painted. */
 function createEntry(figure, portrait, draw, smooth = false) {
   const entry = {
     right: {},
@@ -504,8 +504,8 @@ async function workOff(jobs) {
 }
 
 /**
- * Loads the cast and returns art mode -> sprite key -> entry. Resolves when Tala is ready: the title shows her portrait
- * and the screen after it her figure. The rest follows in the background, most needed first.
+ * Loads the cast and returns art mode -> sprite key -> entry. Resolves when Tala is ready: the title shows her
+ * portrait and the screen after it her figure. The rest follows in the background, most needed first.
  */
 export async function loadAllSpriteBanks(onProgress = () => {}) {
   const figures = {};

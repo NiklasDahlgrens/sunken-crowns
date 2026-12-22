@@ -89,8 +89,8 @@ const sung = (...formants) => (n, hertz) =>
   formants.reduce((sum, [at, width, level]) => sum + level / (1 + ((hertz - at) / width) ** 2), 0.05) / n ** 0.8;
 
 /**
- * Notes that last as long as they are held. `attack` and `release` are seconds. With `opens` a note begins dull and
- * grows bright: the number of harmonics that are heard at its start, and at its brightest.
+ * Notes that last as long as they are held. `attack` and `release` are seconds. With `opens` a note begins dull
+ * and grows bright: the number of harmonics that are heard at its start, and at its brightest.
  */
 const SUSTAINED = {
   flute: {
@@ -247,8 +247,9 @@ export function sampleSpeed(name, midi) {
 
 export function renderSample(key) {
   const [name, note] = key.split(' ');
-  const pitch = frequencyOf(Number(note));
-  const random = createRandom(note * 31 + name.length * 7);
+  const midi = Number(note);
+  const pitch = frequencyOf(midi);
+  const random = createRandom(midi * 31 + name.length * 7);
   if (name in STRUCK) return renderStruck(pitch, STRUCK[name], random);
   if (name in SUSTAINED) return renderSustained(pitch, SUSTAINED[name], random);
   if (name in DRUMS) return renderDrum(DRUMS[name], random);

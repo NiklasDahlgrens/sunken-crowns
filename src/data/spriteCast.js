@@ -12,10 +12,10 @@ export const SHEETS = {
   classic: 'spritesheet.jpg',
 };
 
-// Where each figure stands, in sheet pixels: its columns, the way it looks and `head`, the square its portrait shows,
-// as [x, y, size]. Optional: `feet`, the middle of the stance, for figures whose weapon or cape would push them off
-// their tile; `isNeighbour(x, y)` marks what reaches in from next door; `maxMagenta(x, y)` drains paint that caught
-// the colour of the sheet; `seams` join cloth across a gap, each from a point above it to the point below it.
+// Where each figure stands, in sheet pixels: its columns, the way it looks and `head`, the square its portrait
+// shows, as [x, y, size]. Optional: `feet`, the middle of the stance, for figures whose weapon or cape would push
+// them off their tile; `isNeighbour(x, y)` marks what reaches in from next door; `maxMagenta(x, y)` drains paint
+// that caught the colour of the sheet; `seams` join cloth across a gap, each from a point above to one below it.
 export const FIGURES = {
   tala: { sheet: 'partyA', x0: 0, x1: 363, faces: 'right', head: [90, 210, 170] },
   kaelen: { sheet: 'partyA', x0: 363, x1: 659, faces: 'right', head: [440, 196, 150] },
@@ -99,8 +99,8 @@ const smoothstep = (from, to, v) => {
 
 /**
  * A dye recolours one garment and leaves skin, metal, leather and gold alone, because they have other hues.
- * `hues` is the garment's range in degrees; `tones` maps brightness (0-255) to the new colour, so the painted light
- * and shade stay; `where(x, y)` limits the dye to a part of the sheet. The dye itself changes `rgb` in place.
+ * `hues` is the garment's range in degrees; `tones` maps brightness (0-255) to the new colour, so the painted
+ * light and shade stay; `where(x, y)` limits the dye to a part of the sheet. The dye changes `rgb` in place.
  */
 function dye(hues, tones, { where, maxSaturation = 1, strength = 1 } = {}) {
   const [from, to] = hues;
@@ -150,7 +150,7 @@ function imperialIndigos(rgb) {
   rgb[2] = Math.round(r * 0.72);
 }
 
-/** For `where`: everything but these rectangles [left, top, right, bottom], usually the figure's face and hands. */
+/** For `where`: everything but these rectangles [left, top, right, bottom], usually the face and hands. */
 function except(...boxes) {
   return (x, y) => !boxes.some(([left, top, right, bottom]) => x > left && x < right && y > top && y < bottom);
 }
