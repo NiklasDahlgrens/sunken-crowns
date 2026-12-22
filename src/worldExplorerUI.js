@@ -20,6 +20,7 @@ import { HERO_DEFS } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
+import { music } from './music.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -102,6 +103,7 @@ export class WorldExplorerUI {
     this.modal = null;
     this.activeTournament = tournamentCtx;
     this.mode = 'triad_match';
+    music.playTheme('triad');
     this.ui.triad.onMatchExit = (outcome) => {
       if (this.activeTournament) {
         this.handleTournamentMatchEnd(outcome);
@@ -170,6 +172,10 @@ export class WorldExplorerUI {
   render() {
     const camp = this.game.campaign;
     const city = camp.getCurrentCity();
+    if (this.mode !== 'triad_match') {
+      const theme = city.id === 'observatory_quarter' || city.id === 'mist_hollow' ? 'mystic' : 'town';
+      music.playTheme(theme);
+    }
     const { current: repRank, next: nextRank } = getReputationRank(camp.world.reputation);
     const activeMain = camp.world.activeQuests
       .map((id) => QUESTS[id])
@@ -216,7 +222,7 @@ export class WorldExplorerUI {
           <span class="wh-goal">${
             activeMain
               ? `<b>${esc(activeMain.title)}:</b> ${esc(activeMain.objectiveText)}`
-              : 'Explore all 5 islands, complete side quests, collect all 28 cards & challenge The Sky-Queen!'
+              : `Explore all 5 islands, conquer Bounties & the Mythic Trial, collect all ${TRIAD_CARD_ORDER.length} cards & challenge The Sky-Queen!`
           }</span>
         </div>
         <div class="wh-actions">
@@ -963,6 +969,10 @@ export class WorldExplorerUI {
     const body = this.ui.elCampBody;
     const camp = this.game.campaign;
     const city = camp.getCurrentCity();
+    if (this.mode !== 'triad_match') {
+      const theme = city.id === 'observatory_quarter' || city.id === 'mist_hollow' ? 'mystic' : 'town';
+      music.playTheme(theme);
+    }
 
     // Top bar utility buttons
     body.querySelector('#btn-open-quests')?.addEventListener('click', () => {

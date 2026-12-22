@@ -434,41 +434,52 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 22px;
+  gap: 12px;
+  padding: 11px 18px;
   background: rgba(12, 18, 30, 0.85);
   border-bottom: 1px solid var(--gold-dim);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.camp-brand {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .camp-brand h1 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 21px;
+  font-size: 20px;
   letter-spacing: 0.05em;
   color: var(--gold-bright);
+  white-space: nowrap;
 }
 
 #camp-progress {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .camp-tabs {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   background: rgba(255, 255, 255, 0.05);
   padding: 4px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
 }
 
 .camp-tab-btn {
-  padding: 8px 16px;
+  padding: 7px 13px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--text-muted);
+  white-space: nowrap;
   transition: all 0.14s;
 }
 
@@ -485,7 +496,9 @@ button:disabled {
 .camp-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .gold-readout {
@@ -1207,7 +1220,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 310px;
+  max-width: 345px;
 }
 
 .chapter-pill {
@@ -1235,17 +1248,19 @@ button:disabled {
 
 .hud-mini-controls {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .hud-pill-btn {
-  padding: 6px 10px;
+  padding: 5px 9px;
   border-radius: 7px;
   background: var(--navy-deep);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--text-light);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  white-space: nowrap;
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   transition: all 0.14s;
@@ -4123,4 +4138,86 @@ button:disabled {
   align-items: flex-end;
   gap: 5px;
   flex-shrink: 0;
+}
+
+/* =========================================================================
+   10X OVERHAUL: CRIT FLASH, HERO PASSIVES & TACTICAL HUD CONTROLS
+   ========================================================================= */
+#crit-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(255, 240, 150, 0.24) 0%, rgba(255, 94, 58, 0.26) 72%, rgba(220, 42, 60, 0.42) 100%);
+}
+
+#crit-flash.active {
+  animation: critFlashAnim 0.34s ease-out forwards;
+}
+
+@keyframes critFlashAnim {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.hud-pill-btn.danger-on {
+  background: rgba(220, 42, 60, 0.35);
+  border-color: #ff7882;
+  color: #ffdce0;
+  box-shadow: 0 0 12px rgba(255, 86, 102, 0.4);
+}
+
+.hud-pill-btn.speed-on {
+  background: rgba(73, 227, 212, 0.24);
+  border-color: var(--teal);
+  color: #b4fff6;
+}
+
+.passive-card {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(73, 227, 212, 0.12) 0%, rgba(223, 179, 90, 0.11) 100%);
+  border: 1px solid rgba(73, 227, 212, 0.36);
+}
+
+.pc-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #fff6e0;
+  margin-bottom: 3px;
+}
+
+.pc-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(73, 227, 212, 0.22);
+  color: #9bf7ee;
+}
+
+.pc-desc {
+  font-size: 12px;
+  color: rgba(235, 240, 248, 0.88);
+  line-height: 1.4;
+}
+
+.uc-passive {
+  margin-top: 6px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(73, 227, 212, 0.12);
+  border: 1px solid rgba(73, 227, 212, 0.28);
+  font-size: 10.5px;
+  color: #a9faf1;
+  line-height: 1.35;
+}
+
+.uc-passive b {
+  color: var(--gold-bright);
 }

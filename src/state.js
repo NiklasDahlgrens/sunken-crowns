@@ -28,6 +28,9 @@ const CHAPTER_TROPHY_CARDS = {
   1: 'captain_varo',
   2: 'warden_malrik',
   3: 'prince_alaric_card',
+  4: 'corsair_flagship',
+  5: 'ember_brazier',
+  6: 'first_falconer_card',
 };
 
 function createFreshHeroProgress(heroId, startLevel = 1) {
@@ -315,11 +318,17 @@ export class CampaignState {
       if (this.world.travelCount % 2 === 0) {
         this.rotateWorldEvent();
       }
-      // Auto-accept city main quests on arrival
-      if (cityId === 'port_solis') this.acceptQuest('mq_solis_leads', true);
+      // Auto-accept city main & featured bounty quests on arrival
+      if (cityId === 'port_solis') {
+        this.acceptQuest('mq_solis_leads', true);
+        this.acceptQuest('sq_corsair_bounty', true);
+      }
       if (cityId === 'watchtower_outpost') this.acceptQuest('mq_watchtower_siege', true);
       if (cityId === 'observatory_quarter') this.acceptQuest('mq_observatory_summit', true);
-      if (cityId === 'mist_hollow') this.acceptQuest('sq_mist_hollow_legend', true);
+      if (cityId === 'mist_hollow') {
+        this.acceptQuest('sq_mist_hollow_legend', true);
+        this.acceptQuest('sq_first_falconer_trial', true);
+      }
       this.evaluateProgressionEvents();
       this.save();
     }
@@ -465,6 +474,9 @@ export class CampaignState {
 
   isChapterUnlocked(chapterId) {
     if (chapterId === 1) return true;
+    if (chapterId === 4) return this.completedChapters.includes(1);
+    if (chapterId === 5) return this.completedChapters.includes(2);
+    if (chapterId === 6) return this.completedChapters.includes(3) && this.isCityUnlocked('mist_hollow');
     return this.completedChapters.includes(chapterId - 1);
   }
 
@@ -596,10 +608,10 @@ export class CampaignState {
       this.completedChapters.push(chapterId);
     }
     const goldEarned = firstClear ? ch.rewards.gold : Math.round(ch.rewards.gold * 0.45);
-    const shardsEarned = firstClear ? 2 : 1;
+    const shardsEarned = firstClear ? (chapterId === 6 ? 5 : ch.isBounty ? 3 : 2) : 1;
     this.gold += goldEarned;
     this.world.shards += shardsEarned;
-    this.addReputation(firstClear ? 50 : 15);
+    this.addReputation(firstClear ? (chapterId === 6 ? 120 : ch.isBounty ? 60 : 50) : 15);
 
     const lootItems = [];
     let trophyCard = null;
@@ -615,7 +627,7 @@ export class CampaignState {
       }
     }
 
-    if (chapterId < CHAPTERS.length) {
+    if (!ch.isBounty && chapterId < 3) {
       this.currentChapterId = chapterId + 1;
     }
     this.rotateWorldEvent();

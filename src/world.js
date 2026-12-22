@@ -761,8 +761,10 @@ export class DioramaWorld {
     bgrad.addColorStop(1, 'rgba(255, 248, 208, 0)');
     bctx.fillStyle = bgrad;
     bctx.fillRect(0, 0, 64, 256);
+    const beamTex = new THREE.CanvasTexture(beamCanvas);
+    this.localTextures = [beamTex];
     const beamMat = new THREE.MeshBasicMaterial({
-      map: new THREE.CanvasTexture(beamCanvas),
+      map: beamTex,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -863,9 +865,27 @@ export class DioramaWorld {
   }
 
   dispose() {
+    const disposedGeos = new Set();
+    const disposedMats = new Set();
     this.root.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        obj.geometry.dispose();
+        disposedGeos.add(obj.geometry);
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedMats.has(m)) {
+            m.dispose();
+            disposedMats.add(m);
+          }
+        }
+      }
     });
+    if (this.localTextures) {
+      this.localTextures.forEach((tex) => tex.dispose());
+      this.localTextures = [];
+    }
     this.scene.remove(this.root);
     this.pickableMeshes = [];
     this.lights = [];

@@ -268,6 +268,267 @@ const MAP_CROWN_CITADEL = {
   ],
 };
 
+// =========================================================================
+// BOUNTY & POST-GAME 3D DIORAMA MAPS (Chapters 4, 5, 6!)
+// =========================================================================
+
+// Bounty I (Port Solis): Corsair's Cove Docks — Twin Timber Piers over Sunset Water!
+const MAP_CORSAIR_DOCKS = {
+  id: 'corsair_docks',
+  w: 10,
+  d: 8,
+  defaultLighting: 'golden',
+  props: {
+    twinArch: null,
+    bridgeArch: null,
+    trees: [
+      { gx: 1, gz: 0, h: 3, ox: -0.22, oz: -0.22, s: 0.95 },
+      { gx: 8, gz: 6, h: 2, ox: 0.24, oz: 0.2, s: 0.92 },
+    ],
+    braziers: [
+      { gx: 2, gz: 2, h: 2, ox: -0.34, oz: -0.28 },
+      { gx: 7, gz: 2, h: 2, ox: 0.34, oz: -0.28 },
+      { gx: 4, gz: 0, h: 3, ox: 0.32, oz: -0.3 },
+    ],
+    banners: [
+      { gx: 3, gz: 0, h: 3, ox: -0.28, oz: -0.3 },
+      { gx: 6, gz: 0, h: 3, ox: 0.28, oz: -0.3 },
+    ],
+    walls: [
+      [3, 0, 3, 0, -0.4, 0.96, 1.0, 0.22],
+      [5, 0, 3, 0, -0.4, 0.96, 1.0, 0.22],
+      [6, 0, 3, 0, -0.4, 0.96, 0.72, 0.22],
+    ],
+    waterfalls: [
+      { gx: 9.5, gz: 4, height: 3.9, y: -1.72, edge: true },
+    ],
+    obelisk: null,
+  },
+  cells: [
+    // z = 0 (Privateer Dock Bastion)
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'shrine' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 2 (Upper Timber Quay)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
+      { h: 2, t: 'wood' }, { h: -1, t: 'void' },
+    ],
+    // z = 3 (Twin Pier Crossings Over Harbor Channel!)
+    [
+      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 4 (Lower Harbor Channel & Timber Piers)
+    [
+      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
+      { h: 1, t: 'stone', ford: true }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 5 (Hero Dockside Landing)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
+      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 6
+    [
+      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'shrine' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'grass' },
+      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
+// Bounty II (Watchtower): Ashen Ridge Hunt — Elevated Dual-Shrine Canyon Bastion!
+const MAP_ASHEN_RIDGE = {
+  id: 'ashen_ridge',
+  w: 10,
+  d: 8,
+  defaultLighting: 'golden',
+  props: {
+    twinArch: { gx: 0, gz: 4.5, h: 2 },
+    bridgeArch: null,
+    trees: [
+      { gx: 8, gz: 1, h: 3, ox: 0.24, oz: -0.22, s: 0.95 },
+    ],
+    braziers: [
+      { gx: 2, gz: 4, h: 2, ox: -0.34, oz: 0.32 },
+      { gx: 7, gz: 4, h: 2, ox: 0.34, oz: 0.32 },
+      { gx: 4, gz: 1, h: 4, ox: -0.34, oz: -0.32 },
+      { gx: 5, gz: 1, h: 4, ox: 0.34, oz: -0.32 },
+    ],
+    banners: [
+      { gx: 3, gz: 0, h: 4, ox: -0.25, oz: -0.34 },
+      { gx: 6, gz: 0, h: 4, ox: 0.25, oz: -0.34 },
+    ],
+    walls: [
+      [3, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
+      [4, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
+      [5, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
+      [6, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
+    ],
+    waterfalls: [
+      { gx: 9.5, gz: 3, height: 3.8, y: -1.7, edge: true },
+    ],
+    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
+  },
+  cells: [
+    // z = 0
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
+      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 2
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
+      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 3
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 4 (Twin Flanking Sanctuary Shrines!)
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' },
+      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 5
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 6
+    [
+      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
+// Mythic Post-Game Boss Diorama (Mist-Hollow): Sanctum of the First Falconer!
+const MAP_MIST_SANCTUM = {
+  id: 'mist_sanctum',
+  w: 10,
+  d: 8,
+  defaultLighting: 'dawn',
+  props: {
+    twinArch: { gx: 0, gz: 4.5, h: 2 },
+    bridgeArch: { gx: 4.5, gz: 3, h: 2, span: 2 },
+    trees: [
+      { gx: 2, gz: 0, h: 4, ox: -0.22, oz: -0.22, s: 1.08 },
+      { gx: 7, gz: 0, h: 4, ox: 0.22, oz: -0.22, s: 1.08 },
+      { gx: 1, gz: 6, h: 1, ox: -0.2, oz: 0.2, s: 0.9 },
+    ],
+    braziers: [
+      { gx: 3, gz: 1, h: 4, ox: -0.34, oz: -0.28 },
+      { gx: 6, gz: 1, h: 4, ox: 0.34, oz: -0.28 },
+      { gx: 3, gz: 5, h: 2, ox: -0.34, oz: 0.32 },
+      { gx: 6, gz: 5, h: 2, ox: 0.34, oz: 0.32 },
+    ],
+    banners: [
+      { gx: 3, gz: 0, h: 4, ox: -0.2, oz: -0.35 },
+      { gx: 6, gz: 0, h: 4, ox: 0.2, oz: -0.35 },
+    ],
+    walls: [
+      [3, 0, 4, 0, -0.42, 0.96, 1.3, 0.22],
+      [4, 0, 4, 0, -0.42, 0.96, 1.45, 0.22],
+      [5, 0, 4, 0, -0.42, 0.96, 1.45, 0.22],
+      [6, 0, 4, 0, -0.42, 0.96, 1.3, 0.22],
+    ],
+    waterfalls: [
+      { gx: 0.5, gz: 3, height: 0.75, y: 0.38, edge: false },
+      { gx: 9.5, gz: 3, height: 4.0, y: -1.75, edge: true },
+    ],
+    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
+  },
+  cells: [
+    // z = 0 (Altar of the First Falconer)
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 4, t: 'grass' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'shrine' }, { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 1
+    [
+      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone', stair: 'n' }, { h: 4, t: 'stone' },
+      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
+      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 2 (Sacred Upper Crossing)
+    [
+      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
+      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
+      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 3 (Mist Cascade & Twin Crossings)
+    [
+      { h: 1, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
+      { h: 2, t: 'bridge' }, { h: 2, t: 'bridge' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' },
+      { h: 0, t: 'water' }, { h: 0, t: 'water' },
+    ],
+    // z = 4 (Lower Shrine Courtyard)
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' },
+      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
+    ],
+    // z = 5
+    [
+      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
+      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+    ],
+    // z = 6
+    [
+      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' },
+      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+    // z = 7
+    [
+      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
+      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
+      { h: -1, t: 'void' }, { h: -1, t: 'void' },
+    ],
+  ],
+};
+
 export const CHAPTERS = [
   {
     id: 1,
@@ -507,6 +768,180 @@ export const CHAPTERS = [
     rewards: {
       gold: 750,
       items: ['starlight_kampilan', 'ash_sovereign_staff'],
+    },
+  },
+  {
+    id: 4,
+    code: 'BOUNTY I',
+    isBounty: true,
+    cityId: 'port_solis',
+    title: 'Corsair’s Cove Ambush',
+    subtitle: 'Port Solis Outer Piers · Sunset',
+    summary:
+      'Imperial Privateer Captain Brass has seized the wooden outer jetties of Port Solis to extort merchant airships. Sweep the twin piers and claim the harbor bounty!',
+    objective: 'Defeat Captain Brass and the Privateer Raiders',
+    map: MAP_CORSAIR_DOCKS,
+    unlocksOnStart: [],
+    newlyRecruited: [],
+    heroSpawns: [
+      { id: 'tala', gx: 3, gz: 6 },
+      { id: 'kaelen', gx: 5, gz: 6 },
+      { id: 'astrid', gx: 4, gz: 5 },
+      { id: 'lucian', gx: 2, gz: 5 },
+      { id: 'elowen', gx: 4, gz: 6 },
+      { id: 'corvus', gx: 6, gz: 5 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 2, gz: 2, level: 2 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 2, level: 2 },
+      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 2 },
+      { archetype: 'imperial_archer', gx: 7, gz: 1, level: 2 },
+      { archetype: 'corsair_captain', gx: 4, gz: 0, level: 3 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'Captain Brass',
+        title: 'Privateer Raider',
+        spriteKey: 'soldier',
+        side: 'right',
+        line: 'No merchant ship leaves Port Solis without paying the Sun Crown’s toll! Ready the pier guns!',
+      },
+      {
+        speaker: 'Kaelen Vance',
+        title: 'Sky-Corsair · Trigger-Blade',
+        spriteKey: 'kaelen',
+        side: 'left',
+        line: 'Giving honest corsairs a bad name, Brass. Let’s sweep both wooden piers and collect that harbor bounty!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'The outer piers are clear! Port Solis’s trade winds can sail safely again.',
+      },
+    ],
+    rewards: {
+      gold: 280,
+      items: ['gale_ranger_jerkin'],
+    },
+  },
+  {
+    id: 5,
+    code: 'BOUNTY II',
+    isBounty: true,
+    cityId: 'watchtower_outpost',
+    title: 'Ashen Ridge Hunt',
+    subtitle: 'Weeping Cliffs Upper Pass · Dusk',
+    summary:
+      'Synod Arch-Mage Ignis has entrenched an arcane battery along Ashen Ridge to scorch the outer sky-lanes. Use the flanking Sanctuary Shrines to break through their firestorm!',
+    objective: 'Defeat Arch-Mage Ignis and the Synod Battery',
+    map: MAP_ASHEN_RIDGE,
+    unlocksOnStart: [],
+    newlyRecruited: [],
+    heroSpawns: [
+      { id: 'tala', gx: 4, gz: 6 },
+      { id: 'kaelen', gx: 5, gz: 6 },
+      { id: 'astrid', gx: 4, gz: 5 },
+      { id: 'lucian', gx: 2, gz: 5 },
+      { id: 'elowen', gx: 3, gz: 6 },
+      { id: 'corvus', gx: 6, gz: 5 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 3 },
+      { archetype: 'imperial_mage', gx: 2, gz: 2, level: 3 },
+      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 3 },
+      { archetype: 'synod_archmage', gx: 4, gz: 0, level: 4 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'Arch-Mage Ignis',
+        title: 'Synod Cinder-Lord',
+        spriteKey: 'enemy_mage',
+        side: 'right',
+        line: 'Fools! Walk onto Ashen Ridge and watch our ember runes turn your shields to slag!',
+      },
+      {
+        speaker: 'Elowen',
+        title: 'Sanctuary White Mage',
+        spriteKey: 'elowen',
+        side: 'left',
+        line: 'Hold the flanking Sanctuary Shrines to stay ahead of their flames—Lucian, leap straight past their front line!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Lucian',
+        title: 'Rogue Sky-Dragoon',
+        spriteKey: 'lucian',
+        side: 'left',
+        line: 'Ignis’s battery is ash. And look—they left behind an intact suit of Aurelia Sun-Plate.',
+      },
+    ],
+    rewards: {
+      gold: 380,
+      items: ['sovereign_sunplate'],
+    },
+  },
+  {
+    id: 6,
+    code: 'MYTHIC TRIAL',
+    isBounty: true,
+    cityId: 'mist_hollow',
+    title: 'Trial of the First Falconer',
+    subtitle: 'Mist-Hollow Cloud Sanctum · Ethereal Dawn',
+    summary:
+      'At the highest shrine above the clouds, an astral echo of the First Falconer tests Tala’s company in an ultimate 6-hero tactical trial across twin mist crossings and sacred shrines.',
+    objective: 'Best the Echo of the First Falconer in the Cloud Sanctum',
+    map: MAP_MIST_SANCTUM,
+    unlocksOnStart: [],
+    newlyRecruited: [],
+    heroSpawns: [
+      { id: 'tala', gx: 4, gz: 6 },
+      { id: 'kaelen', gx: 5, gz: 6 },
+      { id: 'astrid', gx: 4, gz: 5 },
+      { id: 'lucian', gx: 2, gz: 5 },
+      { id: 'elowen', gx: 3, gz: 6 },
+      { id: 'corvus', gx: 6, gz: 5 },
+    ],
+    enemies: [
+      { archetype: 'crimson_lancer', gx: 3, gz: 2, level: 4 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 2, level: 4 },
+      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 4 },
+      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 4 },
+      { archetype: 'sky_sovereign_boss', gx: 4, gz: 0, level: 5 },
+    ],
+    introDialogue: [
+      {
+        speaker: 'First Falconer Echo',
+        title: 'Mythic Sky-Sovereign',
+        spriteKey: 'alaric',
+        side: 'right',
+        line: 'Few bearers of the Kampilan ever climb above the mist. Show me whether Banaue’s wings are strong enough to guard every horizon!',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Haribon and I didn’t come this far to back down—everyone, show the First Falconer what our company can do!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'First Falconer Echo',
+        title: 'Mythic Sky-Sovereign',
+        spriteKey: 'alaric',
+        side: 'right',
+        line: 'Magnificent… the Morning Star shines brighter in your hands than it ever did in mine. The skies are truly yours, Tala.',
+      },
+    ],
+    rewards: {
+      gold: 780,
+      items: ['chrono_pocketwatch'],
     },
   },
 ];
