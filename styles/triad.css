@@ -1532,7 +1532,19 @@ button.triad-card.selected:hover {
 .mastery-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.mastery-list {
+  gap: 6px;
+}
+
+/* The tiers stay beside the long ledger wherever all of them fit into the window. */
+@media (min-height: 720px) {
+  .mastery-panel {
+    position: sticky;
+    top: 0;
+  }
 }
 
 .mastery-panel .panel-heading {
