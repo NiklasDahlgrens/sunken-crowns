@@ -9,7 +9,7 @@ An original **Final Fantasy Tactics × Unicorn Overlord × Final Fantasy VIII** 
 - **60 FPS Walkable HD-2D Cities:** Run around living painted towns with `WASD` / Arrow Keys (`Shift` to sprint) or Click-to-Walk, with recruited companions trailing behind you, strolling townsfolk, warm lantern glows, soaring Haribon, and `[E]` proximity interactions.
 - **Aerie Triad (FF8 Triple Triad Minigame):** **42 collectible cards**, `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 15 world challengers, **4 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
 - **Deep 3D HD-2D Tactical Battles:** **17 battles on 12 handcrafted 3D dioramas** (4 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 10 repeatable Contracts with veteran terms), **6 Hero Passive Traits**, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
-- **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack built on 4 original themes.
+- **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack: 4 original themes in 13 arrangements, one for every place.
 
 ## Running Locally
 There is nothing to install and nothing to build. Serve this folder with any static file server, for example the bundled one (Node 22+) or Python's:
@@ -27,7 +27,7 @@ Then open **http://127.0.0.1:8123/** in your browser.
 
 ## Tests
 ```bash
-npm test                                 # rules, enemy planner, saves, economy, content
+npm test                                 # rules, enemy planner, saves, economy, content, music
 npm run test:browser                     # plays every screen and battle in a real browser
 npm run test:browser -- title party      # only these scenarios; --list names them all
 ```
@@ -55,6 +55,7 @@ The title screen counts islands, battles, and cards from the same files.
 | Weapons / armors / accessories | 21 / 17 / 13 | `items.js` |
 | Cities / shops / quests / achievements | 5 / 9 / 25 / 29 | `worldData.js`, `cityLayouts.js`, `townsfolk.js` |
 | Triad cards / challengers / tournaments | 42 / 15 / 4 | `triad.js` |
+| Songs / arrangements | 4 / 13 | `score.js` |
 
 ## Project Map
 ```
@@ -77,7 +78,7 @@ src/
   world.js, world/      builds a diorama from a map
   sprites.js            cuts the illustrated figures out of their sheets
   music.js, sfx.js, audio/     soundtrack and sound effects, synthesized live
-  data/                 all content
+  data/                 all content, from battles and cards to the score
 tests/                  npm test; tests/browser/ holds the walkthrough
 tools/serve.mjs         the static server behind npm start
 ```
@@ -86,6 +87,7 @@ tools/serve.mjs         the static server behind npm start
 - **Battle map:** draw it in `src/data/battleMaps.js`; the legend is at the top of that file. Choose a look from `src/world/themes.js` and scenery from `src/world/props.js`. `npm test` checks the size, the stairs, and that every tile can be reached.
 - **Contract:** add an entry to `CONTRACTS` in `src/data/contracts.js`; the fields are explained at the top. The Bounty Board of its city, veteran terms, records, and result windows pick it up by themselves. Try it with `?preview=contract&id=<contract>`.
 - **Triad card:** add it to `TRIAD_CARDS` in `src/data/triad.js` with an element, four ranks (top, right, bottom, left; 10 reads as A), and either the `spriteKey` of a portrait or an `emblem` from `src/triadUI.js`. Then let players win it: from a booster pack, a challenger, a tournament, or as the `card` of a battle. Album, Deck Mastery, and title screen count along.
-- **Music track:** screens ask for a track by name, for example `music.play('city:port_solis')`. Give the new name its theme in `src/music.js` and call `music.play()` where the screen opens.
+- **Music track:** write it in `src/data/score.js`; the notation is explained at the top. A song is a set of bars, a track arranges them for one place. Then call `music.play('<track>')` where its screen opens. A city plays the track `city:<city id>` by itself.
+- **Sound effect:** describe its layers in `src/data/sounds.js` and play it with `sfx.<name>()`.
 
 Saves store ids. Names, texts, and numbers may change at any time, but the id of a hero, item, card, battle, quest, or place must stay what it is.
