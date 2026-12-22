@@ -1,1 +1,1736 @@
 /* Sunken Crowns — Aerie Triad arena, album and championship. Loaded after styles.css, which holds the design tokens. */
+
+/* =========================================================================
+   THE CARD
+   Everything on a card is measured in em, a tenth of its width, so one card works at every size: set --w.
+   ========================================================================= */
+.triad-card {
+  --w: 116px;
+  --side: #6bc4ff;
+  --side-deep: #14305f;
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--w);
+  height: calc(var(--w) * 1.2);
+  padding: 0;
+  overflow: hidden;
+  font-size: calc(var(--w) / 10);
+  text-align: center;
+  color: #fff6e0;
+  border: 0.18em solid var(--side);
+  border-radius: 0.8em;
+  box-shadow: 0 0.45em 1.1em rgba(4, 8, 18, 0.45), inset 0 0 0 0.09em rgba(255, 246, 214, 0.35);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.2s ease;
+}
+
+.triad-card.mini {
+  --w: 104px;
+  width: var(--w);
+  height: calc(var(--w) * 1.2);
+}
+
+.triad-card.owner-player {
+  background: linear-gradient(155deg, #2f6bb8 0%, #1a3d78 55%, #0f2348 100%);
+}
+
+.triad-card.owner-opponent {
+  --side: #ff7e75;
+  --side-deep: #5b1420;
+  background: linear-gradient(155deg, #b3363f 0%, #74202c 55%, #40101a 100%);
+  border-color: var(--side);
+}
+
+.triad-card.owner-muted {
+  --side: #8894a8;
+  --side-deep: #273043;
+  background: linear-gradient(155deg, #3b4760 0%, #232c3f 100%);
+  border-color: rgba(200, 212, 232, 0.5);
+  opacity: 1;
+  filter: saturate(0.8) brightness(0.86);
+}
+
+.triad-card.lvl-4 {
+  box-shadow: 0 0.45em 1.2em rgba(4, 8, 18, 0.45), inset 0 0 0 0.12em rgba(255, 226, 148, 0.65);
+}
+
+.triad-card.lvl-5 {
+  border-color: var(--side);
+  box-shadow: 0 0 1.5em rgba(255, 224, 120, 0.42), inset 0 0 0 0.18em rgba(255, 226, 148, 0.95);
+}
+
+/* The sheen that follows the pointer. */
+.triad-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--glare, 50% 0%), rgba(255, 255, 255, 0.42), transparent 58%);
+  transition: opacity 0.2s ease;
+}
+
+button.triad-card {
+  cursor: pointer;
+}
+
+button.triad-card:hover {
+  z-index: 3;
+  transform: perspective(600px) translateY(-0.45em) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.05);
+  box-shadow: 0 1.1em 1.9em rgba(4, 8, 18, 0.55), inset 0 0 0 0.12em rgba(255, 240, 190, 0.8);
+}
+
+button.triad-card:hover::after {
+  opacity: 1;
+}
+
+button.triad-card:focus-visible {
+  outline: 2px solid #fff3c4;
+  outline-offset: 3px;
+}
+
+.triad-card.selected,
+button.triad-card.selected:hover {
+  z-index: 2;
+  border-color: #ffe478;
+  box-shadow: 0 0 0 0.18em rgba(255, 228, 120, 0.9), 0 0 1.8em rgba(255, 224, 102, 0.7);
+}
+
+.triad-card.selected {
+  transform: translateY(-0.5em) scale(1.05);
+}
+
+.triad-card.just-flipped {
+  animation: tt-reveal 0.5s cubic-bezier(0.22, 0.9, 0.32, 1);
+}
+
+@keyframes tt-reveal {
+  from { transform: perspective(500px) rotateY(180deg) scale(1.08); filter: brightness(1.7); }
+}
+
+.tc-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: stretch;
+  place-items: center;
+}
+
+/* The owner's color runs in from the edges, so it shows on bright portraits too. */
+.tc-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 1.6em 0.3em var(--side-deep);
+}
+
+.tc-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 15%;
+  opacity: 1;
+}
+
+.tc-emblem {
+  display: block;
+  width: 7em;
+  height: 7em;
+  margin: 0.6em 0 0 0.6em;
+  color: var(--accent);
+  filter: drop-shadow(0 0.3em 0.6em rgba(0, 0, 0, 0.5));
+}
+
+.card-emblem-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tc-ranks {
+  position: absolute;
+  top: 0.35em;
+  left: 0.35em;
+  z-index: 3;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  width: 4.1em;
+  height: 4.1em;
+  font-size: 1em;
+  border: 0.08em solid rgba(255, 232, 165, 0.5);
+  border-radius: 0.6em;
+  background: rgba(9, 14, 27, 0.8);
+}
+
+.rk {
+  font: 800 1.35em/1 var(--font-mono);
+  color: #fffaf0;
+  text-shadow: 0 1px 2px #000;
+}
+
+.rk-t { grid-area: 1 / 2; }
+.rk-l { grid-area: 2 / 1; }
+.rk-r { grid-area: 2 / 3; }
+.rk-b { grid-area: 3 / 2; }
+
+.rk.ace {
+  font-size: 1.45em;
+  color: #ffd95c;
+}
+
+.tc-elem {
+  position: absolute;
+  top: 0.4em;
+  right: 0.4em;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  font-size: 1em;
+  border-radius: 50%;
+  background: rgba(9, 14, 27, 0.8);
+  box-shadow: 0 0 0 0.08em rgba(255, 232, 165, 0.4);
+}
+
+.el-sigil {
+  display: block;
+  width: 1.45em;
+  height: 1.45em;
+}
+
+.tc-mod {
+  position: absolute;
+  top: 2.6em;
+  right: 0.3em;
+  z-index: 3;
+  padding: 0.12em 0.4em;
+  font: 800 1.1em/1.2 var(--font-mono);
+  border-radius: 0.4em;
+}
+
+.tc-mod.up { color: #fff; background: #1a9155; }
+.tc-mod.down { color: #fff; background: #b8332a; }
+
+.tc-badge {
+  position: absolute;
+  right: 0.3em;
+  bottom: 2.3em;
+  z-index: 3;
+  padding: 0.15em 0.55em;
+  font-size: 0.95em;
+  font-weight: 800;
+  color: var(--gold-bright);
+  background: rgba(11, 17, 30, 0.9);
+  border: 1px solid var(--gold);
+  border-radius: 0.5em;
+}
+
+.tc-name {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  padding: 1em 0.3em 0.45em;
+  overflow: hidden;
+  font-size: 0.93em;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: clip;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  text-wrap: balance;
+  white-space: normal;
+  color: #fff6e0;
+  background: linear-gradient(180deg, transparent, var(--side-deep) 52%);
+}
+
+.tc-level {
+  position: absolute;
+  top: 0.35em;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.28em;
+}
+
+.tc-level i {
+  width: 0.42em;
+  height: 0.42em;
+  background: #ffd95c;
+  box-shadow: 0 0 0.3em rgba(0, 0, 0, 0.8);
+  transform: rotate(45deg);
+}
+
+.triad-card.card-back {
+  background: repeating-linear-gradient(135deg, #24314c 0 0.7em, #1a243a 0.7em 1.4em);
+  border-color: rgba(223, 179, 90, 0.4);
+  opacity: 0.75;
+}
+
+.card-back .cb-emblem {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2.6em;
+  color: rgba(223, 179, 90, 0.5);
+}
+
+.card-back .tc-name {
+  padding-top: 0.5em;
+  color: var(--text-muted);
+  background: none;
+}
+
+/* =========================================================================
+   RULES: CHIPS, HINTS AND THE RULE BOOK
+   ========================================================================= */
+.rule-chip {
+  position: relative;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #bdf8f1;
+  background: rgba(10, 44, 52, 0.78);
+  border: 1px solid rgba(73, 227, 212, 0.42);
+  border-radius: 99px;
+  cursor: help;
+}
+
+.rule-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 40;
+  width: 230px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--text-light);
+  background: #15203a;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s;
+  pointer-events: none;
+}
+
+.rule-chip:hover .rule-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.triad-rules-dialog {
+  width: min(880px, calc(100vw - 48px));
+  padding: 22px 26px;
+  color: var(--text-light);
+  background: linear-gradient(180deg, #1d2a46, #111a2d);
+  border: 1.5px solid var(--gold);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.triad-rules-dialog::backdrop {
+  background: rgba(8, 12, 22, 0.62);
+}
+
+.triad-rules-dialog[open] {
+  animation: tt-rise 0.2s ease-out;
+}
+
+.triad-rules-dialog h2 {
+  margin: 0 0 4px;
+  font: 700 24px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.triad-rules-dialog p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* Only the list scrolls, so the way back stays in view. */
+.triad-rules-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 100px);
+}
+
+.triad-rules-dialog ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(370px, 1fr));
+  gap: 8px;
+  min-height: 0;
+  margin: 14px 0 16px;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dim) transparent;
+  list-style: none;
+}
+
+.triad-rules-dialog li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px 6px 8px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: var(--radius-md);
+}
+
+.triad-rules-dialog h3 {
+  margin: 0 0 3px;
+  font: 700 16px/1.2 var(--font-serif);
+  color: var(--gold-bright);
+}
+
+.triad-rules-dialog .btn-primary {
+  align-self: center;
+}
+
+.rule-picture {
+  flex: none;
+  width: 104px;
+  height: 73px;
+  background: #0f1930;
+  border-radius: 8px;
+  font: 800 12px var(--font-mono);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.rp-yours { fill: #fff; }
+.rp-theirs { fill: #fff; }
+.rp-yours rect { fill: #2c65ae; stroke: #6bc4ff; stroke-width: 2; }
+.rp-theirs rect { fill: #9d2e3a; stroke: #ff7e75; stroke-width: 2; }
+.rp-won rect { stroke: #ffe066; stroke-width: 3; }
+.rp-mark { font-size: 10px; fill: #22160a; }
+.rp-mark rect { fill: #ffe294; }
+.rp-rim { fill: none; stroke: var(--gold); stroke-width: 5; stroke-linecap: round; }
+.rp-tile rect { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 232, 165, 0.4); }
+.rp-water { fill: #2f8fc4; opacity: 0.75; }
+.rp-again { fill: none; stroke: #ffe294; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* =========================================================================
+   THE ARENA
+   ========================================================================= */
+#camp-body:has(.tt-arena) {
+  padding: 0;
+}
+
+#camp-body > :has(> .tt-arena) {
+  height: 100%;
+}
+
+.tt-arena {
+  /* Three rows of cards plus the bars around them fill the height of the camp panel. */
+  --cell-h: clamp(108px, min((100vh - 322px) / 3, 14vw), 188px);
+  --cell-w: calc(var(--cell-h) / 1.2);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.tt-backdrop {
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
+  background: center 35% / cover no-repeat;
+  filter: blur(3px) brightness(0.66) saturate(1.1);
+}
+
+.tt-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 7px 18px;
+  background: linear-gradient(180deg, rgba(10, 16, 30, 0.88), rgba(10, 16, 30, 0.62));
+  border-bottom: 1px solid var(--gold-dim);
+}
+
+.tt-venue {
+  flex: 1;
+  min-width: 0;
+}
+
+.tt-venue strong {
+  display: block;
+  font: 700 16px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.tt-venue > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tt-rounds {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.tt-rounds i {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--gold);
+  border-radius: 50%;
+}
+
+.tt-rounds i.won { background: var(--gold-bright); }
+.tt-rounds i.now { background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 226, 148, 0.28); }
+
+.tt-rules {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tt-controls {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tt-controls .btn-ghost {
+  padding: 6px 12px;
+  color: var(--text-light);
+  background: rgba(10, 16, 30, 0.5);
+}
+
+.tt-table {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px 12px;
+}
+
+/* --- Both seats --- */
+.tt-side {
+  --side: #6bc4ff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tt-side.opponent {
+  --side: #ff7e75;
+}
+
+.tt-seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  background: rgba(12, 19, 35, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tt-side.opponent .tt-seat {
+  flex-direction: row-reverse;
+  padding: 6px 6px 6px 12px;
+  text-align: right;
+}
+
+.tt-seat img {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+  object-position: center 15%;
+  background: radial-gradient(circle, #fff7df, #c6a870);
+  border: 2px solid var(--side);
+  border-radius: 50%;
+}
+
+.tt-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.tt-who strong,
+.tt-who span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-who strong {
+  font: 700 16px/1.25 var(--font-serif);
+  color: #fff6e0;
+}
+
+.tt-who span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.tt-who .tt-stars {
+  display: inline;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+}
+
+.tt-turn {
+  position: absolute;
+  top: -10px;
+  right: 26px;
+  padding: 3px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #10192c;
+  background: var(--side);
+  border-radius: 99px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.tt-side.opponent .tt-turn {
+  right: auto;
+  left: 26px;
+}
+
+.tt-turn i {
+  font-style: normal;
+  animation: tt-blink 1s infinite;
+}
+
+.tt-turn i:nth-child(2) { animation-delay: 0.16s; }
+.tt-turn i:nth-child(3) { animation-delay: 0.32s; }
+
+.tt-arena[data-turn='player'] .player .tt-seat,
+.tt-arena[data-turn='opponent'] .opponent .tt-seat {
+  border-color: var(--side);
+  box-shadow: 0 0 0 1px var(--side), 0 0 22px color-mix(in srgb, var(--side) 45%, transparent);
+}
+
+.tt-arena[data-turn='player'] .player .tt-turn,
+.tt-arena[data-turn='opponent'] .opponent .tt-turn {
+  opacity: 1;
+  transform: none;
+}
+
+.tt-hand {
+  display: grid;
+  grid-template-columns: repeat(2, var(--cell-w));
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.tt-slot {
+  width: var(--cell-w);
+  height: var(--cell-h);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(255, 246, 214, 0.1);
+}
+
+.tt-slot:last-child {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+.tt-slot .triad-card {
+  --w: var(--cell-w);
+  animation: tt-deal 0.34s ease-out backwards;
+}
+
+.tt-slot:nth-child(2) .triad-card { animation-delay: 0.05s; }
+.tt-slot:nth-child(3) .triad-card { animation-delay: 0.1s; }
+.tt-slot:nth-child(4) .triad-card { animation-delay: 0.15s; }
+.tt-slot:nth-child(5) .triad-card { animation-delay: 0.2s; }
+
+.tt-arena[data-turn='opponent'] .player .triad-card {
+  filter: brightness(0.82);
+}
+
+.tt-aside {
+  display: none;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: rgba(246, 238, 220, 0.88);
+  background: rgba(12, 19, 35, 0.6);
+  border-radius: 10px;
+}
+
+.tt-side.opponent .tt-aside {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.tt-aside kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 4px;
+  font: 700 11px/1.5 var(--font-sans);
+  text-align: center;
+  color: #22304c;
+  background: #efe4c8;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #a8946a;
+}
+
+@media (min-height: 780px) and (min-width: 1001px) {
+  .tt-arena {
+    --cell-h: clamp(108px, min((100vh - 350px) / 3, 14vw), 188px);
+  }
+
+  .tt-aside {
+    display: block;
+  }
+}
+
+/* --- Score --- */
+.tt-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tt-score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tt-count {
+  min-width: 46px;
+  padding: 1px 10px;
+  font: 700 25px/1.25 var(--font-serif);
+  text-align: center;
+  color: #fff;
+  background: #2459a3;
+  border: 1.5px solid #6bc4ff;
+  border-radius: 9px;
+}
+
+.tt-count.opponent {
+  background: #96303b;
+  border-color: #ff7e75;
+}
+
+.tt-gems {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tt-gems i {
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(135deg, #ffb4ae, #d9434b);
+  box-shadow: 0 0 0 1.5px rgba(20, 8, 10, 0.75);
+  transform: rotate(45deg);
+  transition: background 0.2s ease;
+}
+
+.tt-gems i.player {
+  background: linear-gradient(135deg, #cdeaff, #3f94e6);
+}
+
+.tt-arrow {
+  width: 34px;
+  height: 22px;
+  margin: 0 5px;
+  background: linear-gradient(90deg, #b9832d, #ffe9a6);
+  clip-path: polygon(0 32%, 56% 32%, 56% 0, 100% 50%, 56% 100%, 56% 68%, 0 68%);
+  transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.tt-arena[data-aim='player'] .tt-arrow {
+  transform: rotate(180deg);
+}
+
+/* --- Board --- */
+.tt-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, var(--cell-w));
+  grid-auto-rows: var(--cell-h);
+  gap: 8px;
+  padding: 12px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg fill='none' stroke='%23e8c983' stroke-opacity='.3'%3E%3Ccircle cx='100' cy='100' r='62'/%3E%3Ccircle cx='100' cy='100' r='56'/%3E%3C/g%3E%3Cg fill='%23e8c983' fill-opacity='.2'%3E%3Cpath d='M100 8l12 80-12 12-12-12zM192 100l-80 12-12-12 12-12zM100 192l-12-80 12-12 12 12zM8 100l80-12 12 12-12 12z'/%3E%3Cpath d='M152 48l-38 50-14-12zM152 152l-50-38 12-14zM48 152l38-50 14 12zM48 48l50 38-12 14z' fill-opacity='.14'/%3E%3C/g%3E%3C/svg%3E")
+      center / 74% no-repeat,
+    radial-gradient(circle at 50% 42%, #2c4a75, #16243f 78%);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 2px #6d4d1c,
+    0 0 0 6px #e2bb62,
+    0 0 0 8px #6d4d1c,
+    0 20px 44px rgba(4, 8, 18, 0.6),
+    inset 0 0 40px rgba(4, 8, 18, 0.55);
+}
+
+.tt-cell {
+  position: relative;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 232, 175, 0.24);
+  cursor: default;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tt-arena[data-turn='player'] .tt-cell.open {
+  cursor: pointer;
+}
+
+.tt-arena[data-turn='player'] .tt-cell.open:is(:hover, :focus-visible) {
+  background: rgba(107, 196, 255, 0.18);
+  box-shadow: inset 0 0 0 2px #8fd6ff, 0 0 18px rgba(107, 196, 255, 0.45);
+}
+
+.tt-cell:focus-visible {
+  outline: 2px solid #fff3c4;
+  outline-offset: 2px;
+}
+
+.tt-tile {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: calc(var(--cell-h) / 4.2);
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 26%, transparent), transparent 72%);
+  border-radius: inherit;
+}
+
+.tt-tile small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.triad-card.on-board {
+  --w: var(--cell-w);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+}
+
+.tt-cell.would-flip .triad-card {
+  border-color: #ffe478;
+  box-shadow: 0 0 0 2px #ffe478, 0 0 20px rgba(255, 224, 102, 0.8);
+}
+
+.tt-ghost {
+  position: absolute;
+  inset: 0;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.tt-contact {
+  position: absolute;
+  z-index: 8;
+  padding: 2px 7px;
+  font: 800 12px/1.25 var(--font-mono);
+  white-space: nowrap;
+  color: #cfd8e8;
+  background: #1b263d;
+  border: 1.5px solid #7f8da6;
+  border-radius: 99px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tt-contact.wins {
+  color: #241804;
+  background: #ffe07a;
+  border-color: #fff3c4;
+  animation: tt-pop 0.2s ease-out;
+}
+
+.tt-contact.side-0 { top: -4px; left: 50%; }
+.tt-contact.side-1 { top: 50%; left: calc(100% + 4px); }
+.tt-contact.side-2 { top: calc(100% + 4px); left: 50%; }
+.tt-contact.side-3 { top: 50%; left: -4px; }
+
+.tt-gain {
+  position: absolute;
+  top: 58%;
+  left: 50%;
+  z-index: 7;
+  padding: 3px 11px;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #241804;
+  background: linear-gradient(180deg, #fff0b8, #f2c04e);
+  border-radius: 99px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* --- Tide: the board is a beach, and the water covers it or leaves --- */
+.tt-arena[data-tide] .tt-board {
+  background: radial-gradient(circle at 50% 30%, #d9bd86, #a98752 82%);
+}
+
+.tt-water {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.tt-water::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 14'%3E%3Cpath d='M0 7q10-7 20 0t20 0 20 0 20 0v7H0z' fill='%23bff0ff' fill-opacity='.75'/%3E%3C/svg%3E")
+      0 0 / 80px 14px repeat-x,
+    linear-gradient(180deg, transparent 9px, #3f9fd0 9px, #1c5b94 60%, #143f70);
+  transition: transform 0.9s cubic-bezier(0.45, 0, 0.3, 1);
+  animation: tt-swell 5s linear infinite;
+}
+
+.tt-arena[data-tide='low'] .tt-water::before {
+  transform: translateY(82%);
+}
+
+.tt-arena[data-tide] .tt-cell {
+  background: rgba(12, 24, 48, 0.28);
+}
+
+.tt-arena[data-tide='low'] .tt-cell {
+  background: rgba(98, 64, 22, 0.2);
+}
+
+.tt-foot {
+  max-width: calc(var(--cell-w) * 3 + 90px);
+  margin-top: 4px;
+  padding: 4px 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-light);
+  background: rgba(12, 19, 35, 0.78);
+  border-radius: 10px;
+}
+
+.tt-foot:empty {
+  visibility: hidden;
+}
+
+.tt-foot b {
+  color: var(--gold-bright);
+}
+
+.tt-arena[data-tide] .tt-foot b {
+  color: #a9e6ff;
+}
+
+.tt-arena[data-tide='low'] .tt-foot b {
+  color: #ffdf9e;
+}
+
+/* --- Callouts --- */
+.tt-callouts {
+  position: absolute;
+  inset: 0 -22px;
+  z-index: 20;
+  display: grid;
+  align-items: center;
+  pointer-events: none;
+}
+
+.tt-callout {
+  padding: 8px 34px 10px;
+  font: 700 34px/1.15 var(--font-serif);
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(90deg, transparent, rgba(23, 74, 142, 0.95) 18% 82%, transparent);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  animation: tt-callout 1.25s ease-out forwards;
+}
+
+.tt-callout small {
+  display: block;
+  font: 600 14px/1.4 var(--font-sans);
+}
+
+.tt-callout.opponent {
+  background: linear-gradient(90deg, transparent, rgba(140, 36, 48, 0.95) 18% 82%, transparent);
+}
+
+.tt-callout.gold {
+  color: #2a1c06;
+  text-shadow: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 222, 130, 0.97) 18% 82%, transparent);
+}
+
+.tt-callout.tide {
+  background: linear-gradient(90deg, transparent, rgba(20, 98, 130, 0.96) 18% 82%, transparent);
+}
+
+@keyframes tt-callout {
+  0% { opacity: 0; transform: scale(0.6); }
+  14% { opacity: 1; transform: scale(1.08); }
+  24%, 74% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes tt-deal {
+  from { opacity: 0; transform: translateY(26px) rotate(4deg); }
+}
+
+@keyframes tt-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+}
+
+@keyframes tt-rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes tt-blink {
+  0%, 60%, 100% { opacity: 0.25; }
+  30% { opacity: 1; }
+}
+
+@keyframes tt-swell {
+  to { background-position: 80px 0, 0 0; }
+}
+
+.tt-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* =========================================================================
+   RESULT AND SPOILS
+   ========================================================================= */
+.tt-result {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  padding: 14px;
+  overflow-y: auto;
+  background: rgba(8, 13, 25, 0.66);
+}
+
+.tt-result[hidden] {
+  display: none;
+}
+
+.tt-result-box {
+  width: min(790px, 100%);
+  margin: auto;
+  padding: 22px 28px 24px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(29, 43, 72, 0.98), rgba(15, 23, 41, 0.99));
+  border: 2px solid var(--gold);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: tt-rise 0.26s ease-out;
+}
+
+.tt-result-box.lose {
+  border-color: var(--crimson);
+}
+
+.tt-result-box.lose .res-kicker {
+  color: #ff9c94;
+}
+
+.tt-says {
+  margin: 4px auto 14px;
+  max-width: 560px;
+  font: italic 15px/1.45 var(--font-serif);
+  color: rgba(246, 238, 218, 0.9);
+}
+
+.tt-purse {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.tt-purse span {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.tt-spoils {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+.tt-spoil {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.tt-spoil .new {
+  color: var(--gold-bright);
+}
+
+.tt-spoil .triad-card,
+.tt-prize .triad-card {
+  --w: 124px;
+}
+
+.tt-prize {
+  display: grid;
+  place-items: center;
+  margin: 12px 0 14px;
+}
+
+.tt-prize .triad-card {
+  animation: tt-reveal 0.5s cubic-bezier(0.22, 0.9, 0.32, 1);
+}
+
+.tt-stakes,
+.tt-mastery {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.tt-mastery,
+.tt-stakes b {
+  color: var(--gold-bright);
+}
+
+/* =========================================================================
+   HALL: DECK AND ALBUM
+   ========================================================================= */
+.triad-hall {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.triad-subbar,
+.triad-subtabs,
+.triad-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.triad-subbar {
+  justify-content: space-between;
+}
+
+.triad-subtabs {
+  gap: 7px;
+}
+
+.triad-record {
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.triad-record b {
+  color: var(--gold-bright);
+}
+
+.filter-pill:hover {
+  color: var(--text-light);
+  border-color: var(--gold-dim);
+}
+
+.deck-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  align-items: start;
+  gap: 18px;
+}
+
+.deck-active-strip {
+  padding: 14px 16px 18px;
+  background: rgba(13, 19, 32, 0.65);
+  border: 1px solid var(--gold-dim);
+  border-radius: var(--radius-md);
+}
+
+.deck-strip-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.deck-strip-head .panel-heading {
+  margin-bottom: 4px;
+}
+
+.deck-strip-head .btn-secondary {
+  flex: none;
+  padding: 8px 14px;
+}
+
+.deck-strength {
+  margin-left: 8px;
+  padding: 2px 8px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gold-bright);
+  background: rgba(223, 179, 90, 0.16);
+  border-radius: 99px;
+}
+
+.deck-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.deck-five-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.album-heading {
+  margin: 20px 0 0;
+}
+
+.album-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  font: 700 15px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.album-level::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold-dim), transparent);
+}
+
+.album-level span {
+  font: 600 12px/1.2 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 104px);
+  gap: 12px;
+}
+
+.card-inspector {
+  position: sticky;
+  top: 0;
+  padding: 16px;
+  background: rgba(13, 19, 32, 0.72);
+  border: 1px solid var(--gold-dim);
+  border-radius: var(--radius-md);
+}
+
+.card-inspector .triad-card {
+  --w: 172px;
+  margin: 0 auto 14px;
+}
+
+.card-inspector h3 {
+  margin: 0 0 6px;
+  font: 700 18px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.card-inspector p {
+  margin: 8px 0;
+  font: italic 13.5px/1.45 var(--font-serif);
+  color: rgba(246, 238, 218, 0.88);
+}
+
+.card-inspector h4 {
+  margin: 12px 0 4px;
+  font-size: 11.5px;
+  color: var(--gold);
+}
+
+.card-inspector ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.ci-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.ci-traits span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ci-copies {
+  font-size: 12px;
+  color: var(--text-light);
+}
+
+/* =========================================================================
+   HALL: MASTERY AND RIVALS
+   ========================================================================= */
+.triad-chall-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 18px;
+}
+
+.ledger-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.opp-ledger-panel,
+.mastery-panel {
+  padding: 14px 16px;
+  background: rgba(13, 19, 32, 0.65);
+  border: 1px solid var(--gold-dim);
+  border-radius: var(--radius-md);
+}
+
+.opp-ledger-list,
+.mastery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+}
+
+.opp-ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+}
+
+.opp-ledger-row.beaten {
+  border-color: rgba(77, 224, 148, 0.32);
+}
+
+.opp-ledger-row.locked {
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.opp-ledger-row img {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+  object-position: center 15%;
+  border: 1.5px solid var(--gold-dim);
+  border-radius: 50%;
+}
+
+.cup-mark {
+  width: 46px;
+  font-size: 26px;
+  text-align: center;
+}
+
+.olr-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.olr-main strong {
+  display: block;
+  font-size: 13.5px;
+  color: #fff6e0;
+}
+
+.olr-main > span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.olr-main .olr-stars,
+.olr-stars {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--gold-bright);
+}
+
+.olr-stars s,
+.tt-stars s {
+  text-decoration: none;
+  opacity: 0.28;
+}
+
+.olr-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 5px 0;
+}
+
+.olr-main .rule-chip {
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #bdf8f1;
+}
+
+.olr-main .rule-tip {
+  font-size: 12px;
+  color: var(--text-light);
+}
+
+.olr-main .chip-row {
+  gap: 5px;
+}
+
+.olr-main .chall-card-chip {
+  padding: 2px 8px;
+  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.olr-main .chall-card-chip.new {
+  color: var(--gold-bright);
+  border-color: rgba(223, 179, 90, 0.4);
+}
+
+.mastery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mastery-panel .panel-heading {
+  margin: 0;
+}
+
+.mastery-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.mastery-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mastery-bar-row .exp-track {
+  flex: 1;
+  width: auto;
+}
+
+.mastery-tier {
+  padding: 9px 11px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  opacity: 0.72;
+}
+
+.mastery-tier.next {
+  border-color: var(--gold);
+  opacity: 1;
+}
+
+.mastery-tier.unlocked {
+  background: rgba(77, 224, 148, 0.12);
+  border-color: rgba(77, 224, 148, 0.45);
+  opacity: 1;
+}
+
+.mt-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #fff6e0;
+}
+
+.mt-req {
+  font: 600 11px/1.5 var(--font-mono);
+  color: var(--gold-bright);
+}
+
+.mt-bonus {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #96f7c2;
+}
+
+/* =========================================================================
+   HALL: CARD-MOD FORGE
+   ========================================================================= */
+.forge-locked {
+  padding: 34px;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.forge-locked h3 {
+  margin: 8px 0 10px;
+  font: 700 24px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.forge-locked p {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.mod-hero-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.mod-hero-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px 7px 8px;
+  text-align: left;
+  background: rgba(15, 22, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.mod-hero-pill:hover {
+  border-color: var(--gold-dim);
+}
+
+.mod-hero-pill.active {
+  background: rgba(45, 62, 98, 0.95);
+  border-color: var(--gold);
+}
+
+.mod-hero-pill img {
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  object-position: center 15%;
+  border: 1.5px solid var(--gold-dim);
+  border-radius: 50%;
+}
+
+.mhp-name,
+.mhp-sub {
+  display: block;
+}
+
+.mhp-name {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.mhp-sub {
+  font-size: 11.5px;
+  color: var(--emerald);
+}
+
+.cardmod-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  gap: 12px;
+}
+
+.cardmod-list > .empty-note {
+  grid-column: 1 / -1;
+}
+
+.cardmod-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: var(--navy-card);
+  border: 1px solid var(--gold-dim);
+  border-radius: var(--radius-md);
+}
+
+.cm-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cm-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff6e0;
+}
+
+.cm-title .muted {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cm-elixir-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.cm-warning {
+  font-size: 12px;
+  color: #ffc98f;
+}
+
+.cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cm-actions button {
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+/* =========================================================================
+   SMALL WINDOWS AND LESS MOTION
+   ========================================================================= */
+@media (max-width: 1000px) {
+  .tt-arena {
+    --cell-h: clamp(92px, 19vw, 150px);
+    overflow: visible;
+  }
+
+  .tt-bar {
+    flex-wrap: wrap;
+  }
+
+  .tt-table,
+  .deck-builder,
+  .triad-chall-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tt-side.opponent {
+    order: -1;
+  }
+
+  .tt-hand {
+    grid-template-columns: repeat(5, minmax(0, var(--cell-w)));
+  }
+
+  .tt-slot {
+    width: auto;
+  }
+
+  .tt-slot:last-child {
+    grid-column: auto;
+  }
+
+  .tt-slot .triad-card {
+    --w: min(var(--cell-w), 17vw);
+  }
+
+  .card-inspector {
+    display: none;
+  }
+
+  .cardmod-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .triad-card,
+  .tt-arena *,
+  .tt-water::before,
+  .triad-rules-dialog[open] {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  button.triad-card:hover {
+    transform: none;
+  }
+
+  .tt-arena .tt-callout {
+    animation: tt-callout-still 1.25s step-end forwards !important;
+  }
+}
+
+@keyframes tt-callout-still {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
