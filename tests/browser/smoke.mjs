@@ -5,7 +5,7 @@
 // Needs Node 22+ and an installed Chrome, Edge or Chromium (or BROWSER_BIN=<path to one>).
 
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { serve } from '../../tools/serve.mjs';
 import { launchBrowser } from './driver.mjs';
@@ -95,6 +95,35 @@ const SCENARIOS = {
     await page.click('#btn-continue-campaign');
     await page.waitFor(onScreen('camp'));
     assert.deepEqual(await state(), started, 'Continue restores the saved story');
+  },
+
+  /** A player of the first public version comes back: their save opens and every screen works with it. */
+  async oldSaves({ page, url, shot }) {
+    for (const name of ['before-slots', 'midgame', 'finished']) {
+      const raw = await readFile(new URL(`../fixtures/saves/${name}.json`, import.meta.url), 'utf8');
+      const key = name === 'before-slots' ? 'sunken_crowns_poc_save_v1' : 'sunken_crowns_save_slot_1';
+      await page.goto(`${url}/`);
+      await page.waitFor(onScreen('title'));
+      await page.eval((slot, data) => {
+        localStorage.clear();
+        localStorage.setItem(slot, data);
+      }, key, raw);
+      await page.goto(`${url}/`);
+      await page.waitFor(`${onScreen('title')} && !document.querySelector('#btn-continue-campaign').disabled`);
+      await page.click('#btn-continue-campaign');
+      await page.waitFor(onScreen('camp'));
+      const { gold, completedChapters } = JSON.parse(raw);
+      const opened = await page.eval(() => {
+        const { campaign } = window.__tactics;
+        return { gold: campaign.gold, completedChapters: campaign.completedChapters };
+      });
+      assert.deepEqual(opened, { gold, completedChapters });
+      for (const tab of ['map', 'party', 'deck', 'city']) {
+        await page.click(`[data-camp-tab="${tab}"]`);
+        await page.sleep(150);
+        await shot(`save-${name}-${tab}`);
+      }
+    }
   },
 
   async cities({ page, url, shot }) {
