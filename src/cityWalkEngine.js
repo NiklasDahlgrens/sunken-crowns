@@ -92,7 +92,14 @@ function scaleSprite(image, size) {
   return resizeImage(source, size, true);
 }
 
-/** Where the painted pixels of a sprite begin and end, as shares (0..1) of its image. */
+const paintedAreas = new WeakMap(); // sprite image -> what getPaintedArea() found
+
+/** Where the painted pixels of a sprite begin and end, as shares (0..1) of its image. Each image is read once. */
+function getPaintedArea(image) {
+  if (!paintedAreas.has(image)) paintedAreas.set(image, measurePixels(image));
+  return paintedAreas.get(image);
+}
+
 function measurePixels(image) {
   const size = 64;
   const ctx = createCanvas(size, size).getContext('2d', { willReadFrequently: true });
@@ -1518,7 +1525,7 @@ export class CityWalkEngine {
     if (!image || image.width < 2) return null;
     let sprite = this.figureImages.get(image);
     if (!sprite) {
-      sprite = { image, sizes: [], ...measurePixels(image) };
+      sprite = { image, sizes: [], ...getPaintedArea(image) };
       this.figureImages.set(image, sprite);
     }
     return sprite;
