@@ -1004,13 +1004,13 @@ export const CHAPTERS = [
       { id: 'corvus', gx: 3, gz: 9 },
     ],
     enemies: [
-      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 11 },
-      { archetype: 'drowned_guard', gx: 5, gz: 4, level: 9 },
-      { archetype: 'drowned_guard', gx: 6, gz: 4, level: 9 },
-      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 9 },
-      { archetype: 'mist_arcanist', gx: 10, gz: 3, level: 9 },
-      { archetype: 'tide_sorceress', gx: 3, gz: 2, level: 9 },
-      { archetype: 'tide_sorceress', gx: 8, gz: 2, level: 9 },
+      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 10 },
+      { archetype: 'drowned_guard', gx: 5, gz: 4, level: 8 },
+      { archetype: 'drowned_guard', gx: 6, gz: 4, level: 8 },
+      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 8 },
+      { archetype: 'mist_arcanist', gx: 10, gz: 3, level: 8 },
+      { archetype: 'tide_sorceress', gx: 3, gz: 2, level: 8 },
+      { archetype: 'tide_sorceress', gx: 8, gz: 2, level: 8 },
     ],
     introDialogue: [
       {

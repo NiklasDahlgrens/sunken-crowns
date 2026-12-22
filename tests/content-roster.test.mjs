@@ -20,7 +20,7 @@ const REGULAR = {
   spd: [10, 17], mov: [3, 4], jmp: [1, 2], crit: [5, 12],
 };
 const BOSS = {
-  maxHp: [96, 290], maxMp: [24, 96], atk: [12, 34], mag: [10, 32], def: [10, 17], res: [8, 18],
+  maxHp: [96, 260], maxMp: [24, 96], atk: [12, 34], mag: [10, 32], def: [10, 17], res: [8, 18],
   spd: [11, 18], mov: [3, 4], jmp: [1, 2], crit: [10, 18],
 };
 
