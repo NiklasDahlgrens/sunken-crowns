@@ -999,28 +999,45 @@
   color: var(--gold-bright);
 }
 
-/* Narrow windows / split-panes: drop the turn strip below the top corner pills and push Boss HP cleanly underneath. */
+/* Narrow windows / split-panes: drop the turn strip cleanly below the top corner pills and push Boss HP underneath. */
 @media (max-width: 1120px) {
   .timeline-label {
     display: none;
   }
+  .hud-top-left {
+    max-width: min(320px, calc(100vw - 235px));
+  }
+  .chapter-pill {
+    padding: 4px 8px;
+  }
+  #hud-objective {
+    display: none;
+  }
   #turn-strip {
-    top: 48px;
+    top: 66px;
     max-width: calc(100vw - 20px);
     overflow-x: auto;
   }
   #boss-bars {
-    margin-top: 46px;
+    margin-top: 72px;
   }
 }
 
 @media (max-width: 780px) {
   .hud-top-left {
-    max-width: min(210px, 44vw);
+    max-width: min(220px, calc(100vw - 210px));
+  }
+  #hud-captain-aura {
+    display: none;
+  }
+  #turn-strip {
+    top: 58px;
+    padding: 3px 8px 5px;
+    gap: 4px;
   }
   #boss-bars {
-    width: 210px;
-    margin-top: 48px;
+    width: 204px;
+    margin-top: 62px;
   }
   .turn-pip {
     width: 24px;
@@ -1031,14 +1048,70 @@
     height: 28px;
   }
   .hud-bottom-left {
-    width: 236px;
+    left: 10px;
+    bottom: 10px;
+    width: 208px;
+  }
+  .unit-card {
+    padding: 7px 8px;
+    gap: 7px;
+  }
+  .uc-portrait {
+    width: 42px;
+    height: 42px;
+  }
+  .uc-name {
+    font-size: 13px;
+  }
+  .uc-turn-pill {
+    padding: 2px 5px;
+    font-size: 8.5px;
+  }
+  .uc-stats-strip {
+    font-size: 9.5px;
   }
   #command-dock {
-    max-width: calc(100vw - 258px);
+    right: 10px;
+    bottom: 10px;
+    max-width: calc(100vw - 234px);
+    gap: 4px;
+  }
+  #skill-info-bar {
+    max-width: 100%;
+    padding: 4px 7px;
+    font-size: 10px;
   }
   .cmd-btn {
-    padding: 5px 7px;
-    font-size: 11px;
+    padding: 4px 6px;
+    font-size: 10.5px;
+    gap: 4px;
+  }
+  .cmd-btn kbd {
+    min-width: 16px;
+    height: 16px;
+    font-size: 9.5px;
+  }
+  #valor-bar {
+    gap: 5px;
+    padding: 3px 6px;
+    max-width: 100%;
+  }
+  .vm-lbl {
+    display: none;
+  }
+  .vm-track {
+    width: 42px;
+  }
+  .valor-btn {
+    padding: 2px 5px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .valor-btn span {
+    display: none;
+  }
+  .uc-build-chips {
+    display: none;
   }
 }
 
@@ -1623,6 +1696,35 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#hud-bonus-obj.ready {
+  color: #82f7bc;
+}
+#hud-bonus-obj.missed {
+  color: #ff9c94;
+  opacity: 0.78;
+}
+.uc-build-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+.uc-bchip {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(244, 236, 218, 0.9);
+  white-space: nowrap;
+}
+.uc-bchip.rx { border-color: rgba(255, 174, 88, 0.45); color: #ffd49c; }
+.uc-bchip.sup { border-color: rgba(94, 240, 224, 0.4); color: #96f7ee; }
+.uc-bchip.junc { border-color: rgba(242, 196, 86, 0.48); color: #ffe596; }
+.uc-bchip.set { border-color: rgba(114, 198, 255, 0.45); color: #bfe4ff; }
+.uc-bchip.rune { border-color: rgba(212, 148, 255, 0.42); color: #e2bdff; }
 #hud-captain-aura {
   margin-top: 1px;
   font-size: 9.5px;
@@ -1636,7 +1738,10 @@
 #valor-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  max-width: 100%;
   padding: 4px 8px;
   border-radius: 8px;
   background: rgba(13, 19, 32, 0.88);

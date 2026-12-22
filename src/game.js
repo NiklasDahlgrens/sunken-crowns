@@ -1152,6 +1152,8 @@ export class SunkenCrownsGame {
 
   playDamage({ unit, amount, hp, crit, tags, killed, source }, cast) {
     const isBurn = source === 'burn';
+    const isChain = source === 'chain';
+    const isValor = source === 'valor';
     if (cast?.attacker?.heroId && this.battleStats[cast.attacker.heroId]) {
       this.battleStats[cast.attacker.heroId].damage += amount;
       if (killed) this.battleStats[cast.attacker.heroId].kills += 1;
@@ -1161,13 +1163,21 @@ export class SunkenCrownsGame {
     }
     if (killed && unit.heroId) this.heroKoCount += 1;
     this.showHp(unit, hp);
-    if (crit) sfx.crit();
+    if (crit || isValor) sfx.crit();
     else if (isBurn) sfx.burn();
     else sfx.impact(killed);
     if (killed) sfx.knockOut();
     this.effects.say(unit.view, `-${amount}`, {
-      tag: isBurn ? 'BURN' : crit ? '★ CRITICAL!' : tags[0],
-      kind: crit ? 'crit' : 'dmg',
+      tag: isBurn
+        ? 'BURN'
+        : isChain
+          ? tags?.[0] || '⚡ CHAIN LIGHTNING'
+          : isValor
+            ? tags?.[0] || '☀ SOVEREIGN UNION'
+            : crit
+              ? '★ CRITICAL!'
+              : tags[0],
+      kind: crit || isValor ? 'crit' : 'dmg',
     });
     if (killed && cast?.attacker?.heroId) {
       this.effects.bark(cast.attacker, 'kill', { mood: 'happy', cooldownMs: 1400 });
@@ -1184,8 +1194,8 @@ export class SunkenCrownsGame {
     }
     return this.effects.landHit(unit.view, {
       source: cast?.attacker.view.group.position,
-      vfx: isBurn ? 'flare' : cast?.skill.vfx,
-      crit,
+      vfx: isBurn ? 'flare' : isChain ? 'wind_slash' : isValor ? 'holy_ray' : cast?.skill.vfx,
+      crit: crit || isValor,
       killed,
     });
   }

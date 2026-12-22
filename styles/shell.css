@@ -1586,6 +1586,29 @@ label.set-row {
   opacity: 1;
   transform: translateY(0);
 }
+/* In tactical battles, keep the music toast clear of the bottom-right Command Dock */
+#battle-hud.show ~ #now-playing-pill {
+  top: 52px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -8px);
+}
+#battle-hud.show ~ #now-playing-pill.show {
+  transform: translate(-50%, 0);
+}
+@media (max-width: 1120px) {
+  #battle-hud.show ~ #now-playing-pill {
+    top: 114px;
+    left: 12px;
+    transform: translateY(-6px);
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+  #battle-hud.show ~ #now-playing-pill.show {
+    transform: translateY(0);
+  }
+}
 #now-playing-pill .np-note { color: #f6c963; font-weight: 700; }
 #now-playing-pill .np-title { font-weight: 600; color: #fff6e0; }
 #now-playing-pill .np-sub { color: rgba(242, 228, 198, 0.68); font-size: 11px; }
@@ -1776,6 +1799,21 @@ label.set-row {
   border-style: dashed;
 }
 .arena-sub { font-size: 12px; opacity: 0.86; }
+.arena-milestone {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(246, 202, 92, 0.12);
+  border: 1px solid rgba(246, 202, 92, 0.32);
+  font-size: 11px;
+  color: #ffe9a8;
+  line-height: 1.35;
+}
+.arena-milestone.done {
+  background: rgba(77, 224, 148, 0.12);
+  border-color: rgba(77, 224, 148, 0.36);
+  color: #8bf7be;
+  font-weight: 700;
+}
 .ngplus-card {
   flex-direction: row;
   align-items: center;

@@ -28,6 +28,7 @@ import { ITEMS } from '../src/data/items.js';
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS, getHeroPromotion, getHeroRole } from '../src/data/roster.js';
 import {
   AETHER_RUNES,
+  ARENA_MILESTONES,
   CONSUMABLES,
   GEAR_SETS,
   VALOR_ORDERS,
@@ -602,5 +603,54 @@ describe('Elemental Combos, Full Rune/Set Integrity & Legacy Save Migration', ()
       assert.equal(ch.bonusObjective.check({ turns: 6, koCount: 0, valorUsed: 1 }), true, ch.code);
       assert.equal(ch.musicTrack, 'act2_boss', ch.code);
     }
+  });
+
+  test('every enemy archetype exposes complete Bestiary stats, role, spriteKey, and valid skills', () => {
+    const entries = Object.entries(ENEMY_ARCHETYPES);
+    assert.ok(entries.length >= 25, `expected >= 25 archetypes, got ${entries.length}`);
+    for (const [id, foe] of entries) {
+      assert.ok(foe.name && foe.role && foe.spriteKey, `${id} missing metadata`);
+      assert.ok(foe.stats && foe.stats.maxHp > 0 && foe.stats.spd > 0, `${id} missing stats block`);
+      assert.ok(SKILLS[foe.basicSkill], `${id} invalid basicSkill ${foe.basicSkill}`);
+      for (const sid of foe.skills || []) assert.ok(SKILLS[sid], `${id} invalid skill ${sid}`);
+    }
+  });
+
+  test('Sky-Arena Wave Milestones grant first-time rewards, never double-claim, and survive NG+ & save/load', () => {
+    assert.equal(ARENA_MILESTONES.length, 4);
+    for (const m of ARENA_MILESTONES) {
+      if (m.rune) assert.ok(AETHER_RUNES[m.rune], `unknown milestone rune ${m.rune}`);
+      for (const cid of Object.keys(m.consumables || {})) assert.ok(CONSUMABLES[cid], `unknown milestone item ${cid}`);
+    }
+    camp.completeChapter(1);
+    camp.completeChapter(2);
+    camp.completeChapter(3);
+    const plumesBefore = camp.world.consumables.phoenix_feather || 0;
+    const spBefore = camp.heroes.tala.sp;
+
+    const w2 = camp.recordArenaWave(2);
+    assert.equal(w2.milestonesEarned.length, 1);
+    assert.equal(w2.milestonesEarned[0].wave, 2);
+    assert.ok(camp.world.consumables.phoenix_feather > plumesBefore);
+
+    // Replaying wave 2 does not double-claim milestone
+    const w2Again = camp.recordArenaWave(2);
+    assert.equal(w2Again.milestonesEarned.length, 0);
+
+    // Jumping to wave 8 awards Waves 4, 6, and 8 cleanly
+    const w8 = camp.recordArenaWave(8);
+    assert.deepEqual(
+      w8.milestonesEarned.map((m) => m.wave),
+      [4, 6, 8]
+    );
+    assert.ok(camp.world.ownedRunes.tempest_rune >= 1);
+    assert.ok(camp.world.ownedRunes.sovereign_rune >= 1);
+    assert.ok(camp.heroes.tala.sp >= spBefore + 35 + 50 + 75);
+
+    // Preserved across New Game+ and surfaced in save summary
+    assert.equal(camp.startNewGamePlus(2), true);
+    assert.deepEqual(camp.world.arenaMilestonesClaimed, [2, 4, 6, 8]);
+    const slot2 = camp.getSaveSlotsSummary().find((s) => s.slot === 2);
+    assert.equal(slot2.ngPlusCount, 1);
   });
 });

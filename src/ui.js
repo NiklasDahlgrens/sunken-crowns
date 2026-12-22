@@ -106,6 +106,9 @@ const DEFEAT_TIPS = [
   'Strikes from behind deal 30% more damage, strikes from the side 15%. High ground adds another 20%.',
   'Press T to see every tile your foes can strike, and stay just outside it until they come to you.',
   `Low on MP? Basic attacks restore +${BASIC_HIT_MP} MP on hit, and Focus (Space) restores +${FOCUS_STAND_MP} MP while speeding up your next turn.`,
+  'Press I in battle to open your Tactical Battle Pouch — Haribon Plumes can revive fallen heroes mid-fight!',
+  'Junction high-level Triple Triad cards and socket forged Aether Runes in Party → Runes & Card for massive combat power.',
+  'Watch your Squad Valor bar: Second Wind (40) gives an instant extra turn, and Formation Rally (60) heals & raises Aegis on everyone!',
 ];
 
 const FORECAST_DISTANCE = 88; // px between the pointer and the forecast
@@ -114,6 +117,7 @@ const CONTENT_COUNTS = {
   islands: WORLD_CITIES.length,
   battles: CHAPTERS.length + CONTRACTS.length,
   cards: TRIAD_CARD_ORDER.length,
+  tracks: JUKEBOX_TRACKS.length,
 };
 
 const MAX_TOASTS = 4;
@@ -252,9 +256,10 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
 }
 
 /** One line about a save slot; `save` comes from campaign.getSaveSlotsSummary(). */
-function describeSave({ cityName, repTitle, cardsCount, gold, loadable = true }) {
+function describeSave({ cityName, repTitle, cardsCount, gold, ngPlusCount = 0, loadable = true }) {
   if (!loadable) return `${cityName} · ${repTitle}`;
-  return `${cityName} · ${repTitle} · 🃏 ${cardsCount}/${TRIAD_CARD_ORDER.length} · ${gold} G`;
+  const ng = ngPlusCount > 0 ? `👑 NG+${ngPlusCount} · ` : '';
+  return `${ng}${cityName} · ${repTitle} · 🃏 ${cardsCount}/${TRIAD_CARD_ORDER.length} · ${gold} G`;
 }
 
 export class GameUI {
@@ -2025,6 +2030,7 @@ export class GameUI {
     this.elBtnSpeed.setAttribute('aria-pressed', speed > 1);
     this.elHudSpeed.textContent = `${speed}×`;
     this.renderTurnCount();
+    this.renderBonusObjectiveStatus();
     this.renderTurnTimeline();
     this.renderUnitCard();
     this.renderBossBars();
@@ -2044,12 +2050,7 @@ export class GameUI {
            ${veteran ? '<span class="veteran-tag">VETERAN</span>' : ''}`
         : '';
     if (this.elBonusObj) {
-      if (bonusObjective) {
-        this.elBonusObj.hidden = false;
-        this.elBonusObj.textContent = `✦ Bonus: ${bonusObjective.label}`;
-      } else {
-        this.elBonusObj.hidden = true;
-      }
+      this.renderBonusObjectiveStatus(bonusObjective);
     }
     if (this.elCaptainAura) {
       const capId = this.game.squadCaptainId;
@@ -2061,6 +2062,52 @@ export class GameUI {
       } else {
         this.elCaptainAura.hidden = true;
       }
+    }
+  }
+
+  /** Live mid-battle tracker for the active Bonus Objective (Zero KOs / Valor Order / Turn Par). */
+  renderBonusObjectiveStatus(explicitBonus = null) {
+    if (!this.elBonusObj) return;
+    const def = this.game.encounter?.def || this.game.activeChapter;
+    const bonus = explicitBonus || def?.bonusObjective || null;
+    const turns = this.game.playerTurns || 0;
+    const koCount = this.game.heroKoCount || 0;
+    const valorUsed = this.game.valorUsedCount || 0;
+
+    if (!bonus) {
+      this.elBonusObj.hidden = false;
+      const missed = koCount > 0;
+      this.elBonusObj.classList.toggle('missed', missed);
+      this.elBonusObj.classList.toggle('ready', !missed);
+      this.elBonusObj.textContent = missed
+        ? '✕ Bonus Missed: Unbroken Line (Hero KO)'
+        : '✦ Bonus: Unbroken Line (Zero Hero KOs)';
+      return;
+    }
+    this.elBonusObj.hidden = false;
+    const ok = typeof bonus.check === 'function'
+      ? bonus.check({ turns, koCount, valorUsed })
+      : koCount === 0;
+    const isValorGoal = /valor/i.test(bonus.label);
+    const isTurnGoal = /turns?/i.test(bonus.label);
+    if (isValorGoal) {
+      this.elBonusObj.classList.toggle('ready', ok);
+      this.elBonusObj.classList.remove('missed');
+      this.elBonusObj.textContent = ok
+        ? `✓ Bonus Ready: ${bonus.label}`
+        : `✦ Bonus: ${bonus.label} (${valorUsed}/1)`;
+    } else if (isTurnGoal) {
+      this.elBonusObj.classList.toggle('ready', ok);
+      this.elBonusObj.classList.toggle('missed', !ok);
+      this.elBonusObj.textContent = ok
+        ? `✦ Bonus: ${bonus.label} (Turn ${turns})`
+        : `✕ Bonus Missed: ${bonus.label} (Turn ${turns})`;
+    } else {
+      this.elBonusObj.classList.toggle('ready', ok);
+      this.elBonusObj.classList.toggle('missed', !ok);
+      this.elBonusObj.textContent = ok
+        ? `✦ Bonus: ${bonus.label}`
+        : `✕ Bonus Missed: ${bonus.label}`;
     }
   }
 
@@ -2191,11 +2238,37 @@ export class GameUI {
               </div>`
             : ''
         }
+        ${this.formatUnitBuildChips(u, progress)}
         <div class="status-row">${formatStatusChips(u)}</div>
       </div>
     `
     );
     this.paintHp(this.elUnitCard, u);
+  }
+
+  formatUnitBuildChips(u, progress) {
+    if (u.team !== 'player' || !progress) return '';
+    const chips = [];
+    const rx = u.reactionId && REACTION_SKILLS[u.reactionId];
+    if (rx) chips.push(`<span class="uc-bchip rx" title="Reaction — ${esc(rx.desc)}">⚡ ${esc(rx.name)}</span>`);
+    const sup = u.supportId && SUPPORT_PASSIVES[u.supportId];
+    if (sup) chips.push(`<span class="uc-bchip sup" title="Support — ${esc(sup.desc)}">✦ ${esc(sup.name)}</span>`);
+    const jCard = progress.junctionCard && TRIAD_CARDS[progress.junctionCard];
+    if (jCard) {
+      const jb = getCardJunctionBonus(jCard.id);
+      chips.push(`<span class="uc-bchip junc" title="Card Junction (${esc(jCard.name)}): ${esc(jb?.perk || 'Stat boost')}">🃏 ${esc(jCard.name)}</span>`);
+    }
+    const setBonus = getHeroSetBonus(progress.equip);
+    if (setBonus) chips.push(`<span class="uc-bchip set" title="2-Piece Set — ${esc(setBonus.summary)}">◈ ${esc(setBonus.name)}</span>`);
+    for (const slot of ['weapon', 'armor']) {
+      const rid = progress.runes?.[slot];
+      const r = rid && AETHER_RUNES[rid];
+      if (r) {
+        const perk = slot === 'weapon' ? r.weaponPerk : r.armorPerk;
+        chips.push(`<span class="uc-bchip rune" title="${slot === 'weapon' ? 'Weapon' : 'Armor'} Rune (${esc(r.name)}): ${esc(perk)}">${r.icon} ${esc(r.name.replace(' Rune', ''))}</span>`);
+      }
+    }
+    return chips.length ? `<div class="uc-build-chips">${chips.join('')}</div>` : '';
   }
 
   renderBossBars() {
@@ -2627,6 +2700,16 @@ export class GameUI {
                  <span>${rewardInfo.mvp.damage} DMG${rewardInfo.mvp.healing ? ` · ${rewardInfo.mvp.healing} HEAL` : ''}${rewardInfo.mvp.kills ? ` · ${rewardInfo.mvp.kills} KOs` : ''}</span>
                </div>
              </div>`
+          : ''
+      }
+      ${
+        rewardInfo.milestonesEarned?.length
+          ? rewardInfo.milestonesEarned
+              .map(
+                (m) =>
+                  `<div class="res-note finale">🏆 Sky-Arena Wave ${m.wave} Milestone — <b>${esc(m.title)}</b>: ${esc(m.summary)}!</div>`
+              )
+              .join('')
           : ''
       }
       ${

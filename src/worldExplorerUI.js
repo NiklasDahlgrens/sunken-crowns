@@ -23,7 +23,7 @@ import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './
 import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
-import { AETHER_RUNES, CONSUMABLES } from './data/runes.js';
+import { AETHER_RUNES, ARENA_MILESTONES, CONSUMABLES } from './data/runes.js';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
@@ -196,6 +196,7 @@ const CLICKS = {
   buyConsumable: (ui, cid) => ui.buyConsumable(cid),
   craftRune: (ui, rid) => ui.craftRune(rid),
   setCaptain: (ui, heroId) => ui.setCaptain(heroId),
+  openPartyPrep: (ui) => ui.openPartyPrep(),
   buyCard: (ui, cardId) => ui.buyCard(cardId),
   buyPack: (ui, packId) => ui.buyPack(packId),
   buyKey: (ui, shopId) => ui.buyKeyItem(shopId),
@@ -619,6 +620,13 @@ export class WorldExplorerUI {
     const unlocked = camp.completedChapters.includes(3);
     const best = camp.world.arenaBestWave || 0;
     const ng = camp.world.ngPlusCount || 0;
+    const claimed = camp.world.arenaMilestonesClaimed || [];
+    const nextMs = ARENA_MILESTONES.find((m) => !claimed.includes(m.wave));
+    const milestoneLine = unlocked
+      ? nextMs
+        ? `<div class="arena-milestone">🎯 Next Milestone (Wave ${nextMs.wave} · <b>${esc(nextMs.title)}</b>): ${esc(nextMs.summary)}</div>`
+        : `<div class="arena-milestone done">★ All ${ARENA_MILESTONES.length} Arena Milestones Claimed!</div>`
+      : '';
     return `
       <div class="arena-card ${unlocked ? 'unlocked' : 'locked'}">
         <div class="panel-heading">⚔ Sky-Arena Gauntlet ${ng ? `· NG+${ng}` : ''}</div>
@@ -629,6 +637,7 @@ export class WorldExplorerUI {
               : 'Escalating tactical trials atop the clouds — endless waves, bosses &amp; Shards!'
             : 'Unlocks after clearing Chapter III (Crown Citadel).'
         }</div>
+        ${milestoneLine}
         ${
           unlocked
             ? `<button class="btn-primary btn-sm" id="btn-enter-arena">⚔ Enter Wave 1</button>`
@@ -636,6 +645,14 @@ export class WorldExplorerUI {
         }
       </div>
     `;
+  }
+
+  openPartyPrep() {
+    sfx.select();
+    this.modal = null;
+    this.mode = 'party';
+    this.render();
+    this.ui.showToast('🛡 Adjust Skills, Runes, Card Junctions & Gear, then return to deploy!');
   }
 
   enterSkyArena() {
@@ -1448,6 +1465,7 @@ export class WorldExplorerUI {
       </div>
       <div class="contract-actions">
         <button class="btn-ghost" data-close-modal>‹ Cancel</button>
+        <button class="btn-mini" data-open-party-prep="1" title="Open 4-Tab Party Dossier to tune Skills, Runes &amp; Card Junctions">🛡 Prep Party &amp; Runes</button>
         <div class="chip-row" aria-label="Reward">${buildRewardChips(chapter.rewards)}</div>
         <button class="btn-primary" data-launch-chapter="${chapter.id}" ${party.length > 0 ? '' : 'disabled'}>
           ⚔ Deploy ${plural(party.length, 'Hero', 'Heroes')}
@@ -1560,6 +1578,7 @@ export class WorldExplorerUI {
       </div>
       <div class="contract-actions">
         <button class="btn-ghost" data-close-modal>‹ Back to the Board</button>
+        <button class="btn-mini" data-open-party-prep="1" title="Open 4-Tab Party Dossier to tune Skills, Runes &amp; Card Junctions">🛡 Prep Party &amp; Runes</button>
         <div class="chip-row" aria-label="Reward">${buildRewardChips(camp.getContractRewards(contract.id, { veteran }))}</div>
         <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>
           ⚔ March with ${plural(party.length, 'Hero', 'Heroes')}
@@ -1841,11 +1860,15 @@ export class WorldExplorerUI {
             </div>
           </div>`;
       }
-      const s = foe.baseStats;
+      const s = foe.stats || foe.baseStats || { maxHp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0 };
       const skillNames = [foe.basicSkill, ...(foe.skills || [])]
         .map((sid) => SKILLS[sid]?.name)
         .filter(Boolean)
         .join(' · ');
+      const traits = [
+        foe.phases?.length ? `🔥 ${foe.phases.length + 1} Phases` : '',
+        foe.passive?.name ? `✦ ${foe.passive.name}` : '',
+      ].filter(Boolean);
       return `
         <div class="bestiary-card ${foe.isBoss ? 'boss' : ''}">
           <img class="bc-avatar" src="${this.getPortrait(foe.spriteKey)}" alt="${esc(foe.name)}" />
@@ -1855,7 +1878,7 @@ export class WorldExplorerUI {
               <span class="badge badge-clear">×${defeated} defeated</span>
             </div>
             <div class="sr-desc">${esc(foe.role)} · <b>HP</b> ${s.maxHp} · <b>ATK</b> ${s.atk} · <b>MAG</b> ${s.mag} · <b>DEF</b> ${s.def} · <b>RES</b> ${s.res} · <b>SPD</b> ${s.spd}</div>
-            <div class="bc-skills">⚔ ${esc(skillNames)}</div>
+            <div class="bc-skills">⚔ ${esc(skillNames)}${traits.length ? ` · ${esc(traits.join(' · '))}` : ''}</div>
           </div>
         </div>`;
     });

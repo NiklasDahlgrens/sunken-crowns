@@ -95,7 +95,10 @@ class Voice {
 // [sound, semitones from A4]
 const VOICES = {
   tala: ['voiceClear', 3], kaelen: ['voiceWarm', -7], astrid: ['voiceWarm', 0], lucian: ['voiceWarm', -9],
-  elowen: ['voiceClear', 5], corvus: ['voiceRough', -12], vaan: ['voiceWarm', 1], alaric: ['voiceWarm', -10],
+  elowen: ['voiceClear', 5], corvus: ['voiceRough', -12], vaan: ['voiceWarm', 1], dorian: ['voiceWarm', -3],
+  alaric: ['voiceWarm', -10], captain_varo: ['voiceRough', -11], warden_malrik: ['voiceRough', -13],
+  archon_valerius: ['voiceRough', -14], inquisitor_vespera: ['voiceClear', -2], sovereign_echo: ['voiceRough', -16],
+  first_falconer: ['voiceClear', 1],
   soldier: ['voiceRough', -12], enemy_archer: ['voiceWarm', -4], enemy_mage: ['voiceRough', -11],
 };
 const MOOD_PITCH = { happy: 1.2, fierce: 2, surprised: 2.9, thoughtful: -1.4 };

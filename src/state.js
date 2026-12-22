@@ -21,6 +21,7 @@ import {
 } from './data/skillTrees.js';
 import {
   AETHER_RUNES,
+  ARENA_MILESTONES,
   CONSUMABLES,
   getCardJunctionBonus,
   getHeroSetBonus,
@@ -194,6 +195,7 @@ function createFreshWorldState() {
     ngPlusCount: 0,
     arenaBestWave: 0,
     arenaTotalClears: 0,
+    arenaMilestonesClaimed: [],
     ownedRunes: {},
     consumables: { healing_draught: 2, aether_phial: 1, remedy_herb: 1, phoenix_feather: 1 },
     squadCaptain: 'tala',
@@ -458,6 +460,10 @@ function repairWorld(raw, unlockedHeroes) {
     ngPlusCount: asCount(saved.ngPlusCount),
     arenaBestWave: asCount(saved.arenaBestWave),
     arenaTotalClears: asCount(saved.arenaTotalClears),
+    arenaMilestonesClaimed: knownOnly(
+      saved.arenaMilestonesClaimed,
+      (w) => ARENA_MILESTONES.some((m) => m.wave === w)
+    ),
     ownedRunes: Object.fromEntries(
       Object.entries(asRecord(saved.ownedRunes))
         .filter(([id, n]) => has(AETHER_RUNES, id) && asCount(n) > 0)
@@ -558,6 +564,7 @@ function summarizeSlot({ campaign, savedAt }) {
     chaptersCleared: countCleared(completedChapters, (c) => !c.isBounty),
     bountiesCleared: countCleared(completedChapters, (c) => c.isBounty),
     contractsCleared: Object.values(world.contracts).filter((r) => r.clears > 0).length,
+    ngPlusCount: world.ngPlusCount || 0,
   };
 }
 
@@ -1479,6 +1486,7 @@ export class CampaignState {
     const keepFeats = [...(this.world.achievements || [])];
     const keepArenaBest = this.world.arenaBestWave || 0;
     const keepArenaClears = this.world.arenaTotalClears || 0;
+    const keepArenaMilestones = [...(this.world.arenaMilestonesClaimed || [])];
     const nextCycle = (this.world.ngPlusCount || 0) + 1;
 
     this.reset(false, slot);
@@ -1489,6 +1497,7 @@ export class CampaignState {
     this.world.achievements = keepFeats;
     this.world.arenaBestWave = keepArenaBest;
     this.world.arenaTotalClears = keepArenaClears;
+    this.world.arenaMilestonesClaimed = keepArenaMilestones;
     this.world.ngPlusCount = nextCycle;
     this.world.difficulty = 'veteran';
     this.pushNote(`✦ New Game+ Cycle ${nextCycle} begun! Cards, Bonds, Gold & Feats carried over.`, 'unlock');
@@ -1504,8 +1513,38 @@ export class CampaignState {
     if (isNewRecord) this.world.arenaBestWave = wave;
     this.world.arenaTotalClears = (this.world.arenaTotalClears || 0) + 1;
     const paid = this.grantRewards({ gold, shards, rep });
+
+    // Award first-time Sky-Arena Wave Milestone tiers (Waves 2 / 4 / 6 / 8)
+    this.world.arenaMilestonesClaimed ??= [];
+    const milestonesEarned = [];
+    for (const m of ARENA_MILESTONES) {
+      if (wave < m.wave || this.world.arenaMilestonesClaimed.includes(m.wave)) continue;
+      this.world.arenaMilestonesClaimed.push(m.wave);
+      if (m.consumables) {
+        this.world.consumables ??= {};
+        for (const [cid, qty] of Object.entries(m.consumables)) {
+          const cap = CONSUMABLES[cid]?.maxStack || 9;
+          this.world.consumables[cid] = Math.min(cap, (this.world.consumables[cid] || 0) + qty);
+        }
+      }
+      if (m.rune && AETHER_RUNES[m.rune]) {
+        this.world.ownedRunes ??= {};
+        this.world.ownedRunes[m.rune] = (this.world.ownedRunes[m.rune] || 0) + 1;
+      }
+      if (m.spAll) {
+        for (const hid of this.unlockedHeroes) this.grantSp(hid, m.spAll);
+      }
+      if (m.gold || m.shards) {
+        const extra = this.grantRewards({ gold: m.gold || 0, shards: m.shards || 0, rep: 0 });
+        paid.goldEarned += extra.goldEarned;
+        paid.shardsEarned += extra.shardsEarned;
+      }
+      this.pushNote(`🏆 Sky-Arena Milestone (${m.title}): ${m.summary}!`, 'unlock');
+      milestonesEarned.push(m);
+    }
+
     this.commit();
-    return { wave, isNewRecord, ...paid };
+    return { wave, isNewRecord, milestonesEarned, ...paid };
   }
 
   isMaxLevel(heroId) {

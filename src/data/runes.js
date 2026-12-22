@@ -369,3 +369,37 @@ export const VALOR_ORDERS = Object.freeze({
     summary: 'Unleashes a golden sky-strike across EVERY enemy and heals the party +35 HP!',
   },
 });
+
+// =========================================================================
+// SKY-ARENA PROGRESSIVE WAVE MILESTONES (First-Time Permanent Rewards)
+// =========================================================================
+export const ARENA_MILESTONES = Object.freeze([
+  {
+    wave: 2,
+    title: 'Sky-Gladiator',
+    summary: '+2 Haribon Plumes & +2 Aether Phials',
+    consumables: { phoenix_feather: 2, aether_phial: 2 },
+  },
+  {
+    wave: 4,
+    title: 'Tempest Challenger',
+    summary: 'Free Epic Tempest Rune & +35 SP to every hero',
+    rune: 'tempest_rune',
+    spAll: 35,
+  },
+  {
+    wave: 6,
+    title: 'Sovereign Contender',
+    summary: 'Free Epic Sovereign Rune & +50 SP to every hero',
+    rune: 'sovereign_rune',
+    spAll: 50,
+  },
+  {
+    wave: 8,
+    title: 'Lord of the Cloud-Colosseum',
+    summary: '+500 G, +5 Sky-Shards & +75 SP to every hero',
+    gold: 500,
+    shards: 5,
+    spAll: 75,
+  },
+]);
