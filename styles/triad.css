@@ -1464,6 +1464,11 @@ button.triad-card.selected:hover {
   text-align: center;
 }
 
+.badge-lock {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .olr-main {
   flex: 1;
   min-width: 0;
