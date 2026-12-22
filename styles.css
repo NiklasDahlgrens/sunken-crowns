@@ -2115,7 +2115,7 @@ kbd {
 }
 
 /* =========================================================================
-   REDUCED MOTION: everything still changes, but without travelling, looping or flashing
+   REDUCED MOTION: everything still changes, but without traveling, looping or flashing
    ========================================================================= */
 @media (prefers-reduced-motion: reduce) {
   *,

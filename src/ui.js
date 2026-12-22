@@ -90,7 +90,7 @@ const KEY_HELP = [
   ['In battle', [
     ['WASD', 'Slide the view, like the arrow keys'],
     ['Q / E', 'Turn the view; the mouse wheel zooms'],
-    ['C', 'Centre on the hero whose turn it is'],
+    ['C', 'Center on the hero whose turn it is'],
     ['T', 'Show every tile your foes can strike'],
     ['F', 'Change the battle speed'],
     ['1 – 4', 'Move, strike and use skills'],
@@ -1555,7 +1555,7 @@ export class GameUI {
     this.placeForecast(clientX, clientY);
   }
 
-  /** Beside the pointer, far enough away to leave the target and its neighbours in view. */
+  /** Beside the pointer, far enough away to leave the target and its neighbors in view. */
   placeForecast(clientX, clientY) {
     const { offsetWidth: width, offsetHeight: height } = this.elForecast;
     const onRight = clientX + FORECAST_DISTANCE + width < window.innerWidth - 8;
