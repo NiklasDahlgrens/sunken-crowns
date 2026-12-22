@@ -35,12 +35,13 @@ function parseTile(token) {
   if (token === '.') return { h: -1, t: 'void' };
   if (token === '~') return { h: 0, t: 'water' };
   const [, height, terrain] = token.match(/^(\d)(.*)$/);
-  return terrain === '#' ? { h: Number(height), t: 'stone', blocked: true } : { h: Number(height), t: TERRAIN[terrain] };
+  const h = Number(height);
+  return terrain === '#' ? { h, t: 'stone', blocked: true } : { h, t: TERRAIN[terrain] };
 }
 
 /**
- * Draws a map as rows of tiles separated by spaces, back row first. A tile is its height plus the terrain: '1' grass,
- * '2s' stone, '2b' bridge, '2w' wood, '1*' shrine, '2#' blocked; '~' is water and '.' the void.
+ * Draws a map as rows of tiles separated by spaces, back row first. A tile is its height plus the terrain:
+ * '1' grass, '2s' stone, '2b' bridge, '2w' wood, '1*' shrine, '2#' blocked; '~' is water and '.' the void.
  */
 export function sketchMap(...rows) {
   const cells = rows.map((row) => row.trim().split(/\s+/).map(parseTile));
@@ -55,7 +56,9 @@ export function openField(w, d) {
 // ---------------------------------------------------------------------------
 // Units
 // ---------------------------------------------------------------------------
-const PLAIN_STATS = { maxHp: 100, maxMp: 40, atk: 20, mag: 20, def: 10, res: 10, spd: 10, mov: 3, jmp: 1, crit: 0 };
+const PLAIN_STATS = {
+  maxHp: 100, maxMp: 40, atk: 20, mag: 20, def: 10, res: 10, spd: 10, mov: 3, jmp: 1, crit: 0,
+};
 
 /**
  * A fighter with round numbers and nothing special about it, so expected results can be worked out by hand.
@@ -76,7 +79,7 @@ export function createFighter({ team = 'enemy', gx = 0, gz = 0, stats, statuses,
   });
 }
 
-/** A hero as the campaign fields them: starting gear, unless `equip` names other items ({ weapon: itemId, … }). */
+/** A hero as the campaign fields them: starting gear, unless `equip` names other items, as { weapon: itemId }. */
 export function createHero({ id, gx, gz, level = 1, equip }) {
   installStorage();
   const campaign = new CampaignState();
