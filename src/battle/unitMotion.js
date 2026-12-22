@@ -87,7 +87,7 @@ export async function knockOut(fx, view, source) {
   if (source) view.headFor(source);
   view.uniforms.embers.value.setHex(glow);
   if (isBoss) {
-    timeline.slowMo(0.32, 0.5);
+    timeline.slowMo(0.3, 1.1);
     view.shiver = 0.09;
     await fx.lastStand(view, glow);
   }

@@ -239,7 +239,7 @@ async function eagleDive({ fx, view, target, contact }) {
   await windUp(fx, view, 0.12);
   sfx.hawk();
   raise(fx, view, 0.16);
-  const eagle = fx.quads.take(art.eagleSpread, arm, { width: 0.5, height: 0.5, light: 0.8, glow: 0, bias: 2.4 });
+  const eagle = fx.quads.take(art.eagleSpread, arm, { width: 0.5, height: 0.5, light: 0.6, glow: 0, bias: 2.4 });
   aim(eagle, fx, sky.clone().sub(arm));
   await fx.fly(arm, sky, { seconds: 0.36, ease: EASE.out }, (point, k) => {
     eagle.at.copy(point);
@@ -461,16 +461,18 @@ async function holyRay({ fx, view, target, tiles, contact }) {
   sfx.holy();
   release(fx, view, 0.2);
   fx.eachTile(tiles, (ground) => {
-    fx.rune(ground, fx.textures.sanctuaryRuneTex, { size: 1.7, seconds: 0.8 });
+    const size = ground.equals(target) ? 1.7 : 1.1;
+    fx.rune(ground, fx.textures.sanctuaryRuneTex, { size, seconds: 0.8, light: size * 0.8 });
     fx.column(ground, 0xffe9a8, { width: 0.16, height: 6.5, seconds: 0.26, light: 1.6 });
   });
   await fx.timeline.wait(0.24);
-  fx.stage.flash(target, 0xffe88c, 6.1);
+  fx.stage.flash(target, 0xffe88c, 4);
   contact();
   fx.eachTile(tiles, (ground) => {
-    fx.column(ground, 0xffcf5a, { width: 1.6, height: 6.5, seconds: 0.56, light: 0.85, glow: 0.75 });
-    fx.column(ground, 0xfff6d8, { width: 0.6, height: 6.5, seconds: 0.4, light: 1 });
-    fx.ring(ground, 0xffe88c, { size: 2.4 });
+    const share = ground.equals(target) ? 1 : 0.6;
+    fx.column(ground, 0xffcf5a, { width: 1.6 * share, height: 6.5, seconds: 0.56, light: 0.85 * share, glow: 0.75 });
+    fx.column(ground, 0xfff6d8, { width: 0.6 * share, height: 6.5, seconds: 0.4, light: share });
+    fx.ring(ground, 0xffe88c, { size: 2.4 * share });
     fx.spray('star', above(ground, 0.3), [0xffffff, 0xffe28a], 12, {
       gravity: -0.8, lift: [0.8, 3], speed: [0.2, 1.1], size: [0.1, 0.24], life: [0.45, 0.9],
     });
@@ -483,8 +485,9 @@ async function sanctuary({ fx, view, target, tiles, contact }) {
   await chant(fx, view, [0xffe9a0, 0x9ff5dc], 'star');
   sfx.holy();
   fx.eachTile(tiles, (ground) => {
-    fx.rune(ground, fx.textures.sanctuaryRuneTex, { size: 1.6, seconds: 0.95 });
-    fx.column(ground, 0x8ff0c8, { width: 1.1, height: 2.6, seconds: 0.75, light: ground.equals(target) ? 0.5 : 0.26 });
+    const size = ground.equals(target) ? 1.6 : 1.05;
+    fx.rune(ground, fx.textures.sanctuaryRuneTex, { size, seconds: 0.95, light: size * 0.75 });
+    fx.column(ground, 0x8ff0c8, { width: size * 0.7, height: 2.6, seconds: 0.75, light: size * 0.3 });
     fx.particles.emit('glow', above(ground, 0.1), {
       colors: [0xfff0b0, 0x8ff5d4], count: 9, radius: 0.42, lift: [0.8, 1.9], delay: [0, 0.3], size: [0.08, 0.18],
       life: [0.6, 1], grow: 0.3,
@@ -561,7 +564,7 @@ async function stormLance({ fx, view, target, tiles, contact }) {
   fx.streak(from, end, 0x6f86ff, { height: 0.9, light: 1.1, seconds: 0.3 });
   fx.streak(from, end, 0xe4eaff, { height: 0.26, light: 1.8, seconds: 0.24 });
   await fx.timeline.wait(SWING);
-  fx.stage.flash(target, 0xaebcff, 6.1);
+  fx.stage.flash(target, 0xaebcff, 4);
   fx.rig.shake(0.15);
   contact();
   fx.eachTile(tiles, (ground) => {
