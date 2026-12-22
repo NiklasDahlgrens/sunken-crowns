@@ -1,4 +1,4 @@
-/* Sunken Crowns — Walkable cities, bounty boards, world map and explorer modals. Loaded after styles.css, which holds the design tokens. */
+/* Sunken Crowns — Walkable cities, Bounty Boards, world map and explorer modals. styles.css holds the design tokens. */
 
 /* =========================================================================
    CITY STAGE
@@ -10,6 +10,21 @@
 
 .city-scene-stage:has(.city-walk-canvas:focus-visible) {
   border-color: var(--gold-bright);
+}
+
+/* The city moves in every frame, and a blur would be worked out again each time. A deeper background does as well. */
+.city-title-pill,
+.event-pill,
+.city-controls-bar {
+  backdrop-filter: none;
+}
+
+.city-title-pill {
+  background: rgba(14, 20, 34, 0.9);
+}
+
+.city-controls-bar {
+  background: rgba(12, 18, 30, 0.9);
 }
 
 /* The event's text gives way before the header breaks into two rows. */
