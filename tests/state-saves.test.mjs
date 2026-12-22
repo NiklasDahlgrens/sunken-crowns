@@ -49,7 +49,7 @@ describe('save slots', () => {
     const camp = new CampaignState();
     assert.equal(camp.startNewGame(2), true);
     assert.equal(camp.activeSlot, 2);
-    assert.equal(camp.gold, 65);
+    assert.equal(camp.gold, 50);
     assert.deepEqual(camp.unlockedHeroes, ['tala']);
     assert.deepEqual(camp.triad.deck, STARTER_TRIAD_CARDS);
     assert.deepEqual(camp.world.activeQuests, ['mq_first_steps']);
@@ -125,7 +125,7 @@ describe('save slots', () => {
     camp.save(2);
     camp.gold = 99;
     camp.save();
-    assert.equal(readSlot(1).gold, 65);
+    assert.equal(readSlot(1).gold, 50);
     assert.equal(readSlot(2).gold, 99);
   });
 
@@ -138,7 +138,7 @@ describe('save slots', () => {
     camp.startNewGame(2);
     assert.equal(localStorage.getItem(slotKey(1)), before);
     camp.startNewGame(1);
-    assert.equal(readSlot(1).gold, 65);
+    assert.equal(readSlot(1).gold, 50);
   });
 
   test('a preview session never saves by itself', () => {
@@ -199,7 +199,7 @@ describe('when the browser refuses to store anything', () => {
     assert.equal(camp.load(), false);
     assert.equal(camp.startNewGame(1), false);
     assert.equal(camp.deleteSlot(1), false);
-    assert.equal(camp.gold, 65);
+    assert.equal(camp.gold, 50);
   });
 });
 
@@ -275,7 +275,7 @@ describe('repairing a damaged save', () => {
       save.world.travelCount = 2.7;
       save.triad.wins = {};
     });
-    assert.equal(camp.gold, 65);
+    assert.equal(camp.gold, 50);
     assert.deepEqual([camp.world.reputation, camp.world.shards, camp.world.travelCount], [0, 0, 2]);
     assert.equal(camp.triad.wins, 0);
   });
@@ -346,7 +346,7 @@ describe('repairing a damaged save', () => {
     assert.deepEqual(progress(camp.heroes.tala), [12, 100]);
     assert.deepEqual(progress(camp.heroes.kaelen), [12, 100]);
     assert.deepEqual(progress(camp.heroes.astrid), [1, 0]);
-    assert.deepEqual(progress(camp.heroes.corvus), [3, 99]);
+    assert.deepEqual(progress(camp.heroes.corvus), [5, 99]);
   });
 
   test('a deck keeps the cards the player owns and fills up with the strongest others', () => {

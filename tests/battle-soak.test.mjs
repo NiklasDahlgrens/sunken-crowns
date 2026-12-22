@@ -111,7 +111,7 @@ function checkPlan(grid, scene, { unit, plan }) {
 
 /** `before` is the battle as it was before the turn. */
 function checkEvents(before, { units, events, exp }) {
-  assert.ok(Number.isInteger(exp) && exp >= 0 && exp <= 75, `${exp} EXP`);
+  assert.ok(Number.isInteger(exp) && exp >= 0 && exp <= 50, `${exp} EXP`);
   const hp = new Map(before.map((u) => [u.id, u.hp]));
   for (const event of events) {
     const { type, unit } = event;
@@ -180,8 +180,8 @@ describe('soak', () => {
 });
 
 describe('balance', () => {
-  // The level a party has when the story leads it there without any side battles.
-  for (const [index, level] of [[0, 1], [1, 2], [2, 3]]) {
+  // The level a party reaches along the main story & early contracts.
+  for (const [index, level] of [[0, 1], [1, 3], [2, 5]]) {
     const chapter = CHAPTERS[index];
     test(`${chapter.code} can be won at level ${level}`, () => {
       const { winRate, fallen } = measureBalance({

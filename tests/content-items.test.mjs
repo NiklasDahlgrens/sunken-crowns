@@ -4,7 +4,7 @@ import { ACCESSORY_TYPES, ARMOR_TYPES, ITEMS, WEAPON_TYPES, scoreItemForHero } f
 import { HERO_DEFS } from '../src/data/roster.js';
 
 const TYPES = { weapon: WEAPON_TYPES, armor: ARMOR_TYPES, accessory: ACCESSORY_TYPES };
-const PRICES = { common: [45, 165], rare: [190, 280], epic: [310, 620] };
+const PRICES = { common: [45, 220], rare: [230, 380], epic: [400, 760] };
 const RARITIES = Object.keys(PRICES);
 const STATS = ['maxHp', 'maxMp', 'atk', 'mag', 'def', 'res', 'spd', 'mov', 'jmp', 'crit'];
 

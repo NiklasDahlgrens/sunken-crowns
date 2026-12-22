@@ -200,7 +200,7 @@ describe('the save of the proof of concept', () => {
     assert.deepEqual(camp.unlockedHeroes, ['tala', 'kaelen', 'astrid']);
     assert.deepEqual(camp.inventory, ['worn_sky_knife', 'iron_kampilan']);
     assert.equal(camp.heroes.kaelen.level, 3);
-    assert.equal(camp.heroes.lucian.level, 2);
+    assert.equal(camp.heroes.lucian.level, 3);
     assert.equal(camp.getUniqueTriadCardCount(), 5);
     assert.equal(camp.getCurrentCity().id, 'banaue_aerie');
     assert.ok(camp.world.activeQuests.includes('mq_solis_leads'));

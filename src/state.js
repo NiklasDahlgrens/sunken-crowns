@@ -34,13 +34,13 @@ const SAVE_VERSION = 2;
 
 const LEVEL_CAP = 12;
 const EXP_PER_LEVEL = 100;
-const START_LEVELS = { lucian: 2, elowen: 2, corvus: 3, vaan: 3 }; // everyone else starts at level 1
-const START_GOLD = 65;
+const START_LEVELS = { lucian: 3, elowen: 3, corvus: 5, vaan: 3 }; // everyone else starts at level 1
+const START_GOLD = 50;
 const EQUIP_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_UPGRADE = 3;
 const DECK_SIZE = 5;
 const CARD_MOD_REP = 110;
-const ELIXIR_DOSES = 6; // per hero and elixir; a blessing uses up doses of the same stat
+const ELIXIR_DOSES = 3; // per hero and elixir; a blessing uses up doses of the same stat
 const CONTRACT_EVENT_MULT = 1.5;
 const MATCH_TALLY = { win: 'wins', draw: 'draws', lose: 'losses' };
 const COUNT_LIMIT = 999_999_999;
@@ -754,7 +754,7 @@ export class CampaignState {
     const { baseStats, growth } = HERO_DEFS[heroId];
     const { level, equip } = this.heroes[heroId];
     const base = addStats(emptyStats(), baseStats);
-    for (const [stat, perLevel] of Object.entries(growth)) base[stat] += perLevel * (level - 1);
+    for (const [stat, perLevel] of Object.entries(growth)) base[stat] += Math.floor(perLevel * (level - 1));
 
     const triadBonus = this.getTriadMasteryBonuses().totals;
     addStats(triadBonus, this.triad.heroStatBonuses[heroId] || {});
@@ -791,7 +791,7 @@ export class CampaignState {
     const firstClear = !this.completedChapters.includes(chapterId);
     if (firstClear) this.completedChapters.push(chapterId);
     const paid = this.grantRewards(
-      firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.45), shards: 1, rep: 15 }
+      firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.3), shards: 0, rep: 12 }
     );
     const nextChapter = getNextStoryChapter(chapterId);
     if (nextChapter) this.currentChapterId = nextChapter.id;

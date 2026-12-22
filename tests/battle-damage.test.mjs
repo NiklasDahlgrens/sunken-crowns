@@ -158,16 +158,17 @@ describe('passives', () => {
 });
 
 describe('levels', () => {
-  test('each enemy level adds 10 HP, 3 MP, 2 ATK, 2 MAG, 1 DEF and 1 RES', () => {
+  test('each enemy level adds 11 HP, 3 MP, 2 ATK, 2 MAG, 1 DEF, 1 RES and 1 SPD every 3 levels', () => {
     const { stats } = ENEMY_ARCHETYPES.crimson_lancer;
     assert.deepEqual(createEnemyUnit({ archetype: 'crimson_lancer', gx: 0, gz: 0, level: 4 }, 0).stats, {
       ...stats,
-      maxHp: stats.maxHp + 30,
+      maxHp: stats.maxHp + 33,
       maxMp: stats.maxMp + 9,
       atk: stats.atk + 6,
       mag: stats.mag + 6,
       def: stats.def + 3,
       res: stats.res + 3,
+      spd: stats.spd + 1,
     });
   });
 

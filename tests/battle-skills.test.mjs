@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { computeCombatOutcome, createGrid, resolveSkill } from '../src/battle/rules.js';
+import { computeCombatOutcome, createGrid, resolveSkill, scaleActionExp } from '../src/battle/rules.js';
 import { HERO_DEFS, SKILLS } from '../src/data/roster.js';
 import { createFighter, openField, sketchMap } from './helpers/battle.mjs';
 
@@ -29,7 +29,7 @@ describe('attacks', () => {
         type: 'damage', unit: target, amount, hp: 100 - amount, crit: false, tags, killed: false, source: 'skill',
       },
     ]);
-    assert.deepEqual([attacker.mp, attacker.acted, exp], [12 - SKILLS.sky_jump.mpCost, true, 24]);
+    assert.deepEqual([attacker.mp, attacker.acted, exp], [12 - SKILLS.sky_jump.mpCost, true, 15]);
   });
 
   test('critical hits deal 140%', () => {
@@ -45,7 +45,7 @@ describe('attacks', () => {
     const weak = createFighter({ id: 'weak', gx: 4, gz: 4, hp: 5 });
     const { events, exp } = use('crimson_flare', mage, [mage, strong, weak], [4, 5]);
     assert.deepEqual(brief(events), ['damage strong 33', 'status strong burn', 'damage weak 25']);
-    assert.deepEqual([strong.statuses.burn, weak.statuses.burn, weak.alive, exp], [2, 0, false, 24 + 48]);
+    assert.deepEqual([strong.statuses.burn, weak.statuses.burn, weak.alive, exp], [2, 0, false, 15 + 32]);
   });
 
   test('a mark is spent by the next hit, which may leave a new one', () => {
@@ -76,12 +76,16 @@ describe('attacks', () => {
     assert.deepEqual([corsair.mp, corsair.ct], [20 - SKILLS.crimson_flare.mpCost + 16, 50]);
   });
 
-  test('one action never earns more than 75 EXP', () => {
+  test('one action never earns more than 50 EXP, and level difference scales combat EXP', () => {
     const mage = createFighter({ team: 'player', gx: 4, gz: 8 });
     const crowd = [[4, 5], [4, 4], [3, 5], [5, 5]].map(([gx, gz]) => createFighter({ gx, gz, hp: 1 }));
     const { exp } = use('crimson_flare', mage, [mage, ...crowd], [4, 5]);
     assert.ok(crowd.every((unit) => !unit.alive));
-    assert.equal(exp, 75);
+    assert.equal(exp, 50);
+    assert.ok(scaleActionExp(32, 2, 5) > 32, 'higher-level foe grants bonus EXP');
+    assert.ok(scaleActionExp(32, 6, 2) < 32, 'lower-level foe grants reduced EXP');
+    assert.equal(scaleActionExp(32, 10, 1), 6, 'EXP decay floors at 20%');
+    assert.equal(scaleActionExp(32, 1, 10), 48, 'EXP bonus caps at 150%');
   });
 
   test('everyone in an area takes what the forecast showed, even when a bulwark falls first', () => {
@@ -198,7 +202,7 @@ describe('support', () => {
     const [a, b] = [healer(), friend({ hp: 95 })];
     const { events, exp } = use('sanctuary_cure', a, [a, b], [4, 4]);
     assert.deepEqual(events, [{ type: 'heal', unit: b, amount: 5, hp: 100, source: 'skill' }]);
-    assert.equal(exp, 26);
+    assert.equal(exp, 16);
   });
 
   test('helping nobody earns nothing and shows nothing', () => {
@@ -213,14 +217,14 @@ describe('support', () => {
     const { events, exp } = use('sanctuary_cure', a, [a, b], [4, 4]);
     assert.deepEqual(events, [{ type: 'heal', unit: b, amount: 0, hp: 100, source: 'skill', cleansed: true }]);
     assert.deepEqual(b.statuses, { marked: 0, burn: 0, chill: 0, aegis: 1 });
-    assert.equal(exp, 26);
+    assert.equal(exp, 16);
   });
 
   test('a ward on a healthy ally is a buff, on a wounded one it comes with the heal', () => {
     const [a, b] = [healer(), friend()];
     assert.deepEqual(use('rose_aegis', a, [a, b], [4, 4]), {
       events: [{ type: 'buff', unit: b, status: 'aegis' }],
-      exp: 26,
+      exp: 16,
     });
     const wounded = friend({ hp: 40 });
     const [event] = use('rose_aegis', a, [a, wounded], [4, 4]).events;

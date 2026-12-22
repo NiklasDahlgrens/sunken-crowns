@@ -33,15 +33,22 @@ export const BURN_DAMAGE = 10;
 export const CHILL_SLOW = 2;
 export const STATUS_TURNS = 2;
 export const CRIT_MULT = 1.4;
-export const MAX_ACTION_EXP = 75;
+export const MAX_ACTION_EXP = 50;
 export const LANTERN_MP = 4;
 export const GAMBIT_MP = 8;
 export const GAMBIT_CT = 20;
 const MAX_WAIT_CT = 40;
-const HIT_EXP = 24;
-const KILL_EXP = 48;
-const SUPPORT_EXP = 26;
+const HIT_EXP = 15;
+const KILL_EXP = 32;
+const SUPPORT_EXP = 16;
 const AILMENTS = ['marked', 'burn', 'chill'];
+
+/** Fire Emblem-style level-difference EXP scaling: stops over-leveling on weak foes and rewards tough kills. */
+export function scaleActionExp(baseExp, attackerLevel = 1, targetLevel = 1) {
+  const diff = (targetLevel || 1) - (attackerLevel || 1);
+  const mult = diff >= 0 ? Math.min(1.5, 1 + diff * 0.15) : Math.max(0.2, 1 + diff * 0.22);
+  return Math.max(2, Math.round(baseExp * mult));
+}
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -113,12 +120,13 @@ export function scaleEnemyStats(baseStats, level) {
   const bonus = Math.max(0, (level || 1) - 1);
   return {
     ...baseStats,
-    maxHp: baseStats.maxHp + bonus * 10,
+    maxHp: baseStats.maxHp + bonus * 11,
     maxMp: baseStats.maxMp + bonus * 3,
     atk: baseStats.atk + bonus * 2,
     mag: baseStats.mag + bonus * 2,
     def: baseStats.def + bonus,
     res: baseStats.res + bonus,
+    spd: baseStats.spd + Math.floor(bonus / 3),
   };
 }
 
@@ -590,7 +598,7 @@ function supportAllies(attacker, skill, hits, events) {
 /** Gold a hero's hit takes from the foe. Enemies never rob the company. */
 function getStolenGold(attacker, skill, killed) {
   if (attacker.team !== 'player') return 0;
-  const fortune = hasPassive(attacker, 'sky_pirate_fortune') ? (killed ? 35 : 15) : 0;
+  const fortune = hasPassive(attacker, 'sky_pirate_fortune') ? (killed ? 18 : 8) : 0;
   return fortune + (skill.stealGold || 0);
 }
 
@@ -607,7 +615,7 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     });
     events.push(hit);
     dealt += before - target.hp;
-    exp += hit.killed ? KILL_EXP : HIT_EXP;
+    exp += scaleActionExp(hit.killed ? KILL_EXP : HIT_EXP, attacker.level, target.level);
     const loot = getStolenGold(attacker, skill, hit.killed);
     if (loot > 0) events.push({ type: 'steal', unit: target, amount: loot });
     target.statuses.marked = 0; // spent by this hit

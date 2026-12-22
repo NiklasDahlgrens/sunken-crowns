@@ -611,10 +611,10 @@ export const CHAPTERS = [
       },
     ],
     rewards: {
-      gold: 340,
-      shards: 2,
+      gold: 190,
+      shards: 1,
       rep: 50,
-      items: ['wind_kampilan', 'aegis_signet'],
+      items: ['iron_kampilan', 'aegis_signet'],
       card: 'captain_varo',
     },
   },
@@ -642,11 +642,12 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 5, gz: 6 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 2, gz: 3, level: 2 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 2 },
-      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 2 },
-      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 2 },
-      { archetype: 'watchtower_warden', gx: 5, gz: 1, level: 3 },
+      { archetype: 'crimson_lancer', gx: 2, gz: 3, level: 4 },
+      { archetype: 'storm_halberdier', gx: 6, gz: 3, level: 4 },
+      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 4 },
+      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 4 },
+      { archetype: 'synod_acolyte', gx: 4, gz: 1, level: 4 },
+      { archetype: 'watchtower_warden', gx: 5, gz: 1, level: 5 },
     ],
     introDialogue: [
       {
@@ -695,10 +696,10 @@ export const CHAPTERS = [
       },
     ],
     rewards: {
-      gold: 480,
+      gold: 290,
       shards: 2,
       rep: 50,
-      items: ['dragon_talon_lance', 'sun_chalice_staff', 'sky_scout_boots'],
+      items: ['dragon_talon_lance', 'sun_chalice_staff'],
       card: 'warden_malrik',
     },
   },
@@ -726,11 +727,13 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 4, gz: 5 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 3 },
-      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 3 },
-      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 3 },
-      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 4 },
+      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 6 },
+      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 6 },
+      { archetype: 'lion_templar', gx: 5, gz: 2, level: 6 },
+      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 6 },
+      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 6 },
+      { archetype: 'synod_acolyte', gx: 6, gz: 1, level: 6 },
+      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 7 },
     ],
     introDialogue: [
       {
@@ -789,8 +792,8 @@ export const CHAPTERS = [
     victoryNote:
       '✦ Main Story Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Seek out Mist-Hollow Shrine for the Mythic Trial of the First Falconer & Sovereign Cup!',
     rewards: {
-      gold: 750,
-      shards: 2,
+      gold: 440,
+      shards: 3,
       rep: 50,
       items: ['starlight_kampilan', 'ash_sovereign_staff'],
       card: 'prince_alaric_card',
@@ -820,10 +823,10 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 3, gz: 5 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 2, gz: 2, level: 2 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 2, level: 2 },
-      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 2 },
-      { archetype: 'imperial_archer', gx: 7, gz: 1, level: 2 },
+      { archetype: 'dock_reaver', gx: 2, gz: 2, level: 2 },
+      { archetype: 'dock_reaver', gx: 6, gz: 2, level: 2 },
+      { archetype: 'sky_poacher', gx: 3, gz: 1, level: 2 },
+      { archetype: 'sky_poacher', gx: 7, gz: 1, level: 2 },
       { archetype: 'corsair_captain', gx: 4, gz: 0, level: 3 },
     ],
     introDialogue: [
@@ -852,8 +855,8 @@ export const CHAPTERS = [
       },
     ],
     rewards: {
-      gold: 280,
-      shards: 3,
+      gold: 195,
+      shards: 2,
       rep: 60,
       items: ['gale_ranger_jerkin'],
       card: 'corsair_flagship',
@@ -883,11 +886,12 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 6, gz: 6 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 3 },
-      { archetype: 'imperial_mage', gx: 2, gz: 2, level: 3 },
-      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 3 },
-      { archetype: 'synod_archmage', gx: 4, gz: 0, level: 4 },
+      { archetype: 'storm_halberdier', gx: 3, gz: 3, level: 5 },
+      { archetype: 'storm_halberdier', gx: 6, gz: 3, level: 5 },
+      { archetype: 'imperial_mage', gx: 2, gz: 2, level: 5 },
+      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 5 },
+      { archetype: 'synod_acolyte', gx: 5, gz: 1, level: 5 },
+      { archetype: 'synod_archmage', gx: 4, gz: 0, level: 6 },
     ],
     introDialogue: [
       {
@@ -915,8 +919,8 @@ export const CHAPTERS = [
       },
     ],
     rewards: {
-      gold: 380,
-      shards: 3,
+      gold: 275,
+      shards: 2,
       rep: 60,
       items: ['sovereign_sunplate'],
       card: 'ember_brazier',
@@ -946,11 +950,12 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 6, gz: 6 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 3, gz: 2, level: 4 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 2, level: 4 },
-      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 4 },
-      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 4 },
-      { archetype: 'sky_sovereign_boss', gx: 4, gz: 0, level: 5 },
+      { archetype: 'lion_templar', gx: 3, gz: 2, level: 7 },
+      { archetype: 'lion_templar', gx: 6, gz: 2, level: 7 },
+      { archetype: 'sky_poacher', gx: 2, gz: 1, level: 7 },
+      { archetype: 'mist_arcanist', gx: 7, gz: 1, level: 7 },
+      { archetype: 'synod_acolyte', gx: 3, gz: 1, level: 7 },
+      { archetype: 'sky_sovereign_boss', gx: 4, gz: 0, level: 8 },
     ],
     introDialogue: [
       {
@@ -981,8 +986,8 @@ export const CHAPTERS = [
     victoryNote:
       '✦ Mythic Trial Conquered! Tala and Haribon stand as true heirs of the First Falconer across all floating islands!',
     rewards: {
-      gold: 780,
-      shards: 5,
+      gold: 520,
+      shards: 4,
       rep: 120,
       items: ['chrono_pocketwatch'],
       card: 'first_falconer_card',
@@ -1090,8 +1095,8 @@ export const CHAPTERS = [
     victoryNote:
       '✦ Chapter IV Complete! Ysolde walks in the light again, and the sunken isles rise to meet the sky. Banaue Aerie is lighting its lanterns for a feast—go home and take your seat at the card tables!',
     rewards: {
-      gold: 900,
-      shards: 5,
+      gold: 620,
+      shards: 4,
       rep: 120,
       items: ['haribon_talon_kampilan', 'drowned_sentinel_plate', 'tidal_pearl'],
       card: 'drowned_queen_card',
