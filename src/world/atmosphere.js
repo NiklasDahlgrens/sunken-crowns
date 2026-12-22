@@ -230,7 +230,10 @@ const beamMaterial = billboardMaterial({
   `,
 });
 
-/** Shafts of sunlight that lean across the picture, whatever side the camera looks from. */
+/**
+ * Shafts of sunlight that lean across the picture, whatever side the camera looks from. They light terrain
+ * and sky; sprites are drawn after them and keep their painted colours.
+ */
 export function createSunbeams(world) {
   const reach = reachOf(world);
   const beams = {
@@ -239,7 +242,7 @@ export function createSunbeams(world) {
       ([width, length, phase, strength]) => [width * reach, length * reach, phase, strength]
     ),
   };
-  return createBillboards(beams, beamMaterial, 6);
+  return createBillboards(beams, beamMaterial, -2);
 }
 
 const wingMaterial = billboardMaterial({
