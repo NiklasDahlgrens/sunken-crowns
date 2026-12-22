@@ -50,9 +50,15 @@
        ===================================================================== -->
   <section id="screen-title" class="show booting" aria-label="Title Screen">
     <div class="title-corner">
-      <button class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
-      <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
-      <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
+      <button class="icon-btn" data-audio-toggle="music" aria-label="Music">
+        <svg><use href="#icon-music" /></svg>
+      </button>
+      <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+        <svg><use href="#icon-sound" /></svg>
+      </button>
+      <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+        <svg><use href="#icon-settings" /></svg>
+      </button>
     </div>
 
     <div class="title-card">
@@ -69,7 +75,8 @@
       <div class="title-deck">
         <div class="title-boot">
           <div class="boot-loading">
-            <div id="boot-bar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="boot-bar" role="progressbar" aria-label="Loading the game"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <span></span>
             </div>
             <p>Raising the sky-islands…</p>
@@ -125,9 +132,15 @@
 
         <div class="camp-right">
           <span class="gold-readout">🪙 <span id="camp-gold"></span></span>
-          <button id="btn-camp-music" class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
-          <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
-          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
+          <button id="btn-camp-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
+            <svg><use href="#icon-music" /></svg>
+          </button>
+          <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+            <svg><use href="#icon-sound" /></svg>
+          </button>
+          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+            <svg><use href="#icon-settings" /></svg>
+          </button>
           <button id="btn-camp-title" class="btn-ghost">Title</button>
         </div>
       </header>
@@ -152,12 +165,24 @@
       </div>
       <div class="hud-mini-controls" role="toolbar" aria-label="Battle Controls">
         <button id="btn-camp" class="hud-pill-btn" title="Leave the battle for the open world">🗺 World</button>
-        <button id="btn-rot-l" class="hud-pill-btn" title="Turn the view to the left" aria-label="Turn left">↶ <kbd>Q</kbd></button>
-        <button id="btn-rot-r" class="hud-pill-btn" title="Turn the view to the right" aria-label="Turn right">↷ <kbd>E</kbd></button>
-        <button id="btn-danger" class="hud-pill-btn" title="Show every tile your foes can strike">⚠ Threat <kbd>T</kbd></button>
-        <button id="btn-speed" class="hud-pill-btn" title="Change the battle speed">⏩ <span id="hud-speed"></span> <kbd>F</kbd></button>
-        <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music"><svg><use href="#icon-music" /></svg></button>
-        <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound"><svg><use href="#icon-sound" /></svg></button>
+        <button id="btn-rot-l" class="hud-pill-btn" title="Turn the view to the left" aria-label="Turn left">
+          ↶ <kbd>Q</kbd>
+        </button>
+        <button id="btn-rot-r" class="hud-pill-btn" title="Turn the view to the right" aria-label="Turn right">
+          ↷ <kbd>E</kbd>
+        </button>
+        <button id="btn-danger" class="hud-pill-btn" title="Show every tile your foes can strike">
+          ⚠ Threat <kbd>T</kbd>
+        </button>
+        <button id="btn-speed" class="hud-pill-btn" title="Change the battle speed">
+          ⏩ <span id="hud-speed"></span> <kbd>F</kbd>
+        </button>
+        <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
+          <svg><use href="#icon-music" /></svg>
+        </button>
+        <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+          <svg><use href="#icon-sound" /></svg>
+        </button>
       </div>
       <div class="hud-key-hint"><kbd>WASD</kbd> slide the view · <kbd>C</kbd> back to the hero</div>
     </div>
@@ -171,7 +196,9 @@
         <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style"></button>
         <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
         <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
-        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys"><svg><use href="#icon-settings" /></svg></button>
+        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+          <svg><use href="#icon-settings" /></svg>
+        </button>
       </div>
       <div id="boss-bars"></div>
     </div>
@@ -286,14 +313,16 @@
       async function explain(error) {
         if (location.protocol === 'file:') {
           return [
-            'These islands need a harbour',
-            'Browsers only load the game from a web server. Run “npm start” in the game folder and open the address it prints.',
+            'These islands need a harbor',
+            'Browsers only load the game from a web server. ' +
+              'Run “npm start” in the game folder and open the address it prints.',
           ];
         }
         if (!document.createElement('canvas').getContext('webgl2')) {
           return [
             'Your browser cannot draw the islands',
-            'Sunken Crowns needs WebGL 2. Turn on hardware acceleration in the browser settings, or try a current Chrome, Edge, Firefox or Safari.',
+            'Sunken Crowns needs WebGL 2. Turn on hardware acceleration in the browser settings, ' +
+              'or try a current Chrome, Edge, Firefox or Safari.',
           ];
         }
         const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
@@ -301,12 +330,15 @@
         if (!engine?.ok) {
           return [
             'Three.js did not arrive',
-            `The game fetches its 3D engine from ${new URL(imports.three, location).host}. Check your connection, or allow that address in your blocker, then try again.`,
+            `The game fetches its 3D engine from ${new URL(imports.three, location).host}. ` +
+              'Check your connection, or allow that address in your blocker, then try again.',
           ];
         }
         const lost = performance.getEntriesByType('resource').find((entry) => entry.responseStatus >= 400);
         const file = (lost?.name || error?.target?.src || '').split('/').pop();
-        if (file) return ['A file was lost on the way', `“${file}” did not load. Check your connection, then try again.`];
+        if (file) {
+          return ['A file was lost on the way', `“${file}” did not load. Check your connection, then try again.`];
+        }
         return ['The journey could not begin', error?.message || String(error)];
       }
 

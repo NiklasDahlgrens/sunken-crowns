@@ -514,7 +514,8 @@ export class GameUI {
       this.game.continueCampaign();
     });
     this.elBtnChooseSave.addEventListener('click', () => this.openAnotherSave());
-    // Camp / World Explorer top tab navigation
+
+    // Tabs of the open world
     document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         sfx.select();
@@ -528,12 +529,15 @@ export class GameUI {
         this.worldUI.render();
         // The page redraws often; only a change of tab may move.
         if (isNewTab && !prefersReducedMotion()) {
-          this.elCampBody.animate({ opacity: [0, 1], translate: ['0 8px', '0 0'] }, { duration: 170, easing: 'ease-out' });
+          this.elCampBody.animate(
+            { opacity: [0, 1], translate: ['0 8px', '0 0'] },
+            { duration: 170, easing: 'ease-out' }
+          );
         }
       });
     });
 
-    document.getElementById('btn-camp-title')?.addEventListener('click', async () => {
+    document.getElementById('btn-camp-title').addEventListener('click', async () => {
       sfx.select();
       if (!(await this.triad.confirmLeave())) return;
       this.triad.leaveMatch();
@@ -589,14 +593,14 @@ export class GameUI {
       .join('');
 
     // Quick Art Style cycle
-    this.elBtnStyleQuick?.addEventListener('click', () => {
+    this.elBtnStyleQuick.addEventListener('click', () => {
       const order = ['hybrid', 'uo', 'pixel'];
       const next = order[(order.indexOf(this.game.styleConfig.artMode) + 1) % order.length];
       this.game.applyArtMode(next);
     });
 
     // Art Style Lab drawer
-    this.elBtnLab?.addEventListener('click', () => {
+    this.elBtnLab.addEventListener('click', () => {
       sfx.select();
       this.toggleLab(!this.elLabDrawer.classList.contains('open'));
     });
@@ -623,20 +627,20 @@ export class GameUI {
       });
     });
 
-    document.getElementById('chk-ink')?.addEventListener('change', (e) => {
+    document.getElementById('chk-ink').addEventListener('change', (e) => {
       this.game.styleConfig.inkOutlines = e.target.checked;
       const isUO = this.game.styleConfig.artMode === 'uo';
       this.game.inkPass.inkStrength = e.target.checked ? (isUO ? 0.65 : 0.72) : 0.0;
     });
 
-    document.getElementById('chk-tiltshift')?.addEventListener('change', (e) => {
+    document.getElementById('chk-tiltshift').addEventListener('change', (e) => {
       this.game.styleConfig.tiltShift = e.target.checked;
       const isUO = this.game.styleConfig.artMode === 'uo';
       this.game.inkPass.tiltShift = e.target.checked ? (isUO ? 0.45 : 1.0) : 0.0;
-      if (this.elTiltOverlay) this.elTiltOverlay.style.opacity = e.target.checked ? '1' : '0';
+      this.elTiltOverlay.style.opacity = e.target.checked ? '1' : '0';
     });
 
-    document.getElementById('chk-atmo')?.addEventListener('change', (e) => {
+    document.getElementById('chk-atmo').addEventListener('change', (e) => {
       this.game.styleConfig.atmosphere = e.target.checked;
       if (this.game.world) {
         this.game.world.cloudGroup.visible = e.target.checked;
@@ -645,15 +649,15 @@ export class GameUI {
       }
     });
 
-    document.getElementById('chk-gridglow')?.addEventListener('change', (e) => {
+    document.getElementById('chk-gridglow').addEventListener('change', (e) => {
       this.game.styleConfig.gridOpacity = e.target.checked ? 0.9 : 0.35;
       this.game.renderOverlays();
     });
 
     // Dialogue controls
-    this.elDlgNext?.addEventListener('click', () => this.advanceDialogue());
-    this.elDlgSkip?.addEventListener('click', () => this.skipDialogue());
-    this.elDialogue?.addEventListener('click', (e) => {
+    this.elDlgNext.addEventListener('click', () => this.advanceDialogue());
+    this.elDlgSkip.addEventListener('click', () => this.skipDialogue());
+    this.elDialogue.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       this.advanceDialogue();
     });
@@ -831,8 +835,9 @@ export class GameUI {
 
     // Wearing something redraws the page; scroll positions and the focused control survive it.
     const view = `${heroId} ${this.gearSlot} ${this.gearSort}`;
+    const isSameView = view === this.partyView;
     const scrollers = ['.inv-list', '.party-dossier-col'];
-    const offsets = scrollers.map((sel) => (view === this.partyView && this.elCampBody.querySelector(sel)?.scrollTop) || 0);
+    const offsets = scrollers.map((sel) => (isSameView && this.elCampBody.querySelector(sel)?.scrollTop) || 0);
     const focused = this.elCampBody.contains(document.activeElement) && describeControl(document.activeElement);
     this.partyView = view;
 
@@ -939,11 +944,12 @@ export class GameUI {
       const diff = Object.fromEntries(STAT_META.map(([key]) => [key, (after[key] || 0) - (before[key] || 0)]));
       return { ...row, diff, gain: score(row.item.id) - score(current) };
     });
-    const count = (slot) => all.filter((row) => slot === 'all' || row.item.slot === slot).length;
-    const rows = all
-      .filter((row) => this.gearSlot === 'all' || row.item.slot === this.gearSlot)
-      .sort((a, b) => !!a.wearerId - !!b.wearerId || GEAR_SORTS[this.gearSort].compare(a, b));
-    return { rows, others, counts: { all: count('all'), weapon: count('weapon'), armor: count('armor'), accessory: count('accessory') } };
+    const inSlot = (slot) => all.filter((row) => slot === 'all' || row.item.slot === slot);
+    const rows = inSlot(this.gearSlot).sort(
+      (a, b) => !!a.wearerId - !!b.wearerId || GEAR_SORTS[this.gearSort].compare(a, b)
+    );
+    const counts = Object.fromEntries(['all', ...Object.keys(GEAR_SLOTS)].map((slot) => [slot, inSlot(slot).length]));
+    return { rows, others, counts };
   }
 
   isUpgradeFor(heroId, itemId) {
@@ -968,12 +974,13 @@ export class GameUI {
     const progress = camp.heroes[heroId];
     if (!camp.unlockedHeroes.includes(heroId)) {
       const city = WORLD_CITIES.find((c) => c.spots.some((spot) => spot.recruitHeroId === heroId));
+      const where = city ? `Meet in ${city.name}` : `Joins in Chapter ${def.unlockChapter}`;
       return `
         <div class="roster-card locked">
           <div class="roster-avatar locked-avatar">?</div>
           <div class="roster-info">
             <div class="roster-name">Unrecruited Ally</div>
-            <div class="roster-sub">${city ? `Meet in ${esc(city.name)}` : `Joins in Chapter ${def.unlockChapter}`}</div>
+            <div class="roster-sub">${esc(where)}</div>
           </div>
         </div>`;
     }
@@ -998,6 +1005,8 @@ export class GameUI {
     const progress = camp.heroes[heroId];
     const { bonus, triadBonus, total } = camp.getHeroComputedStats(heroId);
     const triadChips = formatStatChips(triadBonus);
+    const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
+    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : 'Basic');
     const typePills = [
       ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
       ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
@@ -1022,19 +1031,23 @@ export class GameUI {
           ([key, label]) => `
             <div class="stat-box" data-stat="${key}">
               <span class="stat-k">${label}</span>
-              <span class="stat-v">${formatStat(key, total[key])}${bonus[key] > 0 ? ` <em class="stat-plus">+${bonus[key]}</em>` : ''}</span>
+              <span class="stat-v">${formatStat(key, total[key])}${formatBonus(bonus[key])}</span>
               <span class="stat-next"></span>
             </div>`
         ).join('')}
       </div>
       ${
         triadChips
-          ? `<div class="triad-bonus-banner"><span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadChips}</span></div>`
+          ? `<div class="triad-bonus-banner">
+              <span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadChips}</span>
+            </div>`
           : ''
       }
       <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
       <div class="passive-card">
-        <div class="pc-top"><span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong></div>
+        <div class="pc-top">
+          <span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong>
+        </div>
         <div class="pc-desc">${esc(def.passive.desc)}</div>
       </div>
       <p class="dossier-bio">${esc(def.bio)}</p>
@@ -1047,7 +1060,7 @@ export class GameUI {
             <div class="dossier-skill">
               <div class="ds-top">
                 <strong>${esc(skill.name)}</strong>
-                <span class="ds-meta">${skill.mpCost > 0 ? `${skill.mpCost} MP` : 'Basic'} · ${formatRange(skill)}${formatShape(skill)}</span>
+                <span class="ds-meta">${formatCost(skill)} · ${formatRange(skill)}${formatShape(skill)}</span>
               </div>
               <div class="ds-desc">${esc(skill.desc)}</div>
             </div>`
@@ -1062,11 +1075,12 @@ export class GameUI {
     const slots = Object.entries(GEAR_SLOTS).map(([slot, { icon, label }]) => {
       const item = ITEMS[equip[slot]];
       const level = item ? camp.getItemUpgradeLevel(item.id) : 0;
+      const name = item ? `${esc(item.name)}${formatUpgradeLevel(level)}` : `<i>No ${label.toLowerCase()} yet</i>`;
       return `
         <div class="equip-slot ${item ? `rarity-${item.rarity}` : ''} ${this.gearSlot === slot ? 'slot-focused' : ''}"
           data-slot-filter="${slot}" title="${label}">
           <div class="es-name">
-            <span>${icon} ${item ? `${esc(item.name)}${formatUpgradeLevel(level)}` : `<i>No ${label.toLowerCase()} yet</i>`}</span>
+            <span>${icon} ${name}</span>
             ${item ? formatTypePill(item) : ''}
             ${item && slot !== 'weapon' ? `<button class="btn-mini" data-unequip="${slot}">Unequip</button>` : ''}
           </div>
@@ -1074,14 +1088,20 @@ export class GameUI {
         </div>`;
     });
     const filters = [['all', 'All'], ...Object.entries(GEAR_SLOTS).map(([slot, { icon }]) => [slot, icon])];
+    const list = rows.map((row, i) => this.formatGearRow(row, i));
     const firstWorn = rows.findIndex((row) => row.wearerId);
-    const list = rows.map(
-      (row, i) => `${i === firstWorn ? '<div class="inv-divider">Worn by the others</div>' : ''}${this.formatGearRow(row, i)}`
-    );
+    if (firstWorn >= 0) list.splice(firstWorn, 0, '<div class="inv-divider">Worn by the others</div>');
+    if (rows.length === 0 || firstWorn === 0) {
+      const { name } = HERO_DEFS[heroId];
+      list.unshift(
+        `<div class="empty-note">Nothing in the pack for ${esc(name)}. The city smithies and shops sell more.</div>`
+      );
+    }
     return `
       <div class="equip-col-head">
         <div class="panel-heading">Equipped Gear</div>
-        <button class="btn-mini" id="btn-auto-equip" title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
+        <button class="btn-mini" id="btn-auto-equip"
+          title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
       </div>
       <div class="equip-slots">${slots.join('')}</div>
       <div class="locker-bar">
@@ -1094,12 +1114,14 @@ export class GameUI {
           .join('')}
         <select class="locker-sort" data-gear-sort="1" aria-label="Sort gear">
           ${Object.entries(GEAR_SORTS)
-            .map(([id, { label }]) => `<option value="${id}" ${id === this.gearSort ? 'selected' : ''}>${label}</option>`)
+            .map(
+              ([id, { label }]) =>
+                `<option value="${id}" ${id === this.gearSort ? 'selected' : ''}>${label}</option>`
+            )
             .join('')}
         </select>
       </div>
       <div class="inv-list">
-        ${rows.some((row) => !row.wearerId) ? '' : `<div class="empty-note">Nothing in the pack for ${esc(HERO_DEFS[heroId].name)}. The city smithies and shops sell more.</div>`}
         ${list.join('')}
         ${others ? `<div class="inv-others">${others} more in the pack for other heroes.</div>` : ''}
       </div>`;
@@ -1107,16 +1129,19 @@ export class GameUI {
 
   formatGearRow({ item, count, wearerId, diff }, i) {
     const chips = STAT_META.filter(([key]) => diff[key]).map(([key, label]) => {
-      const cls = diff[key] > 0 ? 'diff-up' : 'diff-down';
-      return `<span class="diff-chip ${cls}">${diff[key] > 0 ? '+' : ''}${formatStat(key, diff[key])} ${label}</span>`;
+      const [cls, sign] = diff[key] > 0 ? ['diff-up', '+'] : ['diff-down', ''];
+      return `<span class="diff-chip ${cls}">${sign}${formatStat(key, diff[key])} ${label}</span>`;
     });
     const isUpgrade = this.isUpgradeFor(this.selectedHeroId, item.id);
+    const level = formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id));
+    const amount = count > 1 ? ` <b class="inv-count">×${count}</b>` : '';
     return `
-      <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}" title="${esc(item.desc)}">
+      <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}"
+        title="${esc(item.desc)}">
         <div>
           <div class="inv-title">
             ${isUpgrade ? '<span class="inv-better" title="Upgrade">▲</span>' : ''}
-            <span>${esc(item.name)}${formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id))}${count > 1 ? ` <b class="inv-count">×${count}</b>` : ''}</span>
+            <span>${esc(item.name)}${level}${amount}</span>
             ${formatTypePill(item)}
           </div>
           <div class="inv-diff">
@@ -1140,7 +1165,7 @@ export class GameUI {
       if (onComplete) onComplete();
       return;
     }
-    this.elHud?.classList.add('cutscene-mode');
+    this.elHud.classList.add('cutscene-mode');
     this.elDialogue.classList.add('show');
     this.renderDialogueBeat();
   }
@@ -1208,7 +1233,7 @@ export class GameUI {
     if (!silent) sfx.select();
     this.stopTyping();
     this.elDialogue.classList.remove('show', 'rival');
-    this.elHud?.classList.remove('cutscene-mode');
+    this.elHud.classList.remove('cutscene-mode');
     const cb = this.dialogueCallback;
     this.dialogueCallback = null;
     if (cb) cb();
@@ -1216,7 +1241,7 @@ export class GameUI {
 
   showRecruitBanner(recruits, onContinue) {
     this.recruitCallback = onContinue;
-    this.elHud?.classList.add('cutscene-mode');
+    this.elHud.classList.add('cutscene-mode');
     this.elRecruitList.innerHTML = recruits
       .map((r) => {
         const def = HERO_DEFS[r.id];
@@ -1306,9 +1331,9 @@ export class GameUI {
 
   renderTurnTimeline() {
     const pips = this.game.getUpcomingTurnQueue(8).map((u, i) => {
-      const cls = `turn-pip ${u.team === 'enemy' ? 'enemy' : 'player'} ${u.isBoss ? 'boss' : ''} ${i === 0 ? 'active' : ''}`;
       return `
-        <button class="${cls}" data-inspect-id="${esc(u.id)}" title="${esc(u.name)} (${esc(u.role)}) · SPD ${u.stats.spd}">
+        <button class="turn-pip ${u.team} ${u.isBoss ? 'boss' : ''} ${i === 0 ? 'active' : ''}"
+          data-inspect-id="${esc(u.id)}" title="${esc(u.name)} (${esc(u.role)}) · SPD ${u.stats.spd}">
           <img src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
           ${i === 0 ? '<span class="now-tag">NOW</span>' : `<span class="spd-tag">${u.stats.spd}</span>`}
         </button>`;
@@ -1336,6 +1361,10 @@ export class GameUI {
     const moveRange = getMoveRange(u);
     const progress = u.heroId ? this.game.campaign.heroes[u.heroId] : null;
     const skills = [u.basicSkill, ...u.skills].map((id) => SKILLS[id]);
+    const stats = ['atk', 'mag', 'def', 'res', 'spd'].map(
+      (key) => `<span><b>${key.toUpperCase()}</b> ${u.stats[key]}</span>`
+    );
+    const mpWidth = (u.mp / Math.max(1, u.stats.maxMp)) * 100;
     setHtml(
       this.elUnitCard,
       `
@@ -1363,7 +1392,7 @@ export class GameUI {
           </div>
           <div class="bar-row">
             <span class="bar-lbl">MP</span>
-            <div class="bar-track"><div class="bar-fill mp" style="width:${(u.mp / Math.max(1, u.stats.maxMp)) * 100}%"></div></div>
+            <div class="bar-track"><div class="bar-fill mp" style="width:${mpWidth}%"></div></div>
             <span class="bar-num">${u.mp}/${u.stats.maxMp}</span>
           </div>
           ${
@@ -1377,7 +1406,7 @@ export class GameUI {
           }
         </div>
         <div class="uc-stats-strip">
-          ${['atk', 'mag', 'def', 'res', 'spd'].map((k) => `<span><b>${k.toUpperCase()}</b> ${u.stats[k]}</span>`).join('')}
+          ${stats.join('')}
           <span class="${moveRange < u.stats.mov ? 'slowed' : ''}"><b>MOV</b> ${moveRange}</span>
         </div>
         ${
@@ -1389,7 +1418,9 @@ export class GameUI {
         }
         ${
           u.passive
-            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}</div>`
+            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">
+                ✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}
+              </div>`
             : ''
         }
         <div class="status-row">${formatStatusChips(u)}</div>
@@ -1494,14 +1525,17 @@ export class GameUI {
     setHtml(
       this.elActionRow,
       `
-      <button class="cmd-btn cmd-move ${isMoving ? 'active' : ''}" data-cmd-move="1" ${u.moved || busy ? 'disabled' : ''}>
+      <button class="cmd-btn cmd-move ${isMoving ? 'active' : ''}" data-cmd-move="1"
+        ${u.moved || busy ? 'disabled' : ''}>
         <kbd>1</kbd><span>${u.moved ? 'Moved ✓' : 'Move'}</span>
       </button>
       ${[u.basicSkill, ...u.skills.slice(0, 2)].map((id, i) => skillButton(SKILLS[id], i)).join('')}
-      <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'} title="Take back the move (Z or right-click)">
+      <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'}
+        title="Take back the move (Z or right-click)">
         <kbd>Z</kbd><span>Undo</span>
       </button>
-      <button class="cmd-btn" data-cmd-wait="1" ${busy ? 'disabled' : ''} title="End the turn; whoever holds back acts sooner next time">
+      <button class="cmd-btn" data-cmd-wait="1" ${busy ? 'disabled' : ''}
+        title="End the turn; whoever holds back acts sooner next time">
         <kbd>Space</kbd><span>Wait</span>
       </button>`
     );
@@ -1620,9 +1654,9 @@ export class GameUI {
     const after = (damage || heal)?.hp ?? unit.hp;
     const share = (hp) => `${(hp / unit.stats.maxHp) * 100}%`;
     const crit = damage && !damage.killed ? (critHit.killed ? '<b>KO</b>' : `-${critHit.amount}`) : null;
-    const change = damage
-      ? `<span class="fc-val dmg">${damage.killed ? '<b>KO</b> ' : ''}-${damage.amount}</span>`
-      : `<span class="fc-val ${heal?.amount ? 'heal' : 'none'}">${heal?.amount ? `+${heal.amount}` : 'HP full'}</span>`;
+    let change = '<span class="fc-val none">HP full</span>';
+    if (damage) change = `<span class="fc-val dmg">${damage.killed ? '<b>KO</b> ' : ''}-${damage.amount}</span>`;
+    else if (heal?.amount) change = `<span class="fc-val heal">+${heal.amount}</span>`;
     return `
       <div class="fc-row">
         <img src="${this.getPortraitUrl(unit.spriteKey)}" alt="" />
@@ -1630,7 +1664,8 @@ export class GameUI {
         ${change}
         <span class="fc-hp">
           <span class="fc-track ${heal ? 'heal' : ''}">
-            <span style="width:${share(Math.max(unit.hp, after))}"></span><b style="width:${share(Math.min(unit.hp, after))}"></b>
+            <span style="width:${share(Math.max(unit.hp, after))}"></span>
+            <b style="width:${share(Math.min(unit.hp, after))}"></b>
           </span>
           ${unit.hp}${after === unit.hp ? '' : ` → ${after}`} HP
         </span>
@@ -1642,7 +1677,7 @@ export class GameUI {
   // =========================================================================
   // RESULTS
   // =========================================================================
-  /** Fills and opens the result window. `actions` are { label, run }; the first one is the main button. */
+  /** Fills and opens the result window. `actions` are { id, label, run }; the first one is the main button. */
   openResult(className, html, actions) {
     this.elResultBox.className = `result-box ${className}`;
     this.elResultBox.innerHTML = `
@@ -1672,7 +1707,8 @@ export class GameUI {
     const isContract = encounter.kind === 'contract';
     const next = isContract ? null : getNextStoryChapter(def.id);
     const nextCity = next && WORLD_CITIES.find((c) => c.spots.some((spot) => spot.chapterId === next.id));
-    const canFightNext = next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
+    const canFightNext =
+      next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
     const hasUpgrade = lootItems.some((id) => campaign.getItemUpgradeAdvice(id).upgradedFor.length > 0);
 
     const kicker = isContract
@@ -1685,7 +1721,11 @@ export class GameUI {
       const place = canFightNext ? `The battle waits at ${nextCity.name}.` : `To get there: ${nextCity.unlockHint}.`;
       note = `<div class="res-note">✦ Unlocked <b>${esc(next.code)}: ${esc(next.title)}</b>. ${esc(place)}</div>`;
     } else if (firstClear && isContract && !encounter.veteran) {
-      note = `<div class="res-note">✦ The Bounty Board now offers <b>veteran terms</b>: foes gain ${VETERAN_LEVELS} levels, and the first win pays ${VETERAN_REWARD_MULT} times as much.</div>`;
+      note = `
+        <div class="res-note">
+          ✦ The Bounty Board now offers <b>veteran terms</b>: foes gain ${VETERAN_LEVELS} levels, and the first win
+          pays ${VETERAN_REWARD_MULT} times as much.
+        </div>`;
     }
 
     this.openResult(
@@ -1725,17 +1765,25 @@ export class GameUI {
       ['★', repEarned, 'Reputation'],
     ]
       .filter(([, amount]) => amount > 0)
-      .map(([icon, amount, label]) => `<div class="res-tile"><b>${icon} +<span data-count-to="${amount}">${amount}</span></b>${label}</div>`)
+      .map(
+        ([icon, amount, label]) =>
+          `<div class="res-tile"><b>${icon} +<span data-count-to="${amount}">${amount}</span></b>${label}</div>`
+      )
       .join('');
   }
 
   formatLootItem(itemId) {
+    const { campaign } = this.game;
     const item = ITEMS[itemId];
-    const [best] = this.game.campaign.getItemUpgradeAdvice(itemId).upgradedFor;
+    const level = campaign.getItemUpgradeLevel(itemId);
+    const [best] = campaign.getItemUpgradeAdvice(itemId).upgradedFor;
     return `
       <div class="res-loot-item rarity-${item.rarity}">
-        <div class="rli-name">${esc(item.name)}${best ? ` <span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}</div>
-        <div class="rli-stats">${formatStatChips(item.stats)}</div>
+        <div class="rli-name">
+          ${esc(item.name)}${formatUpgradeLevel(level)}
+          ${best ? `<span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+        </div>
+        <div class="rli-stats">${formatStatChips(getUpgradedItemStats(itemId, level))}</div>
       </div>`;
   }
 
@@ -1755,7 +1803,9 @@ export class GameUI {
       .map((u) => {
         const progress = campaign.heroes[u.heroId];
         const gained = progress.level - this.levelsAtStart[u.heroId];
-        const toNext = isMaxLevel(progress) ? 'highest level' : `${progress.exp}% of the way to level ${progress.level + 1}`;
+        const toNext = isMaxLevel(progress)
+          ? 'highest level'
+          : `${progress.exp}% of the way to level ${progress.level + 1}`;
         return `
           <div class="res-hero ${u.alive ? '' : 'fallen'}" title="${esc(u.name)}: ${toNext}">
             <img src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
@@ -1803,11 +1853,18 @@ export class GameUI {
     const foes = units.filter((u) => u.team === 'enemy');
     const poorlyEquipped = party.find((u) => campaign.inventory.some((id) => this.isUpgradeFor(u.heroId, id)));
     if (poorlyEquipped) {
-      return { gear: true, text: `There is better gear for ${poorlyEquipped.name} in your satchel. Put it on before you return.` };
+      return {
+        gear: true,
+        text: `There is better gear for ${poorlyEquipped.name} in your satchel. Put it on before you return.`,
+      };
     }
     const averageLevel = (list) => list.reduce((sum, u) => sum + u.level, 0) / list.length;
     if (averageLevel(foes) > averageLevel(party)) {
-      return { text: 'These foes outrank you. Contracts on the Bounty Boards pay gold for gear and make your heroes stronger.' };
+      return {
+        text:
+          'These foes outrank you. ' +
+          'Contracts on the Bounty Boards pay gold for gear and make your heroes stronger.',
+      };
     }
     return { text: DEFEAT_TIPS[Math.floor(Math.random() * DEFEAT_TIPS.length)] };
   }
