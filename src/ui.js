@@ -166,8 +166,9 @@ function formatTypePill(item) {
   return `<span class="type-pill ${cls}">${icon} ${esc(label)}</span>`;
 }
 
-/** A selector that finds the same control again after a redraw; every control has one data attribute of its own. */
+/** A selector that finds the same control again after a redraw: by its id or its one data attribute. */
 function describeControl(el) {
+  if (el.id) return `#${el.id}`;
   const data = [...el.attributes].find(({ name }) => name.startsWith('data-'));
   return data && `button[${data.name}="${data.value}"], select[${data.name}]`;
 }
@@ -862,7 +863,9 @@ export class GameUI {
     const camp = this.game.campaign;
     const heroId = this.selectedHeroId;
     const hero = HERO_DEFS[heroId];
-    const { selectHero, autoEquip, unequip, slotFilter, wear } = e.target.closest('button, .equip-slot')?.dataset ?? {};
+    const control = e.target.closest('button, .equip-slot');
+    if (!control) return;
+    const { selectHero, unequip, slotFilter, equipIdx } = control.dataset;
     if (selectHero) {
       sfx.select();
       this.selectedHeroId = selectHero;
@@ -871,7 +874,7 @@ export class GameUI {
       sfx.select();
       this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
       this.renderCampParty();
-    } else if (autoEquip) {
+    } else if (control.id === 'btn-auto-equip') {
       const names = camp.autoEquipBest(heroId);
       if (names.length === 0) {
         sfx.select();
@@ -884,17 +887,16 @@ export class GameUI {
     } else if (unequip && camp.unequipSlot(heroId, unequip)) {
       sfx.undo();
       this.worldUI.render();
-    } else if (wear) {
-      this.wearGear(rows[wear]);
+    } else if (equipIdx) {
+      this.wearGear(rows[equipIdx]);
     }
   }
 
   wearGear({ item, index, wearerId }) {
     const camp = this.game.campaign;
     const hero = HERO_DEFS[this.selectedHeroId];
-    // What another hero takes off lands at the end of the pack.
     if (wearerId) camp.unequipSlot(wearerId, item.slot);
-    if (!camp.equipItem(hero.id, wearerId ? camp.inventory.length - 1 : index)) return;
+    if (!camp.equipItem(hero.id, wearerId ? camp.inventory.lastIndexOf(item.id) : index)) return;
     sfx.equip();
     this.showToast(
       wearerId
@@ -1077,7 +1079,7 @@ export class GameUI {
     return `
       <div class="equip-col-head">
         <div class="panel-heading">Equipped Gear</div>
-        <button class="btn-mini" data-auto-equip="1" title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
+        <button class="btn-mini" id="btn-auto-equip" title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
       </div>
       <div class="equip-slots">${slots.join('')}</div>
       <div class="locker-bar">
@@ -1120,7 +1122,7 @@ export class GameUI {
             ${chips.join('') || '<span class="muted">Same stats as equipped</span>'}
           </div>
         </div>
-        <button class="btn-equip" data-wear="${i}">${wearerId ? 'Take' : 'Equip'}</button>
+        <button class="btn-equip" data-equip-idx="${i}">${wearerId ? 'Take' : 'Equip'}</button>
       </div>`;
   }
 
@@ -1642,7 +1644,10 @@ export class GameUI {
       ${html}
       <div class="res-actions">
         ${actions
-          .map(({ label }, i) => `<button class="${i ? 'btn-secondary' : 'btn-primary'}">${esc(label)}</button>`)
+          .map(
+            ({ id, label }, i) =>
+              `<button id="btn-res-${id}" class="${i ? 'btn-secondary' : 'btn-primary'}">${esc(label)}</button>`
+          )
           .join('')}
       </div>`;
     this.elResultBox.querySelectorAll('.res-actions button').forEach((button, i) =>
@@ -1697,11 +1702,11 @@ export class GameUI {
       <div class="res-party">${this.formatPartyProgress()}</div>
       ${note}`,
       [
-        { label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+        { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
         canFightNext
-          ? { label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
-          : { label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
-        ...(hasUpgrade ? [{ label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+          ? { id: 'next', label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
+          : { id: 'replay', label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
+        ...(hasUpgrade ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
       ]
     );
     sfx.coin();
@@ -1779,9 +1784,9 @@ export class GameUI {
       <p class="res-sub">${esc(def.title)}</p>
       <div class="res-note">${esc(hint.text)}</div>`,
       [
-        { label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
-        ...(hint.gear ? [{ label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
-        { label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+        { id: 'retry', label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
+        ...(hint.gear ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+        { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
       ]
     );
   }
