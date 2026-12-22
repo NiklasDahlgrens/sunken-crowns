@@ -1150,19 +1150,92 @@ export function getTournamentRound(tournament, index) {
 }
 
 // =========================================================================
-// PURE TRIPLE TRIAD RULES ENGINE (TESTABLE IN BOTH BROWSER & NODE!)
+// TABLE RULES
 // =========================================================================
 
-// Side indices: 0 = Top, 1 = Right, 2 = Bottom, 3 = Left
-const NEIGHBORS = [
-  { dr: -1, dc: 0, mySide: 0, theirSide: 2 }, // Top neighbor
-  { dr: 0, dc: 1, mySide: 1, theirSide: 3 },  // Right neighbor
-  { dr: 1, dc: 0, mySide: 2, theirSide: 0 },  // Bottom neighbor
-  { dr: 0, dc: -1, mySide: 3, theirSide: 1 }, // Left neighbor
-];
+/**
+ * What a table can play by. Every id except `capture` and `combo` is a flag in a `rules` object: capturing is always on,
+ * and Combo comes along with Same and Plus.
+ */
+export const TRIAD_RULES = {
+  capture: {
+    id: 'capture',
+    label: 'Capture',
+    text: 'Lay a card beside a rival’s. Where your number is higher, that card is yours. A is the highest, 10.',
+  },
+  same: {
+    id: 'same',
+    label: 'Same',
+    text: 'Match two or more touching numbers at once, and the rival cards among them are yours. Your own cards count.',
+  },
+  sameWall: {
+    id: 'sameWall',
+    label: 'Same Wall',
+    text: 'The rim of the board counts as an A, so an A laid against it is one half of a Same.',
+  },
+  plus: {
+    id: 'plus',
+    label: 'Plus',
+    text: 'When two or more touching pairs add up to the same sum, the rival cards among them are yours.',
+  },
+  combo: {
+    id: 'combo',
+    label: 'Combo',
+    text: 'Cards won by Same or Plus capture on: each takes the rival neighbors its own numbers beat.',
+  },
+  elemental: {
+    id: 'elemental',
+    label: 'Elemental',
+    text: 'A tile lends +1 to a card of its element and takes 1 from any other. Same and Plus read the printed numbers.',
+  },
+  fallenAce: {
+    id: 'fallenAce',
+    label: 'Fallen Ace',
+    text: 'Pride goes before the fall: a humble 1 or 2 captures an A.',
+  },
+  tide: {
+    id: 'tide',
+    label: 'The Tide',
+    text: 'After every third card the tide turns. At low tide the lower number wins, until the water comes back.',
+  },
+  suddenDeath: {
+    id: 'suddenDeath',
+    label: 'Sudden Death',
+    text: 'A draw is not the end. Each side picks up the cards it holds and plays on, up to three times.',
+  },
+};
+
+/** The special rules in force at a table, in the order they are best explained. Empty means plain capturing. */
+export function getActiveRules(rules) {
+  return Object.values(TRIAD_RULES).filter(({ id }) => (id === 'combo' ? rules.same || rules.plus : rules[id]));
+}
+
+// =========================================================================
+// PURE TRIPLE TRIAD RULES ENGINE (RUNS IN THE BROWSER AND UNDER NODE)
+// =========================================================================
+
+const ACE = 10;
+const HUMBLE = 2; // the ranks up to here topple an Ace under Fallen Ace
+
+// Sides are 0 top, 1 right, 2 bottom, 3 left. NEIGHBORS lists the cells around each cell with the side that touches them
+// and the side of theirs that faces back; RIM_SIDES lists the sides that lie against the edge of the board.
+const NEIGHBORS = [];
+const RIM_SIDES = [];
+for (let idx = 0; idx < 9; idx++) {
+  const row = Math.floor(idx / 3);
+  const col = idx % 3;
+  const around = [
+    { side: 0, facing: 2, cell: idx - 3, exists: row > 0 },
+    { side: 1, facing: 3, cell: idx + 1, exists: col < 2 },
+    { side: 2, facing: 0, cell: idx + 3, exists: row < 2 },
+    { side: 3, facing: 1, cell: idx - 1, exists: col > 0 },
+  ];
+  NEIGHBORS.push(around.filter((n) => n.exists).map(({ side, facing, cell }) => ({ side, facing, cell })));
+  RIM_SIDES.push(around.filter((n) => !n.exists).map((n) => n.side));
+}
 
 export function formatRank(val) {
-  return val >= 10 ? 'A' : String(val);
+  return val >= ACE ? 'A' : String(val);
 }
 
 export function getElementModifier(cardId, tileElement) {
@@ -1175,144 +1248,111 @@ export function getElementModifier(cardId, tileElement) {
 export function getEffectiveRank(cardId, sideIdx, tileElement) {
   const card = TRIAD_CARDS[cardId];
   if (!card) return 1;
-  const mod = getElementModifier(cardId, tileElement);
-  return Math.max(1, Math.min(10, card.ranks[sideIdx] + mod));
+  return Math.max(1, Math.min(ACE, card.ranks[sideIdx] + getElementModifier(cardId, tileElement)));
 }
 
-export function generateElementalBoard(enabled) {
+export function generateElementalBoard(enabled, random = Math.random) {
   const tiles = Array(9).fill(null);
   if (!enabled) return tiles;
   const elKeys = Object.keys(ELEMENTS);
   const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
   for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [indices[i], indices[j]] = [indices[j], indices[i]];
   }
   for (let k = 0; k < 3; k++) {
-    tiles[indices[k]] = elKeys[Math.floor(Math.random() * elKeys.length)];
+    tiles[indices[k]] = elKeys[Math.floor(random() * elKeys.length)];
   }
   return tiles;
 }
 
-export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
-  const nextBoard = board.map((cell) => (cell ? { ...cell } : null));
-  nextBoard[cellIdx] = { cardId, owner };
+/** Under the Tide rule lower ranks win at low tide. The tide turns after every third card, so the board tells it. */
+export function isLowTide(board) {
+  let laid = 0;
+  for (const cell of board) if (cell) laid++;
+  return Math.floor(laid / 3) % 2 === 1;
+}
 
-  const row = Math.floor(cellIdx / 3);
-  const col = cellIdx % 3;
-  const placedEl = tileElements?.[cellIdx] || null;
+function beats(attack, defend, fallenAce, lowTide) {
+  const winner = lowTide ? defend : attack;
+  const loser = lowTide ? attack : defend;
+  return winner > loser || (fallenAce === true && winner <= HUMBLE && loser === ACE);
+}
 
-  const adjEntries = [];
-  for (const n of NEIGHBORS) {
-    const nr = row + n.dr;
-    const nc = col + n.dc;
-    if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
-    const nIdx = nr * 3 + nc;
-    const adj = nextBoard[nIdx];
-    if (!adj) continue;
-    const adjEl = tileElements?.[nIdx] || null;
-    const myBase = TRIAD_CARDS[cardId].ranks[n.mySide];
-    const theirBase = TRIAD_CARDS[adj.cardId].ranks[n.theirSide];
-    const myEff = getEffectiveRank(cardId, n.mySide, placedEl);
-    const theirEff = getEffectiveRank(adj.cardId, n.theirSide, adjEl);
-    adjEntries.push({ nIdx, adj, myBase, theirBase, myEff, theirEff });
+/** The cards around a cell as a newly laid card meets them, number against number as printed. */
+function listContacts(board, cellIdx, cardId, owner) {
+  const { ranks } = TRIAD_CARDS[cardId];
+  const contacts = [];
+  for (const { side, facing, cell } of NEIGHBORS[cellIdx]) {
+    const other = board[cell];
+    if (!other) continue;
+    const theirs = TRIAD_CARDS[other.cardId].ranks[facing];
+    contacts.push({ cell, side, rival: other.owner !== owner, mine: ranks[side], theirs, sum: ranks[side] + theirs });
   }
+  return contacts;
+}
 
+/**
+ * Lays a card and resolves its captures in order: Same, Plus, plain captures, then the Combo chains of the cards that
+ * Same and Plus turned. The given board stays as it is.
+ *
+ * `triggers` retells it in that order as { kind: 'SAME' | 'PLUS' | 'BASIC' | 'COMBO', from, cells }: the cell that
+ * captured and the cells it took. Same and Plus add `sides`, the matching sides of the laid card, and Plus its `sums`.
+ */
+export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
+  const nextBoard = board.slice();
+  nextBoard[cellIdx] = { cardId, owner };
+  const flippedCells = [];
   const triggers = [];
-  const comboQueue = [];
-  const flippedSet = new Set();
+  const contacts = listContacts(board, cellIdx, cardId, owner);
+  if (contacts.length === 0) return { nextBoard, flippedCells, triggers };
+
+  const lowTide = rules.tide === true && isLowTide(board);
+  const isRival = (cell) => nextBoard[cell] !== null && nextBoard[cell].owner !== owner;
+  const capture = (kind, from, cells, details) => {
+    if (cells.length === 0) return;
+    for (const cell of cells) nextBoard[cell] = { cardId: nextBoard[cell].cardId, owner };
+    flippedCells.push(...cells);
+    triggers.push({ kind, from, cells, ...details });
+  };
+  const captureAround = (kind, from) => {
+    const { cardId: attacker } = nextBoard[from];
+    const cells = [];
+    for (const { side, facing, cell } of NEIGHBORS[from]) {
+      if (!isRival(cell)) continue;
+      const attack = getEffectiveRank(attacker, side, tileElements?.[from]);
+      const defend = getEffectiveRank(nextBoard[cell].cardId, facing, tileElements?.[cell]);
+      if (beats(attack, defend, rules.fallenAce, lowTide)) cells.push(cell);
+    }
+    capture(kind, from, cells);
+  };
 
   if (rules.same) {
-    const sameMatches = adjEntries.filter((e) => e.myBase === e.theirBase);
-    const enemySame = sameMatches.filter((e) => e.adj.owner !== owner);
-    if (sameMatches.length >= 2 && enemySame.length >= 1) {
-      const flipped = [];
-      for (const e of enemySame) {
-        nextBoard[e.nIdx].owner = owner;
-        flippedSet.add(e.nIdx);
-        flipped.push(e.nIdx);
-        comboQueue.push(e.nIdx);
-      }
-      triggers.push({ kind: 'SAME', cells: flipped });
+    const matches = contacts.filter((c) => c.mine === c.theirs);
+    const walls = rules.sameWall ? RIM_SIDES[cellIdx].filter((side) => TRIAD_CARDS[cardId].ranks[side] === ACE) : [];
+    if (matches.length + walls.length >= 2) {
+      const cells = matches.filter((c) => c.rival).map((c) => c.cell);
+      capture('SAME', cellIdx, cells, { sides: [...matches.map((c) => c.side), ...walls] });
     }
   }
 
-  if (rules.plus) {
-    const bySum = new Map();
-    for (const e of adjEntries) {
-      const sum = e.myBase + e.theirBase;
-      if (!bySum.has(sum)) bySum.set(sum, []);
-      bySum.get(sum).push(e);
-    }
-    const plusFlipped = [];
-    for (const group of bySum.values()) {
-      if (group.length >= 2 && group.some((e) => e.adj.owner !== owner)) {
-        for (const e of group) {
-          if (e.adj.owner !== owner && !flippedSet.has(e.nIdx)) {
-            nextBoard[e.nIdx].owner = owner;
-            flippedSet.add(e.nIdx);
-            plusFlipped.push(e.nIdx);
-            comboQueue.push(e.nIdx);
-          }
-        }
-      }
-    }
-    if (plusFlipped.length > 0) {
-      triggers.push({ kind: 'PLUS', cells: plusFlipped });
-    }
+  if (rules.plus && contacts.length >= 2) {
+    const pairs = contacts.filter((a) =>
+      contacts.some((b) => a !== b && a.sum === b.sum && (isRival(a.cell) || isRival(b.cell)))
+    );
+    const cells = pairs.map((c) => c.cell).filter(isRival);
+    capture('PLUS', cellIdx, cells, { sides: pairs.map((c) => c.side), sums: [...new Set(pairs.map((c) => c.sum))] });
   }
 
-  const basicFlipped = [];
-  for (const e of adjEntries) {
-    if (e.adj.owner !== owner && !flippedSet.has(e.nIdx) && e.myEff > e.theirEff) {
-      nextBoard[e.nIdx].owner = owner;
-      flippedSet.add(e.nIdx);
-      basicFlipped.push(e.nIdx);
-    }
-  }
-  if (basicFlipped.length > 0) {
-    triggers.push({ kind: 'BASIC', cells: basicFlipped });
+  const chain = flippedCells.slice();
+  captureAround('BASIC', cellIdx);
+  for (const from of chain) {
+    const taken = flippedCells.length;
+    captureAround('COMBO', from);
+    chain.push(...flippedCells.slice(taken));
   }
 
-  const visitedCombo = new Set();
-  while (comboQueue.length > 0) {
-    const srcIdx = comboQueue.shift();
-    if (visitedCombo.has(srcIdx)) continue;
-    visitedCombo.add(srcIdx);
-
-    const srcCard = nextBoard[srcIdx];
-    const sr = Math.floor(srcIdx / 3);
-    const sc = srcIdx % 3;
-    const srcEl = tileElements?.[srcIdx] || null;
-    const waveFlipped = [];
-
-    for (const n of NEIGHBORS) {
-      const nr = sr + n.dr;
-      const nc = sc + n.dc;
-      if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
-      const nIdx = nr * 3 + nc;
-      const adj = nextBoard[nIdx];
-      if (!adj || adj.owner === owner) continue;
-      const adjEl = tileElements?.[nIdx] || null;
-      const myEff = getEffectiveRank(srcCard.cardId, n.mySide, srcEl);
-      const theirEff = getEffectiveRank(adj.cardId, n.theirSide, adjEl);
-      if (myEff > theirEff) {
-        nextBoard[nIdx].owner = owner;
-        flippedSet.add(nIdx);
-        waveFlipped.push(nIdx);
-        comboQueue.push(nIdx);
-      }
-    }
-    if (waveFlipped.length > 0) {
-      triggers.push({ kind: 'COMBO', cells: waveFlipped });
-    }
-  }
-
-  return {
-    nextBoard,
-    flippedCells: Array.from(flippedSet),
-    triggers,
-  };
+  return { nextBoard, flippedCells, triggers };
 }
 
 export function computeTriadScores(board, playerHandCount, opponentHandCount) {
@@ -1326,48 +1366,133 @@ export function computeTriadScores(board, playerHandCount, opponentHandCount) {
   return { player, opponent };
 }
 
-export function chooseTriadAIMove(board, tileElements, rules, aiHand, difficulty = 2) {
-  const emptyCells = [];
-  for (let i = 0; i < 9; i++) {
-    if (!board[i]) emptyCells.push(i);
-  }
-  if (emptyCells.length === 0 || aiHand.length === 0) return null;
+const MAX_SUDDEN_DEATHS = 3;
 
-  const candidates = [];
-  for (let hIdx = 0; hIdx < aiHand.length; hIdx++) {
-    const cardId = aiHand[hIdx];
-    const card = TRIAD_CARDS[cardId];
-    for (const cellIdx of emptyCells) {
-      const res = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, 'opponent');
-      let score = res.flippedCells.length * 26;
+/** What a full board means for the player: 'win', 'draw' or 'lose', or 'replay' while Sudden Death can decide it. */
+export function settleTriadBoard({ player, opponent }, rules, replaysPlayed = 0) {
+  if (player !== opponent) return player > opponent ? 'win' : 'lose';
+  return rules.suddenDeath && replaysPlayed < MAX_SUDDEN_DEATHS ? 'replay' : 'draw';
+}
 
-      if (res.triggers.some((t) => t.kind === 'SAME' || t.kind === 'PLUS')) score += 14;
-      if (res.triggers.some((t) => t.kind === 'COMBO')) score += 16;
+/** The hands of a Sudden Death replay: each side picks up the cards it holds, on the board and in hand. */
+export function getSuddenDeathHands(board, playerHand, opponentHand) {
+  const held = (owner) => board.filter((cell) => cell?.owner === owner).map((cell) => cell.cardId);
+  return {
+    playerHand: [...playerHand, ...held('player')],
+    opponentHand: [...opponentHand, ...held('opponent')],
+  };
+}
 
-      const elMod = getElementModifier(cardId, tileElements?.[cellIdx]);
-      score += elMod * 6;
+// =========================================================================
+// THE OPPONENT ACROSS THE TABLE
+// =========================================================================
 
-      const r = Math.floor(cellIdx / 3);
-      const c = cellIdx % 3;
-      let exposedSafety = 0;
-      for (const n of NEIGHBORS) {
-        const nr = r + n.dr;
-        const nc = c + n.dc;
-        const rank = card.ranks[n.mySide] + elMod;
-        if (nr < 0 || nr > 2 || nc < 0 || nc > 2) {
-          exposedSafety += (7 - rank) * 0.8;
-        } else if (!board[nr * 3 + nc]) {
-          exposedSafety += (rank - 5) * 1.4;
-        }
-      }
-      score += exposedSafety * (difficulty >= 2 ? 1.15 : 0.4);
-      if ([0, 2, 6, 8].includes(cellIdx) && emptyCells.length >= 6) score += 2.5;
+// How each star rating plays, from one star to four. Weights count in cards.
+//   attention   chance to notice a possible move at all
+//   rulesSense  chance to think of the table's special rules this turn
+//   foresight   how much your best answer counts against a move
+//   placement   how much it cares which sides point outward
+//   whim        size of the passing fancy that keeps games from repeating
+//   countsOut   open cells from which it plays the rest out in its head
+const PLAY_STYLES = [
+  { attention: 0.45, rulesSense: 0.3, foresight: 0, placement: 0.3, whim: 0.8, countsOut: 0 },
+  { attention: 0.8, rulesSense: 0.7, foresight: 0.05, placement: 0.7, whim: 0.5, countsOut: 2 },
+  { attention: 0.85, rulesSense: 0.95, foresight: 0, placement: 1, whim: 0.5, countsOut: 4 },
+  { attention: 1, rulesSense: 1, foresight: 0.1, placement: 1, whim: 0.5, countsOut: 4 },
+];
 
-      const jitter = difficulty === 1 ? Math.random() * 14 : difficulty === 2 ? Math.random() * 6 : Math.random() * 1.5;
-      candidates.push({ handIdx: hIdx, cardId, cellIdx, score: score + jitter });
+const rivalOf = (owner) => (owner === 'player' ? 'opponent' : 'player');
+const withoutCard = (hand, handIdx) => hand.filter((_, i) => i !== handIdx);
+
+function listMoves(board, hand) {
+  const moves = [];
+  hand.forEach((cardId, handIdx) => {
+    if (hand.indexOf(cardId) !== handIdx) return;
+    for (let cellIdx = 0; cellIdx < 9; cellIdx++) {
+      if (!board[cellIdx]) moves.push({ handIdx, cardId, cellIdx });
     }
-  }
+  });
+  return moves;
+}
 
-  candidates.sort((a, b) => b.score - a.score);
-  return candidates[0];
+function countLead(board, hand, rivalHand, owner) {
+  let lead = hand.length - rivalHand.length;
+  for (const cell of board) if (cell) lead += cell.owner === owner ? 1 : -1;
+  return lead;
+}
+
+/** Cards that `owner` ends up ahead by when both sides play the position out perfectly. */
+function playOut(board, tileElements, rules, hand, rivalHand, owner, alpha, beta) {
+  const moves = listMoves(board, hand);
+  if (moves.length === 0) return countLead(board, hand, rivalHand, owner);
+  let best = -Infinity;
+  for (const { handIdx, cardId, cellIdx } of moves) {
+    const { nextBoard } = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner);
+    const rest = withoutCard(hand, handIdx);
+    const floor = Math.max(alpha, best);
+    best = Math.max(best, -playOut(nextBoard, tileElements, rules, rivalHand, rest, rivalOf(owner), -beta, -floor));
+    if (best >= beta) break;
+  }
+  return best;
+}
+
+/** How well a card's sides suit a cell: strong ones toward open cells, weak ones against the rim. */
+function ratePlacement(board, tileElements, cellIdx, cardId, lowTide) {
+  const strength = (side) => {
+    const rank = getEffectiveRank(cardId, side, tileElements?.[cellIdx]);
+    return lowTide ? ACE + 1 - rank : rank;
+  };
+  let rating = 0;
+  for (const side of RIM_SIDES[cellIdx]) rating += (7 - strength(side)) * 0.03;
+  for (const { side, cell } of NEIGHBORS[cellIdx]) if (!board[cell]) rating += (strength(side) - 5) * 0.06;
+  return rating;
+}
+
+function countBestCapture(board, tileElements, rules, hand, owner) {
+  let most = 0;
+  for (const { cardId, cellIdx } of listMoves(board, hand)) {
+    const { flippedCells } = evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner);
+    most = Math.max(most, flippedCells.length);
+  }
+  return most;
+}
+
+/**
+ * The opponent's move as { handIdx, cardId, cellIdx }, or null on a full board. Hands lie open on the table, so a
+ * thoughtful opponent reads `playerHand` too. The same `random` gives the same move.
+ */
+export function chooseTriadAIMove(
+  board, tileElements, rules, aiHand, difficulty = 2, { playerHand = [], random = Math.random } = {}
+) {
+  const moves = listMoves(board, aiHand);
+  if (moves.length === 0) return null;
+  const style = PLAY_STYLES[Math.max(1, Math.min(PLAY_STYLES.length, difficulty)) - 1];
+  const knownRules = random() < style.rulesSense ? rules : { tide: rules.tide };
+  const noticed = moves.filter(() => random() < style.attention);
+
+  const options = (noticed.length > 0 ? noticed : moves).map((move) => {
+    const { cardId, cellIdx } = move;
+    const placed = evaluateTriadPlacement(board, tileElements, knownRules, cellIdx, cardId, 'opponent');
+    const lowTideNext = rules.tide === true && isLowTide(placed.nextBoard);
+    let liking = placed.flippedCells.length + random() * style.whim;
+    liking += style.placement * ratePlacement(board, tileElements, cellIdx, cardId, lowTideNext);
+    if (style.foresight > 0) {
+      liking -= style.foresight * countBestCapture(placed.nextBoard, tileElements, knownRules, playerHand, 'player');
+    }
+    return { move, liking };
+  });
+  options.sort((a, b) => b.liking - a.liking);
+
+  const openCells = board.filter((cell) => !cell).length;
+  if (openCells > style.countsOut) return options[0].move;
+
+  // Among moves that end equally well the one it likes best comes first and stays.
+  let best = { value: -Infinity };
+  for (const { move } of options) {
+    const { nextBoard } = evaluateTriadPlacement(board, tileElements, rules, move.cellIdx, move.cardId, 'opponent');
+    const rest = withoutCard(aiHand, move.handIdx);
+    const value = -playOut(nextBoard, tileElements, rules, playerHand, rest, 'player', -Infinity, -best.value);
+    if (value > best.value) best = { move, value };
+  }
+  return best.move;
 }
