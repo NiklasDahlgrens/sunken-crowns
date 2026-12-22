@@ -201,8 +201,11 @@ const cardName = (cardId) => TRIAD_CARDS[cardId].name;
 const cityName = (cityId) => WORLD_CITIES.find((city) => city.id === cityId)?.name || 'the city';
 const rankSum = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum + rank, 0);
 const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - TRIAD_CARDS[a].level;
-const buildStars = (difficulty) => `${'★'.repeat(difficulty)}<s>${'★'.repeat(4 - difficulty)}</s>`;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+function buildStars(difficulty) {
+  return `<span class="triad-stars" role="img" aria-label="${plural(difficulty, 'star')} of 4">${'★'.repeat(difficulty)}<s>${'★'.repeat(4 - difficulty)}</s></span>`;
+}
 
 function createElement(html) {
   const template = document.createElement('template');
@@ -563,10 +566,14 @@ export class TriadController {
       .filter((spot) => !spot.isHiddenUntil || spot.isHiddenUntil(this.camp));
   }
 
-  /** Whether the player knows this challenger: the region is open and nothing still keeps them away from the tables. */
+  /** Whether a challenger, cup or battle has opened to the player: its region, and its own condition if it has one. */
+  isOpen({ cityId, isUnlocked }) {
+    return (!cityId || this.camp.isCityUnlocked(cityId)) && (!isUnlocked || isUnlocked(this.camp));
+  }
+
+  /** Whether the player can have met this challenger: the region is open, and nothing keeps them from their seat. */
   isChallengerKnown(challenger) {
-    if (!this.camp.isCityUnlocked(challenger.cityId)) return false;
-    if (challenger.isUnlocked && !challenger.isUnlocked(this.camp)) return false;
+    if (!this.isOpen(challenger)) return false;
     const { spots } = WORLD_CITIES.find((city) => city.id === challenger.cityId);
     const seat = spots.find((spot) => spot.challengerId === challenger.id);
     return !seat?.isHiddenUntil || seat.isHiddenUntil(this.camp);
@@ -580,8 +587,10 @@ export class TriadController {
     const packs = Object.values(BOOSTER_PACKS).filter((pack) => holds(pack.pool)).map((pack) => pack.name);
     const tables = TRIAD_CHALLENGERS.filter((ch) => ch.deck.includes(cardId) && this.isChallengerKnown(ch))
       .map((ch) => `Won from ${ch.name}, ${cityName(ch.cityId)}`);
-    const cups = TRIAD_TOURNAMENTS.filter((cup) => cup.prizeCard === cardId).map((cup) => `Prize of the ${cup.name}`);
-    const battles = [...CHAPTERS, ...CONTRACTS].filter(({ rewards }) => rewards.card === cardId)
+    const cups = TRIAD_TOURNAMENTS.filter((cup) => cup.prizeCard === cardId && this.isOpen(cup))
+      .map((cup) => `Prize of the ${cup.name}`);
+    const battles = [...CHAPTERS, ...CONTRACTS]
+      .filter((battle) => battle.rewards.card === cardId && this.isOpen(battle))
       .map(({ title }) => `Trophy of “${title}”`);
     const sources = [...packs, ...stalls, ...tables, ...cups, ...battles];
     return sources.length > 0 ? sources.slice(0, 5) : ['Somewhere beyond the islands you know'];
@@ -662,8 +671,8 @@ export class TriadController {
           <p class="mastery-desc">Collecting unique Aerie Triad cards grants <b>permanent stat bonuses</b>
             to every hero in tactical battles!</p>
           <div class="mastery-bar-row">
-            <div class="exp-track"><div class="exp-fill" style="width:${Math.round((uniqueCount / total) * 100)}%"></div></div>
-            <span class="exp-label">${uniqueCount} / ${total}</span>
+            <div class="mastery-bar"><i style="width:${Math.round((uniqueCount / total) * 100)}%"></i></div>
+            <span>${uniqueCount} / ${total}</span>
           </div>
           <div class="mastery-list">${tiers.join('')}</div>
         </aside>
@@ -676,7 +685,7 @@ export class TriadController {
       const place = this.camp.isCityUnlocked(ch.cityId) ? `Someone in ${cityName(ch.cityId)}` : 'Undiscovered Region';
       return `
         <div class="opp-ledger-row locked">
-          <span>🔒 ??? (${esc(place)})</span><span class="olr-stars">${buildStars(ch.difficulty)}</span>
+          <span>🔒 ??? (${esc(place)})</span>${buildStars(ch.difficulty)}
         </div>
       `;
     }
@@ -690,7 +699,7 @@ export class TriadController {
       <div class="opp-ledger-row ${beaten ? 'beaten' : ''}">
         <img src="${this.getPortrait(ch.spriteKey)}" alt="" />
         <div class="olr-main">
-          <strong>${esc(ch.name)} <span class="olr-stars">${buildStars(ch.difficulty)}</span></strong>
+          <strong>${esc(ch.name)} ${buildStars(ch.difficulty)}</strong>
           <span>${esc(ch.title)} · ${esc(cityName(ch.cityId))}</span>
           <div class="olr-rules">${this.buildRuleChipsHTML(ch.rules)}</div>
           <div class="chip-row">${hand.join('')}</div>
@@ -703,7 +712,7 @@ export class TriadController {
   buildCupRowHTML(cup) {
     const { world } = this.camp;
     const won = world.tournamentsWon.includes(cup.id);
-    const open = this.camp.isCityUnlocked(cup.cityId) && (!cup.isUnlocked || cup.isUnlocked(this.camp));
+    const open = this.isOpen(cup);
     let status = 'Open';
     if (won) status = '✓ Champion';
     else if (!open) status = 'Not yet open';
@@ -729,7 +738,7 @@ export class TriadController {
     if (!camp.world.cardModUnlocked) {
       return `
         <div class="empty-note forge-locked">
-          <div class="modal-kicker">🔒 LOCKED SYSTEM — FF8 CARD-MOD FORGE</div>
+          <div class="tt-kicker">🔒 LOCKED SYSTEM — FF8 CARD-MOD FORGE</div>
           <h3>Ancient Card Transmutation Awaits</h3>
           <p>Discover the hidden <b>Cracked Obelisk Rune</b> at <b>Weeping Watchtower</b> — or reach
             <b>Silver Tactician Reputation (110 Rep)</b> — to unlock the Card-Mod Forge and refine duplicate cards into
@@ -777,7 +786,9 @@ export class TriadController {
     const card = TRIAD_CARDS[cardId];
     const owned = this.camp.triad.ownedCards[cardId];
     const elixir = CARD_MOD_ELIXIRS[card.modElixir];
-    const heroName = HERO_DEFS[this.modHeroId].name;
+    const heroName = esc(HERO_DEFS[this.modHeroId].name);
+    const isSated = this.camp.getElixirDosesLeft?.(this.modHeroId, card.modElixir) === 0;
+    const infuse = isSated ? `${heroName} has had enough of this` : `✦ Infuse ${esc(elixir.label)} → ${heroName}`;
     const allInHand = this.countFree(cardId) === 0;
     return `
       <div class="cardmod-row">
@@ -785,47 +796,34 @@ export class TriadController {
         <div class="cm-info">
           <div class="cm-title">${esc(card.name)} <span class="muted">(${plural(owned - 1, 'spare copy', 'spare copies')})</span></div>
           <div class="cm-elixir-desc"><b>${esc(elixir.name)}:</b> ${esc(elixir.desc)}</div>
-          ${allInHand ? '<div class="cm-warning">Every copy is in your hand. Your strongest free card would step in.</div>' : ''}
+          ${allInHand ? '<div class="cm-warning">Every copy is in your hand, so another card will step in.</div>' : ''}
           <div class="cm-actions">
-            <button class="btn-primary btn-sm" data-mod-elixir="${cardId}">✦ Infuse ${esc(elixir.label)} → ${esc(heroName)}</button>
-            <button class="btn-secondary btn-sm" data-mod-gold="${cardId}">🪙 Refine → +${card.modGold} G</button>
+            <button class="btn-primary" data-mod-elixir="${cardId}" ${isSated ? 'disabled' : ''}>${infuse}</button>
+            <button class="btn-secondary" data-mod-gold="${cardId}">🪙 Refine → +${card.modGold} G</button>
           </div>
         </div>
       </div>
     `;
   }
 
-  /** Makes sure the forge takes a copy from outside the hand. Returns the card that stepped in for it, if one had to. */
-  freeCopyForForge(cardId) {
-    if (this.countFree(cardId) > 0) return null;
-    const standIn = TRIAD_CARD_ORDER.filter((id) => this.countFree(id) > 0).sort(byStrength)[0];
-    const deck = [...this.camp.triad.deck];
-    deck[deck.lastIndexOf(cardId)] = standIn;
-    this.camp.setTriadDeck(deck);
-    return standIn;
-  }
-
   refineCard(cardId) {
-    const standIn = this.freeCopyForForge(cardId);
     const gold = this.camp.modCardToGold(cardId);
     if (!gold) return;
     sfx.coin();
-    this.reportForge(`Refined ${cardName(cardId)} into +${gold} Gold!`, standIn);
+    this.reportForge(`Refined ${cardName(cardId)} into +${gold} Gold!`);
   }
 
   infuseCard(cardId) {
-    const standIn = this.freeCopyForForge(cardId);
     const elixir = this.camp.modCardToElixir(cardId, this.modHeroId);
     if (!elixir) return;
     sfx.levelUp();
-    this.reportForge(`Card-Mod! ${HERO_DEFS[this.modHeroId].name} permanently gained ${elixir.label}!`, standIn);
+    this.reportForge(`Card-Mod! ${HERO_DEFS[this.modHeroId].name} permanently gained ${elixir.label}!`);
   }
 
   /** The forge changes gold and can finish quests and feats, so the whole camp screen is drawn again. */
-  reportForge(message, standIn) {
+  reportForge(message) {
     this.ui.worldUI.render();
-    this.ui.showToast(standIn ? `${message} ${cardName(standIn)} steps into your hand.` : message);
-    this.ui.worldUI.flushNotifications();
+    this.ui.showToast(message);
   }
 
   // =========================================================================
@@ -1096,11 +1094,11 @@ export class TriadController {
     const { challenger, difficulty } = this.match;
     const seat =
       side === 'player'
-        ? { face: 'tala', name: 'Tala', line: 'Your hand', turn: 'Your turn' }
+        ? { face: 'tala', name: 'Tala', line: 'Pick a card, then a cell', turn: 'Your turn' }
         : {
             face: challenger.spriteKey,
             name: challenger.name,
-            line: `<span class="tt-stars">${buildStars(difficulty)}</span> ${esc(challenger.title)}`,
+            line: `${buildStars(difficulty)} ${esc(challenger.title)}`,
             turn: 'Thinking<i>.</i><i>.</i><i>.</i>',
           };
     const aside =
@@ -1166,13 +1164,13 @@ export class TriadController {
       const laid = m.board.filter(Boolean).length;
       const change = laid < 6 ? `It turns after ${plural(3 - (laid % 3), 'more card')}.` : 'It stays until the end.';
       const [name, winner] = isLowTide(m.board) ? ['Low tide', 'lower'] : ['High tide', 'higher'];
-      this.els.foot.innerHTML = `<b>${name}: the ${winner} number wins.</b> ${change}`;
+      this.els.foot.innerHTML = `<p><b>${name}: the ${winner} number wins.</b> ${change}</p>`;
       return;
     }
     const known = TRIAD_CHALLENGERS.filter((ch) => this.camp.triad.beatenChallengers.includes(ch.id))
       .flatMap((ch) => [TRIAD_RULES.capture, ...getActiveRules(ch.rules)]);
     const fresh = [TRIAD_RULES.capture, ...getActiveRules(m.rules)].find((rule) => !known.includes(rule));
-    this.els.foot.innerHTML = fresh ? `<b>${fresh.label}:</b> ${fresh.text}` : '';
+    this.els.foot.innerHTML = fresh ? `<p><b>${fresh.label}:</b> ${fresh.text}</p>` : '';
   }
 
   labelCells() {
@@ -1456,7 +1454,7 @@ export class TriadController {
   async playWave({ kind, link, captures }, owner) {
     if (kind === 'BASIC') sfx.cardFlip();
     else {
-      sfx.cardCombo(link);
+      sfx.cardCombo();
       const label = { SAME: 'Same!', PLUS: 'Plus!', COMBO: link > 1 ? `Combo ×${link}!` : 'Combo!' }[kind];
       this.showCallout(label, owner);
       if (kind === 'COMBO') this.shake(this.els.board);
@@ -1566,7 +1564,7 @@ export class TriadController {
   /** Gold, reputation, shards and album count in the camp's top bar. */
   refreshHeader() {
     this.ui.elCampGold.textContent = `${this.camp.gold} G`;
-    this.ui.worldUI.refreshHeader?.();
+    this.ui.worldUI.renderShell?.(this.camp);
   }
 
   onResultClick(control) {
@@ -1579,7 +1577,6 @@ export class TriadController {
       this.closeMatch();
     } else if (control.id === 'btn-triad-rematch') {
       sfx.cardPick();
-      this.ui.worldUI.flushNotifications();
       this.startMatch(this.match.challenger.id, { cityId: this.match.cityId });
     }
   }
@@ -1617,8 +1614,8 @@ export class TriadController {
     });
     return `
       <div class="tt-result-box win" role="dialog" aria-label="Victory">
-        <div class="res-kicker">★ AERIE TRIAD VICTORY (${scores.player} – ${scores.opponent}) ★</div>
-        <h2 class="res-title">Claim 1 Card from ${esc(challenger.name)}!</h2>
+        <div class="tt-kicker">★ AERIE TRIAD VICTORY (${scores.player} – ${scores.opponent}) ★</div>
+        <h2>Claim 1 Card from ${esc(challenger.name)}!</h2>
         <p class="tt-says">${esc(challenger.winQuote)}</p>
         ${this.buildPurseHTML()}
         <div class="tt-spoils">${spoils.join('')}</div>
@@ -1638,13 +1635,13 @@ export class TriadController {
     const stakes = cup ? this.describeCupResult() : outcome === 'win' ? '' : 'Friendly stakes — none of your cards were lost!';
     return `
       <div class="tt-result-box ${outcome}" role="dialog" aria-label="${OUTCOMES[outcome].word}">
-        <div class="res-kicker">${OUTCOMES[outcome].word.toUpperCase()} (${scores.player} – ${scores.opponent})</div>
-        <h2 class="res-title">${title}</h2>
+        <div class="tt-kicker">${OUTCOMES[outcome].word.toUpperCase()} (${scores.player} – ${scores.opponent})</div>
+        <h2>${title}</h2>
         ${quote}
         ${card ? `<div class="tt-prize">${this.renderCardHTML(card)}</div>${this.buildAlbumProgressHTML()}` : ''}
         ${outcome === 'win' ? '' : this.buildPurseHTML()}
         ${stakes ? `<p class="tt-stakes">${stakes}</p>` : ''}
-        <div class="res-actions">
+        <div class="tt-actions">
           ${cup ? '' : '<button class="btn-secondary" id="btn-triad-rematch">↺ Play Again</button>'}
           <button class="btn-primary" id="btn-triad-hall">▸ Continue Adventure</button>
         </div>

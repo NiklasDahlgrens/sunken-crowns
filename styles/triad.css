@@ -98,7 +98,7 @@ button.triad-card.selected:hover {
 }
 
 .triad-card.selected {
-  transform: translateY(-0.5em) scale(1.05);
+  transform: translateY(-0.2em) scale(1.05);
 }
 
 .triad-card.just-flipped {
@@ -217,7 +217,7 @@ button.triad-card.selected:hover {
 .tc-badge {
   position: absolute;
   right: 0.3em;
-  bottom: 2.3em;
+  bottom: 3.3em;
   z-index: 3;
   padding: 0.15em 0.55em;
   font-size: 0.95em;
@@ -283,6 +283,27 @@ button.triad-card.selected:hover {
   padding-top: 0.5em;
   color: var(--text-muted);
   background: none;
+}
+
+/* =========================================================================
+   STARS, KICKERS AND THE LIKE
+   ========================================================================= */
+.triad-stars {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+}
+
+.triad-stars s {
+  text-decoration: none;
+  opacity: 0.28;
+}
+
+.tt-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--gold);
 }
 
 /* =========================================================================
@@ -436,7 +457,7 @@ button.triad-card.selected:hover {
 
 .tt-arena {
   /* Three rows of cards plus the bars around them fill the height of the camp panel. */
-  --cell-h: clamp(108px, min((100vh - 322px) / 3, 14vw), 188px);
+  --cell-h: clamp(96px, min((100vh - 322px) / 3, 14vw), 188px);
   --cell-w: calc(var(--cell-h) / 1.2);
   position: relative;
   display: flex;
@@ -574,7 +595,7 @@ button.triad-card.selected:hover {
 }
 
 .tt-who strong,
-.tt-who span {
+.tt-who > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -586,15 +607,9 @@ button.triad-card.selected:hover {
   color: #fff6e0;
 }
 
-.tt-who span {
+.tt-who > span {
   font-size: 11.5px;
   color: var(--text-muted);
-}
-
-.tt-who .tt-stars {
-  display: inline;
-  letter-spacing: 0.04em;
-  color: var(--gold-bright);
 }
 
 .tt-turn {
@@ -700,18 +715,10 @@ button.triad-card.selected:hover {
   box-shadow: 0 2px 0 #a8946a;
 }
 
-@media (min-height: 780px) and (min-width: 1001px) {
-  .tt-arena {
-    --cell-h: clamp(108px, min((100vh - 350px) / 3, 14vw), 188px);
-  }
-
-  .tt-aside {
-    display: block;
-  }
-}
-
 /* --- Score --- */
+/* Its width follows the board alone, so no text can push the hands around. */
 .tt-center {
+  width: calc(var(--cell-w) * 3 + 40px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -937,19 +944,22 @@ button.triad-card.selected:hover {
 }
 
 .tt-foot {
-  max-width: calc(var(--cell-w) * 3 + 90px);
+  width: calc(100% + 60px);
+  min-height: 43px;
   margin-top: 4px;
+  text-align: center;
+}
+
+.tt-foot p {
+  display: inline-block;
+  margin: 0;
   padding: 4px 14px;
   font-size: 12.5px;
   line-height: 1.4;
-  text-align: center;
+  text-wrap: balance;
   color: var(--text-light);
   background: rgba(12, 19, 35, 0.78);
   border-radius: 10px;
-}
-
-.tt-foot:empty {
-  visibility: hidden;
 }
 
 .tt-foot b {
@@ -962,6 +972,21 @@ button.triad-card.selected:hover {
 
 .tt-arena[data-tide='low'] .tt-foot b {
   color: #ffdf9e;
+}
+
+/* Tall windows have room for the key hints and for what the opponent says. */
+@media (min-height: 780px) and (min-width: 1001px) {
+  .tt-arena {
+    --cell-h: clamp(96px, min((100vh - 350px) / 3, 14vw), 188px);
+  }
+
+  .tt-aside {
+    display: block;
+  }
+
+  .tt-foot {
+    width: calc(100% + 16px);
+  }
 }
 
 /* --- Callouts --- */
@@ -1072,8 +1097,21 @@ button.triad-card.selected:hover {
   border-color: var(--crimson);
 }
 
-.tt-result-box.lose .res-kicker {
+.tt-result-box.lose .tt-kicker {
   color: #ff9c94;
+}
+
+.tt-result-box h2 {
+  margin: 6px 0 4px;
+  font: 700 28px/1.2 var(--font-serif);
+  color: #fff6e0;
+}
+
+.tt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 .tt-says {
@@ -1265,10 +1303,19 @@ button.triad-card.selected:hover {
   color: var(--text-muted);
 }
 
+/* Nine cards in a row: a whole level. */
 .album-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 104px);
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, 92px);
+  gap: 11px;
+}
+
+.album-grid .triad-card {
+  --w: 92px;
+}
+
+.album-grid .tc-name {
+  font-size: 1.05em;
 }
 
 .card-inspector {
@@ -1417,19 +1464,6 @@ button.triad-card.selected:hover {
   color: var(--text-muted);
 }
 
-.olr-main .olr-stars,
-.olr-stars {
-  margin-left: 4px;
-  font-size: 12px;
-  color: var(--gold-bright);
-}
-
-.olr-stars s,
-.tt-stars s {
-  text-decoration: none;
-  opacity: 0.28;
-}
-
 .olr-rules {
   display: flex;
   flex-wrap: wrap;
@@ -1450,6 +1484,7 @@ button.triad-card.selected:hover {
 
 .olr-main .chip-row {
   gap: 5px;
+  margin-top: 5px;
 }
 
 .olr-main .chall-card-chip {
@@ -1485,11 +1520,22 @@ button.triad-card.selected:hover {
   display: flex;
   align-items: center;
   gap: 10px;
+  font: 600 12px/1 var(--font-mono);
+  color: var(--text-muted);
 }
 
-.mastery-bar-row .exp-track {
+.mastery-bar {
   flex: 1;
-  width: auto;
+  height: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+}
+
+.mastery-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e0aa3e, #ffe787);
 }
 
 .mastery-tier {
