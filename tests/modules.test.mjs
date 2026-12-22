@@ -120,17 +120,29 @@ test('the page links only to files that exist', () => {
   assert.deepEqual(links.filter((link) => !existsExactly(link)), []);
 });
 
-test('packages resolve through the import map', (t) => {
-  if (!fs.existsSync(path.join(ROOT, 'node_modules/three'))) return t.skip('run npm install first');
+test('no address starts at the server root, because GitHub Pages serves the game from a sub-path', () => {
+  const rooted = /(?:href|src)="\/|url\(['"]?\/|import\(\s*['"]\/|from\s+['"]\/|['"`]\/(?:src|assets|styles)\//;
+  const files = [PAGE, 'styles.css', ...listFiles('styles', '.css'), ...modules];
+  assert.deepEqual(files.filter((file) => rooted.test(read(file))), []);
+});
+
+test('the import map covers every package, in the version of the lockfile', () => {
   const { imports } = JSON.parse(read(PAGE).match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  const { packages } = JSON.parse(read('package-lock.json'));
   const problems = [];
   for (const file of modules) {
-    for (const { specifier } of importsOf(file)) {
-      if (isRelative(specifier)) continue;
-      const prefix = Object.keys(imports).find((key) => key === specifier || (key.endsWith('/') && specifier.startsWith(key)));
-      const target = prefix && imports[prefix] + specifier.slice(prefix.length);
-      if (!target || !fs.existsSync(path.join(ROOT, target))) problems.push(`${file}: ${specifier}`);
+    for (const { specifier } of importsOf(file).filter((entry) => !isRelative(entry.specifier))) {
+      const prefix = Object.keys(imports).find((key) =>
+        key.endsWith('/') ? specifier.startsWith(key) : specifier === key
+      );
+      const address = prefix && imports[prefix] + specifier.slice(prefix.length);
+      const [, name, version, inPackage] = address?.match(/\/npm\/([^@/]+)@([^/]+)\/(.+)$/) || [];
+      if (!name) problems.push(`${file}: ${specifier} is not in the import map`);
+      else if (packages[`node_modules/${name}`]?.version !== version) problems.push(`${name}@${version} differs from the lockfile`);
+      else if (fs.existsSync(path.join(ROOT, 'node_modules', name)) && !existsExactly(`node_modules/${name}/${inPackage}`)) {
+        problems.push(`${file}: ${address} does not exist`);
+      }
     }
   }
-  assert.deepEqual(problems, []);
+  assert.deepEqual([...new Set(problems)], []);
 });
