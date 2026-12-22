@@ -714,12 +714,19 @@ export class TriadController {
 
       const pickCardsHtml = m.opponentOriginalDeck
         .map((cid) => {
-          const isNew = !(camp.triad.ownedCards[cid] > 0);
-          return this.renderCardHTML(cid, {
-            owner: 'opponent',
-            badgeText: isNew ? 'NEW!' : `Owned ×${camp.triad.ownedCards[cid]}`,
-            clickableAttr: `data-claim-card="${cid}"`,
-          });
+          const card = TRIAD_CARDS[cid];
+          const ownedCnt = camp.triad.ownedCards[cid] || 0;
+          const isNew = ownedCnt === 0;
+          const uniqueBlocked = !!card?.unique && ownedCnt >= 1;
+          return `
+            <div class="claim-card-slot ${uniqueBlocked ? 'unique-blocked' : ''}">
+              ${this.renderCardHTML(cid, {
+                owner: 'opponent',
+                badgeText: uniqueBlocked ? '★ UNIQUE' : isNew ? 'NEW!' : `Owned ×${ownedCnt}`,
+                clickableAttr: uniqueBlocked ? '' : `data-claim-card="${cid}"`,
+              })}
+            </div>
+          `;
         })
         .join('');
 
@@ -819,6 +826,11 @@ export class TriadController {
     this.container.querySelectorAll('[data-claim-card]').forEach((el) => {
       el.addEventListener('click', () => {
         const cid = el.dataset.claimCard;
+        if (TRIAD_CARDS[cid]?.unique && (this.game.campaign.triad.ownedCards[cid] || 0) >= 1) {
+          sfx.undo();
+          this.ui.showToast(`You already own the 1-of-a-kind ${TRIAD_CARDS[cid].name} card!`);
+          return;
+        }
         const prevTiers = this.game.campaign.getTriadMasteryBonuses().unlockedTiers.length;
         const summary = this.game.campaign.recordTriadMatch(m.challenger.id, 'win', cid);
         const newMastery = this.game.campaign.getTriadMasteryBonuses();

@@ -642,16 +642,21 @@ export class WorldExplorerUI {
             const c = TRIAD_CARDS[id];
             const unlocked = rep >= minRep;
             const owned = camp.triad.ownedCards[id] || 0;
+            const uniqueOwned = !!c.unique && owned >= 1;
             const [t, r, b, l] = c.ranks.map((v) => (v >= 10 ? 'A' : v));
             return `
               <div class="shop-row-card ${unlocked ? '' : 'locked-row'}">
                 <div class="sr-main">
-                  <div class="sr-title">🃏 ${esc(c.name)} <span class="muted">Lv.${c.level} · [${t}/${r}/${b}/${l}]</span></div>
-                  <div class="sr-desc">${unlocked ? `${esc(c.flavor)} · Owned: ${owned}` : `🔒 Requires ${minRep} Reputation`}</div>
+                  <div class="sr-title">🃏 ${esc(c.name)} ${c.unique ? `<span class="badge badge-open">★ UNIQUE</span>` : ''} <span class="muted">Lv.${c.level} · [${t}/${r}/${b}/${l}]</span></div>
+                  <div class="sr-desc">${unlocked ? `${esc(c.flavor)} · ${uniqueOwned ? '1 of 1 Owned' : `Owned: ${owned}`}` : `🔒 Requires ${minRep} Reputation`}</div>
                 </div>
-                <button class="btn-buy" data-buy-card="${c.id}" ${unlocked && camp.gold >= c.price ? '' : 'disabled'}>
-                  🪙 ${c.price} G · Buy
-                </button>
+                ${
+                  uniqueOwned
+                    ? `<span class="badge badge-clear">✓ Unique Owned</span>`
+                    : `<button class="btn-buy" data-buy-card="${c.id}" ${unlocked && camp.gold >= c.price ? '' : 'disabled'}>
+                        🪙 ${c.price} G · Buy
+                      </button>`
+                }
               </div>
             `;
           })

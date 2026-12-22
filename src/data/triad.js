@@ -212,6 +212,7 @@ export const TRIAD_CARDS = {
     id: 'tala_card',
     name: 'Tala, Star-Blade',
     level: 3,
+    unique: true,
     element: 'wind',
     ranks: [7, 6, 5, 6],
     artType: 'portrait',
@@ -225,6 +226,7 @@ export const TRIAD_CARDS = {
     id: 'kaelen_card',
     name: 'Kaelen Vance',
     level: 3,
+    unique: true,
     element: 'fire',
     ranks: [6, 8, 4, 6],
     artType: 'portrait',
@@ -238,6 +240,7 @@ export const TRIAD_CARDS = {
     id: 'astrid_card',
     name: 'Astrid',
     level: 3,
+    unique: true,
     element: 'light',
     ranks: [7, 5, 7, 6],
     artType: 'portrait',
@@ -251,6 +254,7 @@ export const TRIAD_CARDS = {
     id: 'captain_varo',
     name: 'Captain Varo',
     level: 3,
+    unique: true,
     element: 'earth',
     ranks: [6, 6, 7, 5],
     artType: 'emblem',
@@ -295,6 +299,7 @@ export const TRIAD_CARDS = {
     id: 'lucian_card',
     name: 'Lucian, Dragoon',
     level: 4,
+    unique: true,
     element: 'wind',
     ranks: [8, 7, 5, 7],
     artType: 'portrait',
@@ -308,6 +313,7 @@ export const TRIAD_CARDS = {
     id: 'elowen_card',
     name: 'Elowen',
     level: 4,
+    unique: true,
     element: 'light',
     ranks: [6, 7, 8, 6],
     artType: 'portrait',
@@ -321,6 +327,7 @@ export const TRIAD_CARDS = {
     id: 'warden_malrik',
     name: 'Warden Malrik',
     level: 4,
+    unique: true,
     element: 'earth',
     ranks: [7, 8, 6, 6],
     artType: 'emblem',
@@ -335,6 +342,7 @@ export const TRIAD_CARDS = {
     id: 'corvus_card',
     name: 'Corvus',
     level: 4,
+    unique: true,
     element: 'fire',
     ranks: [8, 6, 7, 8],
     artType: 'portrait',
@@ -348,6 +356,7 @@ export const TRIAD_CARDS = {
     id: 'dorian_ace',
     name: 'Dorian’s Silver Jack',
     level: 4,
+    unique: true,
     element: 'fire',
     ranks: [7, 9, 6, 6],
     artType: 'emblem',
@@ -378,6 +387,7 @@ export const TRIAD_CARDS = {
     id: 'prince_alaric_card',
     name: 'Prince Alaric',
     level: 5,
+    unique: true,
     element: 'light',
     ranks: [10, 8, 7, 8],
     artType: 'portrait',
@@ -391,6 +401,7 @@ export const TRIAD_CARDS = {
     id: 'sky_queen_card',
     name: 'The Sky-Queen',
     level: 5,
+    unique: true,
     element: 'light',
     ranks: [10, 9, 8, 9],
     artType: 'emblem',
@@ -419,6 +430,7 @@ export const TRIAD_CARDS = {
     id: 'first_falconer_card',
     name: 'First Falconer',
     level: 5,
+    unique: true,
     element: 'wind',
     ranks: [9, 10, 8, 9],
     artType: 'emblem',
@@ -433,6 +445,7 @@ export const TRIAD_CARDS = {
     id: 'vaan_card',
     name: 'Vaan (Sky-Pirate)',
     level: 5,
+    unique: true,
     element: 'fire',
     ranks: [9, 8, 9, 8],
     artType: 'portrait',
@@ -445,6 +458,11 @@ export const TRIAD_CARDS = {
 };
 
 export const TRIAD_CARD_ORDER = Object.keys(TRIAD_CARDS);
+
+// FF8 Triple Triad Rule: Special Character / Boss / Legend cards are strictly 1-of-a-kind (no duplicates!)
+export function isUniqueTriadCard(cardId) {
+  return !!TRIAD_CARDS[cardId]?.unique;
+}
 
 // Start with almost nothing — 5 humble Lv.1 starter cards!
 export const STARTER_TRIAD_CARDS = [
@@ -526,21 +544,30 @@ export const BOOSTER_PACKS = {
   },
 };
 
-export function rollBoosterPack(packId) {
+export function rollBoosterPack(packId, ownedCards = {}) {
   const pack = BOOSTER_PACKS[packId];
   if (!pack) return [];
-  const totalW = pack.pool.reduce((s, p) => s + p.w, 0);
   const pulls = [];
+  const pickedUnique = new Set();
+
   for (let i = 0; i < pack.count; i++) {
+    // Exclude any 1-of-a-kind special character card already owned or already pulled in this pack!
+    const eligible = pack.pool.filter((entry) => {
+      if (!isUniqueTriadCard(entry.id)) return true;
+      return !((ownedCards?.[entry.id] || 0) >= 1 || pickedUnique.has(entry.id));
+    });
+    const activePool = eligible.length > 0 ? eligible : pack.pool.filter((e) => !isUniqueTriadCard(e.id));
+    const totalW = activePool.reduce((s, p) => s + p.w, 0);
     let r = Math.random() * totalW;
-    let picked = pack.pool[0].id;
-    for (const entry of pack.pool) {
+    let picked = activePool[0].id;
+    for (const entry of activePool) {
       r -= entry.w;
       if (r <= 0) {
         picked = entry.id;
         break;
       }
     }
+    if (isUniqueTriadCard(picked)) pickedUnique.add(picked);
     pulls.push(picked);
   }
   return pulls;

@@ -10,6 +10,7 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  isUniqueTriadCard,
   rollBoosterPack,
 } from './data/triad.js';
 import {
@@ -193,16 +194,26 @@ export class CampaignState {
       const freshTriad = createFreshTriadState();
       if (data.triad) {
         const mergedOwned = { ...(data.triad.ownedCards || {}) };
+        // Enforce 1-of-a-kind limit on Unique Special Character cards even on older saves!
+        for (const cid of Object.keys(mergedOwned)) {
+          if (isUniqueTriadCard(cid) && mergedOwned[cid] > 1) {
+            mergedOwned[cid] = 1;
+          }
+        }
         // Ensure at least 5 cards exist even if migrating from v1 save
         if (Object.values(mergedOwned).reduce((a, b) => a + b, 0) < 5) {
           for (const cid of STARTER_TRIAD_CARDS) {
             mergedOwned[cid] = Math.max(1, mergedOwned[cid] || 0);
           }
         }
+        const deckCounts = {};
         const validDeck =
           Array.isArray(data.triad.deck) &&
           data.triad.deck.length === 5 &&
-          data.triad.deck.every((cid) => TRIAD_CARDS[cid] && (mergedOwned[cid] || 0) > 0)
+          data.triad.deck.every((cid) => {
+            deckCounts[cid] = (deckCounts[cid] || 0) + 1;
+            return TRIAD_CARDS[cid] && (mergedOwned[cid] || 0) >= deckCounts[cid];
+          })
             ? [...data.triad.deck]
             : Object.keys(mergedOwned).filter((k) => mergedOwned[k] > 0).slice(0, 5);
         this.triad = {
@@ -383,7 +394,7 @@ export class CampaignState {
     if (r.shards) this.world.shards += r.shards;
     if (r.rep) this.addReputation(r.rep);
     if (r.card && TRIAD_CARDS[r.card]) {
-      this.triad.ownedCards[r.card] = (this.triad.ownedCards[r.card] || 0) + 1;
+      this.grantTriadCard(r.card);
     }
     if (r.unlockCardMod) {
       this.world.cardModUnlocked = true;
@@ -440,7 +451,7 @@ export class CampaignState {
           if (rw.shards) this.world.shards += rw.shards;
           if (rw.rep) this.addReputation(rw.rep);
           if (rw.card && TRIAD_CARDS[rw.card]) {
-            this.triad.ownedCards[rw.card] = (this.triad.ownedCards[rw.card] || 0) + 1;
+            this.grantTriadCard(rw.card);
           }
           if (rw.item && ITEMS[rw.item]) {
             this.inventory.push(rw.item);
@@ -622,8 +633,8 @@ export class CampaignState {
       }
       const cardId = CHAPTER_TROPHY_CARDS[chapterId];
       if (cardId && TRIAD_CARDS[cardId]) {
-        this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
-        trophyCard = cardId;
+        const res = this.grantTriadCard(cardId);
+        if (res.added) trophyCard = cardId;
       }
     }
 
@@ -744,12 +755,30 @@ export class CampaignState {
     return true;
   }
 
+  // Central card-grant helper enforcing FF8's 1-of-a-kind Unique Special Character card rule!
+  grantTriadCard(cardId, { convertDuplicateToGold = true } = {}) {
+    const card = TRIAD_CARDS[cardId];
+    if (!card) return { added: false, convertedGold: 0, card: null };
+    const current = this.triad.ownedCards[cardId] || 0;
+    if (isUniqueTriadCard(cardId) && current >= 1) {
+      const convertedGold = convertDuplicateToGold ? card.modGold || 140 : 0;
+      if (convertedGold > 0) {
+        this.gold += convertedGold;
+        this.pushNote(`★ Already own unique ${card.name} — converted bonus into +${convertedGold} G!`, 'info');
+      }
+      return { added: false, convertedGold, card };
+    }
+    this.triad.ownedCards[cardId] = isUniqueTriadCard(cardId) ? 1 : current + 1;
+    return { added: true, convertedGold: 0, card };
+  }
+
   buyCard(cardId) {
     const card = TRIAD_CARDS[cardId];
     if (!card || !card.price || this.gold < card.price) return false;
+    if (isUniqueTriadCard(cardId) && (this.triad.ownedCards[cardId] || 0) >= 1) return false;
     this.gold -= card.price;
     const isNew = !(this.triad.ownedCards[cardId] > 0);
-    this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
+    this.grantTriadCard(cardId, { convertDuplicateToGold: false });
     this.evaluateProgressionEvents();
     this.save();
     return { isNew, card };
@@ -759,10 +788,10 @@ export class CampaignState {
     const pack = BOOSTER_PACKS[packId];
     if (!pack || this.gold < pack.price) return null;
     this.gold -= pack.price;
-    const pulls = rollBoosterPack(packId);
+    const pulls = rollBoosterPack(packId, this.triad.ownedCards);
     const results = pulls.map((cid) => {
       const isNew = !(this.triad.ownedCards[cid] > 0);
-      this.triad.ownedCards[cid] = (this.triad.ownedCards[cid] || 0) + 1;
+      this.grantTriadCard(cid, { convertDuplicateToGold: false });
       return { cardId: cid, isNew };
     });
     this.world.packsOpened = (this.world.packsOpened || 0) + 1;
@@ -788,7 +817,8 @@ export class CampaignState {
   // =========================================================================
   addTriadCard(cardId) {
     if (!TRIAD_CARDS[cardId]) return false;
-    this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
+    const res = this.grantTriadCard(cardId, { convertDuplicateToGold: false });
+    if (!res.added) return false;
     this.evaluateProgressionEvents();
     this.save();
     return true;
@@ -860,8 +890,9 @@ export class CampaignState {
 
     let cardEarned = null;
     if (claimedCardId && TRIAD_CARDS[claimedCardId]) {
-      this.triad.ownedCards[claimedCardId] = (this.triad.ownedCards[claimedCardId] || 0) + 1;
-      cardEarned = claimedCardId;
+      const res = this.grantTriadCard(claimedCardId);
+      if (res.added) cardEarned = claimedCardId;
+      else if (res.convertedGold > 0) goldEarned += res.convertedGold;
     }
 
     this.addReputation(repEarned);
@@ -879,11 +910,11 @@ export class CampaignState {
     this.gold += t.prizeGold;
     this.world.shards += t.prizeShards;
     if (t.prizeCard && TRIAD_CARDS[t.prizeCard]) {
-      this.triad.ownedCards[t.prizeCard] = (this.triad.ownedCards[t.prizeCard] || 0) + 1;
+      this.grantTriadCard(t.prizeCard);
     }
-    const packPulls = t.prizePack ? rollBoosterPack(t.prizePack) : [];
+    const packPulls = t.prizePack ? rollBoosterPack(t.prizePack, this.triad.ownedCards) : [];
     for (const cid of packPulls) {
-      this.triad.ownedCards[cid] = (this.triad.ownedCards[cid] || 0) + 1;
+      this.grantTriadCard(cid, { convertDuplicateToGold: false });
     }
     this.addReputation(t.prizeRep);
     this.evaluateProgressionEvents();

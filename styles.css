@@ -4448,3 +4448,15 @@ button:disabled {
   width: 100%;
   max-width: none;
 }
+
+/* Unique 1-of-a-kind Special Character Triad card lock in match spoils */
+.claim-card-slot {
+  display: inline-flex;
+}
+
+.claim-card-slot.unique-blocked {
+  opacity: 0.45;
+  filter: grayscale(0.45);
+  pointer-events: none;
+  cursor: not-allowed;
+}
