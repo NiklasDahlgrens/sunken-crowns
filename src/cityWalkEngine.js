@@ -235,21 +235,66 @@ function getShape(name, color) {
 //   blink, flap, spin      twinkling, wing beats, tumbling
 //   rest                   seconds between two appearances
 const PARTICLES = {
-  smoke: { count: 9, shape: 'puff', colors: ['#f7f3ea'], seconds: [4.5, 7], size: [1.2, 5], alpha: 0.34, vx: [0.5, 1.5], vy: [-2.6, -1.7], calm: true },
-  ember: { count: 5, shape: 'dot', colors: ['#ffd27a', '#ff8a3d'], seconds: [1.1, 2.4], size: [0.42, 0.14], alpha: 0.95, vx: [-0.7, 0.7], vy: [-5.5, -2.8], sway: 1.2, add: true },
-  fall: { count: 34, shape: 'streak', colors: ['#ffffff', '#dff8ff'], seconds: [0.8, 1.2], size: [1, 1.5], alpha: 0.42, wide: 1.5, high: 3.4, add: true },
-  spray: { count: 14, shape: 'puff', colors: ['#ffffff'], seconds: [2.2, 4], size: [2.4, 7.5], alpha: 0.24, vx: [-1.2, 1.2], vy: [-3, -0.8] },
-  glint: { count: 26, shape: 'dot', colors: ['#ffffff', '#fff3cf'], seconds: [0.7, 1.9], size: [0.9, 1.3], alpha: 0.62, vx: [0.2, 1.2], wide: 1.9, high: 0.24, add: true, calm: true },
-  cloud: { count: 3, shape: 'cloud', colors: ['#ffffff'], seconds: [24, 40], size: [17, 22], alpha: 0.3, vx: [0.35, 0.95], high: 0.55 },
-  mist: { count: 6, shape: 'cloud', colors: ['#f3fbff'], seconds: [10, 17], size: [15, 23], alpha: 0.24, vx: [0.8, 2], high: 0.34, front: true },
-  petal: { count: 13, shape: 'petal', colors: ['#ffffff'], seconds: [9, 15], size: [0.8, 0.8], alpha: 0.92, vx: [1.4, 3.6], vy: [1.2, 3], sway: 1.8, spin: 1.4, front: true },
-  butterfly: { count: 2, shape: 'petal', colors: ['#ffffff'], seconds: [12, 20], size: [0.85, 0.85], alpha: 0.95, vx: [-1, 1], vy: [-0.6, 0.6], sway: 3.4, flap: 15, front: true },
-  firefly: { count: 9, shape: 'dot', colors: ['#fff3a6', '#ffe07a'], seconds: [5, 9], size: [0.75, 0.75], alpha: 0.95, vx: [-0.8, 0.8], vy: [-0.9, 0.5], sway: 1.8, blink: 2.6, add: true, front: true, calm: true },
-  star: { count: 30, shape: 'spark', colors: ['#ffffff', '#cfe6ff', '#fff0c4'], seconds: [2.4, 5.5], size: [0.9, 1.3], alpha: 0.9, add: true, calm: true },
-  comet: { count: 1, shape: 'dot', colors: ['#ffffff'], seconds: [0.9, 1.3], size: [4.5, 6], alpha: 0.9, vx: [26, 34], vy: [9, 12], high: 0.07, spin: 0, add: true, rest: [9, 22] },
-  shard: { count: 11, shape: 'spark', colors: ['#aef7ff', '#ffffff'], seconds: [1.6, 3.4], size: [0.7, 1.4], alpha: 0.95, vy: [-2.4, -0.6], add: true, calm: true },
-  mote: { count: 20, shape: 'dot', colors: ['#ffffff'], seconds: [8, 15], size: [0.55, 0.8], alpha: 0.75, vx: [-1.6, 1.6], vy: [-0.7, 0.7], sway: 0.6, blink: 3, front: true, calm: true },
-  cinder: { count: 20, shape: 'dot', colors: ['#ffffff'], seconds: [7, 13], size: [0.5, 0.75], alpha: 0.8, vx: [-1, 1], vy: [-5.5, -2.2], sway: 0.8, blink: 3, front: true, calm: true },
+  smoke: {
+    count: 9, shape: 'puff', colors: ['#f7f3ea'], seconds: [4.5, 7], size: [1.2, 5], alpha: 0.34,
+    vx: [0.5, 1.5], vy: [-2.6, -1.7], calm: true,
+  },
+  ember: {
+    count: 5, shape: 'dot', colors: ['#ffd27a', '#ff8a3d'], seconds: [1.1, 2.4], size: [0.42, 0.14], alpha: 0.95,
+    vx: [-0.7, 0.7], vy: [-5.5, -2.8], sway: 1.2, add: true,
+  },
+  fall: {
+    count: 34, shape: 'streak', colors: ['#ffffff', '#dff8ff'], seconds: [0.8, 1.2], size: [1, 1.5], alpha: 0.42,
+    wide: 1.5, high: 3.4, add: true,
+  },
+  spray: {
+    count: 14, shape: 'puff', colors: ['#ffffff'], seconds: [2.2, 4], size: [2.4, 7.5], alpha: 0.24,
+    vx: [-1.2, 1.2], vy: [-3, -0.8],
+  },
+  glint: {
+    count: 26, shape: 'dot', colors: ['#ffffff', '#fff3cf'], seconds: [0.7, 1.9], size: [0.9, 1.3], alpha: 0.62,
+    vx: [0.2, 1.2], wide: 1.9, high: 0.24, add: true, calm: true,
+  },
+  cloud: {
+    count: 3, shape: 'cloud', colors: ['#ffffff'], seconds: [24, 40], size: [17, 22], alpha: 0.3,
+    vx: [0.35, 0.95], high: 0.55,
+  },
+  mist: {
+    count: 6, shape: 'cloud', colors: ['#f3fbff'], seconds: [10, 17], size: [15, 23], alpha: 0.24,
+    vx: [0.8, 2], high: 0.34, front: true,
+  },
+  petal: {
+    count: 13, shape: 'petal', colors: ['#ffffff'], seconds: [9, 15], size: [0.8, 0.8], alpha: 0.92,
+    vx: [1.4, 3.6], vy: [1.2, 3], sway: 1.8, spin: 1.4, front: true,
+  },
+  butterfly: {
+    count: 2, shape: 'petal', colors: ['#ffffff'], seconds: [12, 20], size: [0.85, 0.85], alpha: 0.95,
+    vx: [-1, 1], vy: [-0.6, 0.6], sway: 3.4, flap: 15, front: true,
+  },
+  firefly: {
+    count: 9, shape: 'dot', colors: ['#fff3a6', '#ffe07a'], seconds: [5, 9], size: [0.75, 0.75], alpha: 0.95,
+    vx: [-0.8, 0.8], vy: [-0.9, 0.5], sway: 1.8, blink: 2.6, add: true, front: true, calm: true,
+  },
+  star: {
+    count: 30, shape: 'spark', colors: ['#ffffff', '#cfe6ff', '#fff0c4'], seconds: [2.4, 5.5], size: [0.9, 1.3], alpha: 0.9,
+    add: true, calm: true,
+  },
+  comet: {
+    count: 1, shape: 'dot', colors: ['#ffffff'], seconds: [0.9, 1.3], size: [4.5, 6], alpha: 0.9,
+    vx: [26, 34], vy: [9, 12], high: 0.07, spin: 0, add: true, rest: [9, 22],
+  },
+  shard: {
+    count: 11, shape: 'spark', colors: ['#aef7ff', '#ffffff'], seconds: [1.6, 3.4], size: [0.7, 1.4], alpha: 0.95,
+    vy: [-2.4, -0.6], add: true, calm: true,
+  },
+  mote: {
+    count: 20, shape: 'dot', colors: ['#ffffff'], seconds: [8, 15], size: [0.55, 0.8], alpha: 0.75,
+    vx: [-1.6, 1.6], vy: [-0.7, 0.7], sway: 0.6, blink: 3, front: true, calm: true,
+  },
+  cinder: {
+    count: 20, shape: 'dot', colors: ['#ffffff'], seconds: [7, 13], size: [0.5, 0.75], alpha: 0.8,
+    vx: [-1, 1], vy: [-5.5, -2.2], sway: 0.8, blink: 3, front: true, calm: true,
+  },
 };
 const EVERYWHERE = [0, 0, 100, 96];
 
@@ -846,8 +891,9 @@ function getBoardTag(cityId, camp) {
 function getBeaconLook(spot, locked, city, camp) {
   if (spot.kind === 'shop') {
     const shop = WORLD_SHOPS[spot.shopId];
-    const tag = shop.kind === 'secret' ? TAGS.secretShop : { text: shop.kindLabel.toUpperCase(), bg: '#2563eb', fg: '#ffffff' };
-    return { icon: '⚒', color: '#6bc4ff', ...SHOP_LOOKS[shop.kind], tag: locked ? TAGS.locked : tag };
+    const openTag = { text: shop.kindLabel.toUpperCase(), bg: '#2563eb', fg: '#ffffff' };
+    const tag = locked ? TAGS.locked : shop.kind === 'secret' ? TAGS.secretShop : openTag;
+    return { icon: '⚒', color: '#6bc4ff', ...SHOP_LOOKS[shop.kind], tag };
   }
   if (spot.kind === 'battle') {
     const cleared = camp.completedChapters.includes(spot.chapterId);
@@ -1059,7 +1105,8 @@ export class CityWalkEngine {
     const { unlockedHeroes } = this.game.campaign;
     const standing = new Set(this.targets.filter((t) => t.kind === 'npc').map((t) => t.spriteKey));
     const canCome = (id) => id !== 'tala' && unlockedHeroes.includes(id) && !standing.has(HERO_DEFS[id].spriteKey);
-    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : this.memory.places[this.city.id]?.companions || [];
+    const lastVisit = this.memory.places[this.city.id]?.companions || [];
+    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : lastVisit;
     const others = unlockedHeroes.filter((id) => !before.includes(id)).sort(() => Math.random() - 0.5);
     const heroes = [...before, ...others].filter(canCome).slice(0, COMPANION_GAPS.length);
     this.companions = heroes.map((id, i) => {
@@ -1655,7 +1702,12 @@ export class CityWalkEngine {
       const { plate } = owner;
       const left = clamp(owner.x * this.unitX - plate.w / 2, 2, this.unitX * 100 - plate.w - 2);
       const bottom = owner.body.top - 3;
-      const place = ([dx, dy]) => ({ left: left + dx, right: left + dx + plate.w, top: bottom + dy - plate.h, bottom: bottom + dy });
+      const place = ([dx, dy]) => ({
+        left: left + dx,
+        right: left + dx + plate.w,
+        top: bottom + dy - plate.h,
+        bottom: bottom + dy,
+      });
       const isFree = (box) =>
         !placed.some((other) => boxesTouch(box, other)) &&
         !owners.some((other) => other !== owner && boxesTouch(box, other.body));

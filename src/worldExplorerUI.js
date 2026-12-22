@@ -216,7 +216,7 @@ export class WorldExplorerUI {
 
     this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'deck'
     this.selectedMapCityId = 'banaue_aerie';
-    this.modal = null; // { kind: 'npc' | 'shop' | 'secret' | 'pack' | 'board' | 'contract' | 'tournament' | 'quests' | 'saves', data, parent }
+    this.modal = null; // { kind, data, parent }; buildModalHTML() lists the kinds
     this.walkEngine = null;
 
     this.frame = null; // the explorer's own element inside the camp body
@@ -343,20 +343,22 @@ export class WorldExplorerUI {
   buildHudHTML(camp) {
     const { activeQuests, achievements } = camp.world;
     const mainQuest = activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
+    const goal = mainQuest
+      ? `<b>${esc(mainQuest.title)}:</b> ${esc(mainQuest.objectiveText)}`
+      : `Explore all ${WORLD_CITIES.length} islands, conquer Bounties &amp; the Mythic Trial,
+         collect all ${TRIAD_CARD_ORDER.length} cards &amp; challenge The Sky-Queen!`;
     const run = camp.getTournamentRun();
     return `
       <div class="wh-objective">
         <span class="wh-kicker">${mainQuest ? 'MAIN QUEST' : 'FREE ROAM'}</span>
-        <span class="wh-goal">${
-          mainQuest
-            ? `<b>${esc(mainQuest.title)}:</b> ${esc(mainQuest.objectiveText)}`
-            : `Explore all ${WORLD_CITIES.length} islands, conquer Bounties & the Mythic Trial, collect all ${TRIAD_CARD_ORDER.length} cards & challenge The Sky-Queen!`
-        }</span>
+        <span class="wh-goal">${goal}</span>
       </div>
       <div class="wh-actions">
         ${
           run
-            ? `<button class="hud-pill-btn cup-pill" id="btn-open-cup">🏆 ${esc(run.tournament.name)} · Round ${run.round + 1}</button>`
+            ? `<button class="hud-pill-btn cup-pill" id="btn-open-cup">
+                 🏆 ${esc(run.tournament.name)} · Round ${run.round + 1}
+               </button>`
             : ''
         }
         <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${activeQuests.length})</button>
@@ -370,10 +372,11 @@ export class WorldExplorerUI {
   // INTERACTIVE WALKABLE HD-2D CITY SCENE VIEW
   // =========================================================================
   buildCityStageHTML(city) {
+    const help = 'Walk with the arrow keys or W A S D, press E to talk or enter, M for the world map.';
     return `
       <div class="city-scene-stage walkable-stage" style="background:${city.skyGradient};">
         <canvas id="city-walk-canvas" class="city-walk-canvas" tabindex="0" role="img"
-          aria-label="${esc(city.name)}. Walk with the arrow keys or W A S D, press E to talk or enter, M for the world map."></canvas>
+          aria-label="${esc(city.name)}. ${help}"></canvas>
         <div class="city-header-overlay" data-part="city"></div>
         <div class="city-controls-bar">
           <span><b>WASD / Arrows</b> Run</span>
@@ -513,7 +516,11 @@ export class WorldExplorerUI {
       ['🃏 Triad Duels', duels.done, duels.total, 'won'],
       ['🏆 Cups', cupsWon, cups.length, 'won'],
       ['✦ Hidden Secrets', secrets.done, secrets.total, 'found'],
-    ];
+    ].filter(([, , total]) => total > 0);
+    const buildRow = ([label, done, total, word]) => {
+      const [state, mark] = done === total ? ['complete', '✓ '] : ['', ''];
+      return `<div class="${state}"><span>${label}</span><b>${mark}${done} / ${total} ${word}</b></div>`;
+    };
     return `
       <div class="panel-heading">Selected Island</div>
       <h2 class="md-title">${esc(city.name)}</h2>
@@ -522,13 +529,7 @@ export class WorldExplorerUI {
       ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
       <div class="md-stats">
         <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
-        ${rows
-          .filter(([, , total]) => total > 0)
-          .map(
-            ([label, done, total, word]) =>
-              `<div class="${done === total ? 'complete' : ''}"><span>${label}</span><b>${done === total ? '✓ ' : ''}${done} / ${total} ${word}</b></div>`
-          )
-          .join('')}
+        ${rows.map(buildRow).join('')}
       </div>
       <div class="md-actions">
         ${
@@ -653,7 +654,8 @@ export class WorldExplorerUI {
     };
     return `
       <div class="world-modal-backdrop" id="world-modal-backdrop">
-        <div class="world-modal-box kind-${kind}" role="dialog" aria-modal="true" aria-labelledby="world-modal-title" tabindex="-1">
+        <div class="world-modal-box kind-${kind}" role="dialog" aria-modal="true"
+          aria-labelledby="world-modal-title" tabindex="-1">
           <button class="modal-close-x" id="btn-close-world-modal" title="Close (Esc)" aria-label="Close">✕</button>
           ${builders[kind]()}
         </div>
@@ -783,12 +785,28 @@ export class WorldExplorerUI {
       <div class="npc-dialog-actions">
         ${
           canRecruit
-            ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId].name)} to Company</button>`
+            ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">
+                 ⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId].name)} to Company
+               </button>`
             : ''
         }
-        ${isQuestNew ? `<button class="btn-secondary" data-accept-quest="${quest.id}">📜 Accept Quest: ${esc(quest.title)}</button>` : ''}
-        ${canDuel ? `<button class="btn-primary" data-duel-npc="${challenger.id}">🃏 Challenge to Aerie Triad</button>` : ''}
-        ${challenger && !canDuel ? `<button class="btn-ghost" disabled>🔒 ${esc(spot.challengerLockText || 'Locked')}</button>` : ''}
+        ${
+          isQuestNew
+            ? `<button class="btn-secondary" data-accept-quest="${quest.id}">
+                 📜 Accept Quest: ${esc(quest.title)}
+               </button>`
+            : ''
+        }
+        ${
+          canDuel
+            ? `<button class="btn-primary" data-duel-npc="${challenger.id}">🃏 Challenge to Aerie Triad</button>`
+            : ''
+        }
+        ${
+          challenger && !canDuel
+            ? `<button class="btn-ghost" disabled>🔒 ${esc(spot.challengerLockText || 'Locked')}</button>`
+            : ''
+        }
       </div>
     `;
   }
@@ -805,8 +823,8 @@ export class WorldExplorerUI {
         };
     const deck = challenger.deck
       .map((cardId) => {
-        const isOwned = camp.triad.ownedCards[cardId] > 0;
-        return `<span class="chall-card-chip ${isOwned ? 'owned' : 'new'}">${isOwned ? '' : '✦ '}${esc(TRIAD_CARDS[cardId].name)}</span>`;
+        const [state, mark] = camp.triad.ownedCards[cardId] > 0 ? ['owned', ''] : ['new', '✦ '];
+        return `<span class="chall-card-chip ${state}">${mark}${esc(TRIAD_CARDS[cardId].name)}</span>`;
       })
       .join('');
     return `
@@ -842,7 +860,9 @@ export class WorldExplorerUI {
     const tabs = `
       <div class="shop-modal-tabs">
         <button class="filter-pill ${isAnvil ? '' : 'active'}" data-shop-tab="buy">🛒 Merchant Goods</button>
-        <button class="filter-pill ${isAnvil ? 'active' : ''}" data-shop-tab="anvil">⚒ Upgrade Anvil (💎 ${plural(camp.world.shards, 'Shard')})</button>
+        <button class="filter-pill ${isAnvil ? 'active' : ''}" data-shop-tab="anvil">
+          ⚒ Upgrade Anvil (💎 ${plural(camp.world.shards, 'Shard')})
+        </button>
       </div>
     `;
     return `
@@ -884,7 +904,9 @@ export class WorldExplorerUI {
         ${
           camp.world.keyItems.includes(id)
             ? '<span class="badge badge-clear">✓ Owned</span>'
-            : `<button class="btn-primary btn-sm" data-buy-key="${shop.id}" ${camp.gold >= price ? '' : 'disabled'}>🪙 ${price} G · Buy</button>`
+            : `<button class="btn-primary btn-sm" data-buy-key="${shop.id}" ${camp.gold >= price ? '' : 'disabled'}>
+                 🪙 ${price} G · Buy
+               </button>`
         }
       </div>
     `;
@@ -896,7 +918,9 @@ export class WorldExplorerUI {
     return `
       <div class="shop-row-card rarity-${pack.rarity} ${isOpen ? '' : 'locked-row'}">
         <div class="sr-main">
-          <div class="sr-title">🎴 ${esc(pack.name)} <span class="rarity-tag rarity-${pack.rarity}">${plural(pack.count, 'Card')}</span></div>
+          <div class="sr-title">
+            🎴 ${esc(pack.name)} <span class="rarity-tag rarity-${pack.rarity}">${plural(pack.count, 'Card')}</span>
+          </div>
           <div class="sr-desc">${isOpen ? esc(pack.desc) : `🔒 Requires ${minRep} Reputation`}</div>
         </div>
         <button class="btn-primary btn-sm" data-buy-pack="${id}" ${isOpen && camp.gold >= pack.price ? '' : 'disabled'}>
@@ -910,13 +934,18 @@ export class WorldExplorerUI {
     const card = TRIAD_CARDS[id];
     const isOpen = camp.world.reputation >= minRep;
     const ranks = card.ranks.map((rank) => (rank >= 10 ? 'A' : rank)).join('/');
+    const desc = isOpen
+      ? `${esc(card.flavor)} · Owned: ${camp.triad.ownedCards[id] || 0}`
+      : `🔒 Requires ${minRep} Reputation`;
     return `
       <div class="shop-row-card ${isOpen ? '' : 'locked-row'}">
         <div class="sr-main">
           <div class="sr-title">🃏 ${esc(card.name)} <span class="muted">Lv.${card.level} · [${ranks}]</span></div>
-          <div class="sr-desc">${isOpen ? `${esc(card.flavor)} · Owned: ${camp.triad.ownedCards[id] || 0}` : `🔒 Requires ${minRep} Reputation`}</div>
+          <div class="sr-desc">${desc}</div>
         </div>
-        <button class="btn-buy" data-buy-card="${id}" ${isOpen && camp.gold >= card.price ? '' : 'disabled'}>🪙 ${card.price} G · Buy</button>
+        <button class="btn-buy" data-buy-card="${id}" ${isOpen && camp.gold >= card.price ? '' : 'disabled'}>
+          🪙 ${card.price} G · Buy
+        </button>
       </div>
     `;
   }
@@ -925,11 +954,17 @@ export class WorldExplorerUI {
   buildItemRow(camp, { id, minRep }) {
     const item = ITEMS[id];
     const isOpen = camp.world.reputation >= minRep;
-    const canBuy = isOpen && camp.gold >= item.price;
+    const buyState = isOpen && camp.gold >= item.price ? '' : 'disabled';
     const { icon, label } = getItemTypeMeta(item);
     const typeClass = { armor: `type-armor-${item.itemType}`, weapon: 'type-weapon' }[item.slot] || 'type-acc';
     const { allEligible, upgradedFor } = camp.getItemUpgradeAdvice(id);
-    const users = allEligible.length === HERO_ORDER.length ? 'All Heroes' : allEligible.map((heroId) => HERO_DEFS[heroId].name).join(', ');
+    const users =
+      allEligible.length === HERO_ORDER.length
+        ? 'All Heroes'
+        : allEligible.map((heroId) => HERO_DEFS[heroId].name).join(', ');
+    const desc = isOpen
+      ? `${esc(item.desc)} · <b>Usable by:</b> ${esc(users)}`
+      : `🔒 Requires ${minRep} Reputation`;
     const [best] = isOpen ? upgradedFor : [];
     return `
       <div class="shop-row-card rarity-${item.rarity} ${isOpen ? '' : 'locked-row'}">
@@ -939,12 +974,18 @@ export class WorldExplorerUI {
             <span class="type-pill ${typeClass}">${icon} ${esc(label)}</span>
             ${best ? `<span class="upgrade-tag">▲ Upgrade for ${esc(best.name)}</span>` : ''}
           </div>
-          <div class="sr-desc">${isOpen ? `${esc(item.desc)} · <b>Usable by:</b> ${esc(users)}` : `🔒 Requires ${minRep} Reputation`}</div>
+          <div class="sr-desc">${desc}</div>
           ${isOpen ? `<div class="chip-row">${buildStatChips(item.stats)}</div>` : ''}
         </div>
         <div class="shop-buy-col">
-          <button class="btn-buy" data-buy-item="${id}" ${canBuy ? '' : 'disabled'}>🪙 ${item.price} G · Buy</button>
-          ${best ? `<button class="btn-mini" data-buy-equip="${id}" data-equip-hero="${best.heroId}" ${canBuy ? '' : 'disabled'}>Buy &amp; Equip</button>` : ''}
+          <button class="btn-buy" data-buy-item="${id}" ${buyState}>🪙 ${item.price} G · Buy</button>
+          ${
+            best
+              ? `<button class="btn-mini" data-buy-equip="${id}" data-equip-hero="${best.heroId}" ${buyState}>
+                   Buy &amp; Equip
+                 </button>`
+              : ''
+          }
         </div>
       </div>
     `;
@@ -962,18 +1003,24 @@ export class WorldExplorerUI {
       return `
         <div class="shop-row-card">
           <div class="sr-main">
-            <div class="sr-title">${esc(ITEMS[id].name)} ${level > 0 ? `<span class="badge badge-open">+${level}</span>` : ''}</div>
+            <div class="sr-title">
+              ${esc(ITEMS[id].name)} ${level > 0 ? `<span class="badge badge-open">+${level}</span>` : ''}
+            </div>
             <div class="chip-row">${buildStatChips(getUpgradedItemStats(id, level))}</div>
             ${
               isMax
                 ? `<div class="sr-desc anvil-max">★ Masterwork Maximum (+${MAX_UPGRADE_LEVEL})</div>`
-                : `<div class="sr-desc anvil-next">Next (+${level + 1}): ${listStats(getUpgradedItemStats(id, level + 1)).join(' · ')}</div>`
+                : `<div class="sr-desc anvil-next">
+                     Next (+${level + 1}): ${listStats(getUpgradedItemStats(id, level + 1)).join(' · ')}
+                   </div>`
             }
           </div>
           ${
             isMax
               ? '<span class="badge badge-clear">MAX</span>'
-              : `<button class="btn-primary btn-sm" data-upgrade-item="${id}" ${canPay ? '' : 'disabled'}>⚒ ${gold} G · 💎 ${shards}</button>`
+              : `<button class="btn-primary btn-sm" data-upgrade-item="${id}" ${canPay ? '' : 'disabled'}>
+                   ⚒ ${gold} G · 💎 ${shards}
+                 </button>`
           }
         </div>
       `;
@@ -1068,7 +1115,9 @@ export class WorldExplorerUI {
       <div class="board-head">
         <div class="modal-kicker">📜 ${esc(city.name)}</div>
         <h2 class="npc-dialog-name" id="world-modal-title">Bounty Board</h2>
-        <p class="muted">Pick a notice, choose who marches, and bring the reward home. Cleared contracts can be fought again.</p>
+        <p class="muted">
+          Pick a notice, choose who marches, and bring the reward home. Cleared contracts can be fought again.
+        </p>
       </div>
       ${buildEventNote(camp, 'contracts')}
       <div class="board-wood modal-scroll">
@@ -1111,7 +1160,9 @@ export class WorldExplorerUI {
           ${isCleared ? '<span class="stamp">Cleared</span>' : ''}
           ${
             isOpen
-              ? `<button class="btn-primary" data-start-bounty="${bounty.id}">⚔ ${isCleared ? 'Fight Again' : 'Hunt the Bounty'}</button>`
+              ? `<button class="btn-primary" data-start-bounty="${bounty.id}">
+                   ⚔ ${isCleared ? 'Fight Again' : 'Hunt the Bounty'}
+                 </button>`
               : `<span class="notice-lock">🔒 ${esc(lockText)}</span>`
           }
         </div>
@@ -1124,7 +1175,8 @@ export class WorldExplorerUI {
     const { clears, veteranClears } = camp.getContractRecord(contract.id);
     const stamp = veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
     return `
-      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp ? 'done' : ''}" data-open-contract="${contract.id}" ${isOpen ? '' : 'disabled'}>
+      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp ? 'done' : ''}"
+        data-open-contract="${contract.id}" ${isOpen ? '' : 'disabled'}>
         <span class="pin" aria-hidden="true"></span>
         <span class="bn-top">
           <span class="bn-stars" title="Difficulty ${contract.stars} of 5">${buildStars(contract.stars, 5)}</span>
@@ -1143,10 +1195,11 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** Proposes the party of the last contract, or the first heroes who joined. */
   openContract(contractId) {
-    const camp = this.game.campaign;
-    const { contractParty } = camp.world;
-    const heroes = (contractParty.length > 0 ? contractParty : camp.unlockedHeroes).filter((id) => camp.unlockedHeroes.includes(id));
+    const { unlockedHeroes, world } = this.game.campaign;
+    const lastParty = world.contractParty.filter((id) => unlockedHeroes.includes(id));
+    const heroes = lastParty.length > 0 ? lastParty : unlockedHeroes;
     this.openModal('contract', {
       contractId,
       party: heroes.slice(0, getContract(contractId).deploySpots.length),
@@ -1165,6 +1218,7 @@ export class WorldExplorerUI {
       veteranClears > 0 && `Veteran ${plural(veteranClears, 'time')}`,
       bestTurns && `Best: ${plural(bestTurns, 'turn')}`,
     ].filter(Boolean);
+    const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
     return `
       <div class="board-head">
         <div class="modal-kicker">${esc(contract.code)} · ${esc(contract.subtitle)}</div>
@@ -1184,13 +1238,16 @@ export class WorldExplorerUI {
         </section>
         <section>
           <div class="shop-section-title">Who marches · ${party.length} of ${seats}</div>
-          <div class="party-picker">${camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id))).join('')}</div>
+          <div class="party-picker">${heroes.join('')}</div>
           ${this.buildReadinessHTML(camp, party, level)}
           ${
             clears > 0
               ? `<button class="veteran-switch" role="switch" aria-checked="${veteran}" data-toggle-veteran>
                   <i aria-hidden="true"></i>
-                  <span><b>Veteran contract</b>Foes gain ${VETERAN_LEVELS} levels, the pay is ${VETERAN_REWARD_MULT} times as high.</span>
+                  <span>
+                    <b>Veteran contract</b>
+                    Foes gain ${VETERAN_LEVELS} levels, the pay is ${VETERAN_REWARD_MULT} times as high.
+                  </span>
                 </button>`
               : '<p class="muted">🔒 Clear this contract once to open its veteran version.</p>'
           }
@@ -1199,7 +1256,9 @@ export class WorldExplorerUI {
       <div class="contract-actions">
         <button class="btn-ghost" data-close-modal>‹ Back to the Board</button>
         <div class="chip-row" aria-label="Reward">${buildRewardChips(getContractPay(camp, contract, veteran))}</div>
-        <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>⚔ March with ${plural(party.length, 'Hero', 'Heroes')}</button>
+        <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>
+          ⚔ March with ${plural(party.length, 'Hero', 'Heroes')}
+        </button>
       </div>
     `;
   }
@@ -1224,9 +1283,10 @@ export class WorldExplorerUI {
     const { name, spriteKey } = HERO_DEFS[heroId];
     const gear = GEAR_SLOTS.map((slot) => {
       const item = ITEMS[equip[slot]];
-      const upgrade = item ? camp.getItemUpgradeLevel(equip[slot]) : 0;
-      const label = item ? `${item.name}${upgrade > 0 ? ` +${upgrade}` : ''}` : `No ${slot}`;
-      return `<i class="gear-gem ${item ? `rarity-${item.rarity}` : 'empty'}" title="${esc(label)}">${upgrade > 0 ? `+${upgrade}` : ''}</i>`;
+      if (!item) return `<i class="gear-gem empty" title="No ${slot}"></i>`;
+      const level = camp.getItemUpgradeLevel(equip[slot]);
+      const mark = level > 0 ? `+${level}` : '';
+      return `<i class="gear-gem rarity-${item.rarity}" title="${esc(`${item.name} ${mark}`.trim())}">${mark}</i>`;
     }).join('');
     return `
       <button class="hero-pick ${place >= 0 ? 'picked' : ''}" data-toggle-hero="${heroId}" aria-pressed="${place >= 0}">
@@ -1324,7 +1384,11 @@ export class WorldExplorerUI {
         kind: 'pack',
         data: {
           title: `${tournament.name} Champion!`,
-          subtitle: `Earned ${prizeGold} G · ${prizeRep} Rep · ${plural(prizeShards, 'Sky-Shard')} + Trophy Card & Collector Pack!`,
+          subtitle: [
+            `Earned ${prizeGold} G`,
+            `${prizeRep} Rep`,
+            `${plural(prizeShards, 'Sky-Shard')} + Trophy Card & Collector Pack!`,
+          ].join(' · '),
           results: [prizeCard, ...prize.packPulls].map((cardId) => ({ cardId, isNew: unseen.delete(cardId) })),
         },
       };
@@ -1364,7 +1428,9 @@ export class WorldExplorerUI {
         <p class="muted">${esc(t.desc)}</p>
         ${news ? `<p class="cup-news">${esc(news)}</p>` : ''}
         <div class="tourney-bracket modal-scroll">${rounds.join('')}</div>
-        <div class="tr-claimed-summary">${buildRewardChips(prize)}${t.prizePack ? '<span class="loot-pill rarity-rare">🎴 Booster Pack</span>' : ''}</div>
+        <div class="tr-claimed-summary">
+          ${buildRewardChips(prize)}<span class="loot-pill rarity-rare">🎴 Booster Pack</span>
+        </div>
         <div class="res-actions">${this.buildCupAction(camp, t, run)}</div>
         ${isWon ? '<p class="muted">✓ You hold this trophy. The cup can be won again.</p>' : ''}
       </div>
@@ -1380,14 +1446,21 @@ export class WorldExplorerUI {
       return `<button class="btn-primary" data-show-island="${t.cityId}">🗺 Your table is waiting in ${esc(name)}</button>`;
     }
     if (run) {
-      const { challenger } = getTournamentRound(t, run.round);
-      return `<button class="btn-primary" data-play-tourney-round="${t.id}">⚔ Play Round ${run.round + 1} vs. ${esc(getChallenger(challenger).name)}</button>`;
+      const { name } = getChallenger(getTournamentRound(t, run.round).challenger);
+      return `
+        <button class="btn-primary" data-play-tourney-round="${t.id}">
+          ⚔ Play Round ${run.round + 1} vs. ${esc(name)}
+        </button>
+      `;
     }
     if (camp.world.reputation < t.minRep) {
       return `<button class="btn-ghost" disabled>🔒 Requires ${t.minRep} Reputation (Current: ${camp.world.reputation})</button>`;
     }
-    const canPay = camp.gold >= t.entryFee;
-    return `<button class="btn-primary" data-enter-tourney="${t.id}" ${canPay ? '' : 'disabled'}>🏆 Enter Tournament (🪙 ${t.entryFee} G)</button>`;
+    return `
+      <button class="btn-primary" data-enter-tourney="${t.id}" ${camp.gold >= t.entryFee ? '' : 'disabled'}>
+        🏆 Enter Tournament (🪙 ${t.entryFee} G)
+      </button>
+    `;
   }
 
   // =========================================================================
@@ -1400,17 +1473,22 @@ export class WorldExplorerUI {
       <div class="modal-kicker">JOURNAL &amp; MILESTONES</div>
       <h2 class="npc-dialog-name" id="world-modal-title">Sky-Archipelago Log</h2>
       <div class="shop-modal-tabs">
-        <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">📜 Quests (${activeQuests.length} active)</button>
-        <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})</button>
+        <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">
+          📜 Quests (${activeQuests.length} active)
+        </button>
+        <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">
+          🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})
+        </button>
       </div>
       ${tab === 'quests' ? this.buildQuestListHTML(camp) : this.buildFeatListHTML(camp, filter)}
     `;
   }
 
   buildQuestListHTML(camp) {
-    const active = camp.world.activeQuests.map((id) => QUESTS[id]).filter(Boolean);
-    const done = camp.world.completedQuests.map((id) => QUESTS[id]).filter(Boolean);
-    const rows = active
+    const { activeQuests, completedQuests } = camp.world;
+    const active = activeQuests
+      .map((id) => QUESTS[id])
+      .filter(Boolean)
       .sort((a, b) => (a.kind === 'main' ? 0 : 1) - (b.kind === 'main' ? 0 : 1))
       .map(
         (q) => `
@@ -1425,15 +1503,20 @@ export class WorldExplorerUI {
           </div>
         `
       );
+    const done = completedQuests
+      .map((id) => QUESTS[id])
+      .filter(Boolean)
+      .map(
+        (q) => `
+          <div class="quest-row done">
+            <span>✓ ${esc(q.title)}</span><span class="muted">${esc(q.kind.toUpperCase())}</span>
+          </div>
+        `
+      );
     return `
       <div class="modal-scroll">
-        ${rows.join('') || '<div class="empty-note">Explore cities and talk to people to discover new quests!</div>'}
-        ${
-          done.length > 0
-            ? `<div class="shop-section-title">Completed (${done.length})</div>
-               ${done.map((q) => `<div class="quest-row done"><span>✓ ${esc(q.title)}</span><span class="muted">${esc(q.kind.toUpperCase())}</span></div>`).join('')}`
-            : ''
-        }
+        ${active.join('') || '<div class="empty-note">Explore cities and talk to people to discover new quests!</div>'}
+        ${done.length > 0 ? `<div class="shop-section-title">Completed (${done.length})</div>${done.join('')}` : ''}
       </div>
     `;
   }
@@ -1447,8 +1530,11 @@ export class WorldExplorerUI {
       done: ACHIEVEMENTS.filter(isDone),
     };
     const pills = Object.entries({ all: 'All', open: 'Still to earn', done: 'Earned' }).map(
-      ([key, label]) =>
-        `<button class="filter-pill ${key === filter ? 'active' : ''}" data-feat-filter="${key}">${label} (${shown[key].length})</button>`
+      ([key, label]) => `
+        <button class="filter-pill ${key === filter ? 'active' : ''}" data-feat-filter="${key}">
+          ${label} (${shown[key].length})
+        </button>
+      `
     );
     const rows = shown[filter].map(
       (feat) => `
@@ -1462,16 +1548,20 @@ export class WorldExplorerUI {
         </div>
       `
     );
-    const ranks = REPUTATION_RANKS.map(
-      ({ title, minRep }) => `<span class="chall-card-chip ${reputation >= minRep ? 'new' : ''}">${reputation >= minRep ? '★ ' : ''}${esc(title)} (${minRep})</span>`
-    );
+    const ranks = REPUTATION_RANKS.map(({ title, minRep }) => {
+      const [state, mark] = reputation >= minRep ? ['new', '★ '] : ['', ''];
+      return `<span class="chall-card-chip ${state}">${mark}${esc(title)} (${minRep})</span>`;
+    });
+    const earned = Math.round((achievements.length / ACHIEVEMENTS.length) * 100);
     return `
       <div class="chip-row">${ranks.join('')}</div>
       <div class="log-progress">
-        <div class="exp-track"><div class="exp-fill" style="width:${Math.round((achievements.length / ACHIEVEMENTS.length) * 100)}%"></div></div>
+        <div class="exp-track"><div class="exp-fill" style="width:${earned}%"></div></div>
         ${pills.join('')}
       </div>
-      <div class="modal-scroll"><div class="shop-rows">${rows.join('') || '<div class="empty-note">Nothing here yet.</div>'}</div></div>
+      <div class="modal-scroll">
+        <div class="shop-rows">${rows.join('') || '<div class="empty-note">Nothing here yet.</div>'}</div>
+      </div>
     `;
   }
 
@@ -1483,7 +1573,10 @@ export class WorldExplorerUI {
     return `
       <div class="modal-kicker">CAMPAIGN SAVES</div>
       <h2 class="npc-dialog-name" id="world-modal-title">Save &amp; Load Journal</h2>
-      <p class="muted">Your adventure saves itself into the active slot after every battle, match, quest and purchase. Copy it into another slot to keep a backup.</p>
+      <p class="muted">
+        Your adventure saves itself into the active slot after every battle, match, quest and purchase.
+        Copy it into another slot to keep a backup.
+      </p>
       <div class="shop-rows">${slots.map((slot) => this.buildSlotHTML(slot)).join('')}</div>
     `;
   }
@@ -1513,7 +1606,8 @@ export class WorldExplorerUI {
           ${isReadable ? `<button class="btn-secondary btn-sm" data-load-slot="${s.slot}">📂 Load</button>` : ''}
           ${
             s.exists && !isActive
-              ? `<button class="btn-ghost btn-sm" data-del-slot="${s.slot}" title="Delete slot ${s.slot}" aria-label="Delete slot ${s.slot}">🗑</button>`
+              ? `<button class="btn-ghost btn-sm" data-del-slot="${s.slot}"
+                   title="Delete slot ${s.slot}" aria-label="Delete slot ${s.slot}">🗑</button>`
               : ''
           }
         </div>
