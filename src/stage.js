@@ -43,7 +43,6 @@ export class Stage {
     this.createComposer();
     this.resize();
     window.addEventListener('resize', () => this.resize());
-    this.watchPixelRatio();
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this.refreshShadows());
   }
 
@@ -79,9 +78,10 @@ export class Stage {
   }
 
   resize() {
-    const { innerWidth: width, innerHeight: height } = window;
+    const { innerWidth: width, innerHeight: height, devicePixelRatio } = window;
     if (width === 0 || height === 0) return; // minimised
-    this.pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    this.devicePixelRatio = devicePixelRatio;
+    this.pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
     this.rig.resize(width, height);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(width, height);
@@ -96,16 +96,6 @@ export class Stage {
     this.inkPass.lineScale = this.pixelRatio * scale;
     this.composer.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.needsRender = true;
-  }
-
-  /** Browser zoom and another screen change the pixel ratio, not always with a resize event. */
-  watchPixelRatio() {
-    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    const onChange = () => {
-      this.resize();
-      this.watchPixelRatio();
-    };
-    query.addEventListener('change', onChange, { once: true });
   }
 
   /** Sets the mood. Call it after every map change too: only then are the shadows drawn again. */
@@ -169,6 +159,8 @@ export class Stage {
   }
 
   render() {
+    // Another screen can change the pixel ratio without a resize event.
+    if (window.devicePixelRatio !== this.devicePixelRatio) this.resize();
     this.composer.render();
     this.needsRender = false;
     // How long this frame keeps the computer busy shows when the browser asks for the next one.
