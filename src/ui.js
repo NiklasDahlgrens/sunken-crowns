@@ -676,16 +676,24 @@ export class GameUI {
     });
   }
 
-  /** Restart and World throw a running battle away, so they ask first. */
+  /**
+   * Restart and World throw a running battle away, so they ask first. Once the battle is decided, perhaps while
+   * the question was open, they lead to the result window, which has its own ways out.
+   */
   async confirmAbandon(title, confirmLabel) {
-    const { battleEnded, playerTurns } = this.game;
-    if (battleEnded || playerTurns === 0) return true;
-    return this.confirm({
-      title,
-      text: 'Your heroes keep the experience they have earned, but the battle will start from the beginning.',
-      confirmLabel,
-      cancelLabel: 'Fight On',
-    });
+    const { game } = this;
+    const isSure =
+      game.battleEnded ||
+      game.playerTurns === 0 ||
+      (await this.confirm({
+        title,
+        text: 'Your heroes keep the experience they have earned, but the battle will start from the beginning.',
+        confirmLabel,
+        cancelLabel: 'Fight On',
+      }));
+    if (!isSure || !game.battleEnded) return isSure;
+    if (game.dialogueActive) this.skipDialogue(true);
+    return false;
   }
 
   toggleLab(open) {
@@ -814,6 +822,7 @@ export class GameUI {
     this.elTitle.classList.remove('show');
     this.elCamp.classList.remove('show');
     this.elHud.classList.add('show');
+    document.activeElement.blur(); // or Enter would press Restart again after the opening lines
 
     const { encounter, campaign } = this.game;
     this.previousBestTurns = encounter.kind === 'contract' ? campaign.getContractRecord(def.id).bestTurns : null;
