@@ -1,18 +1,23 @@
 import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
-import {
-  ITEMS,
-  SHOP_STOCK_BY_CHAPTER,
-  WEAPON_TYPES,
-  ARMOR_TYPES,
-  getItemTypeMeta,
-  getUpgradedItemStats,
-  scoreItemForHero,
-} from './data/items.js';
+import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
-import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
+import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
+import { TRIAD_CARD_ORDER } from './data/triad.js';
+import { ACHIEVEMENTS, WORLD_CITIES } from './data/worldData.js';
+import {
+  BURN_DAMAGE,
+  SHRINE_HEAL,
+  getMoveRange,
+  getSkillTargets,
+  parseTileKey,
+  resolveSkill,
+  tileKey,
+} from './battle/rules.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
-import { settings } from './settings.js';
+import { LIGHTING_PRESETS } from './lighting.js';
+import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
+import { music } from './music.js';
 import { sfx } from './sfx.js';
 
 const STAT_META = [
@@ -28,11 +33,82 @@ const STAT_META = [
   ['crit', 'CRIT'],
 ];
 
-const RARITY_LABEL = {
-  common: 'Common',
-  rare: 'Rare',
-  epic: 'Relic',
+const GEAR_SLOTS = {
+  weapon: { icon: '⚔', label: 'Weapon' },
+  armor: { icon: '🛡', label: 'Armor' },
+  accessory: { icon: '💍', label: 'Accessory' },
 };
+
+// Story lines type themselves by the clock, so a slow page does not slow them down…
+const MS_PER_LETTER = 9;
+// …but after a long hitch, such as building a battlefield, they still start from their first word.
+const MAX_TYPING_STEP = 100;
+
+const RARITIES = ['epic', 'rare', 'common'];
+
+const GEAR_SORTS = {
+  best: { label: 'Best first', compare: (a, b) => b.gain - a.gain },
+  newest: { label: 'Newest first', compare: (a, b) => b.index - a.index },
+  rarity: {
+    label: 'Rarest first',
+    compare: (a, b) => RARITIES.indexOf(a.item.rarity) - RARITIES.indexOf(b.item.rarity) || b.gain - a.gain,
+  },
+  name: { label: 'By name', compare: (a, b) => a.item.name.localeCompare(b.item.name) },
+};
+
+const STATUS_META = {
+  aegis: { icon: '🛡', label: 'Aegis', text: 'Takes 25% less damage' },
+  marked: { icon: '🎯', label: 'Marked', text: 'The next hit deals 25% more damage' },
+  burn: { icon: '🔥', label: 'Burn', text: `Loses ${BURN_DAMAGE} HP when a turn begins` },
+  chill: { icon: '❄', label: 'Chill', text: 'Moves 2 tiles less' },
+};
+
+const LIGHT_LABELS = {
+  day: 'Sunlit Day',
+  golden: 'Golden Dusk',
+  dawn: 'Crisp Dawn',
+  storybook: 'Storybook',
+  dusk: 'Canyon Dusk',
+  mist: 'Morning Mist',
+  starlight: 'Starlight',
+  abyss: 'Drowned Abyss',
+};
+
+const DEFEAT_TIPS = [
+  `Sanctuary Shrines restore ${SHRINE_HEAL} HP a turn. Fight from one, and never let a foe stand on it.`,
+  'Strikes from behind deal 30% more damage, strikes from the side 15%. High ground adds another 20%.',
+  'Press T to see every tile your foes can strike, and stay just outside it until they come to you.',
+  'A hero who waits without acting comes back sooner. Let the foe walk into your first strike.',
+];
+
+const FORECAST_DISTANCE = 88; // px between the pointer and the forecast
+
+const CONTENT_COUNTS = {
+  islands: WORLD_CITIES.length,
+  battles: CHAPTERS.length + CONTRACTS.length,
+  cards: TRIAD_CARD_ORDER.length,
+};
+
+const MAX_TOASTS = 4;
+
+const KEY_HELP = [
+  ['In battle', [
+    ['WASD', 'Slide the view, like the arrow keys'],
+    ['Q / E', 'Turn the view; the mouse wheel zooms'],
+    ['C', 'Center on the hero whose turn it is'],
+    ['T', 'Show every tile your foes can strike'],
+    ['F', 'Change the battle speed'],
+    ['1 – 4', 'Move, strike and use skills'],
+    ['Space', 'Wait, or go on with a conversation'],
+    ['Z', 'Take back a move, like a right-click'],
+  ]],
+  ['In the cities', [
+    ['WASD', 'Walk, like the arrow keys or a click'],
+    ['Shift', 'Run'],
+    ['E', 'Talk, enter and inspect'],
+    ['M', 'Open the sky map'],
+  ]],
+];
 
 function esc(str) {
   return String(str ?? '')
@@ -65,15 +141,103 @@ function formatStatChips(stats = {}) {
     .join('');
 }
 
+/** Replaces the content only when it changed, which keeps focus, hover and running transitions alive. */
+const renderedHtml = new WeakMap();
+function setHtml(el, html) {
+  if (renderedHtml.get(el) === html) return;
+  renderedHtml.set(el, html);
+  el.innerHTML = html;
+}
+
+/** The campaign lets EXP reach 100 only at the level cap. */
+const isMaxLevel = ({ exp }) => exp >= 100;
+const getExpShare = ({ exp }) => Math.min(100, exp);
+
+function formatRange({ minRange, maxRange }) {
+  return minRange === maxRange ? `Rng ${maxRange}` : `Rng ${minRange}–${maxRange}`;
+}
+
+function formatShape({ aoe, linePierce }) {
+  return aoe ? ' · Cross AoE' : linePierce ? ' · Line Pierce' : '';
+}
+
+const formatStat = (key, value) => `${value}${key === 'crit' ? '%' : ''}`;
+
+const formatUpgradeLevel = (level) => (level > 0 ? ` <span class="badge badge-open">+${level}</span>` : '');
+
+function formatTypePill(item) {
+  const { icon, label } = getItemTypeMeta(item);
+  const cls = { weapon: 'type-weapon', armor: `type-armor-${item.itemType}`, accessory: 'type-acc' }[item.slot];
+  return `<span class="type-pill ${cls}">${icon} ${esc(label)}</span>`;
+}
+
+/** A selector that finds the same control again after a redraw: by its id or its one data attribute. */
+function describeControl(el) {
+  if (el.id) return `#${el.id}`;
+  const data = [...el.attributes].find(({ name }) => name.startsWith('data-'));
+  return data && `button[${data.name}="${data.value}"], select[${data.name}]`;
+}
+
+function formatStatusChips(unit) {
+  return Object.entries(STATUS_META)
+    .filter(([status]) => unit.statuses[status] > 0)
+    .map(([status, { icon, label, text }]) => {
+      const turns = unit.statuses[status];
+      const lasting = `${text}, for ${turns} more turn${turns > 1 ? 's' : ''}`;
+      return `<span class="status-chip st-${status}" title="${lasting}">${icon} ${label} ${turns}</span>`;
+    })
+    .join('');
+}
+
+/** Lets every number in [data-count-to] run up from zero. */
+function countUp(el) {
+  if (prefersReducedMotion()) return;
+  const counters = [...el.querySelectorAll('[data-count-to]')];
+  let start = null;
+  const step = (now) => {
+    start ??= now;
+    const progress = Math.min(1, (now - start) / 800);
+    const eased = 1 - (1 - progress) ** 3;
+    counters.forEach((counter) => (counter.textContent = Math.round(counter.dataset.countTo * eased)));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
+function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }) {
+  const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
+  const survives = damage && !damage.killed;
+  const effects = [
+    status && nameStatus(status.status),
+    (buff || heal?.buff) && nameStatus('aegis'),
+    heal?.cleansed && 'Cleansed',
+    heal?.mp && `+${heal.mp} MP`,
+    survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
+    survives && skill.delayCt && 'Turn delayed',
+    phase && '♛ Next phase',
+  ].filter(Boolean);
+  return [
+    ...outcome.tags.filter((tag) => tag.endsWith('%')).map((tag) => `<span>${esc(tag)}</span>`),
+    ...effects.map((text) => `<span class="effect">${text}</span>`),
+  ];
+}
+
+/** One line about a save slot; `save` comes from campaign.getSaveSlotsSummary(). */
+function describeSave({ cityName, repTitle, cardsCount, gold, loadable = true }) {
+  if (!loadable) return `${cityName} · ${repTitle}`;
+  return `${cityName} · ${repTitle} · 🃏 ${cardsCount}/${TRIAD_CARD_ORDER.length} · ${gold} G`;
+}
+
 export class GameUI {
   constructor(game) {
     this.game = game;
 
-    // Camp UI state
-    this.campTab = 'chapters'; // 'chapters' | 'party' | 'shop'
+    // Party & Gear state
     this.selectedHeroId = 'tala';
-    this.selectedEquipSlot = 'all'; // 'all' | 'weapon' | 'armor' | 'accessory'
-    this.shopFilter = 'all'; // 'all' | 'weapon' | 'armor' | 'accessory'
+    this.gearSlot = 'all'; // or a key of GEAR_SLOTS
+    this.gearSort = 'best'; // key of GEAR_SORTS
+    this.partyView = ''; // hero, slot and sorting of the last drawing
 
     // Dialogue state
     this.dialogueLines = [];
@@ -81,11 +245,16 @@ export class GameUI {
     this.dialogueCallback = null;
     this.typingTimer = null;
     this.typingFullText = '';
-    this.typingCharIdx = 0;
 
-    // Recruit callback
     this.recruitCallback = null;
-    this.toastTimer = null;
+
+    // Battle HUD state
+    this.shownHp = new Map(); // see getShownHp()
+    this.cardUnit = null;
+    this.forecastAim = null; // attacker, skill and tile the forecast is about
+    this.forecastPointer = []; // the last arguments of updateForecast()
+    this.previousBestTurns = null;
+    this.levelsAtStart = {}; // hero id -> level when the battle began
 
     this.cacheEls();
     this.triad = new TriadController(this);
@@ -98,7 +267,7 @@ export class GameUI {
     this.elBtnNew = document.getElementById('btn-new-campaign');
     this.elBtnContinue = document.getElementById('btn-continue-campaign');
     this.elContinueMeta = document.getElementById('continue-meta');
-    this.elTitlePortrait = document.getElementById('title-hero-portrait');
+    this.elBtnChooseSave = document.getElementById('btn-choose-save');
 
     this.elCamp = document.getElementById('screen-camp');
     this.elCampGold = document.getElementById('camp-gold');
@@ -107,7 +276,11 @@ export class GameUI {
 
     this.elHud = document.getElementById('battle-hud');
     this.elChapterBadge = document.getElementById('hud-chapter-badge');
+    this.elContractMarks = document.getElementById('hud-contract-marks');
     this.elObjective = document.getElementById('hud-objective');
+    this.elTurnCount = document.getElementById('hud-turn-count');
+    this.elBossBars = document.getElementById('boss-bars');
+    this.elPhaseBanner = document.getElementById('phase-banner');
     this.elTurnStrip = document.getElementById('turn-strip');
     this.elTerrainBadge = document.getElementById('terrain-badge');
     this.elUnitCard = document.getElementById('unit-card');
@@ -119,11 +292,9 @@ export class GameUI {
     this.elLabDrawer = document.getElementById('lab-drawer');
     this.elBtnLab = document.getElementById('btn-lab-toggle');
     this.elBtnStyleQuick = document.getElementById('btn-style-quick');
-    this.elBtnMute = document.getElementById('btn-mute');
     this.elBtnDanger = document.getElementById('btn-danger');
     this.elBtnSpeed = document.getElementById('btn-speed');
-    this.elBtnMusic = document.getElementById('btn-music');
-    this.elBtnCampMusic = document.getElementById('btn-camp-music');
+    this.elHudSpeed = document.getElementById('hud-speed');
     this.elTiltOverlay = document.getElementById('tilt-shift');
 
     this.elDialogue = document.getElementById('story-dialogue');
@@ -149,130 +320,293 @@ export class GameUI {
     return this.game.spriteBank?.[spriteKey]?.portraitUrl || '';
   }
 
-  showToast(msg) {
-    if (!this.elToast) return;
-    this.elToast.textContent = msg;
-    this.elToast.classList.add('show');
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      this.elToast.classList.remove('show');
-    }, 2400);
+  // =========================================================================
+  // TOASTS, DIALOGS & MODAL PANELS
+  // =========================================================================
+  /** Shows a short message. Messages stack, and a longer one stays longer. */
+  showToast(message) {
+    for (const note of [...this.elToast.children]) {
+      if (note.textContent === message) note.remove();
+    }
+    const note = document.createElement('div');
+    note.className = 'toast-note';
+    note.textContent = message;
+    this.elToast.append(note);
+    if (this.elToast.children.length > MAX_TOASTS) this.elToast.firstElementChild.remove();
+    setTimeout(() => {
+      note.classList.add('leaving');
+      setTimeout(() => note.remove(), 200);
+    }, Math.min(7000, 1700 + message.length * 45));
   }
 
-  /** Asks a yes/no question in the game's own dialog. Resolves to true only when the player confirms. */
-  confirm({ title, text, confirmLabel = 'Yes', cancelLabel = 'Cancel' }) {
+  /**
+   * Opens a modal <dialog> and resolves with the value of the button that closed it, or '' after Escape or a press
+   * outside. The browser keeps focus inside and gives it back afterwards.
+   */
+  openDialog(className, html) {
     const dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog';
-    dialog.innerHTML = `
-      <form method="dialog">
-        <h2></h2>
-        <p></p>
-        <div class="res-actions">
-          <button class="btn-ghost" value="cancel"></button>
-          <button class="btn-primary" value="confirm"></button>
-        </div>
-      </form>
-    `;
-    dialog.querySelector('h2').textContent = title;
-    dialog.querySelector('p').textContent = text;
-    dialog.querySelector('[value="cancel"]').textContent = cancelLabel;
-    dialog.querySelector('[value="confirm"]').textContent = confirmLabel;
+    dialog.className = `game-dialog ${className}`;
+    dialog.innerHTML = `<form method="dialog">${html}</form>`;
+    dialog.setAttribute('aria-label', dialog.querySelector('h2').textContent);
+    dialog.addEventListener('pointerdown', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
     document.body.append(dialog);
+    sfx.open();
     dialog.showModal();
     return new Promise((resolve) => {
       dialog.addEventListener('close', () => {
-        dialog.remove();
-        resolve(dialog.returnValue === 'confirm');
+        setTimeout(() => dialog.remove(), 200); // after the closing transition
+        resolve(dialog.returnValue);
       });
     });
   }
 
-  /** Sound and music buttons sit on several screens; all of them follow the shared settings. */
+  /** Asks a yes/no question in the game's own dialog. Resolves to true only when the player confirms. */
+  async confirm({ title, text, confirmLabel = 'Yes', cancelLabel = 'Cancel' }) {
+    const answer = await this.openDialog(
+      'confirm-dialog',
+      `<h2>${esc(title)}</h2>
+      <p>${esc(text)}</p>
+      <div class="dialog-actions">
+        <button class="btn-ghost" value="cancel">${esc(cancelLabel)}</button>
+        <button class="btn-primary" value="confirm">${esc(confirmLabel)}</button>
+      </div>`
+    );
+    if (answer === 'confirm') sfx.select();
+    else sfx.close();
+    return answer === 'confirm';
+  }
+
+  /** Shows a modal panel of the page. The screens behind it become inert, so focus cannot leave it. */
+  openPanel(panel) {
+    panel.classList.add('show');
+    this.setScreensInert(true);
+    panel.querySelector('.btn-primary').focus();
+  }
+
+  closePanel(panel) {
+    panel.classList.remove('show');
+    this.setScreensInert(false);
+  }
+
+  setScreensInert(inert) {
+    for (const screen of [this.elTitle, this.elCamp, this.elHud]) screen.inert = inert;
+  }
+
+  // =========================================================================
+  // AUDIO BUTTONS & SETTINGS
+  // =========================================================================
+  /** Every [data-audio-toggle="music" | "mute"] button, on any screen, shows and switches the shared settings. */
   bindAudioButtons() {
-    const musicButtons = [this.elBtnMusic, this.elBtnCampMusic].filter(Boolean);
+    const buttons = [...document.querySelectorAll('[data-audio-toggle]')];
     const sync = () => {
-      const muted = settings.get('muted');
-      const musicOn = settings.get('music') && !muted;
-      for (const btn of musicButtons) {
-        btn.textContent = musicOn ? '🎵' : '🎵✕';
-        btn.classList.toggle('active', musicOn);
+      const sound = !settings.get('muted');
+      const isOn = { mute: sound, music: sound && settings.get('music') };
+      for (const btn of buttons) {
+        const kind = btn.dataset.audioToggle;
+        btn.setAttribute('aria-pressed', isOn[kind]);
+        btn.title = `${kind === 'music' ? 'Music' : 'Sound'} is ${isOn[kind] ? 'on' : 'off'}`;
       }
-      this.elBtnMute.textContent = muted ? '🔇' : '🔊';
-      this.elBtnMute.title = muted ? 'Unmute Audio' : 'Mute Audio';
     };
-    const toggle = (key) => () => {
-      settings.toggle(key);
-      sfx.select();
-    };
-    musicButtons.forEach((btn) => btn.addEventListener('click', toggle('music')));
-    this.elBtnMute.addEventListener('click', toggle('muted'));
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.audioToggle === 'mute') {
+          settings.toggle('muted');
+        } else if (settings.get('muted')) {
+          // Asking for music while everything is silent means: let me hear it.
+          settings.set('music', true);
+          settings.set('muted', false);
+        } else {
+          settings.toggle('music');
+        }
+        sfx.select();
+      });
+    }
     settings.onChange(sync);
     sync();
   }
 
-  bindStaticEvents() {
-    // Title Screen buttons
-    this.elBtnNew?.addEventListener('click', () => {
-      sfx.select();
-      this.game.startNewCampaign();
+  async openSettings() {
+    const switchRow = (key, label, checked) => `
+      <label class="set-row">
+        <span>${label}</span>
+        <input type="checkbox" role="switch" data-setting="${key}" ${checked ? 'checked' : ''} />
+      </label>`;
+    const volumeRow = (key, label) => {
+      const percent = Math.round(settings.get(key) * 100);
+      return `
+        <label class="set-row">
+          <span>${label}</span>
+          <input type="range" min="0" max="100" step="5" value="${percent}" data-setting="${key}" />
+          <output>${percent}%</output>
+        </label>`;
+    };
+    const speedPills = BATTLE_SPEEDS.map(
+      (speed) => `
+        <label class="set-pill">
+          <input type="radio" name="battle-speed" value="${speed}" data-setting="battleSpeed"
+            ${settings.get('battleSpeed') === speed ? 'checked' : ''} />
+          <span>${speed}×</span>
+        </label>`
+    ).join('');
+    const keyList = ([place, keys]) => `
+      <section>
+        <h3>${place}</h3>
+        <dl>${keys.map(([key, what]) => `<dt><kbd>${key}</kbd></dt><dd>${what}</dd>`).join('')}</dl>
+      </section>`;
+
+    const closed = this.openDialog(
+      'settings-dialog',
+      `<h2>Settings</h2>
+      <div class="set-columns">
+        <section>
+          <h3>Sound</h3>
+          ${switchRow('muted', 'Sound', !settings.get('muted'))}
+          ${switchRow('music', 'Music', settings.get('music'))}
+          ${volumeRow('musicVolume', 'Music volume')}
+          ${volumeRow('sfxVolume', 'Effects volume')}
+        </section>
+        <section>
+          <h3>Battle</h3>
+          <div class="set-row" role="radiogroup" aria-label="Battle speed">
+            <span>Battle speed</span>
+            <span class="set-pills">${speedPills}</span>
+          </div>
+          ${switchRow('screenShake', 'Screen shake', settings.get('screenShake'))}
+        </section>
+      </div>
+      <div class="set-columns set-keys">${KEY_HELP.map(keyList).join('')}</div>
+      <div class="dialog-actions">
+        <button class="btn-primary" value="done">Done</button>
+      </div>`
+    );
+    const dialog = document.querySelector('.settings-dialog[open]');
+    dialog.addEventListener('input', ({ target }) => {
+      const key = target.dataset.setting;
+      if (target.type === 'range') {
+        settings.set(key, Number(target.value) / 100);
+        target.nextElementSibling.textContent = `${target.value}%`;
+      } else if (target.type === 'radio') {
+        settings.set(key, Number(target.value));
+      } else {
+        // The switch reads "Sound", the setting is `muted`.
+        settings.set(key, key === 'muted' ? !target.checked : target.checked);
+      }
     });
-    this.elBtnContinue?.addEventListener('click', () => {
-      if (!this.game.campaign.hasSave()) return;
+    dialog.addEventListener('change', () => sfx.select()); // also lets the player hear the chosen volume
+    await closed;
+    sfx.close();
+  }
+
+  bindStaticEvents() {
+    this.bindAudioButtons();
+    document.querySelectorAll('[data-open-settings]').forEach((btn) => {
+      btn.addEventListener('click', () => this.openSettings());
+    });
+
+    document.querySelectorAll('[data-count]').forEach((el) => {
+      el.textContent = CONTENT_COUNTS[el.dataset.count];
+    });
+    this.elBtnNew.addEventListener('click', async () => {
+      sfx.select();
+      const slot = await this.findSlotForNewGame();
+      if (slot) this.game.startNewCampaign(slot);
+    });
+    this.elBtnContinue.addEventListener('click', () => {
       sfx.select();
       this.game.continueCampaign();
     });
-    // Camp / World Explorer top tab navigation
+    this.elBtnChooseSave.addEventListener('click', () => this.openAnotherSave());
+
+    // Tabs of the open world
     document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         sfx.select();
         if (!(await this.triad.confirmLeave())) return;
         this.triad.leaveMatch();
         this.worldUI.destroyWalkEngine();
-        const tab = btn.dataset.campTab;
+        const { campTab } = btn.dataset;
+        const isNewTab = this.worldUI.mode !== campTab;
         this.worldUI.modal = null;
-        this.worldUI.mode = tab;
+        this.worldUI.mode = campTab;
         this.worldUI.render();
+        // The page redraws often; only a change of tab may move.
+        if (isNewTab && !prefersReducedMotion()) {
+          this.elCampBody.animate(
+            { opacity: [0, 1], translate: ['0 8px', '0 0'] },
+            { duration: 170, easing: 'ease-out' }
+          );
+        }
       });
     });
 
-    document.getElementById('btn-camp-title')?.addEventListener('click', async () => {
+    document.getElementById('btn-camp-title').addEventListener('click', async () => {
       sfx.select();
       if (!(await this.triad.confirmLeave())) return;
       this.triad.leaveMatch();
       this.worldUI.destroyWalkEngine();
-      this.game.screen = 'title';
       this.showTitle();
     });
 
-    // Battle top controls
-    document.getElementById('btn-camp')?.addEventListener('click', () => {
+    // Battle controls
+    document.getElementById('btn-camp').addEventListener('click', async () => {
       sfx.select();
-      this.game.openCamp();
+      if (await this.confirmAbandon('Leave this battle?', 'Leave')) this.game.openCamp();
     });
-    document.getElementById('btn-rot-l')?.addEventListener('click', () => this.game.rotateCamera(-1));
-    document.getElementById('btn-rot-r')?.addEventListener('click', () => this.game.rotateCamera(1));
-    document.getElementById('btn-reset')?.addEventListener('click', () => {
+    document.getElementById('btn-reset').addEventListener('click', async () => {
       sfx.select();
-      this.game.restartEncounter();
+      if (await this.confirmAbandon('Start this battle over?', 'Start Over')) this.game.restartEncounter();
+    });
+    document.getElementById('btn-rot-l').addEventListener('click', () => this.game.rotateCamera(-1));
+    document.getElementById('btn-rot-r').addEventListener('click', () => this.game.rotateCamera(1));
+    this.elBtnDanger.addEventListener('click', () => this.game.toggleDangerZone());
+    this.elBtnSpeed.addEventListener('click', () => this.game.toggleBattleSpeed());
+    settings.onChange((key) => {
+      if (key === 'battleSpeed') this.updateBattleHUD();
     });
 
-    this.elBtnDanger?.addEventListener('click', () => this.game.toggleDangerZone());
-    this.elBtnSpeed?.addEventListener('click', () => this.game.toggleBattleSpeed());
+    this.elHud.addEventListener('click', (e) => {
+      const inspectId = e.target.closest('[data-inspect-id]')?.dataset.inspectId;
+      if (inspectId) this.inspectUnit(inspectId);
+    });
+    this.elActionRow.addEventListener('click', (e) => {
+      const command = e.target.closest('button:not(:disabled)')?.dataset;
+      if (command?.cmdUndo) this.game.undoMove();
+      else if (command?.cmdWait) this.game.endActiveUnitTurn();
+      else if (command) {
+        sfx.select();
+        if (command.cmdMove) this.game.setCommandMode('move');
+        else this.game.setCommandMode('skill', command.cmdSkill);
+      }
+    });
 
-    this.bindAudioButtons();
+    // In a battle Space means Wait, so a clicked button must not keep the focus (captured: before it opens a dialog)…
+    this.elHud.addEventListener('click', (e) => {
+      if (e.detail > 0) document.activeElement.blur();
+    }, true);
+    // …while on a button that was reached with Tab, Space presses that button.
+    this.elHud.addEventListener('keydown', (e) => {
+      if (e.key === ' ') e.stopPropagation();
+    });
+    this.elResultModal.addEventListener('keydown', (e) => e.stopPropagation());
+
+    document.getElementById('lab-lights').innerHTML = Object.entries(LIGHT_LABELS)
+      .filter(([key]) => LIGHTING_PRESETS[key])
+      .map(([key, label]) => `<button class="lab-btn" data-light="${key}">${label}</button>`)
+      .join('');
 
     // Quick Art Style cycle
-    this.elBtnStyleQuick?.addEventListener('click', () => {
+    this.elBtnStyleQuick.addEventListener('click', () => {
       const order = ['hybrid', 'uo', 'pixel'];
       const next = order[(order.indexOf(this.game.styleConfig.artMode) + 1) % order.length];
       this.game.applyArtMode(next);
     });
 
     // Art Style Lab drawer
-    this.elBtnLab?.addEventListener('click', () => {
+    this.elBtnLab.addEventListener('click', () => {
       sfx.select();
-      this.elLabDrawer.classList.toggle('open');
-      this.elBtnLab.classList.toggle('active', this.elLabDrawer.classList.contains('open'));
+      this.toggleLab(!this.elLabDrawer.classList.contains('open'));
     });
 
     document.querySelectorAll('[data-art]').forEach((btn) => {
@@ -297,20 +631,20 @@ export class GameUI {
       });
     });
 
-    document.getElementById('chk-ink')?.addEventListener('change', (e) => {
+    document.getElementById('chk-ink').addEventListener('change', (e) => {
       this.game.styleConfig.inkOutlines = e.target.checked;
       const isUO = this.game.styleConfig.artMode === 'uo';
       this.game.inkPass.inkStrength = e.target.checked ? (isUO ? 0.65 : 0.72) : 0.0;
     });
 
-    document.getElementById('chk-tiltshift')?.addEventListener('change', (e) => {
+    document.getElementById('chk-tiltshift').addEventListener('change', (e) => {
       this.game.styleConfig.tiltShift = e.target.checked;
       const isUO = this.game.styleConfig.artMode === 'uo';
       this.game.inkPass.tiltShift = e.target.checked ? (isUO ? 0.45 : 1.0) : 0.0;
-      if (this.elTiltOverlay) this.elTiltOverlay.style.opacity = e.target.checked ? '1' : '0';
+      this.elTiltOverlay.style.opacity = e.target.checked ? '1' : '0';
     });
 
-    document.getElementById('chk-atmo')?.addEventListener('change', (e) => {
+    document.getElementById('chk-atmo').addEventListener('change', (e) => {
       this.game.styleConfig.atmosphere = e.target.checked;
       if (this.game.world) {
         this.game.world.cloudGroup.visible = e.target.checked;
@@ -319,614 +653,517 @@ export class GameUI {
       }
     });
 
-    document.getElementById('chk-gridglow')?.addEventListener('change', (e) => {
+    document.getElementById('chk-gridglow').addEventListener('change', (e) => {
       this.game.styleConfig.gridOpacity = e.target.checked ? 0.9 : 0.35;
       this.game.renderOverlays();
     });
 
     // Dialogue controls
-    this.elDlgNext?.addEventListener('click', () => this.advanceDialogue());
-    this.elDlgSkip?.addEventListener('click', () => this.skipDialogue());
-    this.elDialogue?.addEventListener('click', (e) => {
+    this.elDlgNext.addEventListener('click', () => this.advanceDialogue());
+    this.elDlgSkip.addEventListener('click', () => this.skipDialogue());
+    this.elDialogue.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       this.advanceDialogue();
     });
+    // Space and Enter press the focused button; anywhere else the game takes them as "next".
+    this.elDialogue.addEventListener('keydown', (e) => {
+      if (e.target.closest('button')) e.stopPropagation();
+    });
 
-    // Recruit modal continue
-    this.elRecruitContinue?.addEventListener('click', () => {
+    this.elRecruitContinue.addEventListener('click', () => {
       sfx.select();
-      this.elRecruitModal.classList.remove('show');
-      this.elHud?.classList.remove('cutscene-mode');
+      this.closePanel(this.elRecruitModal);
+      this.elHud.classList.remove('cutscene-mode');
       const cb = this.recruitCallback;
       this.recruitCallback = null;
-      if (cb) cb();
+      cb?.();
     });
   }
 
+  /**
+   * Restart and World throw a running battle away, so they ask first. Once the battle is decided, perhaps while
+   * the question was open, they lead to the result window, which has its own ways out.
+   */
+  async confirmAbandon(title, confirmLabel) {
+    const { game } = this;
+    const isSure =
+      game.battleEnded ||
+      game.playerTurns === 0 ||
+      (await this.confirm({
+        title,
+        text: 'Your heroes keep the experience they have earned, but the battle will start from the beginning.',
+        confirmLabel,
+        cancelLabel: 'Fight On',
+      }));
+    if (!isSure || !game.battleEnded) return isSure;
+    if (game.dialogueActive) this.skipDialogue(true);
+    return false;
+  }
+
+  toggleLab(open) {
+    this.elLabDrawer.classList.toggle('open', open);
+    this.elBtnLab.classList.toggle('active', open);
+  }
+
   // =========================================================================
-  // BOOT SCREEN
+  // START-UP (the screen itself lives in index.html, because it has to work without any module)
   // =========================================================================
-  /** `ratio` runs from 0 to 1 while the sprites are prepared; 1 closes the boot screen. */
-  setBootProgress() {}
+  /** `ratio` runs from 0 to 1 while the sprites are prepared; 1 opens the title menu. */
+  setBootProgress(ratio) {
+    window.bootScreen.progress(ratio);
+  }
 
   showBootError(error) {
-    this.showToast(`The game could not start: ${error.message}`);
+    window.bootScreen.fail(error);
   }
 
   // =========================================================================
   // SCREEN TRANSITIONS
   // =========================================================================
+  /** Closes whatever lies over the screens. A conversation that was running ends here without its follow-up. */
   hideAllModals() {
     this.stopTyping();
-    this.elDialogue?.classList.remove('show', 'rival');
-    this.elRecruitModal?.classList.remove('show');
-    this.elResultModal?.classList.remove('show');
-    this.elLabDrawer?.classList.remove('open');
-    this.elBtnLab?.classList.remove('active');
+    this.dialogueCallback = null;
+    this.recruitCallback = null;
+    this.elDialogue.classList.remove('show', 'rival');
+    this.elHud.classList.remove('cutscene-mode');
+    this.closePanel(this.elRecruitModal);
+    this.closePanel(this.elResultModal);
+    this.toggleLab(false);
     this.hideForecast();
+    this.hidePhaseBanner();
   }
 
   showTitle() {
     this.hideAllModals();
+    this.game.screen = 'title';
+    this.game.dialogueActive = false;
     this.elCamp.classList.remove('show');
     this.elHud.classList.remove('show');
     this.elTitle.classList.add('show');
+    music.play('title');
+    this.renderTitleMenu();
+  }
 
-    const talaUrl = this.getPortraitUrl('tala');
-    if (this.elTitlePortrait && talaUrl) {
-      this.elTitlePortrait.src = talaUrl;
-      this.elTitlePortrait.classList.add('ready');
-    }
+  renderTitleMenu() {
+    const saves = this.getLoadableSaves();
+    const latest = saves.find((save) => save.slot === this.game.campaign.getMostRecentSlot());
+    // Whoever has an adventure to go on with finds that button first.
+    const [first, second] = latest ? [this.elBtnContinue, this.elBtnNew] : [this.elBtnNew, this.elBtnContinue];
+    first.className = 'btn-primary';
+    second.className = 'btn-secondary';
+    first.after(second);
+    this.elBtnContinue.disabled = !latest;
+    this.elContinueMeta.textContent = latest
+      ? `Slot ${latest.slot} · ${describeSave(latest)}`
+      : 'No saved adventure yet';
+    this.elBtnChooseSave.hidden = saves.length < 2;
+  }
 
-    const hasSave = this.game.campaign.hasSave();
-    if (this.elBtnContinue) {
-      this.elBtnContinue.disabled = !hasSave;
-      if (hasSave) {
-        const recentSlot = this.game.campaign.getMostRecentSlot();
-        const summary = this.game.campaign.getSaveSlotsSummary().find((s) => s.slot === recentSlot);
-        if (summary?.exists) {
-          this.elContinueMeta.textContent = `Slot ${summary.slot} · ${summary.cityName} · ${summary.repTitle} · 🃏 ${summary.cardsCount}/${TRIAD_CARD_ORDER.length} · ${summary.gold} G`;
-        }
-      } else {
-        this.elContinueMeta.textContent = 'No saved adventure yet';
-      }
-    }
+  getLoadableSaves() {
+    return this.game.campaign.getSaveSlotsSummary().filter(({ exists, loadable = true }) => exists && loadable);
+  }
+
+  /** The first free slot. When all are taken, the player decides which adventure makes room, and says so twice. */
+  async findSlotForNewGame() {
+    const slots = this.game.campaign.getSaveSlotsSummary();
+    const free = slots.find((save) => !save.exists);
+    if (free) return free.slot;
+    const slot = await this.pickSlot({
+      title: 'Every save slot is taken',
+      text: 'Which adventure should make room for a new one?',
+      saves: slots,
+    });
+    if (!slot) return null;
+    const isSure = await this.confirm({
+      title: `Write over Slot ${slot}?`,
+      text: `${describeSave(slots.find((save) => save.slot === slot))}. This adventure will be gone for good.`,
+      confirmLabel: 'Write Over',
+      cancelLabel: 'Keep It',
+    });
+    return isSure ? slot : null;
+  }
+
+  async openAnotherSave() {
+    const slot = await this.pickSlot({
+      title: 'Which adventure calls?',
+      text: 'The sky-islands remember every one of them.',
+      saves: this.getLoadableSaves(),
+    });
+    if (!slot) return;
+    if (this.game.campaign.load(slot)) this.game.openCamp();
+    else this.showToast(`Slot ${slot} could not be opened.`);
+  }
+
+  /** Resolves to the number of the chosen save slot, or to null. */
+  async pickSlot({ title, text, saves }) {
+    const slotButton = (save) => `
+      <button class="slot-card" value="${save.slot}">
+        <strong>Slot ${save.slot}</strong>
+        <span>${esc(describeSave(save))}</span>
+        ${save.savedAt ? `<small>Saved ${new Date(save.savedAt).toLocaleString()}</small>` : ''}
+      </button>`;
+    const answer = await this.openDialog(
+      'slot-dialog',
+      `<h2>${esc(title)}</h2>
+      <p>${esc(text)}</p>
+      <div class="slot-list">${saves.map(slotButton).join('')}</div>
+      <div class="dialog-actions"><button class="btn-ghost" value="">Back</button></div>`
+    );
+    if (answer) sfx.select();
+    else sfx.close();
+    return Number(answer) || null;
   }
 
   showCamp(initialMode = 'city') {
     this.worldUI.openWorld(initialMode);
   }
 
-  showBattleHUD(chapter) {
-    this.worldUI?.destroyWalkEngine();
+  /** Opens the HUD for the battle in game.encounter; `def` is its chapter or contract. */
+  showBattleHUD(def) {
+    this.worldUI.destroyWalkEngine();
     this.hideAllModals();
     this.elTitle.classList.remove('show');
     this.elCamp.classList.remove('show');
     this.elHud.classList.add('show');
+    document.activeElement.blur(); // or Enter would press Restart again after the opening lines
 
-    this.elChapterBadge.textContent = `${chapter.code} · ${chapter.title}`;
-    this.elObjective.textContent = chapter.objective;
-    this.elTerrainBadge.innerHTML = `<span class="tb-loc">Hover a tile to inspect terrain</span>`;
+    const { encounter, campaign } = this.game;
+    this.previousBestTurns = encounter.kind === 'contract' ? campaign.getContractRecord(def.id).bestTurns : null;
+    this.levelsAtStart = Object.fromEntries(Object.entries(campaign.heroes).map(([id, hero]) => [id, hero.level]));
+    this.renderBattleHeader(def);
+    setHtml(this.elTerrainBadge, '<span class="tb-loc">Hover a tile to inspect terrain</span>');
+    this.forecastPointer = [];
     this.updateBattleHUD();
   }
 
   // =========================================================================
-  // WAR-ROOM CAMP RENDERER (3 MODERN TABS)
+  // PARTY & GEAR
   // =========================================================================
-  renderCamp() {
-    this.worldUI.render();
-  }
-
-  renderCampChapters() {
-    const camp = this.game.campaign;
-    const cards = CHAPTERS.map((ch) => {
-      const unlocked = camp.isChapterUnlocked(ch.id);
-      const cleared = camp.completedChapters.includes(ch.id);
-      const statusBadge = cleared
-        ? `<span class="badge badge-clear">✓ Cleared</span>`
-        : unlocked
-        ? `<span class="badge badge-open">Next Mission</span>`
-        : `<span class="badge badge-lock">🔒 Locked</span>`;
-
-      const recruitsHtml = ch.unlocksOnStart
-        .filter((hid) => HERO_DEFS[hid].unlockChapter === ch.id)
-        .map((hid) => {
-          const h = HERO_DEFS[hid];
-          const url = this.getPortraitUrl(h.spriteKey);
-          return `<span class="mini-hero-chip">
-            ${url ? `<img src="${url}" alt="${esc(h.name)}" />` : ''}
-            <span>${esc(h.name)}</span>
-          </span>`;
-        })
-        .join('');
-
-      const lootHtml = ch.rewards.items
-        .map((id) => `<span class="loot-pill rarity-${ITEMS[id]?.rarity || 'common'}">${esc(ITEMS[id]?.name || id)}</span>`)
-        .join('');
-
-      return `
-        <article class="chapter-card ${unlocked ? 'unlocked' : 'locked'} ${cleared ? 'cleared' : ''}">
-          <div class="ch-head">
-            <div>
-              <div class="ch-code">${esc(ch.code)} · ${esc(ch.subtitle)}</div>
-              <h3 class="ch-title">${esc(ch.title)}</h3>
-            </div>
-            ${statusBadge}
-          </div>
-          <p class="ch-summary">${esc(ch.summary)}</p>
-          <div class="ch-meta-grid">
-            <div class="ch-meta-block">
-              <div class="meta-label">Objective</div>
-              <div class="meta-val">${esc(ch.objective)}</div>
-            </div>
-            <div class="ch-meta-block">
-              <div class="meta-label">Party Joining</div>
-              <div class="chip-row">${recruitsHtml || '<span class="muted">Full Company</span>'}</div>
-            </div>
-            <div class="ch-meta-block">
-              <div class="meta-label">${cleared ? 'Replay Bonus' : 'First-Clear Rewards'}</div>
-              <div class="chip-row">
-                <span class="gold-pill">🪙 ${cleared ? Math.round(ch.rewards.gold * 0.45) : ch.rewards.gold} G</span>
-                ${cleared ? '' : lootHtml}
-              </div>
-            </div>
-          </div>
-          <div class="ch-actions">
-            ${
-              unlocked
-                ? `<button class="btn-primary deploy-btn" data-deploy="${ch.id}">
-                    ${cleared ? '↺ Replay Chapter' : '⚔ Deploy to Battle'}
-                  </button>`
-                : `<button class="btn-ghost" disabled>Clear Chapter ${ch.id - 1} to Unlock</button>`
-            }
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    this.elCampBody.innerHTML = `<div class="chapters-grid">${cards}</div>`;
-
-    this.elCampBody.querySelectorAll('[data-deploy]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.game.startChapter(Number(btn.dataset.deploy));
-      });
-    });
-  }
-
   renderCampParty() {
     const camp = this.game.campaign;
-    if (!camp.unlockedHeroes.includes(this.selectedHeroId)) {
-      this.selectedHeroId = camp.unlockedHeroes[0] || 'tala';
-    }
-    const selId = this.selectedHeroId;
-    const def = HERO_DEFS[selId];
-    const prog = camp.heroes[selId];
-    const { base, bonus, triadBonus, total } = camp.getHeroComputedStats(selId);
-    const triadBonusChips = formatStatChips(triadBonus);
+    if (!camp.unlockedHeroes.includes(this.selectedHeroId)) [this.selectedHeroId] = camp.unlockedHeroes;
+    const heroId = this.selectedHeroId;
+    const gear = this.listGearFor(heroId);
 
-    // 1. Left Column: Full 6-Hero Roster with Locked Progressive Cards
-    const rosterHtml = HERO_ORDER.map((hid) => {
-      const h = HERO_DEFS[hid];
-      const isUnlocked = camp.unlockedHeroes.includes(hid);
-      const hp = camp.heroes[hid];
-      const url = this.getPortraitUrl(h.spriteKey);
-      if (!isUnlocked) {
-        return `
-          <div class="roster-card locked">
-            <div class="roster-avatar locked-avatar">?</div>
-            <div class="roster-info">
-              <div class="roster-name">Unrecruited Ally</div>
-              <div class="roster-sub">${hid === 'kaelen' ? 'Meet in Banaue Aerie' : `Joins in Chapter ${h.unlockChapter}`}</div>
-            </div>
-          </div>
-        `;
-      }
-      return `
-        <button class="roster-card ${hid === selId ? 'selected' : ''}" data-select-hero="${hid}">
-          <img class="roster-avatar" src="${url}" alt="${esc(h.name)}" />
-          <div class="roster-info">
-            <div class="roster-name">${esc(h.name)}</div>
-            <div class="roster-sub">${esc(h.role)} · Lv.${hp.level}</div>
-          </div>
-          <span class="roster-exp-tag">${hp.exp}%</span>
-        </button>
-      `;
-    }).join('');
-
-    // Hero Proficiencies Strip (Clear Weapon Types & Cloth/Leather/Mail/Plate Armor Types!)
-    const wepProfHtml = (def.weaponTypes || [])
-      .map((wt) => {
-        const m = WEAPON_TYPES[wt];
-        return m ? `<span class="type-pill type-weapon">${m.icon} ${esc(m.label)}</span>` : '';
-      })
-      .join('');
-    const armProfHtml = (def.armorTypes || [])
-      .map((at) => {
-        const m = ARMOR_TYPES[at];
-        return m ? `<span class="type-pill type-armor-${at}">${m.icon} ${esc(m.label)}</span>` : '';
-      })
-      .join('');
-
-    // 2. Center Column: Dossier, Stats & Signature Skills
-    const statsHtml = STAT_META.map(([key, label]) => {
-      const bVal = bonus[key] || 0;
-      const suffix = key === 'crit' ? '%' : '';
-      return `
-        <div class="stat-box" data-stat-box="${key}">
-          <span class="stat-k">${label}</span>
-          <span class="stat-v">
-            ${total[key]}${suffix}
-            ${bVal > 0 ? `<em class="stat-plus">+${bVal}</em>` : ''}
-          </span>
-          <span class="stat-preview" data-stat-delta="${key}"></span>
-        </div>
-      `;
-    }).join('');
-
-    const skillsHtml = [def.basicSkill, ...def.skills]
-      .map((skId) => {
-        const sk = SKILLS[skId];
-        if (!sk) return '';
-        const rangeTxt = sk.minRange === sk.maxRange ? `Rng ${sk.maxRange}` : `Rng ${sk.minRange}–${sk.maxRange}`;
-        return `
-          <div class="dossier-skill">
-            <div class="ds-top">
-              <strong>${esc(sk.name)}</strong>
-              <span class="ds-meta">${sk.mpCost > 0 ? `${sk.mpCost} MP` : 'Basic'} · ${rangeTxt}${sk.aoe ? ' · Cross AoE' : ''}</span>
-            </div>
-            <div class="ds-desc">${esc(sk.desc)}</div>
-          </div>
-        `;
-      })
-      .join('');
-
-    // 3. Right Column: Clickable 3-Slot Equipment + Clear Type-Tagged Filtered Locker!
-    const slots = [
-      ['weapon', '⚔ Weapon'],
-      ['armor', '🛡 Armor'],
-      ['accessory', '💍 Accessory'],
-    ];
-
-    const equipSlotsHtml = slots
-      .map(([slotKey, slotLabel]) => {
-        const itemId = prog.equip[slotKey];
-        const item = itemId ? ITEMS[itemId] : null;
-        const upgLvl = itemId ? camp.getItemUpgradeLevel(itemId) : 0;
-        const effStats = itemId ? getUpgradedItemStats(itemId, upgLvl) : {};
-        const typeMeta = item ? getItemTypeMeta(item) : null;
-        const isSlotSelected = this.selectedEquipSlot === slotKey;
-        const countForSlot = camp.inventory.filter(
-          (id) => ITEMS[id]?.slot === slotKey && camp.canEquip(selId, id)
-        ).length;
-
-        return `
-          <div class="equip-slot interactive-slot ${item ? `rarity-${item.rarity}` : 'empty'} ${isSlotSelected ? 'slot-focused' : ''}" data-focus-slot="${slotKey}">
-            <div class="es-head">
-              <span class="es-label">${slotLabel} ${countForSlot > 0 ? `<em class="slot-avail-count">(${countForSlot} in pack)</em>` : ''}</span>
-              ${
-                item && slotKey !== 'weapon'
-                  ? `<button class="btn-mini" data-unequip="${slotKey}">Unequip</button>`
-                  : ''
-              }
-            </div>
-            ${
-              item
-                ? `
-                  <div class="es-name">
-                    <span>${esc(item.name)}${upgLvl > 0 ? ` <span class="badge badge-open">+${upgLvl}</span>` : ''}</span>
-                    <span class="type-pill ${item.slot === 'armor' ? `type-armor-${item.itemType}` : 'type-weapon'}">${typeMeta.icon} ${esc(typeMeta.label)}</span>
-                  </div>
-                  <div class="es-stats">${formatStatChips(effStats)}</div>
-                `
-                : `<div class="es-empty">Empty — click to filter pack for ${slotLabel}</div>`
-            }
-          </div>
-        `;
-      })
-      .join('');
-
-    const allCompatInv = camp.inventory
-      .map((itemId, invIdx) => ({ itemId, invIdx, item: ITEMS[itemId] }))
-      .filter((entry) => entry.item && camp.canEquip(selId, entry.itemId));
-
-    const filteredInv =
-      this.selectedEquipSlot === 'all'
-        ? allCompatInv
-        : allCompatInv.filter((e) => e.item.slot === this.selectedEquipSlot);
-
-    const otherHeroGearCount = camp.inventory.length - allCompatInv.length;
-
-    const invHtml =
-      filteredInv.length === 0
-        ? `<div class="empty-note">No ${this.selectedEquipSlot === 'all' ? 'compatible' : this.selectedEquipSlot} gear for ${esc(def.name)} in your pack.${
-            otherHeroGearCount > 0 ? ` (${otherHeroGearCount} item${otherHeroGearCount > 1 ? 's' : ''} in pack belong to other weapon/armor classes.)` : ' Visit city Smithies or Specialty Shops to buy upgrades!'
-          }</div>`
-        : filteredInv
-            .map(({ item, invIdx }) => {
-              const currentId = prog.equip[item.slot];
-              const curStats = currentId ? getUpgradedItemStats(currentId, camp.getItemUpgradeLevel(currentId)) : {};
-              const newUpg = camp.getItemUpgradeLevel(item.id);
-              const newStats = getUpgradedItemStats(item.id, newUpg);
-              const curScore = currentId ? scoreItemForHero(currentId, def, camp.getItemUpgradeLevel(currentId)) : -1;
-              const newScore = scoreItemForHero(item.id, def, newUpg);
-              const isUpgrade = newScore > curScore + 0.5;
-              const typeMeta = getItemTypeMeta(item);
-
-              const keys = new Set([...Object.keys(newStats), ...Object.keys(curStats)]);
-              const diffObj = {};
-              const diffChips = Array.from(keys)
-                .map((k) => {
-                  const delta = (newStats[k] || 0) - (curStats[k] || 0);
-                  if (!delta) return '';
-                  diffObj[k] = delta;
-                  const label = STAT_META.find(([mk]) => mk === k)?.[1] || k.toUpperCase();
-                  const suffix = k === 'crit' ? '%' : '';
-                  const cls = delta > 0 ? 'diff-up' : 'diff-down';
-                  return `<span class="diff-chip ${cls}">${delta > 0 ? '+' : ''}${delta}${suffix} ${label}</span>`;
-                })
-                .filter(Boolean)
-                .join('');
-
-              return `
-                <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-preview-diff='${esc(JSON.stringify(diffObj))}'>
-                  <div class="inv-main">
-                    <div class="inv-title">
-                      <span>${esc(item.name)}${newUpg > 0 ? ` +${newUpg}` : ''}</span>
-                      <span class="type-pill ${item.slot === 'armor' ? `type-armor-${item.itemType}` : 'type-weapon'}">${typeMeta.icon} ${esc(typeMeta.label)}</span>
-                      ${isUpgrade ? `<span class="upgrade-tag">▲ UPGRADE</span>` : ''}
-                    </div>
-                    <div class="inv-diff">${diffChips || '<span class="muted">Same stats as equipped</span>'}</div>
-                  </div>
-                  <button class="btn-equip" data-equip-idx="${invIdx}">Equip</button>
-                </div>
-              `;
-            })
-            .join('');
+    // Wearing something redraws the page; scroll positions and the focused control survive it.
+    const view = `${heroId} ${this.gearSlot} ${this.gearSort}`;
+    const isSameView = view === this.partyView;
+    const scrollers = ['.inv-list', '.party-dossier-col'];
+    const offsets = scrollers.map((sel) => (isSameView && this.elCampBody.querySelector(sel)?.scrollTop) || 0);
+    const focused = this.elCampBody.contains(document.activeElement) && describeControl(document.activeElement);
+    this.partyView = view;
 
     this.elCampBody.innerHTML = `
       <div class="party-layout">
         <aside class="party-roster-col">
           <div class="panel-heading">Company Roster</div>
-          <div class="roster-list">${rosterHtml}</div>
+          <div class="roster-list">${HERO_ORDER.map((id) => this.formatRosterCard(id)).join('')}</div>
         </aside>
+        <section class="party-dossier-col">${this.formatDossier(heroId)}</section>
+        <aside class="party-equip-col">${this.formatEquipment(heroId, gear)}</aside>
+      </div>`;
 
-        <section class="party-dossier-col">
-          <div class="dossier-hero-head">
-            <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
-            <div class="dossier-title-block">
-              <div class="dossier-kicker">${esc(def.title)}</div>
-              <h2 class="dossier-name">${esc(def.name)}</h2>
-              <div class="dossier-lvl-row">
-                <span class="lvl-pill">Level ${prog.level}</span>
-                <div class="exp-track"><div class="exp-fill" style="width:${prog.exp}%"></div></div>
-                <span class="exp-label">${prog.exp} / 100 EXP</span>
-              </div>
-            </div>
-          </div>
-          <div class="prof-bar">
-            <span class="prof-lbl">Can Equip:</span>
-            ${wepProfHtml}
-            ${armProfHtml}
-            <span class="type-pill type-acc">💍 Any Accessory</span>
-          </div>
-          <p class="dossier-bio">${esc(def.bio)}</p>
-          ${
-            def.passive
-              ? `<div class="passive-card">
-                  <div class="pc-top"><span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong></div>
-                  <div class="pc-desc">${esc(def.passive.desc)}</div>
-                </div>`
-              : ''
-          }
-          <div class="panel-heading">Combat Attributes <span class="muted">(Hover pack gear to preview stat changes!)</span></div>
-          <div class="stats-grid">${statsHtml}</div>
-          ${
-            triadBonusChips
-              ? `<div class="triad-bonus-banner"><span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadBonusChips}</span></div>`
-              : ''
-          }
-          <div class="panel-heading">Abilities</div>
-          <div class="dossier-skills">${skillsHtml}</div>
-        </section>
+    scrollers.forEach((sel, i) => (this.elCampBody.querySelector(sel).scrollTop = offsets[i]));
+    if (focused) this.elCampBody.querySelector(focused)?.focus({ preventScroll: true });
 
-        <aside class="party-equip-col">
-          <div class="equip-col-head">
-            <div class="panel-heading" style="margin-bottom:0;">Equipped Gear</div>
-            <button class="btn-mini" id="btn-auto-equip" title="Automatically equip strongest compatible Weapon, Armor & Accessory from pack">✦ Auto-Equip Best</button>
-          </div>
-          <div class="equip-slots">${equipSlotsHtml}</div>
-          <div class="locker-filter-bar">
-            ${[
-              ['all', `All (${allCompatInv.length})`],
-              ['weapon', '⚔'],
-              ['armor', '🛡'],
-              ['accessory', '💍'],
-            ]
-              .map(
-                ([k, lbl]) =>
-                  `<button class="locker-pill ${this.selectedEquipSlot === k ? 'active' : ''}" data-slot-filter="${k}">${lbl}</button>`
-              )
-              .join('')}
-          </div>
-          <div class="inv-list">${invHtml}</div>
-        </aside>
-      </div>
-    `;
-
-    this.elCampBody.querySelectorAll('[data-select-hero]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.selectedHeroId = btn.dataset.selectHero;
-        this.renderCampParty();
-      });
-    });
-
-    this.elCampBody.querySelector('#btn-auto-equip')?.addEventListener('click', () => {
-      const equipped = camp.autoEquipBest(selId);
-      if (equipped.length > 0) {
-        sfx.levelUp();
-        this.showToast(`✦ Auto-equipped on ${def.name}: ${equipped.join(', ')}`);
-        this.renderCamp();
-      } else {
-        sfx.select();
-        this.showToast(`${def.name} is already wearing the strongest gear in your pack!`);
-      }
-    });
-
-    this.elCampBody.querySelectorAll('[data-focus-slot]').forEach((el) => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        sfx.select();
-        const sl = el.dataset.focusSlot;
-        this.selectedEquipSlot = this.selectedEquipSlot === sl ? 'all' : sl;
-        this.renderCampParty();
-      });
-    });
-
-    this.elCampBody.querySelectorAll('[data-slot-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.selectedEquipSlot = btn.dataset.slotFilter;
-        this.renderCampParty();
-      });
-    });
-
-    // Live stat preview inside hero's Attribute Grid when hovering any pack item!
-    this.elCampBody.querySelectorAll('[data-preview-diff]').forEach((row) => {
-      row.addEventListener('mouseenter', () => {
-        try {
-          const diff = JSON.parse(row.dataset.previewDiff || '{}');
-          this.elCampBody.querySelectorAll('[data-stat-delta]').forEach((sp) => {
-            const k = sp.dataset.statDelta;
-            const d = diff[k];
-            if (d) {
-              sp.textContent = `${d > 0 ? '+' : ''}${d}${k === 'crit' ? '%' : ''}`;
-              sp.className = `stat-preview show ${d > 0 ? 'up' : 'down'}`;
-            } else {
-              sp.textContent = '';
-              sp.className = 'stat-preview';
-            }
-          });
-        } catch {}
-      });
-      row.addEventListener('mouseleave', () => {
-        this.elCampBody.querySelectorAll('[data-stat-delta]').forEach((sp) => {
-          sp.textContent = '';
-          sp.className = 'stat-preview';
-        });
-      });
-    });
-
-    this.elCampBody.querySelectorAll('[data-equip-idx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.equipIdx);
-        const item = ITEMS[camp.inventory[idx]];
-        if (camp.equipItem(selId, idx)) {
-          sfx.buy();
-          this.showToast(`Equipped ${item?.name || 'item'} on ${def.name}`);
-          this.renderCamp();
-        }
-      });
-    });
-
-    this.elCampBody.querySelectorAll('[data-unequip]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = btn.dataset.unequip;
-        if (camp.unequipSlot(selId, slot)) {
-          sfx.undo();
-          this.renderCamp();
-        }
-      });
+    const layout = this.elCampBody.querySelector('.party-layout');
+    const preview = (e) => this.previewGear(gear.rows[e.target.closest('.inv-item')?.dataset.row]);
+    layout.addEventListener('click', (e) => this.handlePartyClick(e, gear.rows));
+    layout.addEventListener('pointerover', preview);
+    layout.addEventListener('focusin', preview);
+    layout.addEventListener('pointerleave', preview);
+    layout.querySelector('[data-gear-sort]').addEventListener('change', (e) => {
+      this.gearSort = e.target.value;
+      this.renderCampParty();
     });
   }
 
-  renderCampShop() {
+  handlePartyClick(e, rows) {
     const camp = this.game.campaign;
-    const tier = Math.min(3, Math.max(1, camp.completedChapters.length + 1));
-    const stockIds = SHOP_STOCK_BY_CHAPTER[tier] || SHOP_STOCK_BY_CHAPTER[1];
-
-    const countOwned = (itemId) => {
-      let n = camp.inventory.filter((id) => id === itemId).length;
-      for (const hid of camp.unlockedHeroes) {
-        const eq = camp.heroes[hid]?.equip || {};
-        if (eq.weapon === itemId || eq.armor === itemId || eq.accessory === itemId) n++;
+    const heroId = this.selectedHeroId;
+    const hero = HERO_DEFS[heroId];
+    const control = e.target.closest('button, .equip-slot');
+    if (!control) return;
+    const { selectHero, unequip, slotFilter, equipIdx } = control.dataset;
+    if (selectHero) {
+      sfx.select();
+      this.selectedHeroId = selectHero;
+      this.renderCampParty();
+    } else if (slotFilter) {
+      sfx.select();
+      this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
+      this.renderCampParty();
+    } else if (control.id === 'btn-auto-equip') {
+      const names = camp.autoEquipBest(heroId);
+      if (names.length === 0) {
+        sfx.select();
+        this.showToast(`${hero.name} is already wearing the strongest gear in your pack!`);
+        return;
       }
-      return n;
-    };
+      sfx.equip();
+      this.showToast(`✦ Auto-equipped on ${hero.name}: ${names.join(', ')}`);
+      this.worldUI.render();
+    } else if (unequip && camp.unequipSlot(heroId, unequip)) {
+      sfx.undo();
+      this.worldUI.render();
+    } else if (equipIdx) {
+      this.wearGear(rows[equipIdx]);
+    }
+  }
 
-    const filtered = stockIds
-      .map((id) => ITEMS[id])
-      .filter((item) => item && (this.shopFilter === 'all' || item.slot === this.shopFilter));
+  wearGear({ item, index, wearerId }) {
+    const camp = this.game.campaign;
+    const hero = HERO_DEFS[this.selectedHeroId];
+    if (wearerId) camp.unequipSlot(wearerId, item.slot);
+    if (!camp.equipItem(hero.id, wearerId ? camp.inventory.lastIndexOf(item.id) : index)) return;
+    sfx.equip();
+    this.showToast(
+      wearerId
+        ? `${HERO_DEFS[wearerId].name} hands ${item.name} to ${hero.name}`
+        : `Equipped ${item.name} on ${hero.name}`
+    );
+    this.worldUI.render();
+  }
 
-    const cardsHtml = filtered
-      .map((item) => {
-        const canAfford = camp.gold >= item.price;
-        const owned = countOwned(item.id);
-        const who = item.classes
-          ? item.classes.map((id) => HERO_DEFS[id]?.name || id).join(', ')
-          : 'Any Hero';
-        return `
-          <div class="shop-card rarity-${item.rarity}">
-            <div class="sc-top">
-              <div>
-                <div class="sc-slot">${item.slot.toUpperCase()} · ${esc(who)}</div>
-                <div class="sc-name">${esc(item.name)}</div>
-              </div>
-              <span class="rarity-tag rarity-${item.rarity}">${RARITY_LABEL[item.rarity]}</span>
-            </div>
-            <p class="sc-desc">${esc(item.desc)}</p>
-            <div class="sc-stats">${formatStatChips(item.stats)}</div>
-            <div class="sc-foot">
-              <span class="sc-owned">${owned > 0 ? `Owned: ${owned}` : 'New Gear'}</span>
-              <button class="btn-buy" data-buy-id="${item.id}" ${canAfford ? '' : 'disabled'}>
-                🪙 ${item.price} G · Buy
-              </button>
-            </div>
+  /**
+   * Everything the hero could put on, filtered and sorted for the list: the pack with equal items stacked, then
+   * what the others wear. A weapon never leaves its owner's hands. `others` counts the pack items for other heroes.
+   */
+  listGearFor(heroId) {
+    const camp = this.game.campaign;
+    const { equip } = camp.heroes[heroId];
+    const stacks = new Map();
+    let others = 0;
+    camp.inventory.forEach((itemId, index) => {
+      if (!camp.canEquip(heroId, itemId)) others += 1;
+      else stacks.set(itemId, { item: ITEMS[itemId], index, count: (stacks.get(itemId)?.count || 0) + 1 });
+    });
+    const worn = camp.unlockedHeroes
+      .filter((id) => id !== heroId)
+      .flatMap((wearerId) =>
+        ['armor', 'accessory']
+          .map((slot) => camp.heroes[wearerId].equip[slot])
+          .filter((itemId) => itemId && camp.canEquip(heroId, itemId))
+          .map((itemId) => ({ item: ITEMS[itemId], wearerId, count: 1, index: -1 }))
+      );
+
+    const score = (itemId) =>
+      itemId ? scoreItemForHero(itemId, HERO_DEFS[heroId], camp.getItemUpgradeLevel(itemId)) : 0;
+    const stats = (itemId) => (itemId ? getUpgradedItemStats(itemId, camp.getItemUpgradeLevel(itemId)) : {});
+    const all = [...stacks.values(), ...worn].map((row) => {
+      const current = equip[row.item.slot];
+      const [before, after] = [stats(current), stats(row.item.id)];
+      const diff = Object.fromEntries(STAT_META.map(([key]) => [key, (after[key] || 0) - (before[key] || 0)]));
+      return { ...row, diff, gain: score(row.item.id) - score(current) };
+    });
+    const inSlot = (slot) => all.filter((row) => slot === 'all' || row.item.slot === slot);
+    const rows = inSlot(this.gearSlot).sort(
+      (a, b) => !!a.wearerId - !!b.wearerId || GEAR_SORTS[this.gearSort].compare(a, b)
+    );
+    const counts = Object.fromEntries(['all', ...Object.keys(GEAR_SLOTS)].map((slot) => [slot, inSlot(slot).length]));
+    return { rows, others, counts };
+  }
+
+  isUpgradeFor(heroId, itemId) {
+    return this.game.campaign.getItemUpgradeAdvice(itemId).upgradedFor.some((hero) => hero.heroId === heroId);
+  }
+
+  /** Shows in the attribute grid what the hero's stats would become with a row of the list. */
+  previewGear(row) {
+    const { total } = this.game.campaign.getHeroComputedStats(this.selectedHeroId);
+    this.elCampBody.querySelectorAll('.stat-box').forEach((box) => {
+      const key = box.dataset.stat;
+      const change = row?.diff[key] || 0;
+      box.classList.toggle('up', change > 0);
+      box.classList.toggle('down', change < 0);
+      box.querySelector('.stat-next').textContent = change ? `→ ${formatStat(key, total[key] + change)}` : '';
+    });
+  }
+
+  formatRosterCard(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    if (!camp.unlockedHeroes.includes(heroId)) {
+      const city = WORLD_CITIES.find((c) => c.spots.some((spot) => spot.recruitHeroId === heroId));
+      const where = city ? `Meet in ${city.name}` : `Joins in Chapter ${def.unlockChapter}`;
+      return `
+        <div class="roster-card locked">
+          <div class="roster-avatar locked-avatar">?</div>
+          <div class="roster-info">
+            <div class="roster-name">Unrecruited Ally</div>
+            <div class="roster-sub">${esc(where)}</div>
           </div>
-        `;
-      })
-      .join('');
+        </div>`;
+    }
+    const hasUpgrade = camp.inventory.some((itemId) => this.isUpgradeFor(heroId, itemId));
+    return `
+      <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
+        <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
+        <span class="roster-info">
+          <span class="roster-name">${esc(def.name)}</span>
+          <span class="roster-sub">${esc(def.role)} · Lv.${progress.level}</span>
+        </span>
+        <span class="roster-side">
+          ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
+          ${hasUpgrade ? '<span class="roster-upgrade" title="Better gear in the pack">▲ Gear</span>' : ''}
+        </span>
+      </button>`;
+  }
 
-    this.elCampBody.innerHTML = `
-      <div class="shop-header-bar">
-        <div class="shop-filters">
-          ${[
-            ['all', 'All Stock'],
-            ['weapon', 'Weapons'],
-            ['armor', 'Armor'],
-            ['accessory', 'Accessories'],
-          ]
+  formatDossier(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    const { bonus, triadBonus, total } = camp.getHeroComputedStats(heroId);
+    const triadChips = formatStatChips(triadBonus);
+    const formatBonus = (value) => (value > 0 ? ` <em class="stat-plus">+${value}</em>` : '');
+    const formatCost = ({ mpCost }) => (mpCost > 0 ? `${mpCost} MP` : 'Basic');
+    const typePills = [
+      ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
+      ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
+      '<span class="type-pill type-acc">💍 Any Accessory</span>',
+    ];
+    return `
+      <div class="dossier-hero-head">
+        <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
+        <div>
+          <div class="dossier-kicker">${esc(def.title)}</div>
+          <h2 class="dossier-name">${esc(def.name)}</h2>
+          <div class="dossier-lvl-row">
+            <span class="lvl-pill">Level ${progress.level}</span>
+            <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
+            <span class="exp-label">${isMaxLevel(progress) ? 'Highest level' : `${progress.exp} / 100 EXP`}</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel-heading">Combat Attributes <span class="muted">(point at gear to compare)</span></div>
+      <div class="stats-grid">
+        ${STAT_META.map(
+          ([key, label]) => `
+            <div class="stat-box" data-stat="${key}">
+              <span class="stat-k">${label}</span>
+              <span class="stat-v">${formatStat(key, total[key])}${formatBonus(bonus[key])}</span>
+              <span class="stat-next"></span>
+            </div>`
+        ).join('')}
+      </div>
+      ${
+        triadChips
+          ? `<div class="triad-bonus-banner">
+              <span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadChips}</span>
+            </div>`
+          : ''
+      }
+      <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
+      <div class="passive-card">
+        <div class="pc-top">
+          <span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong>
+        </div>
+        <div class="pc-desc">${esc(def.passive.desc)}</div>
+      </div>
+      <p class="dossier-bio">${esc(def.bio)}</p>
+      <div class="panel-heading">Abilities</div>
+      <div class="dossier-skills">
+        ${[def.basicSkill, ...def.skills]
+          .map((id) => SKILLS[id])
+          .map(
+            (skill) => `
+            <div class="dossier-skill">
+              <div class="ds-top">
+                <strong>${esc(skill.name)}</strong>
+                <span class="ds-meta">${formatCost(skill)} · ${formatRange(skill)}${formatShape(skill)}</span>
+              </div>
+              <div class="ds-desc">${esc(skill.desc)}</div>
+            </div>`
+          )
+          .join('')}
+      </div>`;
+  }
+
+  formatEquipment(heroId, { rows, counts, others }) {
+    const camp = this.game.campaign;
+    const { equip } = camp.heroes[heroId];
+    const slots = Object.entries(GEAR_SLOTS).map(([slot, { icon, label }]) => {
+      const item = ITEMS[equip[slot]];
+      const level = item ? camp.getItemUpgradeLevel(item.id) : 0;
+      const name = item ? `${esc(item.name)}${formatUpgradeLevel(level)}` : `<i>No ${label.toLowerCase()} yet</i>`;
+      return `
+        <div class="equip-slot ${item ? `rarity-${item.rarity}` : ''} ${this.gearSlot === slot ? 'slot-focused' : ''}"
+          data-slot-filter="${slot}" title="${label}">
+          <div class="es-name">
+            <span>${icon} ${name}</span>
+            ${item ? formatTypePill(item) : ''}
+            ${item && slot !== 'weapon' ? `<button class="btn-mini" data-unequip="${slot}">Unequip</button>` : ''}
+          </div>
+          ${item ? `<div class="es-stats">${formatStatChips(getUpgradedItemStats(item.id, level))}</div>` : ''}
+        </div>`;
+    });
+    const filters = [['all', 'All'], ...Object.entries(GEAR_SLOTS).map(([slot, { icon }]) => [slot, icon])];
+    const list = rows.map((row, i) => this.formatGearRow(row, i));
+    const firstWorn = rows.findIndex((row) => row.wearerId);
+    if (firstWorn >= 0) list.splice(firstWorn, 0, '<div class="inv-divider">Worn by the others</div>');
+    if (rows.length === 0 || firstWorn === 0) {
+      const { name } = HERO_DEFS[heroId];
+      list.unshift(
+        `<div class="empty-note">Nothing in the pack for ${esc(name)}. The city smithies and shops sell more.</div>`
+      );
+    }
+    return `
+      <div class="equip-col-head">
+        <div class="panel-heading">Equipped Gear</div>
+        <button class="btn-mini" id="btn-auto-equip"
+          title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
+      </div>
+      <div class="equip-slots">${slots.join('')}</div>
+      <div class="locker-bar">
+        ${filters
+          .map(
+            ([slot, label]) => `
+            <button class="locker-pill ${this.gearSlot === slot ? 'active' : ''}" data-slot-filter="${slot}"
+              title="${slot === 'all' ? 'Everything' : GEAR_SLOTS[slot].label}">${label} ${counts[slot]}</button>`
+          )
+          .join('')}
+        <select class="locker-sort" data-gear-sort="1" aria-label="Sort gear">
+          ${Object.entries(GEAR_SORTS)
             .map(
-              ([k, lbl]) =>
-                `<button class="filter-pill ${this.shopFilter === k ? 'active' : ''}" data-shop-filter="${k}">${lbl}</button>`
+              ([id, { label }]) =>
+                `<option value="${id}" ${id === this.gearSort ? 'selected' : ''}>${label}</option>`
             )
             .join('')}
-        </div>
-        <div class="shop-tier-note">Quartermaster Stock · Chapter ${tier} Tier</div>
+        </select>
       </div>
-      <div class="shop-grid">${cardsHtml}</div>
-    `;
+      <div class="inv-list">
+        ${list.join('')}
+        ${others ? `<div class="inv-others">${others} more in the pack for other heroes.</div>` : ''}
+      </div>`;
+  }
 
-    this.elCampBody.querySelectorAll('[data-shop-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.shopFilter = btn.dataset.shopFilter;
-        this.renderCampShop();
-      });
+  formatGearRow({ item, count, wearerId, diff }, i) {
+    const chips = STAT_META.filter(([key]) => diff[key]).map(([key, label]) => {
+      const [cls, sign] = diff[key] > 0 ? ['diff-up', '+'] : ['diff-down', ''];
+      return `<span class="diff-chip ${cls}">${sign}${formatStat(key, diff[key])} ${label}</span>`;
     });
-
-    this.elCampBody.querySelectorAll('[data-buy-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyId;
-        const item = ITEMS[id];
-        if (camp.buyItem(id)) {
-          sfx.buy();
-          this.showToast(`Purchased ${item.name}! Equip it in Roster & Gear.`);
-          this.renderCamp();
-        }
-      });
-    });
+    const isUpgrade = this.isUpgradeFor(this.selectedHeroId, item.id);
+    const level = formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id));
+    const amount = count > 1 ? ` <b class="inv-count">×${count}</b>` : '';
+    return `
+      <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}"
+        title="${esc(item.desc)}">
+        <div>
+          <div class="inv-title">
+            ${isUpgrade ? '<span class="inv-better" title="Upgrade">▲</span>' : ''}
+            <span>${esc(item.name)}${level}${amount}</span>
+            ${formatTypePill(item)}
+          </div>
+          <div class="inv-diff">
+            ${wearerId ? `<span class="inv-wearer">${esc(HERO_DEFS[wearerId].name)}</span>` : ''}
+            ${chips.join('') || '<span class="muted">Same stats as equipped</span>'}
+          </div>
+        </div>
+        <button class="btn-equip" data-equip-idx="${i}">${wearerId ? 'Take' : 'Equip'}</button>
+      </div>`;
   }
 
   // =========================================================================
@@ -941,7 +1178,7 @@ export class GameUI {
       if (onComplete) onComplete();
       return;
     }
-    this.elHud?.classList.add('cutscene-mode');
+    this.elHud.classList.add('cutscene-mode');
     this.elDialogue.classList.add('show');
     this.renderDialogueBeat();
   }
@@ -970,17 +1207,19 @@ export class GameUI {
     if (pUrl) this.elDlgPortrait.src = pUrl;
 
     this.typingFullText = beat.line;
-    this.typingCharIdx = 0;
+    if (prefersReducedMotion()) {
+      this.elDlgText.textContent = beat.line;
+      return;
+    }
     this.elDlgText.textContent = '';
-
+    let shown = 0;
+    let last = performance.now();
     this.typingTimer = setInterval(() => {
-      this.typingCharIdx += 2;
-      if (this.typingCharIdx >= this.typingFullText.length) {
-        this.elDlgText.textContent = this.typingFullText;
-        this.stopTyping();
-      } else {
-        this.elDlgText.textContent = this.typingFullText.slice(0, this.typingCharIdx);
-      }
+      const now = performance.now();
+      shown += Math.min(now - last, MAX_TYPING_STEP) / MS_PER_LETTER;
+      last = now;
+      this.elDlgText.textContent = beat.line.slice(0, shown);
+      if (shown >= beat.line.length) this.stopTyping();
     }, 18);
   }
 
@@ -1005,7 +1244,7 @@ export class GameUI {
     if (!silent) sfx.select();
     this.stopTyping();
     this.elDialogue.classList.remove('show', 'rival');
-    this.elHud?.classList.remove('cutscene-mode');
+    this.elHud.classList.remove('cutscene-mode');
     const cb = this.dialogueCallback;
     this.dialogueCallback = null;
     if (cb) cb();
@@ -1013,7 +1252,7 @@ export class GameUI {
 
   showRecruitBanner(recruits, onContinue) {
     this.recruitCallback = onContinue;
-    this.elHud?.classList.add('cutscene-mode');
+    this.elHud.classList.add('cutscene-mode');
     this.elRecruitList.innerHTML = recruits
       .map((r) => {
         const def = HERO_DEFS[r.id];
@@ -1023,7 +1262,7 @@ export class GameUI {
         return `
           <div class="recruit-card">
             <img class="recruit-portrait" src="${url}" alt="${esc(def.name)}" />
-            <div class="recruit-info">
+            <div>
               <div class="recruit-role">${esc(def.title)}</div>
               <div class="recruit-name">${esc(def.name)}</div>
               <p class="recruit-note">${esc(r.note)}</p>
@@ -1033,96 +1272,115 @@ export class GameUI {
         `;
       })
       .join('');
-    this.elRecruitModal.classList.add('show');
+    this.openPanel(this.elRecruitModal);
     sfx.levelUp();
   }
 
   // =========================================================================
-  // BATTLE HUD: TURN TIMELINE, UNIT CARD, COMMAND DOCK & FORECAST
+  // BATTLE HUD: OBJECTIVE, TURN ORDER, UNIT CARD & BOSS BARS
   // =========================================================================
   updateBattleHUD() {
     if (this.game.screen !== 'battle') return;
-    if (this.elBtnDanger) {
-      this.elBtnDanger.classList.toggle('danger-on', !!this.game.showDangerZone);
-      this.elBtnDanger.textContent = this.game.showDangerZone ? '⚠ Threat ON' : '⚠ Threat';
-    }
-    if (this.elBtnSpeed) {
-      const speed = settings.get('battleSpeed');
-      this.elBtnSpeed.classList.toggle('speed-on', speed > 1);
-      this.elBtnSpeed.textContent = `⏩ ${speed}×`;
-    }
+    if (!this.game.busy) this.shownHp = new Map(this.game.units.map((u) => [u.id, u.hp]));
+    const speed = settings.get('battleSpeed');
+    this.elBtnDanger.setAttribute('aria-pressed', this.game.showDangerZone);
+    this.elBtnSpeed.setAttribute('aria-pressed', speed > 1);
+    this.elHudSpeed.textContent = `${speed}×`;
+    this.renderTurnCount();
     this.renderTurnTimeline();
     this.renderUnitCard();
+    this.renderBossBars();
     this.renderCommandDock();
+    // Another order, an undone step or a fallen foe changes the forecast even while the pointer rests.
+    this.forecastAim = null;
+    this.updateForecast(...this.forecastPointer);
   }
 
-  /** Announces that a boss entered a new phase ({ name, line }). */
-  showPhaseBanner() {}
+  renderBattleHeader({ code, title, objective, stars }) {
+    const { kind, veteran } = this.game.encounter;
+    this.elChapterBadge.textContent = `${code} · ${title}`;
+    this.elObjective.textContent = objective;
+    this.elContractMarks.innerHTML =
+      kind === 'contract'
+        ? `<span class="star-rating" title="Difficulty ${stars} of 5">${'★'.repeat(stars)}</span>
+           ${veteran ? '<span class="veteran-tag">VETERAN</span>' : ''}`
+        : '';
+  }
+
+  /** Contracts remember the fewest hero turns, so their counter runs in view. */
+  renderTurnCount() {
+    const { encounter, playerTurns } = this.game;
+    this.elTurnCount.hidden = encounter.kind !== 'contract';
+    if (encounter.kind !== 'contract') return;
+    const best = this.previousBestTurns;
+    this.elTurnCount.textContent = `Hero turns ${playerTurns}${best ? ` · best ${best}` : ''}`;
+  }
+
+  /**
+   * HP as the bars should show it. The rules settle a whole attack at once, so while it plays out the units are
+   * already ahead of the picture; showHpChange() reports each hit when it lands.
+   */
+  getShownHp(unit) {
+    return this.shownHp.get(unit.id) ?? unit.hp;
+  }
 
   /** Called for every HP change while a hit or heal plays out; `hp` is what the bars should show now. */
-  showHpChange() {}
+  showHpChange(unit, hp) {
+    this.shownHp.set(unit.id, hp);
+    if (unit === this.cardUnit) this.paintHp(this.elUnitCard, unit);
+    if (unit.isBoss) this.renderBossBars();
+  }
+
+  /** Sets the HP bar inside `el`. Its ghost follows a moment later (see battle.css) and shows what the hit took. */
+  paintHp(el, unit) {
+    const hp = this.getShownHp(unit);
+    const width = `${(hp / unit.stats.maxHp) * 100}%`;
+    el.querySelector('.bar-fill.hp').style.width = width;
+    el.querySelector('.bar-ghost').style.width = width;
+    el.querySelector('.hp-num').textContent = `${hp}/${unit.stats.maxHp}`;
+  }
 
   renderTurnTimeline() {
-    const queue = this.game.getUpcomingTurnQueue(8);
-    this.elTurnStrip.innerHTML =
-      `<span class="timeline-label">TURN ORDER</span>` +
-      queue
-        .map((u, idx) => {
-          const url = this.getPortraitUrl(u.spriteKey);
-          const cls = [
-            'turn-pip',
-            u.team === 'enemy' ? 'enemy' : 'player',
-            u.isBoss ? 'boss' : '',
-            idx === 0 ? 'active' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
-          return `
-            <button class="${cls}" data-inspect-id="${esc(u.id)}" title="${esc(u.name)} (${esc(u.role)}) · SPD ${u.stats.spd} · HP ${u.hp}/${u.stats.maxHp}">
-              ${url ? `<img src="${url}" alt="${esc(u.name)}" />` : ''}
-              ${idx === 0 ? `<span class="now-tag">NOW</span>` : `<span class="spd-tag">${u.stats.spd}</span>`}
-            </button>
-          `;
-        })
-        .join('');
-
-    this.elTurnStrip.querySelectorAll('[data-inspect-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const unit = this.game.units.find((u) => u.id === btn.dataset.inspectId && u.alive);
-        if (unit) {
-          sfx.select();
-          this.game.inspectedUnit = unit;
-          this.game.focusCameraOnUnit(unit);
-          this.renderUnitCard();
-        }
-      });
+    const pips = this.game.getUpcomingTurnQueue(8).map((u, i) => {
+      return `
+        <button class="turn-pip ${u.team} ${u.isBoss ? 'boss' : ''} ${i === 0 ? 'active' : ''}"
+          data-inspect-id="${esc(u.id)}" title="${esc(u.name)} (${esc(u.role)}) · SPD ${u.stats.spd}">
+          <img src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
+          ${i === 0 ? '<span class="now-tag">NOW</span>' : `<span class="spd-tag">${u.stats.spd}</span>`}
+        </button>`;
     });
+    setHtml(this.elTurnStrip, `<span class="timeline-label">TURN ORDER</span>${pips.join('')}`);
+  }
+
+  inspectUnit(unitId) {
+    const unit = this.game.units.find((u) => u.id === unitId && u.alive);
+    if (!unit) return;
+    sfx.select();
+    this.game.inspectedUnit = unit;
+    this.game.focusCameraOnUnit(unit);
+    this.renderUnitCard();
   }
 
   renderUnitCard() {
-    const u = this.game.inspectedUnit?.alive ? this.game.inspectedUnit : this.game.activeUnit;
-    if (!u) {
-      this.elUnitCard.innerHTML = '';
-      this.elUnitCard.classList.add('empty');
-      return;
-    }
-    this.elUnitCard.classList.remove('empty');
+    const { activeUnit, inspectedUnit } = this.game;
+    const u = inspectedUnit?.alive ? inspectedUnit : activeUnit;
+    this.cardUnit = u;
+    this.elUnitCard.classList.toggle('empty', !u);
+    if (!u) return;
 
-    const url = this.getPortraitUrl(u.spriteKey);
-    const hpPct = Math.round((u.hp / u.stats.maxHp) * 100);
-    const mpPct = Math.round((u.mp / Math.max(1, u.stats.maxMp)) * 100);
-    const isInspectingOther = this.game.activeUnit && u !== this.game.activeUnit;
-    const heroProg = u.heroId ? this.game.campaign.heroes[u.heroId] : null;
-
-    const statusChips = [];
-    if (u.statuses.aegis > 0) statusChips.push(`<span class="status-chip st-aegis">AEGIS (${u.statuses.aegis})</span>`);
-    if (u.statuses.marked > 0) statusChips.push(`<span class="status-chip st-mark">MARKED (${u.statuses.marked})</span>`);
-    if (u.statuses.burn > 0) statusChips.push(`<span class="status-chip st-burn">BURN (${u.statuses.burn})</span>`);
-
-    this.elUnitCard.className = `unit-card ${u.team === 'enemy' ? 'enemy' : 'player'} ${u.isBoss ? 'boss' : ''}`;
-    this.elUnitCard.innerHTML = `
+    this.elUnitCard.classList.toggle('enemy', u.team === 'enemy');
+    const moveRange = getMoveRange(u);
+    const progress = u.heroId ? this.game.campaign.heroes[u.heroId] : null;
+    const skills = [u.basicSkill, ...u.skills].map((id) => SKILLS[id]);
+    const stats = ['atk', 'mag', 'def', 'res', 'spd'].map(
+      (key) => `<span><b>${key.toUpperCase()}</b> ${u.stats[key]}</span>`
+    );
+    const mpWidth = (u.mp / Math.max(1, u.stats.maxMp)) * 100;
+    setHtml(
+      this.elUnitCard,
+      `
       <div class="uc-portrait-wrap">
-        ${url ? `<img class="uc-portrait" src="${url}" alt="${esc(u.name)}" />` : ''}
+        <img class="uc-portrait" src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
         <span class="uc-lvl">Lv.${u.level}</span>
       </div>
       <div class="uc-main">
@@ -1132,323 +1390,493 @@ export class GameUI {
             <div class="uc-role">${esc(u.role)}</div>
           </div>
           ${
-            isInspectingOther
-              ? `<button class="btn-mini" id="btn-refocus-active">Active Unit ▸</button>`
+            activeUnit && u !== activeUnit
+              ? `<button class="btn-mini" data-inspect-id="${esc(activeUnit.id)}">Active Unit ▸</button>`
               : `<span class="uc-turn-pill ${u.team}">${u.team === 'player' ? 'YOUR TURN' : 'ENEMY TURN'}</span>`
           }
         </div>
         <div class="uc-bars">
           <div class="bar-row">
             <span class="bar-lbl">HP</span>
-            <div class="bar-track"><div class="bar-fill hp" style="width:${hpPct}%"></div></div>
-            <span class="bar-num">${u.hp}/${u.stats.maxHp}</span>
+            <div class="bar-track"><div class="bar-ghost"></div><div class="bar-fill hp"></div></div>
+            <span class="bar-num hp-num"></span>
           </div>
           <div class="bar-row">
             <span class="bar-lbl">MP</span>
-            <div class="bar-track"><div class="bar-fill mp" style="width:${mpPct}%"></div></div>
+            <div class="bar-track"><div class="bar-fill mp" style="width:${mpWidth}%"></div></div>
             <span class="bar-num">${u.mp}/${u.stats.maxMp}</span>
           </div>
           ${
-            heroProg
+            progress
               ? `<div class="bar-row exp-row">
                   <span class="bar-lbl">EXP</span>
-                  <div class="bar-track"><div class="bar-fill exp" style="width:${heroProg.exp}%"></div></div>
-                  <span class="bar-num">${heroProg.exp}%</span>
+                  <div class="bar-track"><div class="bar-fill exp" style="width:${getExpShare(progress)}%"></div></div>
+                  <span class="bar-num">${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}</span>
                 </div>`
               : ''
           }
         </div>
         <div class="uc-stats-strip">
-          <span><b>ATK</b> ${u.stats.atk}</span>
-          <span><b>MAG</b> ${u.stats.mag}</span>
-          <span><b>DEF</b> ${u.stats.def}</span>
-          <span><b>RES</b> ${u.stats.res}</span>
-          <span><b>SPD</b> ${u.stats.spd}</span>
-          <span><b>MOV</b> ${u.stats.mov}</span>
+          ${stats.join('')}
+          <span class="${moveRange < u.stats.mov ? 'slowed' : ''}"><b>MOV</b> ${moveRange}</span>
         </div>
         ${
-          u.passive
-            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}</div>`
+          u.team === 'enemy'
+            ? `<div class="uc-skills">${skills
+                .map((sk) => `<span title="${esc(sk.desc)}">${esc(sk.name)} <i>${formatRange(sk)}</i></span>`)
+                .join('')}</div>`
             : ''
         }
-        ${statusChips.length ? `<div class="uc-statuses">${statusChips.join('')}</div>` : ''}
+        ${
+          u.passive
+            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">
+                ✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}
+              </div>`
+            : ''
+        }
+        <div class="status-row">${formatStatusChips(u)}</div>
       </div>
-    `;
+    `
+    );
+    this.paintHp(this.elUnitCard, u);
+  }
 
-    this.elUnitCard.querySelector('#btn-refocus-active')?.addEventListener('click', () => {
-      sfx.select();
-      this.game.inspectedUnit = this.game.activeUnit;
-      this.game.focusCameraOnUnit(this.game.activeUnit);
-      this.renderUnitCard();
+  renderBossBars() {
+    const bosses = this.game.units.filter((u) => u.isBoss);
+    setHtml(
+      this.elBossBars,
+      bosses
+        .map(
+          (boss) => `
+          <button class="boss-bar" data-inspect-id="${esc(boss.id)}" title="Look at ${esc(boss.name)}">
+            <img src="${this.getPortraitUrl(boss.spriteKey)}" alt="" />
+            <span class="bb-main">
+              <span class="bb-head"><strong>${esc(boss.name)}</strong><span class="hp-num"></span></span>
+              <span class="bar-track">
+                <span class="bar-ghost"></span><span class="bar-fill hp"></span>
+                ${(boss.phases || []).map((p) => `<i class="bb-mark" style="left:${p.hpBelow * 100}%"></i>`).join('')}
+              </span>
+              <span class="status-row"></span>
+            </span>
+          </button>`
+        )
+        .join('')
+    );
+    bosses.forEach((boss, i) => {
+      const bar = this.elBossBars.children[i];
+      this.paintHp(bar, boss);
+      bar.classList.toggle('fallen', this.getShownHp(boss) <= 0);
+      setHtml(bar.querySelector('.status-row'), formatStatusChips(boss));
     });
   }
 
-  renderCommandDock() {
-    const u = this.game.activeUnit;
-    if (!u || this.game.battleEnded || this.game.dialogueActive) {
-      this.elCommandDock.classList.add('hidden');
-      return;
-    }
-    this.elCommandDock.classList.remove('hidden');
+  /** Announces that a boss entered a new phase ({ name, line }). It never blocks the battle. */
+  showPhaseBanner(unit, { name, line }) {
+    this.elPhaseBanner.innerHTML = `
+      <img src="${this.getPortraitUrl(unit.spriteKey)}" alt="" />
+      <div>
+        <div class="pb-kicker">${esc(unit.name)}</div>
+        <div class="pb-name">${esc(name)}</div>
+        ${line ? `<div class="pb-line">“${esc(line)}”</div>` : ''}
+      </div>`;
+    this.elPhaseBanner.classList.add('show');
+    clearTimeout(this.phaseBannerTimer);
+    this.phaseBannerTimer = setTimeout(() => this.hidePhaseBanner(), 2200 + (line || '').length * 35);
+  }
 
-    if (u.team !== 'player') {
-      this.elSkillInfo.innerHTML = `<span class="enemy-acting-msg">⚔ ${esc(u.name)} is planning their move…</span>`;
-      this.elActionRow.innerHTML = '';
-      return;
-    }
-
-    const mode = this.game.commandMode;
-    const selSk = mode === 'skill' ? SKILLS[this.game.selectedSkillId || u.basicSkill] : null;
-
-    // Context Info Strip
-    if (mode === 'move') {
-      this.elSkillInfo.innerHTML = `
-        <span class="si-badge move">MOVE</span>
-        <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${u.stats.mov}, JMP ${u.stats.jmp}) — or click an adjacent gold-lit enemy to strike!</span>
-      `;
-    } else if (selSk) {
-      const rangeTxt = selSk.minRange === selSk.maxRange ? `Rng ${selSk.maxRange}` : `Rng ${selSk.minRange}–${selSk.maxRange}`;
-      this.elSkillInfo.innerHTML = `
-        <span class="si-badge ${selSk.target === 'ally' ? 'heal' : 'skill'}">${esc(selSk.name)}</span>
-        <span class="si-text">${esc(selSk.desc)} <em>(${rangeTxt}${selSk.aoe ? ' · Cross AoE' : selSk.linePierce ? ' · Line Pierce' : ''})</em></span>
-      `;
-    }
-
-    const basic = SKILLS[u.basicSkill];
-    const sk1 = SKILLS[u.skills[0]];
-    const sk2 = SKILLS[u.skills[1]];
-    const canUndo = !!(this.game.moveSnapshot && !u.acted && !this.game.busy);
-
-    const makeSkillBtn = (hotkey, sk, extraClass = '') => {
-      if (!sk) return '';
-      const active = mode === 'skill' && this.game.selectedSkillId === sk.id;
-      const disabled = u.acted || u.mp < sk.mpCost || this.game.busy;
-      return `
-        <button class="cmd-btn ${extraClass} ${active ? 'active' : ''}" data-cmd-skill="${sk.id}" ${disabled ? 'disabled' : ''}>
-          <span class="cmd-key">${hotkey}</span>
-          <span class="cmd-lbl">${esc(sk.name)}</span>
-          ${sk.mpCost > 0 ? `<span class="cmd-mp">${sk.mpCost} MP</span>` : `<span class="cmd-mp free">0 MP</span>`}
-        </button>
-      `;
-    };
-
-    this.elActionRow.innerHTML = `
-      <button class="cmd-btn cmd-move ${mode === 'move' ? 'active' : ''}" data-cmd-move="1" ${u.moved || this.game.busy ? 'disabled' : ''}>
-        <span class="cmd-key">1</span>
-        <span class="cmd-lbl">${u.moved ? 'Moved ✓' : 'Move'}</span>
-      </button>
-      ${makeSkillBtn('2', basic, 'cmd-atk')}
-      ${makeSkillBtn('3', sk1, sk1?.target === 'ally' ? 'cmd-heal' : 'cmd-sp')}
-      ${makeSkillBtn('4', sk2, sk2?.target === 'ally' ? 'cmd-heal' : 'cmd-sp')}
-      <button class="cmd-btn cmd-undo" data-cmd-undo="1" ${canUndo ? '' : 'disabled'} title="Undo Move (Z or Right-Click)">
-        <span class="cmd-key">Z</span>
-        <span class="cmd-lbl">Undo</span>
-      </button>
-      <button class="cmd-btn cmd-wait" data-cmd-wait="1" ${this.game.busy ? 'disabled' : ''} title="End turn early to gain +CT initiative">
-        <span class="cmd-key">␣</span>
-        <span class="cmd-lbl">Wait</span>
-      </button>
-    `;
-
-    this.elActionRow.querySelector('[data-cmd-move]')?.addEventListener('click', () => {
-      sfx.select();
-      this.game.setCommandMode('move');
-    });
-    this.elActionRow.querySelectorAll('[data-cmd-skill]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.game.setCommandMode('skill', btn.dataset.cmdSkill);
-      });
-    });
-    this.elActionRow.querySelector('[data-cmd-undo]')?.addEventListener('click', () => this.game.undoMove());
-    this.elActionRow.querySelector('[data-cmd-wait]')?.addEventListener('click', () => this.game.endActiveUnitTurn());
+  hidePhaseBanner() {
+    this.elPhaseBanner.classList.remove('show');
   }
 
   updateTerrainBadge(tile) {
-    if (!tile || !this.game.world) return;
-    const cell = this.game.world.getCell(tile.gx, tile.gz);
+    const cell = tile && this.game.world?.getCell(tile.gx, tile.gz);
     if (!cell) return;
     const info = this.game.world.getTerrainInfo(tile.gx, tile.gz);
     const isShrine = cell.t === 'shrine';
-    this.elTerrainBadge.innerHTML = `
-      <span class="tb-loc ${isShrine ? 'shrine' : ''}">${isShrine ? '✦ ' : ''}${esc(info.label)}</span>
+    setHtml(
+      this.elTerrainBadge,
+      `<span class="tb-loc ${isShrine ? 'shrine' : ''}">${isShrine ? '✦ ' : ''}${esc(info.label)}</span>
       <span class="tb-sep">·</span>
       <span class="tb-elev">Elev ${cell.h}</span>
-      ${info.bonus ? `<span class="tb-sep">·</span><span class="tb-bonus">${esc(info.bonus)}</span>` : ''}
-    `;
+      ${info.bonus ? `<span class="tb-sep">·</span><span class="tb-bonus">${esc(info.bonus)}</span>` : ''}`
+    );
   }
 
+  // =========================================================================
+  // COMMAND DOCK
+  // =========================================================================
+  renderCommandDock() {
+    const { activeUnit: u, battleEnded, dialogueActive, commandMode, busy, moveSnapshot } = this.game;
+    this.elCommandDock.classList.toggle('hidden', !u || battleEnded || dialogueActive);
+    if (!u) return;
+    if (u.team !== 'player') {
+      setHtml(this.elSkillInfo, `<span class="enemy-acting-msg">⚔ ${esc(u.name)} is planning their move…</span>`);
+      setHtml(this.elActionRow, '');
+      return;
+    }
+
+    const isMoving = commandMode === 'move';
+    const selected = isMoving ? null : this.game.getSelectedSkill();
+    setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
+
+    const skillButton = (skill, i) => {
+      const isSupport = skill.target === 'ally';
+      const lacksMp = u.mp < skill.mpCost;
+      const cls = [isSupport && 'cmd-heal', selected === skill && 'active'].filter(Boolean).join(' ');
+      return `
+        <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''}
+          title="${lacksMp ? `Needs ${skill.mpCost} MP` : esc(skill.desc)}">
+          <kbd>${i + 2}</kbd>
+          <span>${esc(skill.name)}</span>
+          <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'free'}">${skill.mpCost} MP</span>
+        </button>`;
+    };
+    const canUndo = moveSnapshot && !u.acted && !busy;
+    const focused = [...this.elActionRow.children].indexOf(document.activeElement);
+    setHtml(
+      this.elActionRow,
+      `
+      <button class="cmd-btn cmd-move ${isMoving ? 'active' : ''}" data-cmd-move="1"
+        ${u.moved || busy ? 'disabled' : ''}>
+        <kbd>1</kbd><span>${u.moved ? 'Moved ✓' : 'Move'}</span>
+      </button>
+      ${[u.basicSkill, ...u.skills.slice(0, 2)].map((id, i) => skillButton(SKILLS[id], i)).join('')}
+      <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'}
+        title="Take back the move (Z or right-click)">
+        <kbd>Z</kbd><span>Undo</span>
+      </button>
+      <button class="cmd-btn" data-cmd-wait="1" ${busy ? 'disabled' : ''}
+        title="End the turn; whoever holds back acts sooner next time">
+        <kbd>Space</kbd><span>Wait</span>
+      </button>`
+    );
+    // A command changes the row, and whoever steers with the keyboard should not lose the place in it.
+    if (focused >= 0) this.elActionRow.children[focused]?.focus();
+  }
+
+  formatMoveInfo(u) {
+    return `
+      <span class="si-badge move">MOVE</span>
+      <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u)}, JMP ${u.stats.jmp})${
+        u.acted ? '.' : ' — or click a gold-lit foe to strike!'
+      }</span>`;
+  }
+
+  formatSkillInfo(u, skill) {
+    const { units, skillTargetSet } = this.game;
+    const reachesSomeone = [...skillTargetSet].some(
+      (key) => getSkillTargets(units, u, skill, ...parseTileKey(key)).length > 0
+    );
+    return `
+      <span class="si-badge ${skill.target === 'ally' ? 'heal' : 'skill'}">${esc(skill.name)}</span>
+      <span class="si-text">${esc(skill.desc)} <em>(${formatRange(skill)}${formatShape(skill)})</em>${
+        reachesSomeone || u.acted ? '' : ' <b class="si-none">Nobody in reach.</b>'
+      }</span>`;
+  }
+
+  // =========================================================================
+  // COMBAT FORECAST
+  // =========================================================================
+  /** Shows what a click on `tile` would do. Cheap enough for every pointer move: only a new aim is calculated. */
   updateForecast(tile, clientX, clientY) {
-    const u = this.game.activeUnit;
-    if (
-      !tile ||
-      !u ||
-      u.team !== 'player' ||
-      u.acted ||
-      this.game.busy ||
-      this.game.dialogueActive ||
-      this.game.screen !== 'battle'
-    ) {
+    this.forecastPointer = [tile, clientX, clientY];
+    const unit = this.game.getCommandableUnit();
+    const skill = tile && unit && !unit.acted ? this.getSkillAimedAt(unit, tile) : null;
+    const aim = skill && `${unit.id} ${skill.id} ${tileKey(tile.gx, tile.gz)}`;
+    if (!aim) {
       this.hideForecast();
       return;
     }
-
-    const key = `${tile.gx},${tile.gz}`;
-    let sk = null;
-    if (this.game.commandMode === 'skill' && this.game.skillTargetSet.has(key)) {
-      sk = SKILLS[this.game.selectedSkillId || u.basicSkill];
-    } else if (this.game.commandMode === 'move') {
-      const occ = this.game.getUnitAt(tile.gx, tile.gz);
-      const basic = SKILLS[u.basicSkill];
-      if (occ && occ.team === 'enemy' && this.game.computeSkillTiles(u, basic).has(key)) {
-        sk = basic;
+    if (aim !== this.forecastAim) {
+      const html = this.formatForecast(unit, skill, tile);
+      if (!html) {
+        this.hideForecast();
+        return;
       }
+      this.forecastAim = aim;
+      this.elForecast.innerHTML = html;
+      this.elForecast.classList.add('show');
     }
+    this.placeForecast(clientX, clientY);
+  }
 
-    if (!sk) {
-      this.hideForecast();
-      return;
-    }
-
-    const coords = this.game.getSkillAffectedCoords(u, sk, tile.gx, tile.gz);
-    const targets = [];
-    coords.forEach(([cx, cz], idx) => {
-      const t = this.game.getUnitAt(cx, cz);
-      if (!t) return;
-      if (sk.target === 'ally' && t.team === 'player') targets.push({ unit: t, isSplash: sk.aoe && idx > 0 });
-      if (sk.target === 'enemy' && t.team === 'enemy') targets.push({ unit: t, isSplash: sk.aoe && idx > 0 });
-    });
-
-    if (targets.length === 0) {
-      this.hideForecast();
-      return;
-    }
-
-    const primary = targets[0];
-    const outcome = this.game.computeCombatOutcome(u, sk, primary.unit, { isSplash: primary.isSplash });
-    const afterHp = outcome.isHeal
-      ? Math.min(primary.unit.stats.maxHp, primary.unit.hp + outcome.amount)
-      : Math.max(0, primary.unit.hp - outcome.amount);
-    const isKO = !outcome.isHeal && afterHp === 0;
-
-    const tagsHtml = outcome.tags
-      .slice(0, 3)
-      .map((t) => `<span class="fc-tag">${esc(t)}</span>`)
-      .join('');
-
-    this.elForecast.innerHTML = `
-      <div class="fc-head">
-        <span class="fc-skill">${esc(sk.name)}</span>
-        <span class="fc-target">→ ${esc(primary.unit.name)}${targets.length > 1 ? ` +${targets.length - 1}` : ''}</span>
-      </div>
-      <div class="fc-numbers">
-        <span class="fc-val ${outcome.isHeal ? 'heal' : 'dmg'}">${outcome.isHeal ? '+' : '-'}${outcome.amount}</span>
-        ${!outcome.isHeal ? `<span class="fc-crit">CRIT ${outcome.critChance}%</span>` : ''}
-        ${isKO ? `<span class="fc-ko">★ KO!</span>` : ''}
-      </div>
-      <div class="fc-hp">HP ${primary.unit.hp} → ${afterHp} / ${primary.unit.stats.maxHp}</div>
-      ${tagsHtml ? `<div class="fc-tags">${tagsHtml}</div>` : ''}
-    `;
-
-    const clampedX = Math.max(130, Math.min(window.innerWidth - 130, clientX));
-    const clampedY = Math.max(115, Math.min(window.innerHeight - 160, clientY - 14));
-    this.elForecast.style.left = `${clampedX}px`;
-    this.elForecast.style.top = `${clampedY}px`;
-    this.elForecast.classList.add('show');
+  /** Beside the pointer, far enough away to leave the target and its neighbors in view. */
+  placeForecast(clientX, clientY) {
+    const { offsetWidth: width, offsetHeight: height } = this.elForecast;
+    const onRight = clientX + FORECAST_DISTANCE + width < window.innerWidth - 8;
+    const left = onRight ? clientX + FORECAST_DISTANCE : clientX - FORECAST_DISTANCE - width;
+    const top = Math.min(Math.max(clientY - height / 2, 8), window.innerHeight - height - 8);
+    this.elForecast.style.translate = `${Math.max(8, left)}px ${top}px`;
   }
 
   hideForecast() {
-    this.elForecast?.classList.remove('show');
+    this.forecastAim = null;
+    this.elForecast.classList.remove('show');
+  }
+
+  /** The skill a click on `tile` would use: the chosen one, or the basic attack on a foe in reach while moving. */
+  getSkillAimedAt(unit, { gx, gz }) {
+    const key = tileKey(gx, gz);
+    if (this.game.commandMode === 'skill') {
+      return this.game.skillTargetSet.has(key) ? this.game.getSelectedSkill() : null;
+    }
+    const basic = SKILLS[unit.basicSkill];
+    const isFoe = this.game.getUnitAt(gx, gz)?.team === 'enemy';
+    return isFoe && this.game.computeSkillTiles(unit, basic).has(key) ? basic : null;
+  }
+
+  /**
+   * Plays a skill through on copies of all units and returns the events. The forecast reads them, so it knows
+   * everything the real rules do. `luck` replaces the dice: 0 makes every hit critical, 1 none.
+   */
+  rehearseSkill(attacker, skill, { gx, gz }, luck) {
+    const { units, world } = this.game;
+    const copies = units.map((u) => ({ ...u, view: null, stats: { ...u.stats }, statuses: { ...u.statuses } }));
+    const actor = copies[units.indexOf(attacker)];
+    return resolveSkill({ grid: world, units: copies, attacker: actor, skill, gx, gz, rng: () => luck }).events;
+  }
+
+  formatForecast(attacker, skill, tile) {
+    const targets = getSkillTargets(this.game.units, attacker, skill, tile.gx, tile.gz);
+    if (targets.length === 0) return '';
+    const events = this.rehearseSkill(attacker, skill, tile, 1);
+    const critHits = this.rehearseSkill(attacker, skill, tile, 0).filter((event) => event.type === 'damage');
+    const rows = targets.map(({ unit, isSplash }) => {
+      const outcome = this.game.computeCombatOutcome(attacker, skill, unit, { isSplash });
+      const own = Object.fromEntries(events.filter((e) => e.unit.id === unit.id).map((e) => [e.type, e]));
+      const critHit = critHits.find((event) => event.unit.id === unit.id);
+      return { unit, isSplash, outcome, critHit, events: own, tags: listForecastTags(skill, outcome, own) };
+    });
+    // What holds for every target is said once, at the top.
+    const shared = rows.length > 1 ? rows[0].tags.filter((tag) => rows.every((row) => row.tags.includes(tag))) : [];
+    const targetIds = new Set(targets.map(({ unit }) => unit.id));
+    const sideEffects = events
+      .filter((event) => !targetIds.has(event.unit.id) && ['heal', 'buff'].includes(event.type))
+      .map((event) => `${esc(event.unit.name)} ${event.type === 'heal' ? `+${event.amount} HP` : 'gains Aegis'}`);
+
+    return `
+      <div class="fc-head"><span>${esc(skill.name)}</span>${skill.mpCost ? `<i>${skill.mpCost} MP</i>` : ''}</div>
+      <div class="fc-tags">${shared.join('')}</div>
+      ${rows.map((row) => this.formatForecastRow(row, shared)).join('')}
+      ${sideEffects.length ? `<div class="fc-side">${sideEffects.join(' · ')}</div>` : ''}`;
+  }
+
+  formatForecastRow({ unit, isSplash, outcome, critHit, events: { damage, heal }, tags }, shared) {
+    const after = (damage || heal)?.hp ?? unit.hp;
+    const share = (hp) => `${(hp / unit.stats.maxHp) * 100}%`;
+    const crit = damage && !damage.killed ? (critHit.killed ? '<b>KO</b>' : `-${critHit.amount}`) : null;
+    let change = '<span class="fc-val none">HP full</span>';
+    if (damage) change = `<span class="fc-val dmg">${damage.killed ? '<b>KO</b> ' : ''}-${damage.amount}</span>`;
+    else if (heal?.amount) change = `<span class="fc-val heal">+${heal.amount}</span>`;
+    return `
+      <div class="fc-row">
+        <img src="${this.getPortraitUrl(unit.spriteKey)}" alt="" />
+        <span class="fc-name">${esc(unit.name)}${isSplash && damage ? ' <i>splash</i>' : ''}</span>
+        ${change}
+        <span class="fc-hp">
+          <span class="fc-track ${heal ? 'heal' : ''}">
+            <span style="width:${share(Math.max(unit.hp, after))}"></span>
+            <b style="width:${share(Math.min(unit.hp, after))}"></b>
+          </span>
+          ${unit.hp}${after === unit.hp ? '' : ` → ${after}`} HP
+        </span>
+        <span class="fc-crit">${crit ? `${outcome.critChance}% crit ${crit}` : ''}</span>
+        <span class="fc-tags">${tags.filter((tag) => !shared.includes(tag)).join('')}</span>
+      </div>`;
   }
 
   // =========================================================================
-  // VICTORY & DEFEAT MODALS
+  // RESULTS
   // =========================================================================
-  showVictoryModal(chapter, rewardInfo) {
-    const nextCh = getNextStoryChapter(chapter.id);
-
-    const lootHtml = (rewardInfo.lootItems || [])
-      .map((id) => {
-        const it = ITEMS[id];
-        if (!it) return '';
-        return `
-          <div class="res-loot-item rarity-${it.rarity}">
-            <div class="rli-name">${esc(it.name)}</div>
-            <div class="rli-stats">${formatStatChips(it.stats)}</div>
-          </div>
-        `;
+  /** Fills and opens the result window. `actions` are { id, label, run }; the first one is the main button. */
+  openResult(className, html, actions) {
+    this.elResultBox.className = `result-box ${className}`;
+    this.elResultBox.innerHTML = `
+      ${html}
+      <div class="res-actions">
+        ${actions
+          .map(
+            ({ id, label }, i) =>
+              `<button id="btn-res-${id}" class="${i ? 'btn-secondary' : 'btn-primary'}">${esc(label)}</button>`
+          )
+          .join('')}
+      </div>`;
+    this.elResultBox.querySelectorAll('.res-actions button').forEach((button, i) =>
+      button.addEventListener('click', () => {
+        sfx.select();
+        this.closePanel(this.elResultModal);
+        actions[i].run();
       })
-      .join('');
+    );
+    this.openPanel(this.elResultModal);
+  }
 
+  /** `def` is the chapter or contract just won, `rewardInfo` what the campaign paid for it. */
+  showVictoryModal(def, rewardInfo) {
+    const { encounter, campaign } = this.game;
+    const { firstClear, lootItems, trophyCard } = rewardInfo;
+    const isContract = encounter.kind === 'contract';
+    const next = isContract ? null : getNextStoryChapter(def.id);
+    const nextCity = next && WORLD_CITIES.find((c) => c.spots.some((spot) => spot.chapterId === next.id));
+    const canFightNext =
+      next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
+    const hasUpgrade = lootItems.some((id) => campaign.getItemUpgradeAdvice(id).upgradedFor.length > 0);
+
+    const kicker = isContract
+      ? `${encounter.veteran ? 'VETERAN ' : ''}CONTRACT FULFILLED${firstClear ? '' : ' AGAIN'}`
+      : `${def.code} ${firstClear ? 'COMPLETE' : 'WON AGAIN'}`;
     let note = '';
-    if (nextCh && rewardInfo.firstClear) {
-      note = `<div class="res-unlock-note">✦ Unlocked <b>${esc(nextCh.code)}: ${esc(nextCh.title)}</b> — Return to the Open World to explore new islands, Bounties &amp; gear!</div>`;
-    } else if (chapter.victoryNote) {
-      note = `<div class="res-unlock-note finale">${esc(chapter.victoryNote)}</div>`;
+    if (def.victoryNote) {
+      note = `<div class="res-note finale">${esc(def.victoryNote)}${this.formatJourneyChips()}</div>`;
+    } else if (firstClear && next) {
+      const place = canFightNext ? `The battle waits at ${nextCity.name}.` : `To get there: ${nextCity.unlockHint}.`;
+      note = `<div class="res-note">✦ Unlocked <b>${esc(next.code)}: ${esc(next.title)}</b>. ${esc(place)}</div>`;
+    } else if (firstClear && isContract && !encounter.veteran) {
+      note = `
+        <div class="res-note">
+          ✦ The Bounty Board now offers <b>veteran terms</b>: foes gain ${VETERAN_LEVELS} levels, and the first win
+          pays ${VETERAN_REWARD_MULT} times as much.
+        </div>`;
     }
 
-    const trophyCard = rewardInfo.trophyCard ? TRIAD_CARDS[rewardInfo.trophyCard] : null;
-    this.elResultBox.className = 'result-box victory';
-    this.elResultBox.innerHTML = `
-      <div class="res-kicker">${esc(chapter.code)} COMPLETE</div>
-      <h2 class="res-title">${esc(chapter.victoryTitle || 'Victory Achieved')}</h2>
-      <p class="res-sub">${esc(chapter.title)}</p>
-      <div class="res-rewards">
-        <div class="res-gold">🪙 +${rewardInfo.goldEarned} Gold${rewardInfo.shardsEarned ? ` · 💎 +${rewardInfo.shardsEarned} Shards` : ''} ${rewardInfo.firstClear ? '' : '(Replay Bonus)'}</div>
-        ${trophyCard ? `<div class="res-trophy-card">🃏 Trophy Triad Card Won: <b>${esc(trophyCard.name)}</b> (Lv.${trophyCard.level})</div>` : ''}
-        ${lootHtml ? `<div class="res-loot-grid">${lootHtml}</div>` : ''}
-      </div>
-      ${note}
-      <div class="res-actions">
-        <button class="btn-primary" id="btn-res-camp">🗺 Return to Open World</button>
-        ${
-          nextCh
-            ? `<button class="btn-secondary" id="btn-res-next">⚔ Next Battle: ${esc(nextCh.code)}</button>`
-            : `<button class="btn-secondary" id="btn-res-replay">↺ Replay Battle</button>`
-        }
-      </div>
-    `;
-    this.elResultModal.classList.add('show');
-
-    this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
-      sfx.select();
-      this.elResultModal.classList.remove('show');
-      this.game.openCamp();
-    });
-    this.elResultBox.querySelector('#btn-res-next')?.addEventListener('click', () => {
-      sfx.select();
-      this.elResultModal.classList.remove('show');
-      this.game.startChapter(nextCh.id);
-    });
-    this.elResultBox.querySelector('#btn-res-replay')?.addEventListener('click', () => {
-      sfx.select();
-      this.elResultModal.classList.remove('show');
-      this.game.restartEncounter();
-    });
+    this.openResult(
+      `victory ${def.victoryNote ? 'finale' : ''}`,
+      `
+      <div class="res-kicker">${esc(kicker)}</div>
+      <h2 class="res-title">${esc(def.victoryTitle || 'Victory Achieved')}</h2>
+      <p class="res-sub">${esc(def.title)}</p>
+      ${isContract ? `<p class="res-turns">${this.formatTurnRecord()}</p>` : ''}
+      <div class="res-tiles">${this.formatRewardTiles(rewardInfo)}</div>
+      ${
+        lootItems.length || trophyCard
+          ? `<div class="res-finds">
+              ${trophyCard ? this.triad.renderCardHTML(trophyCard, { mini: true, badgeText: 'TROPHY' }) : ''}
+              <div class="res-loot">${lootItems.map((id) => this.formatLootItem(id)).join('')}</div>
+            </div>`
+          : ''
+      }
+      <div class="res-party">${this.formatPartyProgress()}</div>
+      ${note}`,
+      [
+        { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+        canFightNext
+          ? { id: 'next', label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
+          : { id: 'replay', label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
+        ...(hasUpgrade ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+      ]
+    );
+    sfx.coin();
+    countUp(this.elResultBox);
   }
 
-  showDefeatModal(chapter) {
-    this.elResultBox.className = 'result-box defeat';
-    this.elResultBox.innerHTML = `
-      <div class="res-kicker">${esc(chapter.code)}</div>
-      <h2 class="res-title">Company Fallen</h2>
-      <p class="res-sub">Use Sanctuary Shrines (+8 HP/turn), flank bonuses, and War-Room equipment upgrades to turn the tide.</p>
-      <div class="res-actions">
-        <button class="btn-primary" id="btn-res-retry">↺ Retry Battle</button>
-        <button class="btn-secondary" id="btn-res-camp">⛺ War-Room Camp</button>
-      </div>
-    `;
-    this.elResultModal.classList.add('show');
+  formatRewardTiles({ goldEarned, shardsEarned, repEarned }) {
+    return [
+      ['🪙', goldEarned, 'Gold'],
+      ['💎', shardsEarned, 'Shards'],
+      ['★', repEarned, 'Reputation'],
+    ]
+      .filter(([, amount]) => amount > 0)
+      .map(
+        ([icon, amount, label]) =>
+          `<div class="res-tile"><b>${icon} +<span data-count-to="${amount}">${amount}</span></b>${label}</div>`
+      )
+      .join('');
+  }
 
-    this.elResultBox.querySelector('#btn-res-retry')?.addEventListener('click', () => {
-      sfx.select();
-      this.elResultModal.classList.remove('show');
-      this.game.restartEncounter();
-    });
-    this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
-      sfx.select();
-      this.elResultModal.classList.remove('show');
-      this.game.openCamp();
-    });
+  formatLootItem(itemId) {
+    const { campaign } = this.game;
+    const item = ITEMS[itemId];
+    const level = campaign.getItemUpgradeLevel(itemId);
+    const [best] = campaign.getItemUpgradeAdvice(itemId).upgradedFor;
+    return `
+      <div class="res-loot-item rarity-${item.rarity}">
+        <div class="rli-name">
+          ${esc(item.name)}${formatUpgradeLevel(level)}
+          ${best ? `<span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+        </div>
+        <div class="rli-stats">${formatStatChips(getUpgradedItemStats(itemId, level))}</div>
+      </div>`;
+  }
+
+  formatTurnRecord() {
+    const { playerTurns } = this.game;
+    const best = this.previousBestTurns;
+    if (!best) return `Won in ${playerTurns} hero turns`;
+    return playerTurns < best
+      ? `Won in ${playerTurns} hero turns · <b>✦ New best (was ${best})</b>`
+      : `Won in ${playerTurns} hero turns · your best is ${best}`;
+  }
+
+  formatPartyProgress() {
+    const { units, campaign } = this.game;
+    return units
+      .filter((u) => u.heroId)
+      .map((u) => {
+        const progress = campaign.heroes[u.heroId];
+        const gained = progress.level - this.levelsAtStart[u.heroId];
+        const toNext = isMaxLevel(progress)
+          ? 'highest level'
+          : `${progress.exp}% of the way to level ${progress.level + 1}`;
+        return `
+          <div class="res-hero ${u.alive ? '' : 'fallen'}" title="${esc(u.name)}: ${toNext}">
+            <img src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
+            <span class="res-level ${gained ? 'up' : ''}">Lv.${progress.level}${gained ? ` ▲${gained}` : ''}</span>
+            <span class="bar-track"><span class="bar-fill exp" style="width:${getExpShare(progress)}%"></span></span>
+          </div>`;
+      })
+      .join('');
+  }
+
+  /** How far the whole adventure has come, for the end of a story. */
+  formatJourneyChips() {
+    const { campaign } = this.game;
+    const islands = WORLD_CITIES.filter((c) => campaign.isCityUnlocked(c.id)).length;
+    const chips = [
+      `🗺 ${islands}/${WORLD_CITIES.length} islands`,
+      `⚔ ${campaign.getClearedContractCount()}/${CONTRACTS.length} contracts`,
+      `🃏 ${Object.keys(campaign.triad.ownedCards).length}/${TRIAD_CARD_ORDER.length} cards`,
+      `🏆 ${campaign.world.achievements.length}/${ACHIEVEMENTS.length} feats`,
+    ];
+    return `<div class="res-journey">${chips.map((chip) => `<span>${chip}</span>`).join('')}</div>`;
+  }
+
+  showDefeatModal(def) {
+    const hint = this.getDefeatHint();
+    this.openResult(
+      'defeat',
+      `
+      <div class="res-kicker">${esc(def.code)}</div>
+      <h2 class="res-title">Company Fallen</h2>
+      <p class="res-sub">${esc(def.title)}</p>
+      <div class="res-note">${esc(hint.text)}</div>`,
+      [
+        { id: 'retry', label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
+        ...(hint.gear ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+        { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+      ]
+    );
+  }
+
+  /** The most useful thing to try before the next attempt: gear, then levels, then tactics. */
+  getDefeatHint() {
+    const { campaign, units } = this.game;
+    const party = units.filter((u) => u.heroId);
+    const foes = units.filter((u) => u.team === 'enemy');
+    const poorlyEquipped = party.find((u) => campaign.inventory.some((id) => this.isUpgradeFor(u.heroId, id)));
+    if (poorlyEquipped) {
+      return {
+        gear: true,
+        text: `There is better gear for ${poorlyEquipped.name} in your satchel. Put it on before you return.`,
+      };
+    }
+    const averageLevel = (list) => list.reduce((sum, u) => sum + u.level, 0) / list.length;
+    if (averageLevel(foes) > averageLevel(party)) {
+      return {
+        text:
+          'These foes outrank you. ' +
+          'Contracts on the Bounty Boards pay gold for gear and make your heroes stronger.',
+      };
+    }
+    return { text: DEFEAT_TIPS[Math.floor(Math.random() * DEFEAT_TIPS.length)] };
   }
 }

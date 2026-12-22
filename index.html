@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sunken Crowns — HD-2D Tactical RPG PoC</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141c2e'/%3E%3Cpath d='M6 22 4.5 10l6.5 5L16 7l5 8 6.5-5L26 22Z' fill='%23dfb35a' stroke='%23ffe294' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./styles/shell.css" />
   <link rel="stylesheet" href="./styles/city.css" />
@@ -20,6 +21,24 @@
   </script>
 </head>
 <body>
+  <!-- Line icons for the round buttons; they take the color of the button. -->
+  <svg id="icons" aria-hidden="true">
+    <symbol id="icon-music" viewBox="0 0 24 24">
+      <path d="M9.5 17.5V6l9.5-2v11.5" />
+      <circle cx="7" cy="17.5" r="2.5" />
+      <circle cx="16.5" cy="15.5" r="2.5" />
+    </symbol>
+    <symbol id="icon-sound" viewBox="0 0 24 24">
+      <path d="M4 9.5v5h3.5L12.5 18.5v-13L7.5 9.5Z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.5a7.8 7.8 0 0 1 0 11" />
+    </symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24">
+      <path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9" />
+      <circle cx="15.2" cy="7" r="2.3" />
+      <circle cx="8.7" cy="17" r="2.3" />
+    </symbol>
+  </svg>
+
   <!-- Live 3D HD-2D Sunlit Miniature Diorama Viewport -->
   <div id="viewport"></div>
   <div id="tilt-shift"></div>
@@ -29,42 +48,79 @@
   <!-- =====================================================================
        TITLE SCREEN
        ===================================================================== -->
-  <section id="screen-title" class="show" aria-label="Title Screen">
+  <section id="screen-title" class="show booting" aria-label="Title Screen">
+    <div class="title-corner">
+      <button class="icon-btn" data-audio-toggle="music" aria-label="Music">
+        <svg><use href="#icon-music" /></svg>
+      </button>
+      <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+        <svg><use href="#icon-sound" /></svg>
+      </button>
+      <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+        <svg><use href="#icon-settings" /></svg>
+      </button>
+    </div>
+
     <div class="title-card">
       <div class="title-crest">
         <span class="title-crest-line"></span>
-        <img id="title-hero-portrait" alt="Tala" />
+        <span class="title-portrait"><img src="./assets/art_tala.jpg" alt="Tala and her eagle Haribon" /></span>
         <span class="title-crest-line"></span>
       </div>
       <div class="title-kicker">HD-2D Tactical RPG · Playable PoC</div>
       <h1 class="title-logo">SUNKEN CROWNS</h1>
       <p class="title-sub">Tales of the Morning Star</p>
 
-      <div class="title-actions">
-        <button id="btn-new-campaign" class="btn-primary">⚔ Start Open-World Story Mode</button>
-        <button id="btn-continue-campaign" class="btn-secondary" disabled>
-          <span>
-            <span>📂 Continue Saved Adventure</span>
-            <small id="continue-meta">No saved adventure yet</small>
-          </span>
-        </button>
-      </div>
+      <!-- The start-up panel and the menu share one place, so the card keeps its shape when the game is ready. -->
+      <div class="title-deck">
+        <div class="title-boot">
+          <div class="boot-loading">
+            <div id="boot-bar" role="progressbar" aria-label="Loading the game"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span></span>
+            </div>
+            <p>Raising the sky-islands…</p>
+          </div>
+          <div id="boot-error" role="alert" hidden>
+            <h2></h2>
+            <p></p>
+            <button class="btn-primary" onclick="location.reload()">↺ Try Again</button>
+          </div>
+          <noscript>Sunken Crowns runs on JavaScript. Please turn it on and reload the page.</noscript>
+        </div>
 
-      <div class="title-footer">
-        5 Walkable Sky-Islands · 6 Tactical Battles &amp; Bounties · 30 Collectible Triad Cards · Procedural JRPG Soundtrack
+        <div class="title-menu">
+          <div class="title-actions">
+            <button id="btn-new-campaign" class="btn-primary">⚔ Start Open-World Story Mode</button>
+            <button id="btn-continue-campaign" class="btn-secondary" disabled>
+              <span>
+                <span>📂 Continue Saved Adventure</span>
+                <small id="continue-meta">No saved adventure yet</small>
+              </span>
+            </button>
+            <button id="btn-choose-save" class="btn-ghost" hidden>Open Another Save Slot</button>
+          </div>
+
+          <div class="title-footer">
+            <span data-count="islands"></span> Walkable Sky-Islands ·
+            <span data-count="battles"></span> Tactical Battles &amp; Bounties ·
+            <span data-count="cards"></span> Collectible Triad Cards ·
+            Procedural JRPG Soundtrack
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- =====================================================================
-       WAR-ROOM CAMP (CHAPTERS · ROSTER & EQUIPMENT · ARMORY SHOP)
+       OPEN WORLD (CITY · WORLD MAP · PARTY & GEAR · DECK)
        ===================================================================== -->
-  <section id="screen-camp" aria-label="War-Room Camp">
+  <section id="screen-camp" aria-label="Open World">
     <div class="camp-shell">
       <header class="camp-topbar">
         <div class="camp-brand">
           <h1>✦ Sunken Crowns</h1>
-          <div id="camp-progress">Banaue Aerie · Sky-Wanderer · 0 Shards · 5/28 Cards</div>
+          <div id="camp-progress"></div>
         </div>
 
         <nav class="camp-tabs" aria-label="Explorer Sections">
@@ -75,8 +131,16 @@
         </nav>
 
         <div class="camp-right">
-          <span class="gold-readout">🪙 <span id="camp-gold">220 G</span></span>
-          <button id="btn-camp-music" class="btn-ghost" title="Toggle Soundtrack">🎵</button>
+          <span class="gold-readout">🪙 <span id="camp-gold"></span></span>
+          <button id="btn-camp-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
+            <svg><use href="#icon-music" /></svg>
+          </button>
+          <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+            <svg><use href="#icon-sound" /></svg>
+          </button>
+          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+            <svg><use href="#icon-settings" /></svg>
+          </button>
           <button id="btn-camp-title" class="btn-ghost">Title</button>
         </div>
       </header>
@@ -89,31 +153,54 @@
        BATTLE HUD
        ===================================================================== -->
   <section id="battle-hud" aria-label="Battle HUD">
-    <!-- Top-Left: Chapter & Utility Controls -->
+    <!-- Top-Left: Battle, Objective & Controls -->
     <div class="hud-top-left">
       <div class="chapter-pill">
-        <div id="hud-chapter-badge">CHAPTER I · Bridge of the Sunken Anchor</div>
-        <div id="hud-objective">Defeat Captain Varo and the Imperial Bridge Garrison</div>
+        <div class="cp-head">
+          <span id="hud-chapter-badge"></span>
+          <span id="hud-contract-marks"></span>
+        </div>
+        <div id="hud-objective"></div>
+        <div id="hud-turn-count" hidden></div>
       </div>
-      <div class="hud-mini-controls">
-        <button id="btn-camp" class="hud-pill-btn" title="Return to City & Open World">🗺 World</button>
-        <button id="btn-rot-l" class="hud-pill-btn" title="Rotate Camera Left (Q)">↶ Q</button>
-        <button id="btn-rot-r" class="hud-pill-btn" title="Rotate Camera Right (E)">↷ E</button>
-        <button id="btn-danger" class="hud-pill-btn" title="Toggle Enemy Danger Zone (T)">⚠ Threat</button>
-        <button id="btn-speed" class="hud-pill-btn" title="Toggle Battle Speed 1× / 2× (F)">⏩ 1×</button>
-        <button id="btn-music" class="hud-pill-btn" title="Toggle Soundtrack">🎵</button>
-        <button id="btn-mute" class="hud-pill-btn" title="Mute Audio">🔊</button>
+      <div class="hud-mini-controls" role="toolbar" aria-label="Battle Controls">
+        <button id="btn-camp" class="hud-pill-btn" title="Leave the battle for the open world">🗺 World</button>
+        <button id="btn-rot-l" class="hud-pill-btn" title="Turn the view to the left" aria-label="Turn left">
+          ↶ <kbd>Q</kbd>
+        </button>
+        <button id="btn-rot-r" class="hud-pill-btn" title="Turn the view to the right" aria-label="Turn right">
+          ↷ <kbd>E</kbd>
+        </button>
+        <button id="btn-danger" class="hud-pill-btn" title="Show every tile your foes can strike">
+          ⚠ Threat <kbd>T</kbd>
+        </button>
+        <button id="btn-speed" class="hud-pill-btn" title="Change the battle speed">
+          ⏩ <span id="hud-speed"></span> <kbd>F</kbd>
+        </button>
+        <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
+          <svg><use href="#icon-music" /></svg>
+        </button>
+        <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
+          <svg><use href="#icon-sound" /></svg>
+        </button>
       </div>
+      <div class="hud-key-hint"><kbd>WASD</kbd> slide the view · <kbd>C</kbd> back to the hero</div>
     </div>
 
     <!-- Top-Center: CT Speed Turn Timeline -->
     <div id="turn-strip" aria-label="Turn Order Timeline"></div>
 
-    <!-- Top-Right: Art Style Switcher & Lab -->
+    <!-- Top-Right: Art Style, Restart, Settings & Boss HP -->
     <div class="hud-top-right">
-      <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style">⚜ Hybrid HD-2D</button>
-      <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
-      <button id="btn-reset" class="hud-pill-btn" title="Restart Current Battle">↺ Restart</button>
+      <div class="hud-options">
+        <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style"></button>
+        <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
+        <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
+        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+          <svg><use href="#icon-settings" /></svg>
+        </button>
+      </div>
+      <div id="boss-bars"></div>
     </div>
 
     <!-- Collapsible Art Style Lab Drawer -->
@@ -128,12 +215,7 @@
       </div>
       <div>
         <div class="lab-section-title">Lighting Mood</div>
-        <div class="lab-btn-row four">
-          <button class="lab-btn active" data-light="day">Sunlit Day</button>
-          <button class="lab-btn" data-light="golden">Golden Dusk</button>
-          <button class="lab-btn" data-light="dawn">Crisp Dawn</button>
-          <button class="lab-btn" data-light="storybook">Storybook</button>
-        </div>
+        <div id="lab-lights" class="lab-btn-row four"></div>
       </div>
       <div>
         <div class="lab-section-title">Sprite Scale</div>
@@ -165,6 +247,9 @@
       <div id="skill-info-bar"></div>
       <div id="action-buttons"></div>
     </div>
+
+    <!-- Boss Phase Announcement -->
+    <div id="phase-banner" role="status"></div>
 
     <!-- Floating Hover Combat Forecast -->
     <div id="forecast-tip"></div>
@@ -210,6 +295,71 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    // The start-up screen has to work before any module loads, and most of all when one does not load.
+    window.bootScreen = (() => {
+      const title = document.getElementById('screen-title');
+      const bar = document.getElementById('boot-bar');
+      const errorBox = document.getElementById('boot-error');
+
+      /** `ratio` runs from 0 to 1; at 1 the game is ready and the menu takes over. */
+      function progress(ratio) {
+        const percent = Math.round(ratio * 100);
+        bar.setAttribute('aria-valuenow', percent);
+        bar.firstElementChild.style.width = `${percent}%`;
+        if (ratio >= 1) title.classList.remove('booting', 'failed');
+      }
+
+      async function explain(error) {
+        if (location.protocol === 'file:') {
+          return [
+            'These islands need a harbor',
+            'Browsers only load the game from a web server. ' +
+              'Run “npm start” in the game folder and open the address it prints.',
+          ];
+        }
+        if (!document.createElement('canvas').getContext('webgl2')) {
+          return [
+            'Your browser cannot draw the islands',
+            'Sunken Crowns needs WebGL 2. Turn on hardware acceleration in the browser settings, ' +
+              'or try a current Chrome, Edge, Firefox or Safari.',
+          ];
+        }
+        const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+        const engine = await fetch(imports.three, { method: 'HEAD' }).catch(() => null);
+        if (!engine?.ok) {
+          return [
+            'Three.js did not arrive',
+            `The game fetches its 3D engine from ${new URL(imports.three, location).host}. ` +
+              'Check your connection, or allow that address in your blocker, then try again.',
+          ];
+        }
+        const lost = performance.getEntriesByType('resource').find((entry) => entry.responseStatus >= 400);
+        const file = (lost?.name || error?.target?.src || '').split('/').pop();
+        if (file) {
+          return ['A file was lost on the way', `“${file}” did not load. Check your connection, then try again.`];
+        }
+        return ['The journey could not begin', error?.message || String(error)];
+      }
+
+      async function fail(error) {
+        if (!title.classList.contains('booting') || title.classList.contains('failed')) return;
+        title.classList.add('show', 'failed');
+        const [heading, text] = await explain(error);
+        errorBox.querySelector('h2').textContent = heading;
+        errorBox.querySelector('p').textContent = text;
+        errorBox.hidden = false;
+        errorBox.querySelector('button').focus();
+      }
+
+      // Captured, because a script that cannot be fetched reports to its own element and the event does not bubble.
+      window.addEventListener('error', (e) => {
+        if (e.target === window || e.target.tagName === 'SCRIPT') fail(e.error || e);
+      }, true);
+      window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+      return { progress, fail };
+    })();
+  </script>
   <script type="module" src="./src/game.js"></script>
 </body>
 </html>
