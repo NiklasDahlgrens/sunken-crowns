@@ -14,7 +14,9 @@ const loaded = new Map();
 export function preloadCutIns(units) {
   const voiceIds = [];
   for (const unit of units) {
-    for (const skillId of unit.skills || []) voiceIds.push(`cutin_${skillId}`);
+    for (const skillId of unit.skills || []) {
+      voiceIds.push(`cutin_${skillId}`, `cutin_${skillId}_v2`, `cutin_${skillId}_v3`);
+    }
     if (!PAINTED.has(unit.spriteKey) || loaded.has(unit.spriteKey)) continue;
     const image = new Image();
     image.src = getCutInUrl(unit.spriteKey);

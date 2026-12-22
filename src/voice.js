@@ -7,43 +7,9 @@ import { mixer } from './audio/mixer.js';
 import { settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_VARIANTS } from './data/voiceBarks.js';
+import { RECORDED_VOICE_CLIPS } from './data/voiceManifest.js';
 
-export const VOICE_CLIPS = new Set([
-  // 15 Special Ability Cut-In Battle Cries
-  'cutin_haribon_dive',
-  'cutin_gale_kampilan',
-  'cutin_trigger_draw',
-  'cutin_concussion_shot',
-  'cutin_oath_cleave',
-  'cutin_rose_aegis',
-  'cutin_sky_jump',
-  'cutin_dragon_sweep',
-  'cutin_crimson_flare',
-  'cutin_frost_bind',
-  'cutin_sanctuary_cure',
-  'cutin_hallowed_ray',
-  'cutin_pilfer_strike',
-  'cutin_red_spiral',
-  'cutin_radiant_sunder',
-
-  // 16 Illustrated Story Event Cutscene Lines (Prologue + Chapters I–III)
-  'cs_prologue_dawn_0',
-  'cs_prologue_dawn_1',
-  'cs_prologue_dawn_2',
-  'cs_prologue_dawn_3',
-  'cs_ch1_bridge_0',
-  'cs_ch1_bridge_1',
-  'cs_ch1_bridge_2',
-  'cs_ch1_bridge_3',
-  'cs_ch2_watchtower_0',
-  'cs_ch2_watchtower_1',
-  'cs_ch2_watchtower_2',
-  'cs_ch2_watchtower_3',
-  'cs_ch3_citadel_0',
-  'cs_ch3_citadel_1',
-  'cs_ch3_citadel_2',
-  'cs_ch3_citadel_3',
-]);
+export const VOICE_CLIPS = new Set(RECORDED_VOICE_CLIPS);
 
 class VoicePlayer {
   constructor() {
@@ -110,21 +76,29 @@ class VoicePlayer {
     return list[idx];
   }
 
-  /** Picks a non-repeating combat or exploration bark `{ text, clipId, speaker, spriteKey }` for a hero & category. */
+  /**
+   * Picks a non-repeating combat or exploration bark `{ text, clipId, speaker, spriteKey }` for a hero & category.
+   * When recorded MP3s exist for this hero/category, rotates strictly across the voiced variants so actions always speak aloud.
+   */
   pickHeroLine(heroId, category) {
     const bank = HERO_VOICE_BANKS[heroId];
     const pool = bank?.[category];
     if (!pool?.length) return null;
-    const entry = this.pickFromBag(`hero:${heroId}:${category}`, pool);
-    if (!entry) return null;
-    const text = typeof entry === 'string' ? entry : entry.text;
-    const clipId = typeof entry === 'string' ? `bark_${heroId}_${category}_${pool.indexOf(entry)}` : entry.clipId;
+    const entries = pool.map((entry, idx) => {
+      const text = typeof entry === 'string' ? entry : entry.text;
+      const clipId = typeof entry === 'string' ? `bark_${heroId}_${category}_${idx}` : entry.clipId;
+      return { text, clipId: VOICE_CLIPS.has(clipId) ? clipId : null };
+    });
+    const recorded = entries.filter((item) => item.clipId);
+    const activePool = recorded.length > 0 ? recorded : entries;
+    const chosen = this.pickFromBag(`hero:${heroId}:${category}`, activePool);
+    if (!chosen) return null;
     return {
       heroId,
       speaker: bank.speaker,
       spriteKey: bank.spriteKey,
-      text,
-      clipId: VOICE_CLIPS.has(clipId) ? clipId : null,
+      text: chosen.text,
+      clipId: chosen.clipId,
     };
   }
 
@@ -148,8 +122,16 @@ class VoicePlayer {
     };
   }
 
-  /** Picks a non-repeating city arrival remark from one of the currently unlocked heroes. */
+  /** Picks a non-repeating city arrival remark from one of the currently unlocked heroes (favoring voiced lines). */
   pickCityArrival(cityId, unlockedHeroes = ['tala']) {
+    const voicedHeroes = unlockedHeroes.filter((id) => {
+      const pool = HERO_VOICE_BANKS[id]?.cityArrive;
+      return pool?.some((_, idx) => VOICE_CLIPS.has(`bark_${id}_cityArrive_${idx}`));
+    });
+    if (voicedHeroes.length > 0) {
+      const heroId = this.pickFromBag(`city_arrive_voiced:${cityId}`, voicedHeroes);
+      return this.pickHeroLine(heroId, 'cityArrive');
+    }
     const unlocked = new Set(unlockedHeroes);
     const citySpecific = (CITY_ARRIVAL_REMARKS[cityId] || []).filter((r) => unlocked.has(r.heroId));
     const general = unlockedHeroes
@@ -170,14 +152,20 @@ class VoicePlayer {
     };
   }
 
-  /** Picks a non-repeating reaction from any unlocked hero (favoring a specific hero when passed). */
+  /** Picks a non-repeating reaction from any unlocked hero (favoring a specific hero or voiced heroes when available). */
   pickCompanyReaction(unlockedHeroes = ['tala'], category, preferredHeroId = null) {
     const eligible = unlockedHeroes.filter((id) => HERO_VOICE_BANKS[id]?.[category]?.length);
     if (eligible.length === 0) return null;
-    const heroId =
-      preferredHeroId && eligible.includes(preferredHeroId)
-        ? preferredHeroId
-        : this.pickFromBag(`company_speaker:${category}`, eligible);
+    const voicedEligible = eligible.filter((id) =>
+      HERO_VOICE_BANKS[id][category].some((_, idx) => VOICE_CLIPS.has(`bark_${id}_${category}_${idx}`))
+    );
+    let heroId;
+    if (preferredHeroId && eligible.includes(preferredHeroId)) {
+      heroId = preferredHeroId;
+    } else {
+      const speakers = voicedEligible.length > 0 ? voicedEligible : eligible;
+      heroId = this.pickFromBag(`company_speaker:${category}`, speakers);
+    }
     return this.pickHeroLine(heroId, category);
   }
 

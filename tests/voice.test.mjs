@@ -11,7 +11,7 @@ import { VOICE_CLIPS, voice } from '../src/voice.js';
 const VOICE_DIR = path.resolve(import.meta.dirname, '..', 'assets', 'voice');
 
 test('every registered voice clip exists on disk as a valid MP3', () => {
-  assert.ok(VOICE_CLIPS.size >= 31, 'expected at least 31 registered voice clips');
+  assert.ok(VOICE_CLIPS.size >= 200, `expected at least 200 registered studio voice clips, got ${VOICE_CLIPS.size}`);
   for (const clipId of VOICE_CLIPS) {
     const filePath = path.join(VOICE_DIR, `${clipId}.mp3`);
     assert.ok(fs.existsSync(filePath), `missing assets/voice/${clipId}.mp3`);
@@ -19,18 +19,23 @@ test('every registered voice clip exists on disk as a valid MP3', () => {
   }
 });
 
-test('every special ability with a cut-in quote has a matching voice clip and 3 battle-cry variants', () => {
+test('every special ability with a cut-in quote has all 3 recorded battle-cry variants', () => {
   for (const skill of Object.values(SKILLS)) {
     if (!skill.cutinQuote) continue;
-    assert.ok(VOICE_CLIPS.has(`cutin_${skill.id}`), `missing voice clip for skill ${skill.id}`);
     const variants = SKILL_VOICE_VARIANTS[skill.id];
     assert.ok(variants && variants.length >= 3, `expected 3 cut-in variants for ${skill.id}`);
     assert.equal(new Set(variants.map((v) => v.text)).size, variants.length, `duplicate variants in ${skill.id}`);
-    // Every cut-in pick must always resolve to a recorded clip while recorded clips exist!
-    for (let i = 0; i < 4; i++) {
+    for (const v of variants) {
+      assert.ok(VOICE_CLIPS.has(v.clipId), `missing recorded cut-in variant ${v.clipId} for ${skill.id}`);
+    }
+    // Drawing 3 times must rotate across all 3 recorded battle cries without repeats
+    const seen = new Set();
+    for (let i = 0; i < 3; i++) {
       const picked = voice.pickSkillCutIn(skill.id, skill.cutinQuote);
       assert.ok(picked.clipId && VOICE_CLIPS.has(picked.clipId), `cut-in ${skill.id} dropped audio on draw ${i}`);
+      seen.add(picked.clipId);
     }
+    assert.equal(seen.size, 3, `expected 3 distinct voiced cut-in clips for ${skill.id}`);
   }
 });
 
@@ -59,6 +64,25 @@ test('every playable hero has 3 distinct voice lines across combat, victory, def
   }
   for (const city of WORLD_CITIES) {
     assert.ok(CITY_ARRIVAL_REMARKS[city.id]?.length >= 3, `missing city arrival lines for ${city.id}`);
+  }
+});
+
+test('core heroes resolve every combat, victory, defeat, exploration and Triad bark to recorded multi-variant MP3s', () => {
+  const categories = [
+    'turnStart', 'basicAttack', 'crit', 'kill', 'hurt', 'lowHp', 'healed',
+    'focus', 'levelUp', 'victory', 'defeat', 'cityArrive', 'rest', 'shop',
+    'secret', 'triadWin', 'triadLose',
+  ];
+  for (const heroId of ['tala', 'kaelen', 'astrid', 'lucian']) {
+    for (const cat of categories) {
+      const seen = new Set();
+      for (let i = 0; i < 2; i++) {
+        const line = voice.pickHeroLine(heroId, cat);
+        assert.ok(line?.clipId && VOICE_CLIPS.has(line.clipId), `${heroId}.${cat} draw ${i} missing recorded MP3`);
+        seen.add(line.clipId);
+      }
+      assert.equal(seen.size, 2, `${heroId}.${cat} should rotate across at least 2 distinct voiced MP3 clips`);
+    }
   }
 });
 
