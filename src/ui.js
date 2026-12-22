@@ -1,12 +1,5 @@
 import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
-import {
-  ITEMS,
-  WEAPON_TYPES,
-  ARMOR_TYPES,
-  getItemTypeMeta,
-  getUpgradedItemStats,
-  scoreItemForHero,
-} from './data/items.js';
+import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
 import { TRIAD_CARD_ORDER } from './data/triad.js';
@@ -39,6 +32,24 @@ const STAT_META = [
   ['jmp', 'JMP'],
   ['crit', 'CRIT'],
 ];
+
+const GEAR_SLOTS = {
+  weapon: { icon: '⚔', label: 'Weapon' },
+  armor: { icon: '🛡', label: 'Armor' },
+  accessory: { icon: '💍', label: 'Accessory' },
+};
+
+const RARITIES = ['epic', 'rare', 'common'];
+
+const GEAR_SORTS = {
+  best: { label: 'Best first', compare: (a, b) => b.gain - a.gain },
+  newest: { label: 'Newest first', compare: (a, b) => b.index - a.index },
+  rarity: {
+    label: 'Rarest first',
+    compare: (a, b) => RARITIES.indexOf(a.item.rarity) - RARITIES.indexOf(b.item.rarity) || b.gain - a.gain,
+  },
+  name: { label: 'By name', compare: (a, b) => a.item.name.localeCompare(b.item.name) },
+};
 
 const STATUS_META = {
   aegis: { icon: '🛡', label: 'Aegis', text: 'Takes 25% less damage' },
@@ -141,6 +152,26 @@ function formatRange({ minRange, maxRange }) {
   return minRange === maxRange ? `Rng ${maxRange}` : `Rng ${minRange}–${maxRange}`;
 }
 
+function formatShape({ aoe, linePierce }) {
+  return aoe ? ' · Cross AoE' : linePierce ? ' · Line Pierce' : '';
+}
+
+const formatStat = (key, value) => `${value}${key === 'crit' ? '%' : ''}`;
+
+const formatUpgradeLevel = (level) => (level > 0 ? ` <span class="badge badge-open">+${level}</span>` : '');
+
+function formatTypePill(item) {
+  const { icon, label } = getItemTypeMeta(item);
+  const cls = { weapon: 'type-weapon', armor: `type-armor-${item.itemType}`, accessory: 'type-acc' }[item.slot];
+  return `<span class="type-pill ${cls}">${icon} ${esc(label)}</span>`;
+}
+
+/** A selector that finds the same control again after a redraw; every control has one data attribute of its own. */
+function describeControl(el) {
+  const data = [...el.attributes].find(({ name }) => name.startsWith('data-'));
+  return data && `button[${data.name}="${data.value}"], select[${data.name}]`;
+}
+
 function formatStatusChips(unit) {
   return Object.entries(STATUS_META)
     .filter(([status]) => unit.statuses[status] > 0)
@@ -200,7 +231,9 @@ export class GameUI {
 
     // Party & Gear state
     this.selectedHeroId = 'tala';
-    this.selectedEquipSlot = 'all'; // 'all' | 'weapon' | 'armor' | 'accessory'
+    this.gearSlot = 'all'; // or a key of GEAR_SLOTS
+    this.gearSort = 'best'; // key of GEAR_SORTS
+    this.partyView = ''; // hero, slot and sorting of the last drawing
 
     // Dialogue state
     this.dialogueLines = [];
@@ -786,349 +819,306 @@ export class GameUI {
   // =========================================================================
   renderCampParty() {
     const camp = this.game.campaign;
-    if (!camp.unlockedHeroes.includes(this.selectedHeroId)) {
-      this.selectedHeroId = camp.unlockedHeroes[0] || 'tala';
-    }
-    const selId = this.selectedHeroId;
-    const def = HERO_DEFS[selId];
-    const prog = camp.heroes[selId];
-    const { base, bonus, triadBonus, total } = camp.getHeroComputedStats(selId);
-    const triadBonusChips = formatStatChips(triadBonus);
+    if (!camp.unlockedHeroes.includes(this.selectedHeroId)) [this.selectedHeroId] = camp.unlockedHeroes;
+    const heroId = this.selectedHeroId;
+    const gear = this.listGearFor(heroId);
 
-    // 1. Left Column: Full 6-Hero Roster with Locked Progressive Cards
-    const rosterHtml = HERO_ORDER.map((hid) => {
-      const h = HERO_DEFS[hid];
-      const isUnlocked = camp.unlockedHeroes.includes(hid);
-      const hp = camp.heroes[hid];
-      const url = this.getPortraitUrl(h.spriteKey);
-      if (!isUnlocked) {
-        return `
-          <div class="roster-card locked">
-            <div class="roster-avatar locked-avatar">?</div>
-            <div class="roster-info">
-              <div class="roster-name">Unrecruited Ally</div>
-              <div class="roster-sub">${hid === 'kaelen' ? 'Meet in Banaue Aerie' : `Joins in Chapter ${h.unlockChapter}`}</div>
-            </div>
-          </div>
-        `;
-      }
-      return `
-        <button class="roster-card ${hid === selId ? 'selected' : ''}" data-select-hero="${hid}">
-          <img class="roster-avatar" src="${url}" alt="${esc(h.name)}" />
-          <div class="roster-info">
-            <div class="roster-name">${esc(h.name)}</div>
-            <div class="roster-sub">${esc(h.role)} · Lv.${hp.level}</div>
-          </div>
-          <span class="roster-exp-tag">${hp.exp}%</span>
-        </button>
-      `;
-    }).join('');
-
-    // Hero Proficiencies Strip (Clear Weapon Types & Cloth/Leather/Mail/Plate Armor Types!)
-    const wepProfHtml = (def.weaponTypes || [])
-      .map((wt) => {
-        const m = WEAPON_TYPES[wt];
-        return m ? `<span class="type-pill type-weapon">${m.icon} ${esc(m.label)}</span>` : '';
-      })
-      .join('');
-    const armProfHtml = (def.armorTypes || [])
-      .map((at) => {
-        const m = ARMOR_TYPES[at];
-        return m ? `<span class="type-pill type-armor-${at}">${m.icon} ${esc(m.label)}</span>` : '';
-      })
-      .join('');
-
-    // 2. Center Column: Dossier, Stats & Signature Skills
-    const statsHtml = STAT_META.map(([key, label]) => {
-      const bVal = bonus[key] || 0;
-      const suffix = key === 'crit' ? '%' : '';
-      return `
-        <div class="stat-box" data-stat-box="${key}">
-          <span class="stat-k">${label}</span>
-          <span class="stat-v">
-            ${total[key]}${suffix}
-            ${bVal > 0 ? `<em class="stat-plus">+${bVal}</em>` : ''}
-          </span>
-          <span class="stat-preview" data-stat-delta="${key}"></span>
-        </div>
-      `;
-    }).join('');
-
-    const skillsHtml = [def.basicSkill, ...def.skills]
-      .map((skId) => {
-        const sk = SKILLS[skId];
-        if (!sk) return '';
-        const rangeTxt = sk.minRange === sk.maxRange ? `Rng ${sk.maxRange}` : `Rng ${sk.minRange}–${sk.maxRange}`;
-        return `
-          <div class="dossier-skill">
-            <div class="ds-top">
-              <strong>${esc(sk.name)}</strong>
-              <span class="ds-meta">${sk.mpCost > 0 ? `${sk.mpCost} MP` : 'Basic'} · ${rangeTxt}${sk.aoe ? ' · Cross AoE' : ''}</span>
-            </div>
-            <div class="ds-desc">${esc(sk.desc)}</div>
-          </div>
-        `;
-      })
-      .join('');
-
-    // 3. Right Column: Clickable 3-Slot Equipment + Clear Type-Tagged Filtered Locker!
-    const slots = [
-      ['weapon', '⚔ Weapon'],
-      ['armor', '🛡 Armor'],
-      ['accessory', '💍 Accessory'],
-    ];
-
-    const equipSlotsHtml = slots
-      .map(([slotKey, slotLabel]) => {
-        const itemId = prog.equip[slotKey];
-        const item = itemId ? ITEMS[itemId] : null;
-        const upgLvl = itemId ? camp.getItemUpgradeLevel(itemId) : 0;
-        const effStats = itemId ? getUpgradedItemStats(itemId, upgLvl) : {};
-        const typeMeta = item ? getItemTypeMeta(item) : null;
-        const isSlotSelected = this.selectedEquipSlot === slotKey;
-        const countForSlot = camp.inventory.filter(
-          (id) => ITEMS[id]?.slot === slotKey && camp.canEquip(selId, id)
-        ).length;
-
-        return `
-          <div class="equip-slot interactive-slot ${item ? `rarity-${item.rarity}` : 'empty'} ${isSlotSelected ? 'slot-focused' : ''}" data-focus-slot="${slotKey}">
-            <div class="es-head">
-              <span class="es-label">${slotLabel} ${countForSlot > 0 ? `<em class="slot-avail-count">(${countForSlot} in pack)</em>` : ''}</span>
-              ${
-                item && slotKey !== 'weapon'
-                  ? `<button class="btn-mini" data-unequip="${slotKey}">Unequip</button>`
-                  : ''
-              }
-            </div>
-            ${
-              item
-                ? `
-                  <div class="es-name">
-                    <span>${esc(item.name)}${upgLvl > 0 ? ` <span class="badge badge-open">+${upgLvl}</span>` : ''}</span>
-                    <span class="type-pill ${item.slot === 'armor' ? `type-armor-${item.itemType}` : 'type-weapon'}">${typeMeta.icon} ${esc(typeMeta.label)}</span>
-                  </div>
-                  <div class="es-stats">${formatStatChips(effStats)}</div>
-                `
-                : `<div class="es-empty">Empty — click to filter pack for ${slotLabel}</div>`
-            }
-          </div>
-        `;
-      })
-      .join('');
-
-    const allCompatInv = camp.inventory
-      .map((itemId, invIdx) => ({ itemId, invIdx, item: ITEMS[itemId] }))
-      .filter((entry) => entry.item && camp.canEquip(selId, entry.itemId));
-
-    const filteredInv =
-      this.selectedEquipSlot === 'all'
-        ? allCompatInv
-        : allCompatInv.filter((e) => e.item.slot === this.selectedEquipSlot);
-
-    const otherHeroGearCount = camp.inventory.length - allCompatInv.length;
-
-    const invHtml =
-      filteredInv.length === 0
-        ? `<div class="empty-note">No ${this.selectedEquipSlot === 'all' ? 'compatible' : this.selectedEquipSlot} gear for ${esc(def.name)} in your pack.${
-            otherHeroGearCount > 0 ? ` (${otherHeroGearCount} item${otherHeroGearCount > 1 ? 's' : ''} in pack belong to other weapon/armor classes.)` : ' Visit city Smithies or Specialty Shops to buy upgrades!'
-          }</div>`
-        : filteredInv
-            .map(({ item, invIdx }) => {
-              const currentId = prog.equip[item.slot];
-              const curStats = currentId ? getUpgradedItemStats(currentId, camp.getItemUpgradeLevel(currentId)) : {};
-              const newUpg = camp.getItemUpgradeLevel(item.id);
-              const newStats = getUpgradedItemStats(item.id, newUpg);
-              const curScore = currentId ? scoreItemForHero(currentId, def, camp.getItemUpgradeLevel(currentId)) : -1;
-              const newScore = scoreItemForHero(item.id, def, newUpg);
-              const isUpgrade = newScore > curScore + 0.5;
-              const typeMeta = getItemTypeMeta(item);
-
-              const keys = new Set([...Object.keys(newStats), ...Object.keys(curStats)]);
-              const diffObj = {};
-              const diffChips = Array.from(keys)
-                .map((k) => {
-                  const delta = (newStats[k] || 0) - (curStats[k] || 0);
-                  if (!delta) return '';
-                  diffObj[k] = delta;
-                  const label = STAT_META.find(([mk]) => mk === k)?.[1] || k.toUpperCase();
-                  const suffix = k === 'crit' ? '%' : '';
-                  const cls = delta > 0 ? 'diff-up' : 'diff-down';
-                  return `<span class="diff-chip ${cls}">${delta > 0 ? '+' : ''}${delta}${suffix} ${label}</span>`;
-                })
-                .filter(Boolean)
-                .join('');
-
-              return `
-                <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-preview-diff='${esc(JSON.stringify(diffObj))}'>
-                  <div class="inv-main">
-                    <div class="inv-title">
-                      <span>${esc(item.name)}${newUpg > 0 ? ` +${newUpg}` : ''}</span>
-                      <span class="type-pill ${item.slot === 'armor' ? `type-armor-${item.itemType}` : 'type-weapon'}">${typeMeta.icon} ${esc(typeMeta.label)}</span>
-                      ${isUpgrade ? `<span class="upgrade-tag">▲ UPGRADE</span>` : ''}
-                    </div>
-                    <div class="inv-diff">${diffChips || '<span class="muted">Same stats as equipped</span>'}</div>
-                  </div>
-                  <button class="btn-equip" data-equip-idx="${invIdx}">Equip</button>
-                </div>
-              `;
-            })
-            .join('');
+    // Wearing something redraws the page; scroll positions and the focused control survive it.
+    const view = `${heroId} ${this.gearSlot} ${this.gearSort}`;
+    const scrollers = ['.inv-list', '.party-dossier-col'];
+    const offsets = scrollers.map((sel) => (view === this.partyView && this.elCampBody.querySelector(sel)?.scrollTop) || 0);
+    const focused = this.elCampBody.contains(document.activeElement) && describeControl(document.activeElement);
+    this.partyView = view;
 
     this.elCampBody.innerHTML = `
       <div class="party-layout">
         <aside class="party-roster-col">
           <div class="panel-heading">Company Roster</div>
-          <div class="roster-list">${rosterHtml}</div>
+          <div class="roster-list">${HERO_ORDER.map((id) => this.formatRosterCard(id)).join('')}</div>
         </aside>
+        <section class="party-dossier-col">${this.formatDossier(heroId)}</section>
+        <aside class="party-equip-col">${this.formatEquipment(heroId, gear)}</aside>
+      </div>`;
 
-        <section class="party-dossier-col">
-          <div class="dossier-hero-head">
-            <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
-            <div class="dossier-title-block">
-              <div class="dossier-kicker">${esc(def.title)}</div>
-              <h2 class="dossier-name">${esc(def.name)}</h2>
-              <div class="dossier-lvl-row">
-                <span class="lvl-pill">Level ${prog.level}</span>
-                <div class="exp-track"><div class="exp-fill" style="width:${prog.exp}%"></div></div>
-                <span class="exp-label">${prog.exp} / 100 EXP</span>
-              </div>
-            </div>
-          </div>
-          <div class="prof-bar">
-            <span class="prof-lbl">Can Equip:</span>
-            ${wepProfHtml}
-            ${armProfHtml}
-            <span class="type-pill type-acc">💍 Any Accessory</span>
-          </div>
-          <p class="dossier-bio">${esc(def.bio)}</p>
-          ${
-            def.passive
-              ? `<div class="passive-card">
-                  <div class="pc-top"><span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong></div>
-                  <div class="pc-desc">${esc(def.passive.desc)}</div>
-                </div>`
-              : ''
-          }
-          <div class="panel-heading">Combat Attributes <span class="muted">(Hover pack gear to preview stat changes!)</span></div>
-          <div class="stats-grid">${statsHtml}</div>
-          ${
-            triadBonusChips
-              ? `<div class="triad-bonus-banner"><span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadBonusChips}</span></div>`
-              : ''
-          }
-          <div class="panel-heading">Abilities</div>
-          <div class="dossier-skills">${skillsHtml}</div>
-        </section>
+    scrollers.forEach((sel, i) => (this.elCampBody.querySelector(sel).scrollTop = offsets[i]));
+    if (focused) this.elCampBody.querySelector(focused)?.focus({ preventScroll: true });
 
-        <aside class="party-equip-col">
-          <div class="equip-col-head">
-            <div class="panel-heading" style="margin-bottom:0;">Equipped Gear</div>
-            <button class="btn-mini" id="btn-auto-equip" title="Automatically equip strongest compatible Weapon, Armor & Accessory from pack">✦ Auto-Equip Best</button>
-          </div>
-          <div class="equip-slots">${equipSlotsHtml}</div>
-          <div class="locker-filter-bar">
-            ${[
-              ['all', `All (${allCompatInv.length})`],
-              ['weapon', '⚔'],
-              ['armor', '🛡'],
-              ['accessory', '💍'],
-            ]
-              .map(
-                ([k, lbl]) =>
-                  `<button class="locker-pill ${this.selectedEquipSlot === k ? 'active' : ''}" data-slot-filter="${k}">${lbl}</button>`
-              )
-              .join('')}
-          </div>
-          <div class="inv-list">${invHtml}</div>
-        </aside>
-      </div>
-    `;
-
-    this.elCampBody.querySelectorAll('[data-select-hero]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.selectedHeroId = btn.dataset.selectHero;
-        this.renderCampParty();
-      });
+    const layout = this.elCampBody.querySelector('.party-layout');
+    const preview = (e) => this.previewGear(gear.rows[e.target.closest('.inv-item')?.dataset.row]);
+    layout.addEventListener('click', (e) => this.handlePartyClick(e, gear.rows));
+    layout.addEventListener('pointerover', preview);
+    layout.addEventListener('focusin', preview);
+    layout.addEventListener('pointerleave', preview);
+    layout.querySelector('[data-gear-sort]').addEventListener('change', (e) => {
+      this.gearSort = e.target.value;
+      this.renderCampParty();
     });
+  }
 
-    this.elCampBody.querySelector('#btn-auto-equip')?.addEventListener('click', () => {
-      const equipped = camp.autoEquipBest(selId);
-      if (equipped.length > 0) {
-        sfx.levelUp();
-        this.showToast(`✦ Auto-equipped on ${def.name}: ${equipped.join(', ')}`);
-        this.worldUI.render();
-      } else {
+  handlePartyClick(e, rows) {
+    const camp = this.game.campaign;
+    const heroId = this.selectedHeroId;
+    const hero = HERO_DEFS[heroId];
+    const { selectHero, autoEquip, unequip, slotFilter, wear } = e.target.closest('button, .equip-slot')?.dataset ?? {};
+    if (selectHero) {
+      sfx.select();
+      this.selectedHeroId = selectHero;
+      this.renderCampParty();
+    } else if (slotFilter) {
+      sfx.select();
+      this.gearSlot = this.gearSlot === slotFilter ? 'all' : slotFilter;
+      this.renderCampParty();
+    } else if (autoEquip) {
+      const names = camp.autoEquipBest(heroId);
+      if (names.length === 0) {
         sfx.select();
-        this.showToast(`${def.name} is already wearing the strongest gear in your pack!`);
+        this.showToast(`${hero.name} is already wearing the strongest gear in your pack!`);
+        return;
       }
-    });
+      sfx.equip();
+      this.showToast(`✦ Auto-equipped on ${hero.name}: ${names.join(', ')}`);
+      this.worldUI.render();
+    } else if (unequip && camp.unequipSlot(heroId, unequip)) {
+      sfx.undo();
+      this.worldUI.render();
+    } else if (wear) {
+      this.wearGear(rows[wear]);
+    }
+  }
 
-    this.elCampBody.querySelectorAll('[data-focus-slot]').forEach((el) => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        sfx.select();
-        const sl = el.dataset.focusSlot;
-        this.selectedEquipSlot = this.selectedEquipSlot === sl ? 'all' : sl;
-        this.renderCampParty();
-      });
-    });
+  wearGear({ item, index, wearerId }) {
+    const camp = this.game.campaign;
+    const hero = HERO_DEFS[this.selectedHeroId];
+    // What another hero takes off lands at the end of the pack.
+    if (wearerId) camp.unequipSlot(wearerId, item.slot);
+    if (!camp.equipItem(hero.id, wearerId ? camp.inventory.length - 1 : index)) return;
+    sfx.equip();
+    this.showToast(
+      wearerId
+        ? `${HERO_DEFS[wearerId].name} hands ${item.name} to ${hero.name}`
+        : `Equipped ${item.name} on ${hero.name}`
+    );
+    this.worldUI.render();
+  }
 
-    this.elCampBody.querySelectorAll('[data-slot-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.selectedEquipSlot = btn.dataset.slotFilter;
-        this.renderCampParty();
-      });
+  /**
+   * Everything the hero could put on, filtered and sorted for the list: the pack with equal items stacked, then
+   * what the others wear. A weapon never leaves its owner's hands. `others` counts the pack items for other heroes.
+   */
+  listGearFor(heroId) {
+    const camp = this.game.campaign;
+    const { equip } = camp.heroes[heroId];
+    const stacks = new Map();
+    let others = 0;
+    camp.inventory.forEach((itemId, index) => {
+      if (!camp.canEquip(heroId, itemId)) others += 1;
+      else stacks.set(itemId, { item: ITEMS[itemId], index, count: (stacks.get(itemId)?.count || 0) + 1 });
     });
+    const worn = camp.unlockedHeroes
+      .filter((id) => id !== heroId)
+      .flatMap((wearerId) =>
+        ['armor', 'accessory']
+          .map((slot) => camp.heroes[wearerId].equip[slot])
+          .filter((itemId) => itemId && camp.canEquip(heroId, itemId))
+          .map((itemId) => ({ item: ITEMS[itemId], wearerId, count: 1, index: -1 }))
+      );
 
-    // Live stat preview inside hero's Attribute Grid when hovering any pack item!
-    this.elCampBody.querySelectorAll('[data-preview-diff]').forEach((row) => {
-      row.addEventListener('mouseenter', () => {
-        try {
-          const diff = JSON.parse(row.dataset.previewDiff || '{}');
-          this.elCampBody.querySelectorAll('[data-stat-delta]').forEach((sp) => {
-            const k = sp.dataset.statDelta;
-            const d = diff[k];
-            if (d) {
-              sp.textContent = `${d > 0 ? '+' : ''}${d}${k === 'crit' ? '%' : ''}`;
-              sp.className = `stat-preview show ${d > 0 ? 'up' : 'down'}`;
-            } else {
-              sp.textContent = '';
-              sp.className = 'stat-preview';
-            }
-          });
-        } catch {}
-      });
-      row.addEventListener('mouseleave', () => {
-        this.elCampBody.querySelectorAll('[data-stat-delta]').forEach((sp) => {
-          sp.textContent = '';
-          sp.className = 'stat-preview';
-        });
-      });
+    const score = (itemId) =>
+      itemId ? scoreItemForHero(itemId, HERO_DEFS[heroId], camp.getItemUpgradeLevel(itemId)) : 0;
+    const stats = (itemId) => (itemId ? getUpgradedItemStats(itemId, camp.getItemUpgradeLevel(itemId)) : {});
+    const all = [...stacks.values(), ...worn].map((row) => {
+      const current = equip[row.item.slot];
+      const [before, after] = [stats(current), stats(row.item.id)];
+      const diff = Object.fromEntries(STAT_META.map(([key]) => [key, (after[key] || 0) - (before[key] || 0)]));
+      return { ...row, diff, gain: score(row.item.id) - score(current) };
     });
+    const count = (slot) => all.filter((row) => slot === 'all' || row.item.slot === slot).length;
+    const rows = all
+      .filter((row) => this.gearSlot === 'all' || row.item.slot === this.gearSlot)
+      .sort((a, b) => !!a.wearerId - !!b.wearerId || GEAR_SORTS[this.gearSort].compare(a, b));
+    return { rows, others, counts: { all: count('all'), weapon: count('weapon'), armor: count('armor'), accessory: count('accessory') } };
+  }
 
-    this.elCampBody.querySelectorAll('[data-equip-idx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.equipIdx);
-        const item = ITEMS[camp.inventory[idx]];
-        if (camp.equipItem(selId, idx)) {
-          sfx.buy();
-          this.showToast(`Equipped ${item?.name || 'item'} on ${def.name}`);
-          this.worldUI.render();
-        }
-      });
-    });
+  isUpgradeFor(heroId, itemId) {
+    return this.game.campaign.getItemUpgradeAdvice(itemId).upgradedFor.some((hero) => hero.heroId === heroId);
+  }
 
-    this.elCampBody.querySelectorAll('[data-unequip]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = btn.dataset.unequip;
-        if (camp.unequipSlot(selId, slot)) {
-          sfx.undo();
-          this.worldUI.render();
-        }
-      });
+  /** Shows in the attribute grid what the hero's stats would become with a row of the list. */
+  previewGear(row) {
+    const { total } = this.game.campaign.getHeroComputedStats(this.selectedHeroId);
+    this.elCampBody.querySelectorAll('.stat-box').forEach((box) => {
+      const key = box.dataset.stat;
+      const change = row?.diff[key] || 0;
+      box.classList.toggle('up', change > 0);
+      box.classList.toggle('down', change < 0);
+      box.querySelector('.stat-next').textContent = change ? `→ ${formatStat(key, total[key] + change)}` : '';
     });
+  }
+
+  formatRosterCard(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    if (!camp.unlockedHeroes.includes(heroId)) {
+      const city = WORLD_CITIES.find((c) => c.spots.some((spot) => spot.recruitHeroId === heroId));
+      return `
+        <div class="roster-card locked">
+          <div class="roster-avatar locked-avatar">?</div>
+          <div class="roster-info">
+            <div class="roster-name">Unrecruited Ally</div>
+            <div class="roster-sub">${city ? `Meet in ${esc(city.name)}` : `Joins in Chapter ${def.unlockChapter}`}</div>
+          </div>
+        </div>`;
+    }
+    const hasUpgrade = camp.inventory.some((itemId) => this.isUpgradeFor(heroId, itemId));
+    return `
+      <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
+        <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
+        <span class="roster-info">
+          <span class="roster-name">${esc(def.name)}</span>
+          <span class="roster-sub">${esc(def.role)} · Lv.${progress.level}</span>
+        </span>
+        <span class="roster-side">
+          ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
+          ${hasUpgrade ? '<span class="roster-upgrade" title="Better gear in the pack">▲ Gear</span>' : ''}
+        </span>
+      </button>`;
+  }
+
+  formatDossier(heroId) {
+    const camp = this.game.campaign;
+    const def = HERO_DEFS[heroId];
+    const progress = camp.heroes[heroId];
+    const { bonus, triadBonus, total } = camp.getHeroComputedStats(heroId);
+    const triadChips = formatStatChips(triadBonus);
+    const typePills = [
+      ...def.weaponTypes.map((id) => formatTypePill({ slot: 'weapon', itemType: id })),
+      ...def.armorTypes.map((id) => formatTypePill({ slot: 'armor', itemType: id })),
+      '<span class="type-pill type-acc">💍 Any Accessory</span>',
+    ];
+    return `
+      <div class="dossier-hero-head">
+        <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
+        <div class="dossier-title-block">
+          <div class="dossier-kicker">${esc(def.title)}</div>
+          <h2 class="dossier-name">${esc(def.name)}</h2>
+          <div class="dossier-lvl-row">
+            <span class="lvl-pill">Level ${progress.level}</span>
+            <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
+            <span class="exp-label">${isMaxLevel(progress) ? 'Highest level' : `${progress.exp} / 100 EXP`}</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel-heading">Combat Attributes <span class="muted">(point at gear to compare)</span></div>
+      <div class="stats-grid">
+        ${STAT_META.map(
+          ([key, label]) => `
+            <div class="stat-box" data-stat="${key}">
+              <span class="stat-k">${label}</span>
+              <span class="stat-v">${formatStat(key, total[key])}${bonus[key] > 0 ? ` <em class="stat-plus">+${bonus[key]}</em>` : ''}</span>
+              <span class="stat-next"></span>
+            </div>`
+        ).join('')}
+      </div>
+      ${
+        triadChips
+          ? `<div class="triad-bonus-banner"><span>🃏 Aerie Triad Blessings &amp; Card-Mod:</span> <span class="chip-row">${triadChips}</span></div>`
+          : ''
+      }
+      <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
+      <div class="passive-card">
+        <div class="pc-top"><span class="pc-badge">✦ PASSIVE TRAIT</span> <strong>${esc(def.passive.name)}</strong></div>
+        <div class="pc-desc">${esc(def.passive.desc)}</div>
+      </div>
+      <p class="dossier-bio">${esc(def.bio)}</p>
+      <div class="panel-heading">Abilities</div>
+      <div class="dossier-skills">
+        ${[def.basicSkill, ...def.skills]
+          .map((id) => SKILLS[id])
+          .map(
+            (skill) => `
+            <div class="dossier-skill">
+              <div class="ds-top">
+                <strong>${esc(skill.name)}</strong>
+                <span class="ds-meta">${skill.mpCost > 0 ? `${skill.mpCost} MP` : 'Basic'} · ${formatRange(skill)}${formatShape(skill)}</span>
+              </div>
+              <div class="ds-desc">${esc(skill.desc)}</div>
+            </div>`
+          )
+          .join('')}
+      </div>`;
+  }
+
+  formatEquipment(heroId, { rows, counts, others }) {
+    const camp = this.game.campaign;
+    const { equip } = camp.heroes[heroId];
+    const slots = Object.entries(GEAR_SLOTS).map(([slot, { icon, label }]) => {
+      const item = ITEMS[equip[slot]];
+      const level = item ? camp.getItemUpgradeLevel(item.id) : 0;
+      return `
+        <div class="equip-slot ${item ? `rarity-${item.rarity}` : ''} ${this.gearSlot === slot ? 'slot-focused' : ''}"
+          data-slot-filter="${slot}" title="${label}">
+          <div class="es-name">
+            <span>${icon} ${item ? `${esc(item.name)}${formatUpgradeLevel(level)}` : `<i>No ${label.toLowerCase()} yet</i>`}</span>
+            ${item ? formatTypePill(item) : ''}
+            ${item && slot !== 'weapon' ? `<button class="btn-mini" data-unequip="${slot}">Unequip</button>` : ''}
+          </div>
+          ${item ? `<div class="es-stats">${formatStatChips(getUpgradedItemStats(item.id, level))}</div>` : ''}
+        </div>`;
+    });
+    const filters = [['all', 'All'], ...Object.entries(GEAR_SLOTS).map(([slot, { icon }]) => [slot, icon])];
+    const firstWorn = rows.findIndex((row) => row.wearerId);
+    const list = rows.map(
+      (row, i) => `${i === firstWorn ? '<div class="inv-divider">Worn by the others</div>' : ''}${this.formatGearRow(row, i)}`
+    );
+    return `
+      <div class="equip-col-head">
+        <div class="panel-heading">Equipped Gear</div>
+        <button class="btn-mini" data-auto-equip="1" title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
+      </div>
+      <div class="equip-slots">${slots.join('')}</div>
+      <div class="locker-bar">
+        ${filters
+          .map(
+            ([slot, label]) => `
+            <button class="locker-pill ${this.gearSlot === slot ? 'active' : ''}" data-slot-filter="${slot}"
+              title="${slot === 'all' ? 'Everything' : GEAR_SLOTS[slot].label}">${label} ${counts[slot]}</button>`
+          )
+          .join('')}
+        <select class="locker-sort" data-gear-sort="1" aria-label="Sort gear">
+          ${Object.entries(GEAR_SORTS)
+            .map(([id, { label }]) => `<option value="${id}" ${id === this.gearSort ? 'selected' : ''}>${label}</option>`)
+            .join('')}
+        </select>
+      </div>
+      <div class="inv-list">
+        ${rows.some((row) => !row.wearerId) ? '' : `<div class="empty-note">Nothing in the pack for ${esc(HERO_DEFS[heroId].name)}. The city smithies and shops sell more.</div>`}
+        ${list.join('')}
+        ${others ? `<div class="inv-others">${others} more in the pack for other heroes.</div>` : ''}
+      </div>`;
+  }
+
+  formatGearRow({ item, count, wearerId, diff }, i) {
+    const chips = STAT_META.filter(([key]) => diff[key]).map(([key, label]) => {
+      const cls = diff[key] > 0 ? 'diff-up' : 'diff-down';
+      return `<span class="diff-chip ${cls}">${diff[key] > 0 ? '+' : ''}${formatStat(key, diff[key])} ${label}</span>`;
+    });
+    const isUpgrade = this.isUpgradeFor(this.selectedHeroId, item.id);
+    return `
+      <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}" title="${esc(item.desc)}">
+        <div class="inv-main">
+          <div class="inv-title">
+            ${isUpgrade ? '<span class="inv-better" title="Upgrade">▲</span>' : ''}
+            <span>${esc(item.name)}${formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id))}${count > 1 ? ` <b class="inv-count">×${count}</b>` : ''}</span>
+            ${formatTypePill(item)}
+          </div>
+          <div class="inv-diff">
+            ${wearerId ? `<span class="inv-wearer">${esc(HERO_DEFS[wearerId].name)}</span>` : ''}
+            ${chips.join('') || '<span class="muted">Same stats as equipped</span>'}
+          </div>
+        </div>
+        <button class="btn-equip" data-wear="${i}">${wearerId ? 'Take' : 'Equip'}</button>
+      </div>`;
   }
 
   // =========================================================================
@@ -1523,10 +1513,9 @@ export class GameUI {
     const reachesSomeone = [...skillTargetSet].some(
       (key) => getSkillTargets(units, u, skill, ...parseTileKey(key)).length > 0
     );
-    const shape = skill.aoe ? ' · Cross AoE' : skill.linePierce ? ' · Line Pierce' : '';
     return `
       <span class="si-badge ${skill.target === 'ally' ? 'heal' : 'skill'}">${esc(skill.name)}</span>
-      <span class="si-text">${esc(skill.desc)} <em>(${formatRange(skill)}${shape})</em>${
+      <span class="si-text">${esc(skill.desc)} <em>(${formatRange(skill)}${formatShape(skill)})</em>${
         reachesSomeone || u.acted ? '' : ' <b class="si-none">Nobody in reach.</b>'
       }</span>`;
   }
@@ -1798,8 +1787,7 @@ export class GameUI {
     const { campaign, units } = this.game;
     const party = units.filter((u) => u.heroId);
     const foes = units.filter((u) => u.team === 'enemy');
-    const upgrades = campaign.inventory.flatMap((itemId) => campaign.getItemUpgradeAdvice(itemId).upgradedFor);
-    const poorlyEquipped = party.find((u) => upgrades.some(({ heroId }) => heroId === u.heroId));
+    const poorlyEquipped = party.find((u) => campaign.inventory.some((id) => this.isUpgradeFor(u.heroId, id)));
     if (poorlyEquipped) {
       return { gear: true, text: `There is better gear for ${poorlyEquipped.name} in your satchel. Put it on before you return.` };
     }
