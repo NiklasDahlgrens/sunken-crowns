@@ -7,11 +7,14 @@ import {
   getUpgradedItemStats,
   scoreItemForHero,
 } from './data/items.js';
-import { getNextStoryChapter } from './data/chapters.js';
+import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
+import { CONTRACTS } from './data/contracts.js';
 import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
+import { WORLD_CITIES } from './data/worldData.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
 import { BATTLE_SPEEDS, settings } from './settings.js';
+import { music } from './music.js';
 import { sfx } from './sfx.js';
 
 const STAT_META = [
@@ -26,6 +29,12 @@ const STAT_META = [
   ['jmp', 'JMP'],
   ['crit', 'CRIT'],
 ];
+
+const CONTENT_COUNTS = {
+  islands: WORLD_CITIES.length,
+  battles: CHAPTERS.length + CONTRACTS.length,
+  cards: TRIAD_CARD_ORDER.length,
+};
 
 const MAX_TOASTS = 4;
 
@@ -79,6 +88,12 @@ function formatStatChips(stats = {}) {
     .join('');
 }
 
+/** One line about a save slot; `save` comes from campaign.getSaveSlotsSummary(). */
+function describeSave({ cityName, repTitle, cardsCount, gold, loadable = true }) {
+  if (!loadable) return `${cityName} · ${repTitle}`;
+  return `${cityName} · ${repTitle} · 🃏 ${cardsCount}/${TRIAD_CARD_ORDER.length} · ${gold} G`;
+}
+
 export class GameUI {
   constructor(game) {
     this.game = game;
@@ -108,6 +123,7 @@ export class GameUI {
     this.elBtnNew = document.getElementById('btn-new-campaign');
     this.elBtnContinue = document.getElementById('btn-continue-campaign');
     this.elContinueMeta = document.getElementById('continue-meta');
+    this.elBtnChooseSave = document.getElementById('btn-choose-save');
 
     this.elCamp = document.getElementById('screen-camp');
     this.elCampGold = document.getElementById('camp-gold');
@@ -340,16 +356,19 @@ export class GameUI {
       btn.addEventListener('click', () => this.openSettings());
     });
 
-    // Title Screen buttons
-    this.elBtnNew?.addEventListener('click', () => {
-      sfx.select();
-      this.game.startNewCampaign();
+    document.querySelectorAll('[data-count]').forEach((el) => {
+      el.textContent = CONTENT_COUNTS[el.dataset.count];
     });
-    this.elBtnContinue?.addEventListener('click', () => {
-      if (!this.game.campaign.hasSave()) return;
+    this.elBtnNew.addEventListener('click', async () => {
+      sfx.select();
+      const slot = await this.findSlotForNewGame();
+      if (slot) this.game.startNewCampaign(slot);
+    });
+    this.elBtnContinue.addEventListener('click', () => {
       sfx.select();
       this.game.continueCampaign();
     });
+    this.elBtnChooseSave.addEventListener('click', () => this.openAnotherSave());
     // Camp / World Explorer top tab navigation
     document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -369,7 +388,6 @@ export class GameUI {
       if (!(await this.triad.confirmLeave())) return;
       this.triad.leaveMatch();
       this.worldUI.destroyWalkEngine();
-      this.game.screen = 'title';
       this.showTitle();
     });
 
@@ -513,23 +531,83 @@ export class GameUI {
 
   showTitle() {
     this.hideAllModals();
+    this.game.screen = 'title';
+    this.game.dialogueActive = false;
     this.elCamp.classList.remove('show');
     this.elHud.classList.remove('show');
     this.elTitle.classList.add('show');
+    music.play('title');
+    this.renderTitleMenu();
+  }
 
-    const hasSave = this.game.campaign.hasSave();
-    if (this.elBtnContinue) {
-      this.elBtnContinue.disabled = !hasSave;
-      if (hasSave) {
-        const recentSlot = this.game.campaign.getMostRecentSlot();
-        const summary = this.game.campaign.getSaveSlotsSummary().find((s) => s.slot === recentSlot);
-        if (summary?.exists) {
-          this.elContinueMeta.textContent = `Slot ${summary.slot} · ${summary.cityName} · ${summary.repTitle} · 🃏 ${summary.cardsCount}/${TRIAD_CARD_ORDER.length} · ${summary.gold} G`;
-        }
-      } else {
-        this.elContinueMeta.textContent = 'No saved adventure yet';
-      }
-    }
+  renderTitleMenu() {
+    const saves = this.getLoadableSaves();
+    const latest = saves.find((save) => save.slot === this.game.campaign.getMostRecentSlot());
+    // Whoever has an adventure to go on with finds that button first.
+    const [first, second] = latest ? [this.elBtnContinue, this.elBtnNew] : [this.elBtnNew, this.elBtnContinue];
+    first.className = 'btn-primary';
+    second.className = 'btn-secondary';
+    first.after(second);
+    this.elBtnContinue.disabled = !latest;
+    this.elContinueMeta.textContent = latest
+      ? `Slot ${latest.slot} · ${describeSave(latest)}`
+      : 'No saved adventure yet';
+    this.elBtnChooseSave.hidden = saves.length < 2;
+  }
+
+  getLoadableSaves() {
+    return this.game.campaign.getSaveSlotsSummary().filter(({ exists, loadable = true }) => exists && loadable);
+  }
+
+  /** The first free slot. When all are taken, the player decides which adventure makes room, and says so twice. */
+  async findSlotForNewGame() {
+    const slots = this.game.campaign.getSaveSlotsSummary();
+    const free = slots.find((save) => !save.exists);
+    if (free) return free.slot;
+    const slot = await this.pickSlot({
+      title: 'Every save slot is taken',
+      text: 'Which adventure should make room for a new one?',
+      saves: slots,
+    });
+    if (!slot) return null;
+    const isSure = await this.confirm({
+      title: `Write over Slot ${slot}?`,
+      text: `${describeSave(slots.find((save) => save.slot === slot))}. This adventure will be gone for good.`,
+      confirmLabel: 'Write Over',
+      cancelLabel: 'Keep It',
+    });
+    return isSure ? slot : null;
+  }
+
+  async openAnotherSave() {
+    const slot = await this.pickSlot({
+      title: 'Which adventure calls?',
+      text: 'The sky-islands remember every one of them.',
+      saves: this.getLoadableSaves(),
+    });
+    if (!slot) return;
+    if (this.game.campaign.load(slot)) this.game.openCamp();
+    else this.showToast(`Slot ${slot} could not be opened.`);
+  }
+
+  /** Resolves to the number of the chosen save slot, or to null. */
+  async pickSlot({ title, text, saves }) {
+    const slotButton = (save) => `
+      <button class="slot-card" value="${save.slot}">
+        <strong>Slot ${save.slot}</strong>
+        <span>${esc(describeSave(save))}</span>
+        ${save.savedAt ? `<small>Saved ${new Date(save.savedAt).toLocaleString()}</small>` : ''}
+      </button>`;
+    const answer = await this.openDialog(
+      'slot-dialog',
+      `<h2>${esc(title)}</h2>
+      <p>${esc(text)}</p>
+      <div class="slot-list">${saves.map(slotButton).join('')}</div>
+      <div class="dialog-actions"><button class="btn-ghost" value="">Back</button></div>`
+    );
+    if (answer) sfx.select();
+    else sfx.close();
+    return Number(answer) || null;
   }
 
   showCamp(initialMode = 'city') {
