@@ -1,4 +1,7 @@
-// Original 3-Chapter PoC Story, Handcrafted Diorama Maps, Progressive Hero Unlocks & Rewards
+// The story chapters, the three landmark bounties and the maps they are fought on.
+// The maps of the contracts and of Chapter IV live in battleMaps.js.
+
+import { BATTLE_MAPS } from './battleMaps.js';
 
 // Map cell legend:
 // h = elevation (0 = water/riverbed, 1..4 = walkable land tiers, -1 = sky void)
@@ -9,6 +12,7 @@ const MAP_BRIDGE_RUINS = {
   id: 'bridge_ruins',
   w: 10,
   d: 8,
+  theme: 'highland',
   defaultLighting: 'day',
   props: {
     twinArch: { gx: 0, gz: 4.5, h: 2 },
@@ -97,6 +101,7 @@ const MAP_WATCHTOWER_GORGE = {
   id: 'watchtower_gorge',
   w: 10,
   d: 8,
+  theme: 'canyon',
   defaultLighting: 'golden',
   props: {
     twinArch: null,
@@ -185,6 +190,7 @@ const MAP_CROWN_CITADEL = {
   id: 'crown_citadel',
   w: 10,
   d: 8,
+  theme: 'observatory',
   defaultLighting: 'dawn',
   props: {
     twinArch: { gx: 0, gz: 4.5, h: 2 },
@@ -277,6 +283,7 @@ const MAP_CORSAIR_DOCKS = {
   id: 'corsair_docks',
   w: 10,
   d: 8,
+  theme: 'harbor',
   defaultLighting: 'golden',
   props: {
     twinArch: null,
@@ -361,6 +368,7 @@ const MAP_ASHEN_RIDGE = {
   id: 'ashen_ridge',
   w: 10,
   d: 8,
+  theme: 'canyon',
   defaultLighting: 'golden',
   props: {
     twinArch: { gx: 0, gz: 4.5, h: 2 },
@@ -446,6 +454,7 @@ const MAP_MIST_SANCTUM = {
   id: 'mist_sanctum',
   w: 10,
   d: 8,
+  theme: 'mist',
   defaultLighting: 'dawn',
   props: {
     twinArch: { gx: 0, gz: 4.5, h: 2 },
@@ -616,7 +625,7 @@ export const CHAPTERS = [
     subtitle: 'Shattered Gorge Outpost · Dusk',
     summary:
       'At the golden-hour gorge of the Weeping Watchtower, Inquisitor Malrik is siphoning power from a cracked Sky-Anchor obelisk. Answering Tala’s signal flare, the exiled Dragoon Lucian and frontline White Mage Elowen rally to your banner.',
-    objective: 'Shatter Warden Malrik’s siege and secure the Sky-Anchor',
+    objective: 'Defeat Warden Malrik and his siege force to secure the Sky-Anchor',
     map: MAP_WATCHTOWER_GORGE,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen'],
     newlyRecruited: [
@@ -699,7 +708,7 @@ export const CHAPTERS = [
     subtitle: 'Grand Spire of Aurelia · Dawn',
     summary:
       'At dawn, Tala’s company ascends the grand staircase of the Crown Citadel to confront Prince Alaric Aurelius. Out of the morning mist steps Corvus—Alaric’s former Observatory confidant—bringing forbidden flame to break the Sun-Crowned throne.',
-    objective: 'Defeat Prince Alaric Aurelius at the Summit Terrace',
+    objective: 'Defeat Prince Alaric Aurelius and his Sovereign Guard',
     map: MAP_CROWN_CITADEL,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [
@@ -918,7 +927,7 @@ export const CHAPTERS = [
     subtitle: 'Mist-Hollow Cloud Sanctum · Ethereal Dawn',
     summary:
       'At the highest shrine above the clouds, an astral echo of the First Falconer tests Tala’s company in an ultimate 6-hero tactical trial across twin mist crossings and sacred shrines.',
-    objective: 'Best the Echo of the First Falconer in the Cloud Sanctum',
+    objective: 'Best the Echo of the First Falconer and every guardian of the Cloud Sanctum',
     map: MAP_MIST_SANCTUM,
     unlocksOnStart: [],
     newlyRecruited: [],
@@ -941,7 +950,7 @@ export const CHAPTERS = [
       {
         speaker: 'First Falconer Echo',
         title: 'Mythic Sky-Sovereign',
-        spriteKey: 'alaric',
+        spriteKey: 'first_falconer',
         side: 'right',
         line: 'Few bearers of the Kampilan ever climb above the mist. Show me whether Banaue’s wings are strong enough to guard every horizon!',
       },
@@ -957,7 +966,7 @@ export const CHAPTERS = [
       {
         speaker: 'First Falconer Echo',
         title: 'Mythic Sky-Sovereign',
-        spriteKey: 'alaric',
+        spriteKey: 'first_falconer',
         side: 'right',
         line: 'Magnificent… the Morning Star shines brighter in your hands than it ever did in mine. The skies are truly yours, Tala.',
       },
@@ -979,28 +988,99 @@ export const CHAPTERS = [
     postGame: true,
     code: 'CHAPTER IV',
     title: 'The Drowned Crown',
-    subtitle: 'Beneath Mist-Hollow Shrine',
-    summary: 'The Sky-Queen asks for the one thing she cannot do alone: to forgive the grief she once cast into the mist.',
-    objective: 'Free Queen Ysolde from the Sunken Crown',
-    map: MAP_CROWN_CITADEL,
+    subtitle: 'Beneath Mist-Hollow Shrine · No Hour',
+    summary:
+      'When the first crown sank, the Sky-Queen cast her grief into the mist and never looked down again. That grief has a name, a throne and a drowned court by now—and the Sky-Queen has asked Tala to bring her home.',
+    objective: 'Defeat the drowned court and free Queen Ysolde',
+    map: BATTLE_MAPS.drowned_throne,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 4, gz: 6 },
-      { id: 'kaelen', gx: 6, gz: 6 },
-      { id: 'astrid', gx: 5, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 6 },
-      { id: 'elowen', gx: 3, gz: 6 },
-      { id: 'corvus', gx: 5, gz: 6 },
+      { id: 'tala', gx: 5, gz: 8 },
+      { id: 'kaelen', gx: 7, gz: 8 },
+      { id: 'astrid', gx: 6, gz: 8 },
+      { id: 'lucian', gx: 4, gz: 8 },
+      { id: 'elowen', gx: 5, gz: 9 },
+      { id: 'corvus', gx: 6, gz: 9 },
     ],
     enemies: [
-      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 8 },
-      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 7 },
-      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 7 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 7 },
+      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 11 },
+      { archetype: 'drowned_guard', gx: 5, gz: 4, level: 9 },
+      { archetype: 'drowned_guard', gx: 6, gz: 4, level: 9 },
+      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 9, hold: 5 },
+      { archetype: 'mist_arcanist', gx: 8, gz: 2, level: 9 },
+      { archetype: 'tide_sorceress', gx: 10, gz: 3, level: 9, hold: 5 },
     ],
-    introDialogue: [],
-    victoryDialogue: [],
+    introDialogue: [
+      {
+        speaker: 'The Sky-Queen',
+        title: 'Keeper of Mist-Hollow',
+        spriteKey: 'sky_queen',
+        side: 'left',
+        line: 'When the first crown sank, I could not carry both my sorrow and the sky, so I let one of them fall. She wears my face, Tala. Be kind to it.',
+      },
+      {
+        speaker: 'Queen Ysolde',
+        title: 'The Drowned Queen',
+        spriteKey: 'drowned_queen',
+        side: 'right',
+        line: 'Footsteps. Nobody has come down these stairs in three hundred years. Did she send you to say that she is sorry?',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'She sent us to bring you home.',
+      },
+      {
+        speaker: 'Queen Ysolde',
+        title: 'The Drowned Queen',
+        spriteKey: 'drowned_queen',
+        side: 'right',
+        line: 'I have a home. I have bells, and a court, and every tear she would not cry. Sit down with us. Nobody has to leave ever again.',
+      },
+      {
+        speaker: 'Elowen',
+        title: 'Sanctuary White Mage',
+        spriteKey: 'elowen',
+        side: 'left',
+        line: 'She isn’t wicked, only lonely, and as strong as the sea. Take the dry galleries when the tide comes in, and stay with my lantern!',
+      },
+    ],
+    victoryDialogue: [
+      {
+        speaker: 'Queen Ysolde',
+        title: 'The Drowned Queen',
+        spriteKey: 'drowned_queen',
+        side: 'right',
+        line: 'How quiet it is. I was so sure that it would hurt, to let go.',
+      },
+      {
+        speaker: 'The Sky-Queen',
+        title: 'Keeper of Mist-Hollow',
+        spriteKey: 'sky_queen',
+        side: 'left',
+        line: 'It does. That is why we will do it together this time. Come up, Ysolde. I never closed your window.',
+      },
+      {
+        speaker: 'Tala',
+        title: 'Sky-Falconer · Star-Blade',
+        spriteKey: 'tala',
+        side: 'left',
+        line: 'Look, the mist is lifting! There are islands down there, green ones. They have been there the whole time.',
+      },
+      {
+        speaker: 'Kaelen Vance',
+        title: 'Sky-Corsair · Trigger-Blade',
+        spriteKey: 'kaelen',
+        side: 'left',
+        line: 'New islands, boss? I’m going to need a bigger map. And a clean shirt.',
+      },
+    ],
+    victoryTitle: 'The Other Half of the Sky',
+    victoryNote:
+      '✦ Chapter IV Complete! Ysolde walks in the light again, and the sunken isles rise to meet the sky. Banaue Aerie is lighting its lanterns for a feast—go home and take your seat at the card tables!',
     rewards: {
       gold: 900,
       shards: 5,
