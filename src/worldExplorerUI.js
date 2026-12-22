@@ -56,6 +56,17 @@ const buildStars = (count, max) => '★'.repeat(count) + '☆'.repeat(Math.max(0
 const getChallenger = (id) => TRIAD_CHALLENGERS.find((c) => c.id === id);
 const getCity = (id) => WORLD_CITIES.find((c) => c.id === id);
 
+/** Entries with the same key together, in order of appearance: [{ entry, count }]. */
+function groupBy(list, getKey) {
+  const groups = new Map();
+  for (const entry of list) {
+    const key = getKey(entry);
+    if (!groups.has(key)) groups.set(key, { entry, count: 0 });
+    groups.get(key).count += 1;
+  }
+  return [...groups.values()];
+}
+
 const STAT_LABELS = [
   ['atk', 'ATK'], ['mag', 'MAG'], ['def', 'DEF'], ['res', 'RES'],
   ['maxHp', 'HP'], ['maxMp', 'MP'], ['spd', 'SPD'], ['mov', 'MOV'], ['crit', '% CRIT'],
@@ -371,6 +382,7 @@ export class WorldExplorerUI {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'Every Secret Found' : plural(total - done, 'Hidden Secret');
+    const eventName = `<span class="event-name">: ${esc(evt.title)}</span>`;
     return `
       <div class="city-title-pill">
         <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
@@ -379,8 +391,8 @@ export class WorldExplorerUI {
       <div class="city-header-right">
         ${
           evt.cityId === city.id
-            ? `<div class="event-pill active-here" title="${esc(evt.desc)}">✦ EVENT HERE: ${esc(evt.title)}</div>`
-            : `<button class="event-pill" id="btn-event-map" title="${esc(evt.desc)}">✦ Event: ${esc(evt.title)} ▸</button>`
+            ? `<div class="event-pill active-here" title="${esc(evt.desc)}">✦ EVENT HERE${eventName}</div>`
+            : `<button class="event-pill" id="btn-event-map" title="${esc(evt.desc)}">✦ Event${eventName} ▸</button>`
         }
         <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
       </div>
@@ -1047,15 +1059,18 @@ export class WorldExplorerUI {
 
   /** Portraits of the enemies of a battle, one per kind. */
   buildFoesHTML(enemies) {
-    const counts = new Map();
-    for (const { archetype } of enemies) counts.set(archetype, (counts.get(archetype) || 0) + 1);
-    return [...counts]
-      .map(([archetype, count]) => {
-        const { name, spriteKey } = ENEMY_ARCHETYPES[archetype];
-        const badge = count > 1 ? `<b>×${count}</b>` : '';
-        return `<span class="foe" title="${esc(name)}"><img src="${this.getPortrait(spriteKey)}" alt="${esc(name)}" />${badge}</span>`;
-      })
+    return groupBy(enemies, (foe) => foe.archetype)
+      .map(({ entry, count }) => this.buildFoePortrait(entry.archetype, count))
       .join('');
+  }
+
+  buildFoePortrait(archetype, count) {
+    const { name, spriteKey } = ENEMY_ARCHETYPES[archetype];
+    return `
+      <span class="foe" title="${esc(name)}">
+        <img src="${this.getPortrait(spriteKey)}" alt="${esc(name)}" />${count > 1 ? `<b>×${count}</b>` : ''}
+      </span>
+    `;
   }
 
   buildBountyHTML(camp, city, bounty) {
@@ -1145,8 +1160,6 @@ export class WorldExplorerUI {
           <p class="npc-quest-line">▸ ${esc(contract.objective)}</p>
           <div class="shop-section-title">Who waits there</div>
           <div class="foe-list">${this.buildFoeRows(contract.enemies, veteran)}</div>
-          <div class="shop-section-title">Reward</div>
-          <div class="chip-row">${buildRewardChips(getContractPay(camp, contract, veteran))}</div>
         </section>
         <section>
           <div class="shop-section-title">Who marches · ${party.length} of ${seats}</div>
@@ -1164,18 +1177,19 @@ export class WorldExplorerUI {
       </div>
       <div class="contract-actions">
         <button class="btn-ghost" data-close-modal>‹ Back to the Board</button>
+        <div class="chip-row" aria-label="Reward">${buildRewardChips(getContractPay(camp, contract, veteran))}</div>
         <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>⚔ March with ${plural(party.length, 'Hero', 'Heroes')}</button>
       </div>
     `;
   }
 
   buildFoeRows(enemies, veteran) {
-    return enemies
-      .map(({ archetype, level }) => {
-        const { name, role, spriteKey } = ENEMY_ARCHETYPES[archetype];
+    return groupBy(enemies, (foe) => `${foe.archetype} ${foe.level}`)
+      .map(({ entry: { archetype, level }, count }) => {
+        const { name, role } = ENEMY_ARCHETYPES[archetype];
         return `
           <div class="foe-row">
-            <span class="foe"><img src="${this.getPortrait(spriteKey)}" alt="" /></span>
+            ${this.buildFoePortrait(archetype, count)}
             <span class="sr-main"><strong>${esc(name)}</strong><span>${esc(role)}</span></span>
             <span class="foe-level ${veteran ? 'raised' : ''}">Lv. ${level + (veteran ? VETERAN_LEVELS : 0)}</span>
           </div>
