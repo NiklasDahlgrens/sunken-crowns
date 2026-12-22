@@ -14,6 +14,7 @@ import {
   computeThreat,
   explorePaths,
   getDistance,
+  getHpAfter,
   getMoveRange,
   getNextTurnSkills,
   getSkillAffectedCoords,
@@ -210,10 +211,11 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
 
 function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
   const { hp, stats, statuses, ct } = target;
-  const critAmount = Math.round(amount * CRIT_MULT);
   const crit = critChance / 100;
-  const dealt = Math.min(amount, hp) * (1 - crit) + Math.min(critAmount, hp) * crit;
-  const kill = amount >= hp ? 1 : critAmount >= hp ? crit : 0;
+  const hpLeft = getHpAfter(target, amount);
+  const hpLeftByCrit = getHpAfter(target, Math.round(amount * CRIT_MULT));
+  const dealt = hp - hpLeft * (1 - crit) - hpLeftByCrit * crit;
+  const kill = hpLeft === 0 ? 1 : hpLeftByCrit === 0 ? crit : 0;
   const nextTurn = worth.get(target.id);
 
   let lasting = 0; // worth something only if the target survives

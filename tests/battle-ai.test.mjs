@@ -54,6 +54,15 @@ describe('attacking', () => {
     }
   });
 
+  test('knows that a boss does not fall before its last phase', () => {
+    const boss = enemy(3, 2, { hp: 10, isBoss: true, phases: [{ hpBelow: 0.05, name: 'Last stand' }] });
+    const guard = enemy(5, 2, { hp: 10 });
+    assert.equal(decide([hero(4, 4), boss, guard]).aim, '5,2');
+    boss.phaseIndex = 1;
+    boss.stats.atk = 60;
+    assert.equal(decide([hero(4, 4), boss, guard]).aim, '3,2');
+  });
+
   test('strikes from behind when it can get there', () => {
     const target = hero(4, 3, { dir: { x: 0, z: 1 } });
     assert.equal(decide([enemy(4, 4, { stats: { mov: 4 } }), target]).at, '4,2');

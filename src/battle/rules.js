@@ -485,6 +485,11 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   };
 }
 
+/** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
+export function getHpAfter(unit, amount) {
+  return Math.max(isPhaseDue(unit, 1) ? 1 : 0, unit.hp - amount);
+}
+
 function heal(unit, amount, source) {
   const before = unit.hp;
   unit.hp = Math.min(unit.stats.maxHp, unit.hp + amount);
@@ -492,8 +497,7 @@ function heal(unit, amount, source) {
 }
 
 function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
-  const floor = isPhaseDue(unit, 1) ? 1 : 0; // no single blow skips a boss phase
-  unit.hp = Math.max(floor, unit.hp - amount);
+  unit.hp = getHpAfter(unit, amount);
   unit.alive = unit.hp > 0;
   unit.hold = 0;
   return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };

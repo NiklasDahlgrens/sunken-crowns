@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import {
   createEnemyUnit,
   createGrid,
+  getHpAfter,
   isOnHold,
   resolveSkill,
   startTurn,
@@ -45,9 +46,11 @@ describe('boss phases', () => {
 
   test('the blow that starts one leaves the boss standing, the next may finish it', () => {
     const { hero, boss, units } = bossFight([rage], { hero: { stats: { atk: 900 } } });
+    assert.deepEqual([getHpAfter(boss, 30), getHpAfter(boss, 999)], [70, 1]);
     const [hit, phase] = strike(hero, boss, units);
     assert.deepEqual([hit.killed, hit.hp, boss.hp, boss.alive, phase.type], [false, 1, 1, true, 'phase']);
     assert.ok(hit.amount > 100, 'the full blow is still shown');
+    assert.equal(getHpAfter(boss, 999), 0);
     assert.equal(strike(hero, boss, units)[0].killed, true);
   });
 
