@@ -57,9 +57,12 @@ export const WORLD_SHOPS = {
     cards: [
       { id: 'crimson_lancer', minRep: 0 },
       { id: 'imperial_archer', minRep: 0 },
+      { id: 'cloud_koi', minRep: 0 },
+      { id: 'sky_poacher', minRep: 30 },
       { id: 'haribon', minRep: 45 },
       { id: 'banaue_arch', minRep: 45 },
       { id: 'tala_card', minRep: 110 },
+      { id: 'haribon_matriarch', minRep: 340 },
     ],
     items: [],
   },
@@ -103,7 +106,9 @@ export const WORLD_SHOPS = {
     cards: [
       { id: 'synod_mage', minRep: 0 },
       { id: 'solis_skiff', minRep: 0 },
+      { id: 'harbor_lighthouse', minRep: 0 },
       { id: 'ember_brazier', minRep: 60 },
+      { id: 'dock_reaver', minRep: 60 },
       { id: 'dusk_owl', minRep: 80 },
       { id: 'golden_rose_crest', minRep: 110 },
       { id: 'astrid_card', minRep: 150 },
@@ -126,6 +131,7 @@ export const WORLD_SHOPS = {
       { id: 'gale_ranger_jerkin', minRep: 0 },
       { id: 'highland_chainmail', minRep: 0 },
       { id: 'rose_plate_mail', minRep: 0 },
+      { id: 'harbor_brigandine', minRep: 0 },
       { id: 'sanctuary_cloak', minRep: 0 },
       { id: 'tempest_gunblade', minRep: 200 },
     ],
@@ -214,6 +220,7 @@ export const WORLD_SHOPS = {
     greeting: '“Observatory relics, Star-Woven vestments, and our prized Astral Booster Packs for Circle challengers.”',
     items: [
       { id: 'constellation_mantle', minRep: 0 },
+      { id: 'mistglass_staff', minRep: 0 },
       { id: 'sovereign_sunplate', minRep: 180 },
       { id: 'chrono_pocketwatch', minRep: 0 },
       { id: 'starlight_kampilan', minRep: 220 },
@@ -221,6 +228,7 @@ export const WORLD_SHOPS = {
     ],
     cards: [
       { id: 'elowen_card', minRep: 0 },
+      { id: 'lion_templar', minRep: 0 },
       { id: 'corvus_card', minRep: 220 },
       { id: 'morning_star_relic', minRep: 320 },
     ],
@@ -239,11 +247,13 @@ export const WORLD_SHOPS = {
     items: [
       { id: 'starlight_kampilan', minRep: 0 },
       { id: 'ash_sovereign_staff', minRep: 0 },
+      { id: 'tideweave_robe', minRep: 0 },
       { id: 'astral_crown_signet', minRep: 0 },
       { id: 'first_falconer_crown', minRep: 340 },
     ],
     cards: [
       { id: 'morning_star_relic', minRep: 0 },
+      { id: 'mist_arcanist_card', minRep: 0 },
       { id: 'prince_alaric_card', minRep: 280 },
     ],
     packs: [{ id: 'observatory_pack', minRep: 0 }],
@@ -419,6 +429,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Tucked inside a hollowed cedar wind-bell you uncover a scout’s emergency purse, a humming Sky-Shard, and a faded sketch of a misty shrine beyond the clouds!',
       rewards: { gold: 55, shards: 1, rep: 15 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_runaway_kite',
+        name: 'Edge of the Falls',
+        x: 72.5,
+        y: 69.5,
+        hint: 'A scrap of red silk snaps in the wind where the meadow meets the falls…',
+        discoveryTitle: 'The Runaway Kite!',
+        discoveryText: 'It is Amihan’s red kite, soaked but whole. A purse and a note are tied to its tail: “Finder’s fee. Please don’t tell Elder Mateo how close I stood to the edge.”',
+        rewards: { gold: 40, rep: 15 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_banaue',
@@ -449,6 +471,9 @@ export const WORLD_CITIES = [
           if (!camp.completedChapters.includes(3)) {
             return '“Port Solis and the outer Sky-Anchors are buzzing about us, boss! Ready to see what’s waiting beyond the clouds?”';
           }
+          if (camp.completedChapters.includes(7)) {
+            return '“New islands, a feast, and nobody is shooting at us. I don’t trust it, boss. Deal me in anyway.”';
+          }
           return '“From a worn knife in Banaue to toppling the Sun-Crowned… not bad, boss. Still up for a card rematch?”';
         },
       },
@@ -467,6 +492,9 @@ export const WORLD_CITIES = [
           }
           if (!camp.world.discoveredSecrets.includes('secret_wind_bell')) {
             return '“Nice game, Tala! By the way… I saw something glinting over by the left Wind-Bell Alcove this morning. Give it a look!”';
+          }
+          if (!camp.world.discoveredSecrets.includes('secret_runaway_kite')) {
+            return '“My granddaughter’s red kite got away from her. It came down somewhere near the falls, and my knees won’t hear of it. Would you look, Tala?”';
           }
           return '“Look at you—collecting cards across the archipelago! Always happy to play a relaxing hand.”';
         },
@@ -489,6 +517,9 @@ export const WORLD_CITIES = [
           }
           if (!camp.triad.beatenChallengers.includes('elder_mateo')) {
             return '“You saved our crossing! Before you dive deeper into Port Solis, test your wits against my Same-rule deck.”';
+          }
+          if (camp.completedChapters.includes(7)) {
+            return '“The old songs always spoke of two crowns, child. I took the second one for a slip of the tongue. Come, the lanterns are lit.”';
           }
           return '“The Aerie stands tall thanks to your company. Remember—hidden shrines await those who seek out every card.”';
         },
@@ -524,6 +555,17 @@ export const WORLD_CITIES = [
         isUnlocked: (camp) => camp.unlockedHeroes.includes('kaelen'),
         lockText: 'Speak with Kaelen in Aerie Square before marching to the South Arch Bridge!',
       },
+      {
+        id: 'spot_championship',
+        kind: 'tournament',
+        tournamentId: 'sunken_crown_championship',
+        name: 'Crown Championship',
+        role: 'Feast of Lanterns',
+        spriteKey: 'merchant',
+        x: 17,
+        y: 57,
+        isHiddenUntil: (camp) => camp.completedChapters.includes(7),
+      },
     ],
   },
 
@@ -548,6 +590,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Slipping behind the timber crates reveals Vex the Smuggler’s illicit card table—and rumors of the Shadow Broker’s secret cellar!',
       rewards: { gold: 75, shards: 1, rep: 20 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_lookout_wall',
+        name: 'Lookout Wall',
+        x: 73,
+        y: 56.6,
+        hint: 'Something made of brass catches the evening sun on the low wall behind the forge…',
+        discoveryTitle: 'A Captain’s Spyglass!',
+        discoveryText: 'Somebody used to watch the harbor from this wall, and left in a hurry. The spyglass still points past the outer piers, at a smudge of gold on the horizon that no chart of Port Solis has a name for.',
+        rewards: { gold: 60, rep: 20, item: 'corsair_spyglass' },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_port',
@@ -669,6 +723,23 @@ export const WORLD_CITIES = [
         x: 82,
         y: 64,
       },
+      {
+        id: 'spot_reyna',
+        kind: 'npc',
+        name: 'Captain Reyna',
+        role: 'Corsair at Leisure',
+        spriteKey: 'smuggler',
+        x: 8,
+        y: 68,
+        challengerId: 'reyna_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_reyna'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('reyna_table')) {
+            return '“There she is, the falconer who sank my ship! Sit, sit. I kept you a chair, a drink and a very unfair house rule.”';
+          }
+          return '“Beaten at sea and at the table. If I didn’t like you so much, I would have to be furious. Another hand?”';
+        },
+      },
     ],
   },
 
@@ -697,6 +768,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Touching the Sky-Anchor crystal awakens the ancient art of Card Transmutation! You can now open the Card-Mod Forge to turn duplicate cards into permanent Hero Stat Elixirs or Gold!',
       rewards: { gold: 90, shards: 2, rep: 30, card: 'watchtower_anchor', unlockCardMod: true },
     },
+    extraSecrets: [
+      {
+        id: 'secret_dragoon_cairn',
+        name: 'Dragoon’s Cairn',
+        x: 5,
+        y: 50.5,
+        hint: 'Flat stones are stacked at the edge of the west cliff, and the topmost one is warm…',
+        discoveryTitle: 'A Dragoon’s Farewell!',
+        discoveryText: 'Under the top stone lies a tin of Sky-Shards and a letter: “Whoever climbs this far may spend these. I learned to fall here, and later to fly.” You put the stones back just as they were.',
+        rewards: { gold: 80, shards: 2, rep: 25 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_watchtower',
@@ -773,6 +856,23 @@ export const WORLD_CITIES = [
         isUnlocked: (camp) => camp.completedChapters.includes(2),
         lockText: 'Clear Watchtower Gorge (Chapter II) to unlock the Ashen Ridge Bounty!',
       },
+      {
+        id: 'spot_hadrik',
+        kind: 'npc',
+        name: 'Warlord Hadrik',
+        role: 'Storm of the Canyon',
+        spriteKey: 'storm_halberdier',
+        x: 85,
+        y: 50,
+        challengerId: 'hadrik_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_hadrik'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('hadrik_table')) {
+            return '“Your Dragoons gave me tea and a chair with a view. Very cunning. Now sit, little eagle, and show me how you fight without the bird.”';
+          }
+          return '“Twice beaten, and the tea is still hot. I may stay for the winter. Deal!”';
+        },
+      },
     ],
   },
 
@@ -797,6 +897,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Aligning the Morning Star gear unlocks Corvus’s hidden research drawer: +220 Gold, +3 Sky-Shards, and an old star-chart confirming Mist-Hollow’s altitude!',
       rewards: { gold: 220, shards: 3, rep: 40 },
     },
+    extraSecrets: [
+      {
+        id: 'secret_lost_letters',
+        name: 'Forgotten Mailbag',
+        x: 86.5,
+        y: 94,
+        hint: 'A leather bag has been waiting under the bushes of the lower landing for a very long time…',
+        discoveryTitle: 'Eleven Letters, Thirty Years Late!',
+        discoveryText: 'Every one of them is marked “URGENT” and addressed to the Circle of Four. Between the last two lies a Triad card, pressed flat like a flower. You drop the letters off at the salon. Better late than never!',
+        rewards: { gold: 160, rep: 35, card: 'mist_arcanist_card' },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_observatory',
@@ -820,7 +932,13 @@ export const WORLD_CITIES = [
           if (!camp.completedChapters.includes(3)) {
             return '“So you’re the falconer who shattered Malrik’s siphon. I know Alaric’s citadel—and his deck. Take my flame up the Grand Stairs, or test yourself against my Observatory hand first.”';
           }
-          return '“The sky breathes freely again, Tala. Now only one legend remains—have you discovered the hidden isle of Mist-Hollow?”';
+          if (!camp.isCityUnlocked('mist_hollow')) {
+            return '“The sky breathes freely again, Tala. Now only one legend remains—have you discovered the hidden isle of Mist-Hollow?”';
+          }
+          if (!camp.isContractCleared('ctr_endless_night')) {
+            return '“My old Magister has stopped the great orrery at midnight. There is a notice on the board, Tala. I would rather not go to him alone.”';
+          }
+          return '“The Magister wakes his students at four again, to show them the dawn. They complain bitterly. It is wonderful.”';
         },
       },
       {
@@ -893,6 +1011,18 @@ export const WORLD_CITIES = [
       discoveryText: 'Haribon perches atop the ancient stone and lets out a piercing cry. Warm starlight envelops Tala—permanently granting +2 ATK and +2 SPD plus 4 Sky-Shards!',
       rewards: { gold: 150, shards: 4, rep: 60, heroBlessing: { heroId: 'tala', atk: 2, spd: 2 } },
     },
+    extraSecrets: [
+      {
+        id: 'secret_second_name',
+        name: 'Foot of the Moon Gate',
+        x: 60.3,
+        y: 66.3,
+        hint: 'Two names are carved into the foot of the gate, and moss has covered one of them…',
+        discoveryTitle: 'The Second Name!',
+        discoveryText: 'You rub the moss away. “YSOLDE,” it says, in the same hand that carved the Sky-Queen’s own name, and below it: “Forgive me.” Between the stones lie three hundred years of small offerings, and one of them hums.',
+        rewards: { gold: 220, shards: 3, rep: 45 },
+      },
+    ],
     spots: [
       {
         id: 'spot_board_mist',
@@ -915,6 +1045,12 @@ export const WORLD_CITIES = [
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('sky_queen_boss')) {
             return '“You crossed the mist, Tala of Banaue. Every card you collected led to this altar. Challenge me for the mythic Sky-Queen card and the First Falconer’s Diadem!”';
+          }
+          if (camp.completedChapters.includes(7)) {
+            return '“She sleeps with her window open now, and she laughs at breakfast. Thank you, Tala. From both of us.”';
+          }
+          if (camp.completedChapters.includes(3)) {
+            return '“There is a stair beneath this shrine, and at the end of it a grief that wears my face. I cannot call her home. But you could, Tala.”';
           }
           return '“True Sovereign of the Skies. Return whenever you wish to test a new deck against eternity.”';
         },
@@ -948,6 +1084,57 @@ export const WORLD_CITIES = [
         spriteKey: 'archivist',
         x: 44.5,
         y: 72.5,
+      },
+      {
+        id: 'spot_drowned_ch4',
+        kind: 'battle',
+        chapterId: 7,
+        name: 'Drowned Stair',
+        role: 'Chapter IV Battle',
+        x: 56.5,
+        y: 85,
+        isUnlocked: (camp) => camp.isChapterUnlocked(7),
+        lockText: 'Cold mist fills the stair, and far below a bell is ringing. Clear Chapter III (Crown Citadel) first!',
+      },
+      {
+        id: 'spot_aldric',
+        kind: 'npc',
+        name: 'Sir Aldric',
+        role: 'The Last Lion',
+        spriteKey: 'lion_knight',
+        x: 63.5,
+        y: 78,
+        challengerId: 'aldric_table',
+        isHiddenUntil: (camp) => camp.isContractCleared('ctr_lion_oath'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('aldric_table')) {
+            return '“Forgive me if I do not rise, my lady. I have only just learned to sit. The old court played by candlelight. Will you indulge me?”';
+          }
+          if (!camp.completedChapters.includes(7)) {
+            return '“You play as you fight, with an open hand. If you ever go down that stair, tell her that her knight kept the gate.”';
+          }
+          return '“My queen came up those steps and asked if I was tired. Three hundred years, my lady, and I said no.”';
+        },
+      },
+      {
+        id: 'spot_ysolde',
+        kind: 'npc',
+        name: 'Ysolde',
+        role: 'The Queen at Peace',
+        spriteKey: 'drowned_queen',
+        x: 76,
+        y: 79,
+        challengerId: 'ysolde_table',
+        isHiddenUntil: (camp) => camp.completedChapters.includes(7),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('ysolde_table')) {
+            return '“The sun is warmer than I remembered. And I would so like to do something that does not matter at all. Cards, perhaps?”';
+          }
+          if (!camp.world.tournamentsWon.includes('sunken_crown_championship')) {
+            return '“Your village has asked me to its feast. I have not been asked anywhere in so long. Will you save me a seat?”';
+          }
+          return '“I lost a crown at your feast and slept until noon. Is this what the living do? I like it.”';
+        },
       },
     ],
   },

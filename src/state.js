@@ -121,7 +121,7 @@ const has = (catalog, id) => typeof id === 'string' && Object.hasOwn(catalog, id
 const isIdIn = (list) => (id) => list.some((entry) => entry.id === id);
 const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
 
-const listSecrets = (city) => [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean);
+const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets];
 const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
 const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
 
