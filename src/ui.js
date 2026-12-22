@@ -197,7 +197,7 @@ export class GameUI {
     document.getElementById('btn-rot-r')?.addEventListener('click', () => this.game.rotateCamera(1));
     document.getElementById('btn-reset')?.addEventListener('click', () => {
       sfx.select();
-      this.game.startChapter(this.game.activeChapter.id);
+      this.game.restartEncounter();
     });
 
     this.elBtnMute?.addEventListener('click', () => {
@@ -1273,8 +1273,10 @@ export class GameUI {
   // VICTORY & DEFEAT MODALS
   // =========================================================================
   showVictoryModal(chapter, rewardInfo) {
-    const isFinale = chapter.id === CHAPTERS.length;
-    const nextCh = CHAPTERS.find((c) => c.id === chapter.id + 1);
+    const isBounty = this.game.encounter?.kind === 'bounty';
+    const isFinale = !!chapter.isFinale;
+    // The post-game chapter is entered from its own city, so it is never offered as the "next battle".
+    const nextCh = isBounty ? null : CHAPTERS.find((c) => c.id === chapter.id + 1 && !c.postGame);
 
     const lootHtml = (rewardInfo.lootItems || [])
       .map((id) => {
@@ -1313,7 +1315,7 @@ export class GameUI {
         ${
           nextCh
             ? `<button class="btn-secondary" id="btn-res-next">⚔ Next Battle: ${esc(nextCh.code)}</button>`
-            : `<button class="btn-secondary" id="btn-res-replay">↺ Replay Finale</button>`
+            : `<button class="btn-secondary" id="btn-res-replay">↺ ${isFinale ? 'Replay Finale' : 'Fight Again'}</button>`
         }
       </div>
     `;
@@ -1332,7 +1334,7 @@ export class GameUI {
     this.elResultBox.querySelector('#btn-res-replay')?.addEventListener('click', () => {
       sfx.select();
       this.elResultModal.classList.remove('show');
-      this.game.startChapter(chapter.id);
+      this.game.restartEncounter();
     });
   }
 
@@ -1352,7 +1354,7 @@ export class GameUI {
     this.elResultBox.querySelector('#btn-res-retry')?.addEventListener('click', () => {
       sfx.select();
       this.elResultModal.classList.remove('show');
-      this.game.startChapter(chapter.id);
+      this.game.restartEncounter();
     });
     this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
       sfx.select();

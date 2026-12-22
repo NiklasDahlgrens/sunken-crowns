@@ -377,6 +377,14 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
+        id: 'spot_bounty_banaue',
+        kind: 'bounty',
+        name: 'Bounty Board',
+        role: 'Optional Battles',
+        x: 50,
+        y: 72,
+      },
+      {
         id: 'spot_kaelen',
         kind: 'npc',
         name: 'Kaelen Vance',
@@ -497,6 +505,14 @@ export const WORLD_CITIES = [
       rewards: { gold: 75, shards: 1, rep: 20 },
     },
     spots: [
+      {
+        id: 'spot_bounty_port',
+        kind: 'bounty',
+        name: 'Bounty Board',
+        role: 'Optional Battles',
+        x: 28,
+        y: 58,
+      },
       {
         id: 'spot_dorian_1',
         kind: 'npc',
@@ -630,6 +646,14 @@ export const WORLD_CITIES = [
     },
     spots: [
       {
+        id: 'spot_bounty_watchtower',
+        kind: 'bounty',
+        name: 'Bounty Board',
+        role: 'Optional Battles',
+        x: 14,
+        y: 80,
+      },
+      {
         id: 'spot_ch2_battle',
         kind: 'battle',
         chapterId: 2,
@@ -710,6 +734,14 @@ export const WORLD_CITIES = [
       rewards: { gold: 220, shards: 3, rep: 40 },
     },
     spots: [
+      {
+        id: 'spot_bounty_observatory',
+        kind: 'bounty',
+        name: 'Bounty Board',
+        role: 'Optional Battles',
+        x: 54,
+        y: 80,
+      },
       {
         id: 'spot_corvus',
         kind: 'npc',
@@ -798,6 +830,14 @@ export const WORLD_CITIES = [
       rewards: { gold: 150, shards: 4, rep: 60, heroBlessing: { heroId: 'tala', atk: 2, spd: 2 } },
     },
     spots: [
+      {
+        id: 'spot_bounty_mist',
+        kind: 'bounty',
+        name: 'Bounty Board',
+        role: 'Optional Battles',
+        x: 52,
+        y: 60,
+      },
       {
         id: 'spot_sky_queen',
         kind: 'npc',

@@ -9,6 +9,7 @@ import { DioramaWorld } from './world.js';
 import { sfx } from './sfx.js';
 import { HERO_DEFS, ENEMY_ARCHETYPES, SKILLS } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
+import { VETERAN_LEVELS, getBounty } from './data/bounties.js';
 import { CampaignState } from './state.js';
 import { GameUI } from './ui.js';
 
@@ -80,6 +81,28 @@ const LIGHTING_PRESETS = {
   },
 };
 
+const FULL_COMPANY = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+
+// ?preview=<route> jumps straight to a scene with a throwaway campaign. Preview sessions never autosave.
+const PREVIEW_ROUTES = {
+  ch2: { chapters: [1], heroes: FULL_COMPANY.slice(0, 5), open: (game) => game.startChapter(2) },
+  ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
+  ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(4) },
+  // ?preview=bounty&id=<bountyId>[&veteran=1]
+  bounty: {
+    chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 6, reputation: 600, keyItems: ['mist_hollow_chart'],
+    open: (game, params) =>
+      game.startBounty(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
+  },
+  world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
+  world_solis: { city: 'port_solis', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
+  world_watchtower: { city: 'watchtower_outpost', heroes: FULL_COMPANY.slice(0, 5), chapters: [1, 2], gold: 460, shards: 4, reputation: 210 },
+  world_observatory: { city: 'observatory_quarter', heroes: FULL_COMPANY, chapters: [1, 2, 3], gold: 560, shards: 5, reputation: 320 },
+  world_mist: {
+    city: 'mist_hollow', heroes: FULL_COMPANY, chapters: [1, 2, 3], gold: 680, shards: 6, reputation: 360, keyItems: ['mist_hollow_chart'],
+  },
+};
+
 export class SunkenCrownsGame {
   constructor() {
     this.container = document.getElementById('viewport');
@@ -88,7 +111,9 @@ export class SunkenCrownsGame {
     // Campaign & Progression State
     this.campaign = new CampaignState();
     this.screen = 'title'; // 'title' | 'camp' | 'battle'
-    this.activeChapter = CHAPTERS[0];
+    this.encounter = null; // { kind: 'chapter' | 'bounty', def, party, veteran }
+    this.activeChapter = CHAPTERS[0]; // definition of the battle on screen (chapter or bounty)
+    this.playerTurns = 0;
     this.battleSessionId = 0;
 
     // WebGL Renderer
@@ -252,41 +277,31 @@ export class SunkenCrownsGame {
     this.loadMap(CHAPTERS[0].map);
     this.applyArtMode(this.styleConfig.artMode, true);
     const params = new URLSearchParams(window.location.search);
-    const preview = params.get('preview');
-    if (preview === 'ch2' || preview === 'ch3') {
-      this.campaign.reset(false);
-      this.campaign.completedChapters = preview === 'ch3' ? [1, 2] : [1];
-      this.campaign.unlockedHeroes =
-        preview === 'ch3'
-          ? ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus']
-          : ['tala', 'kaelen', 'astrid', 'lucian', 'elowen'];
-      this.campaign.seenRecruitChapters = [1, 2, 3];
-      this.startChapter(preview === 'ch3' ? 3 : 2);
-    } else if (preview === 'world_solis') {
-      this.campaign.reset(false);
-      this.campaign.gold = 340;
-      this.campaign.world.shards = 3;
-      this.campaign.world.reputation = 120;
-      this.campaign.world.cardModUnlocked = true;
-      this.campaign.unlockedHeroes = ['tala', 'kaelen', 'astrid'];
-      this.campaign.completedChapters = [1];
-      this.campaign.world.currentCityId = 'port_solis';
-      this.openCamp();
-    } else if (preview === 'world_mist') {
-      this.campaign.reset(false);
-      this.campaign.gold = 680;
-      this.campaign.world.shards = 6;
-      this.campaign.world.reputation = 360;
-      this.campaign.world.cardModUnlocked = true;
-      this.campaign.world.keyItems = ['mist_hollow_chart'];
-      this.campaign.unlockedHeroes = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
-      this.campaign.completedChapters = [1, 2, 3];
-      this.campaign.world.currentCityId = 'mist_hollow';
-      this.openCamp();
-    } else {
+    if (!this.openPreview(params.get('preview'), params)) {
       this.ui.showTitle();
     }
     this.animate();
+  }
+
+  openPreview(route, params) {
+    const preview = Object.hasOwn(PREVIEW_ROUTES, route ?? '') ? PREVIEW_ROUTES[route] : null;
+    if (!preview) return false;
+    const camp = this.campaign;
+    camp.reset(false);
+    camp.persist = false;
+    camp.unlockedHeroes = [...preview.heroes];
+    camp.completedChapters = [...preview.chapters];
+    camp.seenRecruitChapters = CHAPTERS.map((c) => c.id);
+    camp.gold = preview.gold ?? camp.gold;
+    camp.world.shards = preview.shards ?? 0;
+    camp.world.reputation = preview.reputation ?? 0;
+    camp.world.cardModUnlocked = camp.world.reputation >= 110;
+    camp.world.keyItems = [...(preview.keyItems || [])];
+    if (preview.level) preview.heroes.forEach((id) => (camp.heroes[id].level = preview.level));
+    if (preview.city) camp.world.currentCityId = preview.city;
+    if (preview.open) preview.open(this, params);
+    else this.openCamp();
+    return true;
   }
 
   // =========================================================================
@@ -361,10 +376,38 @@ export class SunkenCrownsGame {
   }
 
   startChapter(chapterId) {
-    const ch = this.campaign.getChapter(chapterId);
+    const def = this.campaign.getChapter(chapterId);
+    this.campaign.currentChapterId = def.id;
+    this.campaign.unlockChapterHeroes(def.id);
+    this.startEncounter({ kind: 'chapter', def });
+  }
+
+  /**
+   * Starts an optional battle from a bounty board. `party` is a list of hero ids; without one, the last bounty
+   * party is used, then the whole company. Returns false when the bounty is unknown, locked or has no party.
+   */
+  startBounty(bountyId, { party = null, veteran = false, force = false } = {}) {
+    const def = getBounty(bountyId);
+    if (!def || (!force && !this.campaign.isBountyUnlocked(bountyId))) return false;
+    const wanted = party?.length ? party : [...this.campaign.world.bountyParty, ...this.campaign.unlockedHeroes];
+    const picked = [...new Set(wanted)]
+      .filter((id) => this.campaign.unlockedHeroes.includes(id))
+      .slice(0, def.deploySpots.length);
+    if (picked.length === 0) return false;
+    if (party) this.campaign.setBountyParty(picked);
+    this.startEncounter({ kind: 'bounty', def, party: picked, veteran });
+    return true;
+  }
+
+  restartEncounter() {
+    if (this.encounter) this.startEncounter(this.encounter);
+  }
+
+  startEncounter(encounter) {
+    const ch = encounter.def;
+    this.encounter = encounter;
     this.activeChapter = ch;
-    this.campaign.currentChapterId = chapterId;
-    const newlyUnlocked = this.campaign.unlockChapterHeroes(chapterId);
+    this.playerTurns = 0;
 
     this.battleSessionId++;
     const session = this.battleSessionId;
@@ -377,7 +420,7 @@ export class SunkenCrownsGame {
 
     this.clearBattleEntities();
     this.loadMap(ch.map);
-    this.spawnChapterUnits(ch);
+    this.spawnEncounterUnits(encounter);
     this.ui.showBattleHUD(ch);
 
     // Show chapter title banner + optional "New Ally Joined" celebration + pre-battle story cutscene!
@@ -398,10 +441,10 @@ export class SunkenCrownsGame {
     };
 
     // Show newly joined hero celebration modal on first arrival in each chapter!
-    const hasSeenRecruit = this.campaign.seenRecruitChapters.includes(chapterId);
+    const hasSeenRecruit = encounter.kind !== 'chapter' || this.campaign.seenRecruitChapters.includes(ch.id);
     const recruitsToShow = !hasSeenRecruit && ch.newlyRecruited?.length > 0 ? ch.newlyRecruited : [];
     if (recruitsToShow.length > 0) {
-      this.campaign.seenRecruitChapters.push(chapterId);
+      this.campaign.seenRecruitChapters.push(ch.id);
       this.campaign.save();
       this.dialogueActive = true;
       this.ui.playDialogue(ch.introDialogue, () => {
@@ -424,9 +467,10 @@ export class SunkenCrownsGame {
     this.ui.hideForecast();
   }
 
-  spawnChapterUnits(ch) {
-    // Spawn unlocked heroes at chapter spawns
-    ch.heroSpawns.forEach((sp, idx) => {
+  spawnEncounterUnits({ def: ch, party, veteran }) {
+    // Chapters place each hero on a fixed tile; bounties fill their deploy tiles with the chosen party.
+    const heroSpawns = party ? party.map((id, i) => ({ id, ...ch.deploySpots[i] })) : ch.heroSpawns;
+    heroSpawns.forEach((sp) => {
       if (!this.campaign.unlockedHeroes.includes(sp.id)) return;
       const def = HERO_DEFS[sp.id];
       const { total } = this.campaign.getHeroComputedStats(sp.id);
@@ -455,7 +499,8 @@ export class SunkenCrownsGame {
     // Spawn enemies scaled cleanly by chapter level
     ch.enemies.forEach((en, idx) => {
       const arch = ENEMY_ARCHETYPES[en.archetype];
-      const lvlBonus = Math.max(0, (en.level || 1) - 1);
+      const level = (en.level || 1) + (veteran ? VETERAN_LEVELS : 0);
+      const lvlBonus = level - 1;
       const stats = {
         maxHp: arch.stats.maxHp + lvlBonus * 10,
         maxMp: arch.stats.maxMp + lvlBonus * 3,
@@ -475,7 +520,7 @@ export class SunkenCrownsGame {
         role: arch.role,
         spriteKey: arch.spriteKey,
         team: 'enemy',
-        level: en.level || 1,
+        level,
         gx: en.gx,
         gz: en.gz,
         dir: { x: 0, z: 1 }, // facing south toward heroes
@@ -740,6 +785,7 @@ export class SunkenCrownsGame {
     }
 
     if (unit.team === 'player') {
+      this.playerTurns++;
       this.setCommandMode('move');
       this.ui.updateBattleHUD();
     } else {
@@ -1536,7 +1582,10 @@ export class SunkenCrownsGame {
       this.ui.hideForecast();
       sfx.victory();
       const ch = this.activeChapter;
-      const rewardInfo = this.campaign.completeChapter(ch.id);
+      const rewardInfo =
+        this.encounter.kind === 'bounty'
+          ? this.campaign.completeBounty(ch.id, { turns: this.playerTurns, veteran: this.encounter.veteran })
+          : this.campaign.completeChapter(ch.id);
       const showVictory = () => {
         if (this.battleSessionId !== session) return;
         this.ui.showVictoryModal(ch, rewardInfo);

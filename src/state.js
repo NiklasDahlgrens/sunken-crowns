@@ -1,6 +1,7 @@
 import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
 import { CHAPTERS } from './data/chapters.js';
+import { BOUNTIES, VETERAN_REWARD_MULT, getBounty } from './data/bounties.js';
 import {
   TRIAD_CARDS,
   STARTER_TRIAD_CARDS,
@@ -73,12 +74,31 @@ function createFreshWorldState() {
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
     travelCount: 0,
+    bounties: {}, // bountyId -> { clears, veteranClears, bestTurns }
+    bountyParty: [], // heroes picked for the last bounty
+    townsfolkMet: [],
   };
+}
+
+function sanitizeBountyRecords(raw) {
+  const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+  const records = {};
+  for (const { id } of BOUNTIES) {
+    const r = raw?.[id];
+    if (!r) continue;
+    records[id] = {
+      clears: count(r.clears),
+      veteranClears: count(r.veteranClears),
+      bestTurns: count(r.bestTurns) || null,
+    };
+  }
+  return records;
 }
 
 export class CampaignState {
   constructor() {
     this.activeSlot = 1;
+    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
     this.pendingNotifications = [];
     this.reset(false);
     try {
@@ -140,7 +160,11 @@ export class CampaignState {
     return summaries;
   }
 
-  save(slot = this.activeSlot) {
+  /** Without a slot this is an autosave, which preview sessions skip. Naming a slot always saves. */
+  save(slot = null) {
+    if (slot === null && !this.persist) return false;
+    this.persist = true;
+    if (slot === null) slot = this.activeSlot;
     this.activeSlot = slot;
     try {
       const payload = {
@@ -172,6 +196,7 @@ export class CampaignState {
       if (!raw) return false;
       const data = JSON.parse(raw);
       this.activeSlot = targetSlot;
+      this.persist = true;
 
       this.gold = typeof data.gold === 'number' ? data.gold : 65;
       this.unlockedHeroes = Array.isArray(data.unlockedHeroes) && data.unlockedHeroes.length > 0
@@ -227,6 +252,9 @@ export class CampaignState {
             completedQuests: Array.isArray(data.world.completedQuests) ? [...data.world.completedQuests] : [],
             achievements: Array.isArray(data.world.achievements) ? [...data.world.achievements] : [],
             tournamentsWon: Array.isArray(data.world.tournamentsWon) ? [...data.world.tournamentsWon] : [],
+            bounties: sanitizeBountyRecords(data.world.bounties),
+            bountyParty: Array.isArray(data.world.bountyParty) ? data.world.bountyParty.filter((id) => HERO_DEFS[id]) : [],
+            townsfolkMet: Array.isArray(data.world.townsfolkMet) ? [...data.world.townsfolkMet] : [],
           }
         : freshWorld;
 
@@ -250,6 +278,7 @@ export class CampaignState {
   // Start with almost nothing — earn everything through exploration, quests & Triad!
   reset(clearStorage = true, slot = this.activeSlot) {
     this.activeSlot = slot;
+    this.persist = true;
     this.gold = 65;
     this.unlockedHeroes = ['tala'];
     this.completedChapters = [];
@@ -363,9 +392,15 @@ export class CampaignState {
     return true;
   }
 
-  discoverSecret(cityId) {
+  /** Every secret hidden in a city: the original `secretSpot` first, then any `extraSecrets`. */
+  getCitySecrets(cityId) {
     const city = WORLD_CITIES.find((c) => c.id === cityId);
-    const sec = city?.secretSpot;
+    return city ? [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean) : [];
+  }
+
+  discoverSecret(cityId, secretId = null) {
+    const secrets = this.getCitySecrets(cityId);
+    const sec = secretId ? secrets.find((s) => s.id === secretId) : secrets[0];
     if (!sec || this.world.discoveredSecrets.includes(sec.id)) return null;
 
     this.world.discoveredSecrets.push(sec.id);
@@ -376,6 +411,7 @@ export class CampaignState {
     if (r.card && TRIAD_CARDS[r.card]) {
       this.triad.ownedCards[r.card] = (this.triad.ownedCards[r.card] || 0) + 1;
     }
+    if (r.item && ITEMS[r.item]) this.inventory.push(r.item);
     if (r.unlockCardMod) {
       this.world.cardModUnlocked = true;
     }
@@ -389,6 +425,15 @@ export class CampaignState {
     this.evaluateProgressionEvents();
     this.save();
     return sec;
+  }
+
+  /** Records the first chat with a townsperson. Returns true when it was the first one. */
+  meetTownsfolk(personId) {
+    if (this.world.townsfolkMet.includes(personId)) return false;
+    this.world.townsfolkMet.push(personId);
+    this.evaluateProgressionEvents();
+    this.save();
+    return true;
   }
 
   evaluateProgressionEvents() {
@@ -597,9 +642,10 @@ export class CampaignState {
     }
     const goldEarned = firstClear ? ch.rewards.gold : Math.round(ch.rewards.gold * 0.45);
     const shardsEarned = firstClear ? 2 : 1;
+    const repEarned = firstClear ? 50 : 15;
     this.gold += goldEarned;
     this.world.shards += shardsEarned;
-    this.addReputation(firstClear ? 50 : 15);
+    this.addReputation(repEarned);
 
     const lootItems = [];
     let trophyCard = null;
@@ -608,7 +654,7 @@ export class CampaignState {
         this.inventory.push(itemId);
         lootItems.push(itemId);
       }
-      const cardId = CHAPTER_TROPHY_CARDS[chapterId];
+      const cardId = ch.rewards.card || CHAPTER_TROPHY_CARDS[chapterId];
       if (cardId && TRIAD_CARDS[cardId]) {
         this.triad.ownedCards[cardId] = (this.triad.ownedCards[cardId] || 0) + 1;
         trophyCard = cardId;
@@ -621,7 +667,72 @@ export class CampaignState {
     this.rotateWorldEvent();
     this.evaluateProgressionEvents();
     this.save();
-    return { firstClear, goldEarned, shardsEarned, lootItems, trophyCard };
+    return { firstClear, goldEarned, shardsEarned, repEarned, lootItems, trophyCard };
+  }
+
+  // =========================================================================
+  // BOUNTY BOARDS (OPTIONAL BATTLES)
+  // =========================================================================
+  getBountyRecord(bountyId) {
+    return this.world.bounties[bountyId] || { clears: 0, veteranClears: 0, bestTurns: null };
+  }
+
+  isBountyCleared(bountyId) {
+    return this.getBountyRecord(bountyId).clears > 0;
+  }
+
+  isBountyUnlocked(bountyId) {
+    const bounty = getBounty(bountyId);
+    return !!bounty && (this.isBountyCleared(bountyId) || bounty.isUnlocked(this));
+  }
+
+  getClearedBountyCount() {
+    return BOUNTIES.filter((b) => this.isBountyCleared(b.id)).length;
+  }
+
+  setBountyParty(heroIds) {
+    this.world.bountyParty = heroIds.filter((id) => this.unlockedHeroes.includes(id));
+    this.save();
+  }
+
+  completeBounty(bountyId, { turns = null, veteran = false } = {}) {
+    const bounty = getBounty(bountyId);
+    if (!bounty) return null;
+    const record = { ...this.getBountyRecord(bountyId) };
+    const firstClear = veteran ? record.veteranClears === 0 : record.clears === 0;
+    record[veteran ? 'veteranClears' : 'clears'] += 1;
+    if (turns && (!record.bestTurns || turns < record.bestTurns)) record.bestTurns = turns;
+    this.world.bounties[bountyId] = record;
+
+    const base = firstClear ? bounty.rewards : bounty.repeatRewards;
+    const mult = veteran ? VETERAN_REWARD_MULT : 1;
+    const eventMult = this.getActiveWorldEvent()?.bonusType === 'bounty_boost' ? 1.5 : 1;
+    const goldEarned = Math.round((base.gold || 0) * mult * eventMult);
+    const shardsEarned = Math.round((base.shards || 0) * mult);
+    const repEarned = Math.round((base.rep || 0) * mult);
+    this.gold += goldEarned;
+    this.world.shards += shardsEarned;
+    this.addReputation(repEarned);
+
+    // Unique gear and trophy cards are one-time rewards of the regular contract.
+    const lootItems = [];
+    let trophyCard = null;
+    if (firstClear && !veteran) {
+      for (const itemId of bounty.rewards.items || []) {
+        if (!ITEMS[itemId]) continue;
+        this.inventory.push(itemId);
+        lootItems.push(itemId);
+      }
+      if (TRIAD_CARDS[bounty.rewards.card]) {
+        trophyCard = bounty.rewards.card;
+        this.triad.ownedCards[trophyCard] = (this.triad.ownedCards[trophyCard] || 0) + 1;
+      }
+    }
+
+    this.rotateWorldEvent();
+    this.evaluateProgressionEvents();
+    this.save();
+    return { firstClear, veteran, goldEarned, shardsEarned, repEarned, lootItems, trophyCard };
   }
 
   canEquip(heroId, itemId) {

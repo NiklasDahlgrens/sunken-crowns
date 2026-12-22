@@ -425,6 +425,7 @@ export const CHAPTERS = [
   },
   {
     id: 3,
+    isFinale: true, // ends the main story; later chapters are post-game
     code: 'CHAPTER III',
     title: 'Citadel of the Sun-Crowned',
     subtitle: 'Grand Spire of Aurelia · Dawn',
