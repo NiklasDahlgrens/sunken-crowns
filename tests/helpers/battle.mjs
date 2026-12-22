@@ -117,7 +117,7 @@ export function playTurn({ grid, units, rng, planTurn = planEnemyTurn }) {
     });
     turn.events.push(...events);
     turn.exp = exp;
-  } else if (unit.team === 'player') {
+  } else {
     applyWaitBonus(unit);
   }
   if (plan.face) faceToward(unit, plan.face.gx, plan.face.gz);

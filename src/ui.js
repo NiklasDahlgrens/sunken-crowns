@@ -268,9 +268,11 @@ export class GameUI {
     this.elBtnChooseSave = document.getElementById('btn-choose-save');
 
     this.elCamp = document.getElementById('screen-camp');
+    this.elCampCityName = document.getElementById('camp-city-name');
     this.elCampGold = document.getElementById('camp-gold');
     this.elCampProgress = document.getElementById('camp-progress');
     this.elCampBody = document.getElementById('camp-body');
+    this.elVoiceBark = document.getElementById('voice-bark-pill');
 
     this.elHud = document.getElementById('battle-hud');
     this.elChapterBadge = document.getElementById('hud-chapter-badge');
@@ -309,6 +311,23 @@ export class GameUI {
     this.elResultBox = document.getElementById('result-box');
 
     this.elToast = document.getElementById('toast');
+    this.voiceBarkTimer = null;
+  }
+
+  /** Shows a subtle character expression portrait + spoken voice bark pill (exploration, victory, Triad, etc.). */
+  showVoiceBark(reaction, { mood = 'neutral', durationMs = 3400 } = {}) {
+    if (!reaction || !this.elVoiceBark) return;
+    const url = this.getPortraitUrl(reaction.spriteKey, mood);
+    this.elVoiceBark.innerHTML = `
+      ${url ? `<img class="vb-avatar" src="${url}" alt="${esc(reaction.speaker)}" />` : ''}
+      <div class="vb-body">
+        <span class="vb-speaker">${esc(reaction.speaker)}</span>
+        <span class="vb-line">“${esc(reaction.text)}”</span>
+      </div>`;
+    this.elVoiceBark.classList.add('show');
+    voice.speakReaction(reaction, { mood, duckMusic: false });
+    clearTimeout(this.voiceBarkTimer);
+    this.voiceBarkTimer = setTimeout(() => this.elVoiceBark?.classList.remove('show'), durationMs);
   }
 
   /** Moods without a painting of their own show the usual face. */
@@ -545,6 +564,22 @@ export class GameUI {
       this.worldUI.destroyWalkEngine();
       this.showTitle();
     });
+
+    // Global open-world topbar journal/chronicle/save shortcuts (work from every camp tab!)
+    const openWorldLog = async (kind, data = {}) => {
+      sfx.select();
+      if (this.worldUI.mode === 'triad_match' && !(await this.triad.confirmLeave())) return;
+      if (this.worldUI.mode !== 'city' && this.worldUI.mode !== 'map') {
+        this.triad.leaveMatch();
+        this.worldUI.mode = 'city';
+        this.worldUI.render();
+      }
+      this.worldUI.openModal(kind, data);
+    };
+    document.getElementById('btn-open-quests')?.addEventListener('click', () => openWorldLog('quests', { tab: 'quests' }));
+    document.getElementById('btn-open-feats')?.addEventListener('click', () => openWorldLog('quests', { tab: 'feats' }));
+    document.getElementById('btn-open-chronicle')?.addEventListener('click', () => openWorldLog('chronicle'));
+    document.getElementById('btn-open-saves')?.addEventListener('click', () => openWorldLog('saves'));
 
     // Battle controls
     document.getElementById('btn-camp').addEventListener('click', async () => {
@@ -965,7 +1000,9 @@ export class GameUI {
       <div class="dossier-hero-head">
         <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
         <div>
-          <div class="dossier-kicker">${esc(def.title)}</div>
+          <div class="dossier-kicker">${esc(def.title)}${
+            def.tacticalRole ? ` · <span class="hp-role role-${def.tacticalRole.category}">${esc(def.tacticalRole.tag)}</span>` : ''
+          }</div>
           <h2 class="dossier-name">${esc(def.name)}</h2>
           <div class="dossier-lvl-row">
             <span class="lvl-pill">Level ${progress.level}</span>
@@ -1315,7 +1352,7 @@ export class GameUI {
           ${i === 0 ? '<span class="now-tag">NOW</span>' : `<span class="spd-tag">${u.stats.spd}</span>`}
         </button>`;
     });
-    setHtml(this.elTurnStrip, `<span class="timeline-label">TURN ORDER</span>${pips.join('')}`);
+    setHtml(this.elTurnStrip, `<span class="timeline-label" title="Speed-Based Turn Order">⚡</span>${pips.join('')}`);
   }
 
   inspectUnit(unitId) {
@@ -1396,7 +1433,7 @@ export class GameUI {
         ${
           u.passive
             ? `<div class="uc-passive" title="${esc(u.passive.desc)}">
-                ✦ <b>${esc(u.passive.name)}:</b> ${esc(u.passive.desc)}
+                ✦ <b>${esc(u.passive.name)}</b> — ${esc(u.passive.desc)}
               </div>`
             : ''
         }
@@ -1457,7 +1494,8 @@ export class GameUI {
   /** The painted banner of a special ability. A click or tap sets `skipped`; the battle decides when it ends. */
   showCutIn(unit, skill) {
     const isEnemy = unit.team === 'enemy';
-    const quote = skill.cutinQuote || unit.barks?.[0];
+    const picked = skill?.id ? voice.pickSkillCutIn(skill.id, skill.cutinQuote || unit.barks?.[0]) : null;
+    const quote = picked?.text || skill.cutinQuote || unit.barks?.[0];
     document.getElementById('cutin-art').src = getCutInUrl(unit.spriteKey);
     document.getElementById('cutin-kicker').textContent = `${isEnemy ? 'SOVEREIGN ART' : 'COMBAT ART'} · ${unit.name}`;
     document.getElementById('cutin-skill-name').textContent = skill.name.toUpperCase();
@@ -1466,7 +1504,8 @@ export class GameUI {
     this.elCutIn.classList.toggle('enemy', isEnemy);
     this.elCutIn.classList.add('show');
     sfx.cutin();
-    if (skill?.id) voice.play(`cutin_${skill.id}`);
+    if (picked?.clipId) voice.play(picked.clipId);
+    else if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
     const cutIn = { skipped: false };
     this.elCutIn.onpointerdown = () => (cutIn.skipped = true);
     return cutIn;
@@ -1753,6 +1792,13 @@ export class GameUI {
           : ''
       }
       <div class="res-party">${this.formatPartyProgress()}</div>
+      ${
+        rewardInfo.reserveUpdates?.length
+          ? `<div class="res-note">🏕 Reserve Bench rested (+35% HP / +40% MP) &amp; gained +${rewardInfo.reserveUpdates[0].exp} EXP (${rewardInfo.reserveUpdates
+              .map((r) => `${HERO_DEFS[r.heroId].name.split(' ')[0]}${r.leveledUp ? ` ▲Lv.${r.newLevel}` : ''}`)
+              .join(', ')}).</div>`
+          : ''
+      }
       ${note}`,
       [
         { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },

@@ -142,15 +142,15 @@ button:active:not(:disabled) {
   stroke-linejoin: round;
 }
 
-/* A switched-off button loses its gold and is struck through. */
-.icon-btn[aria-pressed='false'] {
+/* A switched-off audio button loses its gold and is struck through. */
+.icon-btn[data-audio-toggle][aria-pressed='false'] {
   color: #c3bdae;
 }
 
-.icon-btn[aria-pressed='false']::after {
+.icon-btn[data-audio-toggle][aria-pressed='false']::after {
   content: '';
   position: absolute;
-  width: 27px;
+  width: 22px;
   height: 2px;
   background: #ff7a70;
   box-shadow: 0 1.5px 0 #141c2e;
@@ -2345,7 +2345,7 @@ kbd {
    ========================================================================= */
 :fullscreen #screen-camp,
 :-webkit-full-screen #screen-camp {
-  padding: 8px 10px;
+  padding: 0;
 }
 
 :fullscreen .camp-shell,

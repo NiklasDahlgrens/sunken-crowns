@@ -592,7 +592,7 @@ label.set-row {
 }
 
 /* =========================================================================
-   OPEN-WORLD FRAME
+   OPEN-WORLD FRAME (FULL-BLEED ART-FIRST SHELL + SLIM 42px TOP BAR)
    ========================================================================= */
 #screen-camp {
   position: fixed;
@@ -600,8 +600,8 @@ label.set-row {
   display: none;
   flex-direction: column;
   z-index: 28;
-  background: rgba(11, 16, 28, 0.84);
-  padding: 18px 24px 20px;
+  background: #0d1424;
+  padding: 0;
 }
 
 #screen-camp.show {
@@ -610,15 +610,11 @@ label.set-row {
 }
 
 .camp-shell {
-  width: min(1240px, 100%);
+  width: 100%;
   height: 100%;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(20, 29, 48, 0.97) 0%, rgba(14, 20, 34, 0.98) 100%);
-  border: 1.5px solid var(--gold);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  background: linear-gradient(180deg, rgba(18, 26, 44, 0.98) 0%, rgba(12, 18, 32, 0.99) 100%);
   overflow: hidden;
 }
 
@@ -626,51 +622,62 @@ label.set-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 11px 18px;
-  background: rgba(12, 18, 30, 0.85);
-  border-bottom: 1px solid var(--gold-dim);
+  gap: 10px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: rgba(11, 17, 30, 0.92);
+  border-bottom: 1px solid rgba(223, 179, 90, 0.34);
+  z-index: 6;
 }
 
 .camp-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
 }
 
-.camp-brand h1,
-#camp-progress {
+.camp-crest {
+  color: var(--gold-bright);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.camp-city-name {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff6e0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.camp-brand h1 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 20px;
-  letter-spacing: 0.05em;
-  color: var(--gold-bright);
-}
-
-#camp-progress {
-  font-size: 11.5px;
+.camp-meta-pill {
+  font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .camp-tabs {
   display: flex;
-  gap: 5px;
+  gap: 3px;
   background: rgba(255, 255, 255, 0.05);
-  padding: 4px;
+  padding: 3px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   flex-shrink: 0;
 }
 
 .camp-tab-btn {
-  padding: 7px 13px;
+  padding: 5px 11px;
   border-radius: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
   white-space: nowrap;
@@ -685,40 +692,168 @@ label.set-row {
 .camp-tab-btn.active {
   background: linear-gradient(180deg, #e2b85f 0%, #bd8a2f 100%);
   color: #1f140a;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 .camp-right {
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 1 1 0;
   white-space: nowrap;
 }
 
-@media (max-width: 1080px) {
-  .camp-tab-btn {
-    padding: 7px 9px;
-    font-size: 12px;
-  }
+.camp-right .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.camp-right .icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.badge-host {
+  position: relative;
+}
+
+.icon-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: #1a1106;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .gold-readout {
-  margin-right: 5px;
-  padding: 6px 13px;
-  border-radius: 20px;
-  background: rgba(223, 179, 90, 0.16);
-  border: 1px solid var(--gold);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(223, 179, 90, 0.15);
+  border: 1px solid rgba(223, 179, 90, 0.55);
   color: var(--gold-bright);
   font-family: var(--font-mono);
   font-weight: 800;
-  font-size: 14px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 #camp-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 20px 22px;
+  padding: 12px 16px;
+}
+
+#screen-camp.mode-city #camp-body {
+  padding: 0;
+  overflow: hidden;
+}
+
+#screen-camp.mode-map #camp-body {
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+@media (max-width: 1120px) {
+  .camp-meta-pill {
+    display: none;
+  }
+  .camp-tab-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+}
+
+/* Floating Exploration / Reaction Voice Bark Pill (bottom-left in world, top-center in battle — zero toast overlap) */
+#voice-bark-pill {
+  position: fixed;
+  left: 16px;
+  bottom: 44px;
+  transform: translateY(10px);
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  background: rgba(14, 20, 36, 0.94);
+  border: 1.5px solid var(--gold);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.22s ease, visibility 0s 0.22s;
+}
+
+#voice-bark-pill.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+
+#battle-hud.show ~ #voice-bark-pill {
+  left: 50%;
+  bottom: auto;
+  top: 60px;
+  transform: translateX(-50%) translateY(-8px);
+}
+
+#battle-hud.show ~ #voice-bark-pill.show {
+  transform: translateX(-50%) translateY(0);
+}
+
+.vb-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gold);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #23304a;
+}
+
+.vb-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vb-speaker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.vb-line {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #fff6e0;
 }
 
 /* =========================================================================

@@ -28,6 +28,7 @@ import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
+import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
 const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
@@ -160,6 +161,7 @@ function swapHTML(host, html) {
 // BUTTONS: what a click does, by the button's id or by its data attribute (whose value is passed on)
 // =========================================================================
 const CLICKS = {
+  'btn-city-quest-chip': (ui) => ui.openModal('quests', { tab: 'quests' }),
   'btn-open-quests': (ui) => ui.openModal('quests', { tab: 'quests' }),
   'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
@@ -190,6 +192,7 @@ const CLICKS = {
   buyKey: (ui, shopId) => ui.buyKeyItem(shopId),
   upgradeItem: (ui, itemId) => ui.upgradeItem(itemId),
   startBounty: (ui, chapterId) => ui.startBattle(Number(chapterId)),
+  launchChapter: (ui, chapterId) => ui.launchChapterBattle(Number(chapterId)),
   openContract: (ui, contractId) => ui.openContract(contractId),
   toggleHero: (ui, heroId) => ui.toggleHero(heroId),
   toggleVeteran: (ui) => ui.updateModal({ veteran: !ui.modal.data.veteran }),
@@ -261,19 +264,27 @@ export class WorldExplorerUI {
     if (this.mode !== 'triad_match') this.notify(camp.popNotifications());
   }
 
-  /** Music, the readouts of the top bar and its tabs. */
+  /** Music, the readouts of the slim top bar, badge counts and active tabs. */
   renderShell(camp) {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
     if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
+    this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
+    this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
     this.ui.elCampGold.textContent = `${gold} G`;
-    this.ui.elCampProgress.textContent = [
-      city.name,
-      `${rank.title} (${world.reputation} Rep)`,
-      `💎 ${plural(world.shards, 'Shard')}`,
-      `🃏 ${camp.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length}`,
-    ].join(' · ');
+    if (this.ui.elCampCityName) this.ui.elCampCityName.textContent = city.name;
+    this.ui.elCampProgress.textContent = `💎 ${world.shards} · 🃏 ${camp.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length}`;
+    this.ui.elCampProgress.title = `${city.name} · ${rank.title} (${world.reputation} Rep) · ${plural(world.shards, 'Shard')}`;
+    const questBadge = document.getElementById('badge-quests');
+    if (questBadge) {
+      questBadge.textContent = String(world.activeQuests.length);
+      questBadge.hidden = world.activeQuests.length === 0;
+    }
+    const featsBtn = document.getElementById('btn-open-feats');
+    if (featsBtn) featsBtn.title = `Feats (${world.achievements.length}/${ACHIEVEMENTS.length}) · ${rank.title} (${world.reputation} Rep)`;
+    const savesBtn = document.getElementById('btn-open-saves');
+    if (savesBtn) savesBtn.title = `Save & Load Journal (Active: Slot ${camp.activeSlot})`;
     const activeTab = this.mode === 'triad_match' ? 'deck' : this.mode;
     document.querySelectorAll('[data-camp-tab]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.campTab === activeTab);
@@ -287,7 +298,6 @@ export class WorldExplorerUI {
     if (isOtherAdventure) this.waitingNotices = [];
     if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, city);
     this.shownWorld = camp.world;
-    swapHTML(this.getPart('hud'), this.buildHudHTML(camp));
     if (this.mode === 'map') {
       swapHTML(this.getPart('map'), this.buildMapHTML(camp));
     } else {
@@ -309,7 +319,6 @@ export class WorldExplorerUI {
     this.frame.className = 'world-explorer-wrap';
     this.frame.dataset.scene = scene;
     this.frame.innerHTML = `
-      <div class="world-hud-strip" data-part="hud"></div>
       ${this.mode === 'map' ? '<div class="overworld-layout" data-part="map"></div>' : this.buildCityStageHTML(city)}
       <div class="world-modal-host" data-part="modal"></div>
     `;
@@ -332,35 +341,6 @@ export class WorldExplorerUI {
     });
   }
 
-  buildHudHTML(camp) {
-    const { activeQuests, achievements } = camp.world;
-    const mainQuest = activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
-    const goal = mainQuest
-      ? `<b>${esc(mainQuest.title)}:</b> ${esc(mainQuest.objectiveText)}`
-      : `Explore all ${WORLD_CITIES.length} islands, conquer Bounties &amp; the Mythic Trial,
-         collect all ${TRIAD_CARD_ORDER.length} cards &amp; challenge The Sky-Queen!`;
-    const run = camp.getTournamentRun();
-    return `
-      <div class="wh-objective">
-        <span class="wh-kicker">${mainQuest ? 'MAIN QUEST' : 'FREE ROAM'}</span>
-        <span class="wh-goal">${goal}</span>
-      </div>
-      <div class="wh-actions">
-        ${
-          run
-            ? `<button class="hud-pill-btn cup-pill" id="btn-open-cup">
-                 🏆 ${esc(run.tournament.name)} · Round ${run.round + 1}
-               </button>`
-            : ''
-        }
-        <button class="hud-pill-btn" id="btn-open-chronicle" title="Watch the story's painted scenes again">🎬 Story</button>
-        <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${activeQuests.length})</button>
-        <button class="hud-pill-btn" id="btn-open-feats">🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})</button>
-        <button class="hud-pill-btn" id="btn-open-saves">💾 Save (Slot ${camp.activeSlot})</button>
-      </div>
-    `;
-  }
-
   // =========================================================================
   // INTERACTIVE WALKABLE HD-2D CITY SCENE VIEW
   // =========================================================================
@@ -372,11 +352,10 @@ export class WorldExplorerUI {
           aria-label="${esc(city.name)}. ${help}"></canvas>
         <div class="city-header-overlay" data-part="city"></div>
         <div class="city-controls-bar">
-          <span><b>WASD / Arrows</b> Run</span>
+          <span><b>WASD</b> Walk</span>
           <span><b>Shift</b> Sprint</span>
-          <span><b>E / Space</b> Interact</span>
-          <span><b>Click Ground / NPC</b> Walk &amp; Talk</span>
-          <span><b>M</b> World Map</span>
+          <span><b>E / Click</b> Interact</span>
+          <span><b>M</b> Sky Map</span>
         </div>
       </div>
     `;
@@ -385,8 +364,13 @@ export class WorldExplorerUI {
   buildCityHeaderHTML(camp, city) {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
-    const secrets = done === total ? 'Every Secret Found' : plural(total - done, 'Hidden Secret');
+    const secrets = done === total ? 'All Secrets' : plural(total - done, 'Secret');
     const news = esc(`${evt.title}: ${evt.desc}`);
+    const mainQuest = camp.world.activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
+    const goalText = mainQuest
+      ? `${mainQuest.title}: ${mainQuest.objectiveText}`
+      : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
+    const run = camp.getTournamentRun();
     const rest = camp.getRestInfo(city.id);
     const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
     const restBtn = rest.needed
@@ -399,18 +383,28 @@ export class WorldExplorerUI {
            ⛺ Rested
          </button>`;
     return `
-      <div class="city-title-pill">
-        <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
-        <div class="ct-rules">🃏 Rules: <b>${esc(city.regionRules)}</b> · ✦ ${secrets}</div>
+      <div class="city-header-left">
+        <button class="city-quest-chip" id="btn-city-quest-chip" title="${esc(goalText)} — click to open Quest Log">
+          <span class="wh-kicker">${mainQuest ? 'QUEST' : 'ROAM'}</span>
+          <span class="wh-goal">${esc(goalText)}</span>
+        </button>
+        <span class="city-sub-meta" title="Triad Regional Rules: ${esc(city.regionRules)}">🃏 ${esc(city.regionRules)} · ✦ ${secrets}</span>
       </div>
       <div class="city-header-right">
         ${
+          run
+            ? `<button class="hud-pill-btn cup-pill" id="btn-open-cup" title="Continue active tournament run">
+                 🏆 Rd ${run.round + 1}
+               </button>`
+            : ''
+        }
+        ${
           evt.cityId === city.id
-            ? `<div class="event-pill active-here" title="${news}">✦ EVENT HERE<span>: ${esc(evt.desc)}</span></div>`
-            : `<button class="event-pill" id="btn-event-map" title="${news}">✦ Event<span>: ${esc(evt.title)}</span> ▸</button>`
+            ? `<div class="event-pill active-here" title="${news}">✦ EVENT<span>: ${esc(evt.title)}</span></div>`
+            : `<button class="event-pill" id="btn-event-map" title="${news}">✦ ${esc(evt.title)} ▸</button>`
         }
         ${restBtn}
-        <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
+        <button class="hud-pill-btn" id="btn-goto-map" title="Open Sky World Map (M)">🗺 Map</button>
       </div>
     `;
   }
@@ -432,6 +426,8 @@ export class WorldExplorerUI {
     sfx.heal();
     const fee = res.cost > 0 ? ` (−${res.cost} G)` : ' (Free)';
     this.ui.showToast(`⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`);
+    const restLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'rest');
+    if (restLine) this.ui.showVoiceBark(restLine, { mood: 'happy' });
     this.render();
   }
 
@@ -454,14 +450,36 @@ export class WorldExplorerUI {
   }
 
   startBattle(chapterId) {
+    const camp = this.game.campaign;
+    const ch = camp.getChapter(chapterId);
+    const cap = ch.maxParty || ch.heroSpawns.length;
+    const potentialCount = new Set([...camp.unlockedHeroes, ...(ch.unlocksOnStart || [])]).size;
+    // Open the tactical squad briefing whenever you have more heroes than seats (or >= 4 heroes for a bounty/chapter).
+    if (potentialCount > cap || (ch.isBounty && potentialCount >= 4)) {
+      camp.unlockChapterHeroes(ch.id);
+      this.openModal('deploy', { chapterId: ch.id, party: camp.getDefaultBattleParty(ch) });
+      return;
+    }
+    this.launchChapterBattle(chapterId);
+  }
+
+  launchChapterBattle(chapterId) {
+    const party = this.modal?.kind === 'deploy' ? this.modal.data.party : null;
     sfx.select();
     const { title } = this.game.campaign.getChapter(chapterId);
-    this.ui.cutscene.playScreenTransition(`Marching to ${title}`, () => this.game.startChapter(chapterId));
+    this.ui.cutscene.playScreenTransition(`Marching to ${title}`, () =>
+      this.game.startChapter(chapterId, party ? { party } : {})
+    );
   }
 
   handleSecretDiscovery(secret) {
-    const sec = this.game.campaign.discoverSecret(this.game.campaign.world.currentCityId, secret.id);
-    if (sec) this.openModal('secret', { sec }, 'secret');
+    const camp = this.game.campaign;
+    const sec = camp.discoverSecret(camp.world.currentCityId, secret.id);
+    if (sec) {
+      this.openModal('secret', { sec }, 'secret');
+      const secLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'secret');
+      if (secLine) this.ui.showVoiceBark(secLine, { mood: 'happy' });
+    }
   }
 
   // =========================================================================
@@ -608,6 +626,8 @@ export class WorldExplorerUI {
     const { name } = camp.getCurrentCity();
     this.ui.cutscene.playScreenTransition(`Sailing to ${name}`, () => {
       this.ui.showToast(`⛵ Arrived at ${name}!`);
+      const arriveLine = voice.pickCityArrival(cityId, camp.unlockedHeroes);
+      if (arriveLine) this.ui.showVoiceBark(arriveLine, { mood: 'happy', durationMs: 3800 });
       this.mode = 'city';
       this.render();
     });
@@ -676,6 +696,7 @@ export class WorldExplorerUI {
       secret: () => this.buildSecretHTML(data.sec),
       pack: () => this.buildPackHTML(data),
       board: () => this.buildBoardHTML(),
+      deploy: () => this.buildDeployHTML(this.game.campaign.getChapter(data.chapterId), data),
       contract: () => this.buildContractHTML(getContract(data.contractId), data),
       tournament: () => this.buildTournamentHTML(TRIAD_TOURNAMENTS.find((t) => t.id === data.tournamentId), data.news),
       quests: () => this.buildLogHTML(data.tab || 'quests', data.filter || 'all'),
@@ -1089,6 +1110,8 @@ export class WorldExplorerUI {
       sfx.buy();
       this.ui.showToast(`Purchased ${name}! Equip it in Party & Gear.`);
     }
+    const shopLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'shop', wearerId);
+    if (shopLine) this.ui.showVoiceBark(shopLine, { mood: 'happy', durationMs: 3000 });
     this.render();
   }
 
@@ -1116,6 +1139,8 @@ export class WorldExplorerUI {
     if (!level) return;
     sfx.anvil();
     this.ui.showToast(`⚒ Forged ${ITEMS[itemId].name} +${level}!`);
+    const forgeLine = voice.pickCompanyReaction(this.game.campaign.unlockedHeroes, 'shop');
+    if (forgeLine) this.ui.showVoiceBark(forgeLine, { mood: 'happy', durationMs: 3000 });
     this.render();
   }
 
@@ -1238,6 +1263,75 @@ export class WorldExplorerUI {
     });
   }
 
+  /** Pre-battle Tactical Squad Deployment Briefing for Story Chapters & Bounties. */
+  buildDeployHTML(chapter, { party }) {
+    const camp = this.game.campaign;
+    const cap = chapter.maxParty || chapter.heroSpawns.length;
+    const recLevel = chapter.recommendedLevel || Math.max(1, ...chapter.enemies.map((e) => e.level || 1)) - 1;
+    const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
+    const benchCount = Math.max(0, camp.unlockedHeroes.length - party.length);
+    return `
+      <div class="board-head">
+        <div class="modal-kicker">${esc(chapter.code)} · ${esc(chapter.subtitle)}</div>
+        <h2 class="npc-dialog-name" id="world-modal-title">${esc(chapter.title)}</h2>
+        <div class="contract-facts">
+          <span>Squad Limit: <b>${cap} Heroes</b></span>
+          <span>Recommended Lv. ${recLevel}</span>
+          <span>${chapter.enemies.length} Hostiles</span>
+        </div>
+      </div>
+      <div class="contract-sheet modal-scroll">
+        <section>
+          <p class="npc-dialog-line">${esc(chapter.summary)}</p>
+          <p class="npc-quest-line">▸ ${esc(chapter.objective)}</p>
+          <div class="shop-section-title">Enemy Forces</div>
+          <div class="foe-list">${this.buildFoeRows(chapter.enemies, false)}</div>
+        </section>
+        <section>
+          <div class="shop-section-title">Active Squad · ${party.length} of ${cap}</div>
+          <div class="party-picker">${heroes.join('')}</div>
+          ${this.buildSquadSynergyHTML(party)}
+          ${this.buildReadinessHTML(camp, party, recLevel)}
+          ${
+            benchCount > 0
+              ? `<p class="muted bench-note">🏕 ${plural(benchCount, 'Reserve hero', 'Reserve heroes')} on the bench recover +35% HP / +40% MP and earn 50% EXP on victory.</p>`
+              : ''
+          }
+        </section>
+      </div>
+      <div class="contract-actions">
+        <button class="btn-ghost" data-close-modal>‹ Cancel</button>
+        <div class="chip-row" aria-label="Reward">${buildRewardChips(chapter.rewards)}</div>
+        <button class="btn-primary" data-launch-chapter="${chapter.id}" ${party.length > 0 ? '' : 'disabled'}>
+          ⚔ Deploy ${plural(party.length, 'Hero', 'Heroes')}
+        </button>
+      </div>
+    `;
+  }
+
+  /** Shows at a glance which tactical pillars (Vanguard, Support, Arcane, Striker) are covered by the squad. */
+  buildSquadSynergyHTML(party) {
+    const cats = new Set(party.map((id) => HERO_DEFS[id]?.tacticalRole?.category).filter(Boolean));
+    const roles = [
+      ['tank', '🛡 Vanguard', 'Frontline damage soak'],
+      ['support', '✨ Support', 'Healing & MP lantern'],
+      ['magic', '🔥 Arcane', 'High-RES armor breaker'],
+      ['physical', '⚔ Striker', 'Mobility & physical burst'],
+    ];
+    return `
+      <div class="squad-synergy-bar" aria-label="Squad role coverage">
+        ${roles
+          .map(
+            ([cat, label, hint]) =>
+              `<span class="syn-chip ${cats.has(cat) ? 'covered' : 'missing'}" title="${hint}">${
+                cats.has(cat) ? '✓ ' : ''
+              }${label}</span>`
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
   /** The chosen notice: who waits there, what it pays, and who marches. */
   buildContractHTML(contract, { party, veteran }) {
     const camp = this.game.campaign;
@@ -1250,6 +1344,7 @@ export class WorldExplorerUI {
       bestTurns && `Best: ${plural(bestTurns, 'turn')}`,
     ].filter(Boolean);
     const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
+    const benchCount = Math.max(0, camp.unlockedHeroes.length - party.length);
     return `
       <div class="board-head">
         <div class="modal-kicker">${esc(contract.code)} · ${esc(contract.subtitle)}</div>
@@ -1270,7 +1365,13 @@ export class WorldExplorerUI {
         <section>
           <div class="shop-section-title">Who marches · ${party.length} of ${seats}</div>
           <div class="party-picker">${heroes.join('')}</div>
+          ${this.buildSquadSynergyHTML(party)}
           ${this.buildReadinessHTML(camp, party, level)}
+          ${
+            benchCount > 0
+              ? `<p class="muted bench-note">🏕 ${plural(benchCount, 'Reserve hero', 'Reserve heroes')} recover +35% HP / +40% MP and earn 50% EXP on victory.</p>`
+              : ''
+          }
           ${
             clears > 0
               ? `<button class="veteran-switch" role="switch" aria-checked="${veteran}" data-toggle-veteran>
@@ -1311,20 +1412,29 @@ export class WorldExplorerUI {
 
   buildHeroPick(camp, heroId, place) {
     const { level, equip } = camp.heroes[heroId];
-    const { name, spriteKey } = HERO_DEFS[heroId];
+    const { name, spriteKey, tacticalRole } = HERO_DEFS[heroId];
+    const vitals = camp.getHeroVitals(heroId);
+    const hpPct = Math.round((vitals.hp / Math.max(1, vitals.maxHp)) * 100);
+    const mpPct = Math.round((vitals.mp / Math.max(1, vitals.maxMp)) * 100);
     const gear = GEAR_SLOTS.map((slot) => {
       const item = ITEMS[equip[slot]];
       if (!item) return `<i class="gear-gem empty" title="No ${slot}"></i>`;
-      const level = camp.getItemUpgradeLevel(equip[slot]);
-      const mark = level > 0 ? `+${level}` : '';
+      const up = camp.getItemUpgradeLevel(equip[slot]);
+      const mark = up > 0 ? `+${up}` : '';
       return `<i class="gear-gem rarity-${item.rarity}" title="${esc(`${item.name} ${mark}`.trim())}">${mark}</i>`;
     }).join('');
     return `
-      <button class="hero-pick ${place >= 0 ? 'picked' : ''}" data-toggle-hero="${heroId}" aria-pressed="${place >= 0}">
+      <button class="hero-pick ${place >= 0 ? 'picked' : ''}" data-toggle-hero="${heroId}" aria-pressed="${place >= 0}"
+        title="${esc(tacticalRole ? `${tacticalRole.tag}: ${tacticalRole.blurb}` : name)}">
         <img src="${this.getPortrait(spriteKey)}" alt="" />
         ${place >= 0 ? `<span class="hp-place">${place + 1}</span>` : ''}
         <strong>${esc(name.split(' ')[0])}</strong>
-        <span class="hp-level">Lv. ${level}</span>
+        ${tacticalRole ? `<span class="hp-role role-${tacticalRole.category}">${esc(tacticalRole.tag)}</span>` : ''}
+        <span class="hp-level">Lv.${level}</span>
+        <span class="hp-vitals-mini" title="HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}">
+          <i class="hvm-hp"><b style="width:${hpPct}%"></b></i>
+          <i class="hvm-mp"><b style="width:${mpPct}%"></b></i>
+        </span>
         <span class="hp-gear">${gear}</span>
       </button>
     `;
@@ -1357,15 +1467,17 @@ export class WorldExplorerUI {
   }
 
   toggleHero(heroId) {
-    const { contractId, party } = this.modal.data;
-    const seats = getContract(contractId).deploySpots.length;
+    const { contractId, chapterId, party } = this.modal.data;
+    const seats = contractId
+      ? getContract(contractId).deploySpots.length
+      : this.game.campaign.getChapter(chapterId).maxParty || this.game.campaign.getChapter(chapterId).heroSpawns.length;
     if (party.includes(heroId)) {
       this.updateModal({ party: party.filter((id) => id !== heroId) });
     } else if (party.length < seats) {
       this.updateModal({ party: [...party, heroId] });
     } else {
       sfx.error();
-      this.ui.showToast(`This contract takes ${plural(seats, 'hero', 'heroes')} at most. Send someone home first.`);
+      this.ui.showToast(`This battle deploys ${plural(seats, 'hero', 'heroes')} at most. Bench someone first.`);
     }
   }
 

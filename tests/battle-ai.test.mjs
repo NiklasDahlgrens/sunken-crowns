@@ -405,3 +405,49 @@ describe('every plan', () => {
     assert.deepEqual(units, before);
   });
 });
+
+describe('advanced tactical awareness', () => {
+  test('prefers knocking a hero off a shrine over pushing them against a wall', () => {
+    const grid = createGrid(sketchMap('1 1 1 1 1', '1 1* 1 1 1', '1 1 1 1 1', '1 1 1 1 1'));
+    const shooter = enemy(1, 3, { skills: ['concussion_shot'], stats: { mov: 0 } });
+    const onShrine = hero(1, 1);
+    const againstEdge = hero(0, 3);
+    assert.equal(decide([shooter, onShrine, againstEdge], { grid }).aim, '1,1');
+  });
+
+  test('avoids knocking a hero onto a shrine when a safe flat blow exists', () => {
+    const grid = createGrid(sketchMap('1 1* 1 1', '1 1 1 1', '1 1 1 1', '1 1 1 1'));
+    const shooter = enemy(1, 2, { skills: ['concussion_shot'], stats: { mov: 0 } });
+    const wouldHitShrine = hero(1, 1);
+    const openTarget = hero(2, 2);
+    assert.equal(decide([shooter, wouldHitShrine, openTarget], { grid }).aim, '2,2');
+  });
+
+  test('fans out instead of clumping inside an enemy AoE mage danger zone', () => {
+    const mage = hero(4, 7, { basicSkill: 'basic_staff', skills: ['crimson_flare'], stats: { mov: 2 } });
+    const ally = enemy(4, 3, { id: 'ally_front', stats: { mov: 0 } });
+    const unit = enemy(4, 2, { stats: { mov: 3 } });
+    const { stop } = decide([unit, ally, mage]);
+    assert.ok(getDistance(stop, ally) > 1, `should avoid clumping next to ally at ${stop.gx},${stop.gz}`);
+  });
+
+  test('prioritizes an enemy healer over an equally vulnerable non-healer', () => {
+    for (const [healerX, fighterX] of [[3, 5], [5, 3]]) {
+      const healerHero = hero(healerX, 2, { skills: ['sanctuary_cure'], stats: { mag: 20 } });
+      const plainHero = hero(fighterX, 2, { stats: { mag: 20 } });
+      assert.equal(decide([enemy(4, 4), healerHero, plainHero]).aim, `${healerX},2`);
+    }
+  });
+
+  test('seeks a shrine when low on MP to recharge spells even at full HP', () => {
+    const grid = createGrid(sketchMap('1 1 1', '1* 1 1', '1 1 1', '1 1 1'));
+    const caster = enemy(1, 3, {
+      basicSkill: 'basic_staff',
+      skills: ['imperial_flare'],
+      mp: 4,
+      stats: { maxMp: 30, mov: 4 },
+    });
+    const target = hero(1, 0, { stats: { mov: 0 } });
+    assert.equal(decide([caster, target], { grid }).at, '0,1');
+  });
+});

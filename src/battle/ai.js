@@ -3,10 +3,13 @@
 // always gives the same plan.
 
 import {
+  BASIC_HIT_MP,
   BURN_DAMAGE,
   CHILL_SLOW,
   CRIT_MULT,
+  LANTERN_MP,
   SHRINE_HEAL,
+  SHRINE_MP,
   STATUS_TURNS,
   TURN_CT,
   computeCombatOutcome,
@@ -40,8 +43,16 @@ const COVER = { stone: 0.9, shrine: 0.9, bridge: 0.95 };
 const URGENT_CARE = 15; // healing and cleansing that bring this much are as good as an attack
 const TURN_LOST = 1000; // outweighs everything else
 const QUEUE_TURNS = 2; // a detour of up to this many turns beats waiting behind an ally
+const AOE_CLUMP_PENALTY = 3.5; // avoid bunching up inside an AoE foe's reach
+const LETHAL_MELEE_PENALTY = 6; // avoid stepping into guaranteed KO unless the strike justifies it
+const LETHAL_RANGED_PENALTY = 11;
+const SCREEN_BONUS = 1.6; // tanks prefer holding ground near fragile casters when foes close in
+const MP_GAIN_WEIGHT = 0.35; // value of recovering MP when saving for a special skill
 
 const isAttack = (skill) => skill.target === 'enemy';
+const isHealer = (unit) => unit.skills.some((id) => SKILLS[id]?.target === 'ally' && !SKILLS[id]?.grantBuff);
+const isWarder = (unit) =>
+  unit.passive?.id === 'rose_bulwark' || unit.skills.some((id) => SKILLS[id]?.grantBuff === 'aegis');
 
 /** Archers and mages. A lance reaches two tiles as well but belongs in the front line. */
 function isRangedFighter(unit) {
@@ -67,12 +78,29 @@ export function planEnemyTurn({ grid, units, unit }) {
   const getScore = ({ stop, gain }) => stop.value + gain;
   const { stop, skill, tx, tz } = options.reduce((best, o) => (getScore(o) > getScore(best) ? o : best));
   if (skill && isAttack(skill)) return { path: stop.path, skill, tx, tz };
-  const { gx, gz } = findNearest(foes, stop.ghost);
+  const { gx, gz } = pickFacingTarget(scene, stop.ghost);
   return { path: stop.path, ...(skill && { skill, tx, tz }), face: { gx, gz } };
 }
 
 const findNearest = (units, tile) =>
   units.reduce((best, u) => (getDistance(u, tile) < getDistance(best, tile) ? u : best));
+
+/** Faces the nearest threatening foe, keeping backs safe from adjacent strikers while breaking ties by distance. */
+function pickFacingTarget(scene, tile) {
+  let best = scene.foes[0];
+  let bestScore = -Infinity;
+  for (const foe of scene.foes) {
+    const dist = Math.max(1, getDistance(foe, tile));
+    const threat = scene.worth.get(foe.id) || 1;
+    // Distance dominates so units look at who is right on top of them, while heavier strikers win close ties.
+    const score = (threat * 0.15 + 25) / dist;
+    if (score > bestScore) {
+      bestScore = score;
+      best = foe;
+    }
+  }
+  return best;
+}
 
 // ---------------------------------------------------------------------------
 // What everybody can do
@@ -86,18 +114,60 @@ function surveyScene(grid, units, unit, foes) {
   }));
   const worth = new Map(); // foe id -> the most HP its next turn can deal or heal
   const danger = new Map(); // tile key -> damage the unit could take there before its next turn
+  const aoeDanger = new Set(); // tile keys reachable by an offensive AoE skill next turn
   let hardest = 0;
   for (const foe of foes) {
     const best = { ally: 0, enemy: 0 };
-    for (const skill of getNextTurnSkills(foe)) {
+    const nextSkills = getNextTurnSkills(foe);
+    let hasAoeAttack = false;
+    for (const skill of nextSkills) {
       const { amount } = computeCombatOutcome(grid, units, foe, skill, unit);
       best[skill.target] = Math.max(best[skill.target], amount);
+      if (skill.aoe && isAttack(skill)) hasAoeAttack = true;
     }
     worth.set(foe.id, Math.max(best.ally, best.enemy));
     hardest = Math.max(hardest, best.enemy);
-    for (const key of computeThreat(grid, others, foe)) danger.set(key, (danger.get(key) || 0) + best.enemy);
+    const threatKeys = computeThreat(grid, others, foe);
+    for (const key of threatKeys) {
+      danger.set(key, (danger.get(key) || 0) + best.enemy);
+      if (hasAoeAttack) aoeDanger.add(key);
+    }
   }
-  return { grid, units, unit, foes, allies, arsenal, worth, danger, hardest };
+
+  // How much follow-up pressure our allies can bring onto each foe soon (for Mark / Chill combo setup).
+  const allyPressure = new Map();
+  for (const foe of foes) {
+    let pressure = 0;
+    for (const ally of allies) {
+      const dist = getDistance(ally, foe);
+      const maxReach = getMoveRange(ally) + Math.max(...getNextTurnSkills(ally).map((s) => s.maxRange));
+      if (dist <= maxReach) {
+        const readiness = 0.55 + Math.min(1, ally.ct / TURN_CT) * 0.45;
+        pressure += (ally.stats.atk + ally.stats.mag) * 0.3 * readiness;
+      }
+    }
+    allyPressure.set(foe.id, pressure);
+  }
+
+  const fragileAllies = allies.filter((a) => isRangedFighter(a) || isHealer(a));
+  const maxSkillCost = Math.max(0, ...unit.skills.map((id) => SKILLS[id]?.mpCost || 0));
+  const needsMp = maxSkillCost > 0 && unit.mp < maxSkillCost;
+
+  return {
+    grid,
+    units,
+    unit,
+    foes,
+    allies,
+    arsenal,
+    worth,
+    danger,
+    aoeDanger,
+    allyPressure,
+    fragileAllies,
+    needsMp,
+    hardest,
+  };
 }
 
 function getDanger({ grid, danger }, { gx, gz }) {
@@ -123,9 +193,45 @@ function findStops(scene) {
 function rateTile(scene, ghost) {
   const { h, t } = scene.grid.getCell(ghost.gx, ghost.gz);
   const isRanged = isRangedFighter(ghost);
-  let value = h * 0.5 - getDanger(scene, ghost) * (isRanged ? RANGED_CAUTION : MELEE_CAUTION);
-  if (t === 'shrine') value += Math.min(SHRINE_HEAL, ghost.stats.maxHp - ghost.hp);
-  if (isRanged) value += Math.min(RANGED_DISTANCE, getDistance(findNearest(scene.foes, ghost), ghost));
+  const tileDanger = getDanger(scene, ghost);
+  const hpRatio = ghost.hp / Math.max(1, ghost.stats.maxHp);
+  const baseCaution = isRanged ? RANGED_CAUTION : MELEE_CAUTION;
+  const woundMult = hpRatio < 0.5 ? 1 + (0.5 - hpRatio) * 1.4 : 1;
+  let value = h * 0.5 - tileDanger * baseCaution * woundMult;
+
+  // Avoid stepping into guaranteed lethal focus fire when alternatives exist.
+  if (tileDanger >= ghost.hp && ghost.hp > 0) {
+    value -= isRanged ? LETHAL_RANGED_PENALTY : LETHAL_MELEE_PENALTY;
+  }
+
+  if (t === 'shrine') {
+    value += Math.min(SHRINE_HEAL, ghost.stats.maxHp - ghost.hp);
+    if (ghost.skills.length > 0 && ghost.mp < ghost.stats.maxMp) {
+      value += Math.min(SHRINE_MP, ghost.stats.maxMp - ghost.mp) * (scene.needsMp ? 0.8 : 0.35);
+    }
+  }
+
+  const nearestFoe = findNearest(scene.foes, ghost);
+  const distToFoe = getDistance(nearestFoe, ghost);
+  if (isRanged) value += Math.min(RANGED_DISTANCE, distToFoe);
+
+  // Anti-clump spacing: fan out when standing inside an enemy AoE caster's danger zone.
+  if (scene.aoeDanger.has(tileKey(ghost.gx, ghost.gz)) && !isWarder(ghost)) {
+    const adjacentAllies = scene.allies.filter((a) => getDistance(a, ghost) === 1).length;
+    if (adjacentAllies > 0) value -= adjacentAllies * AOE_CLUMP_PENALTY;
+  }
+
+  // Vanguard screening: durable melee units prefer positioning between approaching foes and fragile allies.
+  if (!isRanged && ghost.stats.def >= 10 && scene.fragileAllies.length > 0) {
+    for (const fragile of scene.fragileAllies) {
+      const distToFragile = getDistance(ghost, fragile);
+      if (distToFragile >= 1 && distToFragile <= 2 && distToFoe < getDistance(nearestFoe, fragile)) {
+        value += SCREEN_BONUS;
+        break;
+      }
+    }
+  }
+
   return value;
 }
 
@@ -195,10 +301,13 @@ function findAims(grid, skill, targets) {
 /** Attacks and care for the badly hurt are urgent. A ward is not, so nobody hangs back just to raise one. */
 function rateAction(scene, { ghost, cast }, skill, gx, gz) {
   let gain = -skill.mpCost * MP_PRICE;
+  if (skill.mpCost === 0 && isAttack(skill) && scene.needsMp) {
+    gain += Math.min(BASIC_HIT_MP, ghost.stats.maxMp - ghost.mp) * MP_GAIN_WEIGHT;
+  }
   let care = 0;
   for (const { unit: target, isSplash } of getSkillTargets(cast, ghost, skill, gx, gz)) {
     const outcome = computeCombatOutcome(scene.grid, cast, ghost, skill, target, { isSplash });
-    if (isAttack(skill)) gain += rateHit(scene, ghost, skill, target, outcome);
+    if (isAttack(skill)) gain += rateHit(scene, ghost, cast, skill, target, outcome);
     else care += rateCare(scene, skill, target, outcome);
     if (skill.grantBuff === 'aegis') gain += rateAegis(scene, target);
   }
@@ -210,7 +319,30 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
   return { gain: gain + care, isUrgent: isAttack(skill) || care >= URGENT_CARE };
 }
 
-function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
+/** Evaluates where a knockback actually pushes the target: off shrines, off ledges, or away from fragile allies. */
+function rateKnockback(scene, ghost, cast, target) {
+  const { grid, fragileAllies } = scene;
+  const fromCell = grid.getCell(target.gx, target.gz);
+  const toX = target.gx + Math.sign(target.gx - ghost.gx);
+  const toZ = target.gz + Math.sign(target.gz - ghost.gz);
+  if (!grid.isWalkable(toX, toZ) || getUnitAt(cast, toX, toZ)) return 0;
+  const toCell = grid.getCell(toX, toZ);
+  if (toCell.h > fromCell.h + 1) return 0;
+
+  let bonus = 2.5;
+  if (fromCell.t === 'shrine' && toCell.t !== 'shrine') bonus += 9;
+  if (fromCell.t !== 'shrine' && toCell.t === 'shrine') bonus -= 7;
+  bonus += (fromCell.h - toCell.h) * 4.5; // love knocking foes off high ground, avoid pushing them up
+  for (const fragile of fragileAllies) {
+    const before = getDistance(target, fragile);
+    const after = getDistance({ gx: toX, gz: toZ }, fragile);
+    if (after > before && before <= 2) bonus += 3;
+  }
+  return bonus;
+}
+
+function rateHit(scene, ghost, cast, skill, target, { amount, critChance }) {
+  const { worth, allyPressure } = scene;
   const { hp, stats, statuses, ct } = target;
   const crit = critChance / 100;
   const hpLeft = getHpAfter(target, amount);
@@ -220,15 +352,20 @@ function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
   const nextTurn = worth.get(target.id);
 
   let lasting = 0; // worth something only if the target survives
-  if (skill.inflict === 'marked') lasting += amount * MARK_SHARE;
+  if (skill.inflict === 'marked') {
+    const followUp = allyPressure.get(target.id) || 0;
+    lasting += amount * MARK_SHARE + followUp * 0.14;
+  }
   if (skill.inflict === 'burn') lasting += (STATUS_TURNS - statuses.burn) * BURN_DAMAGE * 0.8;
   if (skill.inflict === 'chill') {
     lasting += (STATUS_TURNS - statuses.chill) * Math.min(CHILL_SLOW, stats.mov - 1) * 1.5;
   }
   if (skill.delayCt) lasting += (Math.min(ct, skill.delayCt) / TURN_CT) * nextTurn;
-  if (skill.knockback) lasting += 2;
+  if (skill.knockback) lasting += rateKnockback(scene, ghost, cast, target);
 
-  let gain = dealt + (dealt / hp) * FOCUS_BONUS + kill * (KILL_BONUS + nextTurn) + (1 - kill) * lasting;
+  // Gently prioritize high-leverage healers when damage is otherwise comparable.
+  const priorityBonus = isHealer(target) ? dealt * 0.12 : 0;
+  let gain = dealt + priorityBonus + (dealt / hp) * FOCUS_BONUS + kill * (KILL_BONUS + nextTurn) + (1 - kill) * lasting;
   if (skill.drain) gain += Math.min(dealt * skill.drain, ghost.stats.maxHp - ghost.hp);
   return gain;
 }
@@ -236,7 +373,12 @@ function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
 function rateCare(scene, skill, ally, { amount }) {
   const { burn, marked, chill } = ally.statuses;
   const healing = rateHeal(scene, ally, amount);
-  return skill.cleanse ? healing + burn * BURN_DAMAGE * 0.8 + (marked > 0 ? 6 : 0) + chill * 3 : healing;
+  const mpGift =
+    scene.unit.passive?.id === 'lantern_grace' && ally.mp < ally.stats.maxMp
+      ? Math.min(LANTERN_MP, ally.stats.maxMp - ally.mp) * 0.45
+      : 0;
+  const cleanseVal = skill.cleanse ? burn * BURN_DAMAGE * 0.8 + (marked > 0 ? 6 : 0) + chill * 3 : 0;
+  return healing + cleanseVal + mpGift;
 }
 
 /** Healing counts more the worse the ally is off. */

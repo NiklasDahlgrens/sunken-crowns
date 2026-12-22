@@ -101,6 +101,7 @@ function createFreshWorldState() {
     travelCount: 0,
     contracts: {}, // contractId -> { clears, veteranClears, bestTurns }
     contractParty: [], // heroes picked for the last contract
+    battleParty: [], // preferred active squad for story chapters & bounties
     townsfolkMet: [],
     tournamentRun: null, // the paid cup in progress: { id, round }
     heroVitals: {}, // heroId -> { hp, mp } carried over from battle until rested at a city hearth/inn
@@ -275,6 +276,7 @@ function repairWorld(raw, unlockedHeroes) {
     travelCount: asCount(saved.travelCount),
     contracts: repairContracts(saved.contracts),
     contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
+    battleParty: knownOnly(saved.battleParty, (id) => unlockedHeroes.includes(id)),
     townsfolkMet: knownOnly(saved.townsfolkMet, isTownsperson),
     tournamentRun: repairTournamentRun(saved.tournamentRun),
     heroVitals: repairVitals(saved.heroVitals),
@@ -812,11 +814,13 @@ export class CampaignState {
     return { ...inn, needed: this.needsRest(), canAfford: this.gold >= inn.cost };
   }
 
-  /** Carries post-battle fatigue into the open world (KO'd heroes recover to 35% HP, all get +15% MP breather). */
+  /** Carries post-battle fatigue into the open world, while benched reserves recover +35% HP and +40% MP. */
   recordBattleVitals(heroUnits) {
     this.world.heroVitals ??= {};
+    const deployedIds = new Set();
     for (const u of heroUnits) {
       if (!u.heroId) continue;
+      deployedIds.add(u.heroId);
       const { total } = this.getHeroComputedStats(u.heroId);
       const hpFloor = Math.ceil(total.maxHp * 0.35);
       const hp = Math.min(total.maxHp, Math.max(hpFloor, u.hp));
@@ -824,7 +828,52 @@ export class CampaignState {
       if (hp < total.maxHp || mp < total.maxMp) this.world.heroVitals[u.heroId] = { hp, mp };
       else delete this.world.heroVitals[u.heroId];
     }
+    // Benched heroes recover naturally while sitting out a battle!
+    for (const heroId of this.unlockedHeroes) {
+      if (deployedIds.has(heroId)) continue;
+      const saved = this.world.heroVitals[heroId];
+      if (!saved) continue;
+      const { total } = this.getHeroComputedStats(heroId);
+      const hp = Math.min(total.maxHp, (saved.hp ?? total.maxHp) + Math.ceil(total.maxHp * 0.35));
+      const mp = Math.min(total.maxMp, (saved.mp ?? total.maxMp) + Math.ceil(total.maxMp * 0.4));
+      if (hp < total.maxHp || mp < total.maxMp) this.world.heroVitals[heroId] = { hp, mp };
+      else delete this.world.heroVitals[heroId];
+    }
     this.save();
+  }
+
+  /** Benched unlocked heroes earn 50% passive reserve EXP on victory so rotating squads never falls behind. */
+  grantReserveExp(deployedHeroIds, expAmount) {
+    if (!expAmount || expAmount <= 0) return [];
+    const active = new Set(deployedHeroIds);
+    const updates = [];
+    for (const heroId of this.unlockedHeroes) {
+      if (active.has(heroId)) continue;
+      const res = this.grantExp(heroId, expAmount);
+      updates.push({ heroId, exp: expAmount, leveledUp: res.leveledUp, newLevel: this.heroes[heroId].level });
+    }
+    return updates;
+  }
+
+  setBattleParty(heroIds) {
+    this.world.battleParty = [...new Set(heroIds)].filter((id) => this.unlockedHeroes.includes(id));
+    this.save();
+  }
+
+  /** Picks a balanced default squad up to `chapter.maxParty`, keeping debuting story recruits in the lineup. */
+  getDefaultBattleParty(chapter) {
+    const cap = chapter.maxParty || chapter.heroSpawns.length;
+    const isDebut = !this.completedChapters.includes(chapter.id);
+    const debutIds = isDebut ? (chapter.newlyRecruited || []).map((r) => r.id) : [];
+    const spawnOrder = chapter.heroSpawns.map((s) => s.id);
+    const preferred = [
+      'tala',
+      ...debutIds,
+      ...(this.world.battleParty || []),
+      ...spawnOrder,
+      ...this.unlockedHeroes,
+    ];
+    return [...new Set(preferred)].filter((id) => this.unlockedHeroes.includes(id)).slice(0, cap);
   }
 
   /** Rests the whole company at the current city's Hearth, Inn, or Campfire, restoring 100% HP and MP. */

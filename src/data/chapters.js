@@ -547,6 +547,8 @@ export const CHAPTERS = [
     summary:
       'Imperial troops blockade the borderland arch bridge to strip Banaue Aerie of its Sky-Anchor. Tala and Kaelen move to break the line—just as Knight-Captain Astrid refuses her orders and turns her blade against the Crown.',
     objective: 'Defeat Captain Varo and the Imperial Bridge Garrison',
+    maxParty: 4,
+    recommendedLevel: 1,
     map: MAP_BRIDGE_RUINS,
     unlocksOnStart: ['tala', 'kaelen', 'astrid'],
     newlyRecruited: [
@@ -627,6 +629,8 @@ export const CHAPTERS = [
     summary:
       'At the golden-hour gorge of the Weeping Watchtower, Inquisitor Malrik is siphoning power from a cracked Sky-Anchor obelisk. Answering Tala’s signal flare, the exiled Dragoon Lucian and frontline White Mage Elowen rally to your banner.',
     objective: 'Defeat Warden Malrik and his siege force to secure the Sky-Anchor',
+    maxParty: 5,
+    recommendedLevel: 3,
     map: MAP_WATCHTOWER_GORGE,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen'],
     newlyRecruited: [
@@ -712,6 +716,8 @@ export const CHAPTERS = [
     summary:
       'At dawn, Tala’s company ascends the grand staircase of the Crown Citadel to confront Prince Alaric Aurelius. Out of the morning mist steps Corvus—Alaric’s former Observatory confidant—bringing forbidden flame to break the Sun-Crowned throne.',
     objective: 'Defeat Prince Alaric Aurelius and his Sovereign Guard',
+    maxParty: 5,
+    recommendedLevel: 5,
     map: MAP_CROWN_CITADEL,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [
@@ -719,20 +725,19 @@ export const CHAPTERS = [
     ],
     heroSpawns: [
       { id: 'tala', gx: 4, gz: 6 },
-      { id: 'kaelen', gx: 6, gz: 6 },
       { id: 'astrid', gx: 5, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 6 },
-      { id: 'elowen', gx: 3, gz: 6 },
       { id: 'corvus', gx: 5, gz: 6 },
+      { id: 'elowen', gx: 3, gz: 6 },
+      { id: 'lucian', gx: 2, gz: 6 },
+      { id: 'kaelen', gx: 6, gz: 6 },
       { id: 'vaan', gx: 4, gz: 5 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 6 },
-      { archetype: 'crimson_lancer', gx: 6, gz: 3, level: 6 },
+      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 5 },
       { archetype: 'lion_templar', gx: 5, gz: 2, level: 6 },
-      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 6 },
-      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 6 },
-      { archetype: 'synod_acolyte', gx: 6, gz: 1, level: 6 },
+      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 5 },
+      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 5 },
+      { archetype: 'synod_acolyte', gx: 6, gz: 1, level: 5 },
       { archetype: 'prince_alaric', gx: 5, gz: 0, level: 7 },
     ],
     introDialogue: [
@@ -810,6 +815,8 @@ export const CHAPTERS = [
     summary:
       'Imperial Privateer Captain Brass has seized the wooden outer jetties of Port Solis to extort merchant airships. Sweep the twin piers and claim the harbor bounty!',
     objective: 'Defeat Captain Brass and the Privateer Raiders',
+    maxParty: 4,
+    recommendedLevel: 2,
     map: MAP_CORSAIR_DOCKS,
     unlocksOnStart: [],
     newlyRecruited: [],
@@ -873,6 +880,8 @@ export const CHAPTERS = [
     summary:
       'Synod Arch-Mage Ignis has entrenched an arcane battery along Ashen Ridge to scorch the outer sky-lanes. Use the flanking Sanctuary Shrines to break through their firestorm!',
     objective: 'Defeat Arch-Mage Ignis and the Synod Battery',
+    maxParty: 4,
+    recommendedLevel: 5,
     map: MAP_ASHEN_RIDGE,
     unlocksOnStart: [],
     newlyRecruited: [],
@@ -935,8 +944,10 @@ export const CHAPTERS = [
     title: 'Trial of the First Falconer',
     subtitle: 'Mist-Hollow Cloud Sanctum · Ethereal Dawn',
     summary:
-      'At the highest shrine above the clouds, an astral echo of the First Falconer tests Tala’s company in an ultimate 6-hero tactical trial across twin mist crossings and sacred shrines.',
+      'At the highest shrine above the clouds, an astral echo of the First Falconer tests Tala’s hand-picked 5-hero vanguard across twin mist crossings and sacred shrines.',
     objective: 'Best the Echo of the First Falconer and every sanctum guardian',
+    maxParty: 5,
+    recommendedLevel: 7,
     map: MAP_MIST_SANCTUM,
     unlocksOnStart: [],
     newlyRecruited: [],
@@ -1003,26 +1014,28 @@ export const CHAPTERS = [
     summary:
       'When the first crown sank, the Sky-Queen cast her grief into the mist and never looked down again. That grief has a name, a throne and a drowned court by now—and the Sky-Queen has asked Tala to bring her home.',
     objective: 'Defeat the drowned court and free Queen Ysolde',
+    maxParty: 5,
+    recommendedLevel: 9,
     map: BATTLE_MAPS.drowned_throne,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
     heroSpawns: [
       { id: 'tala', gx: 5, gz: 8 },
-      { id: 'kaelen', gx: 7, gz: 8 },
       { id: 'astrid', gx: 6, gz: 8 },
-      { id: 'lucian', gx: 4, gz: 8 },
       { id: 'elowen', gx: 4, gz: 9 },
       { id: 'corvus', gx: 3, gz: 9 },
+      { id: 'lucian', gx: 4, gz: 8 },
+      { id: 'kaelen', gx: 7, gz: 8 },
       { id: 'vaan', gx: 8, gz: 8 },
     ],
     enemies: [
-      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 10 },
-      { archetype: 'drowned_guard', gx: 5, gz: 4, level: 8 },
-      { archetype: 'drowned_guard', gx: 6, gz: 4, level: 8 },
-      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 8 },
-      { archetype: 'mist_arcanist', gx: 10, gz: 3, level: 8 },
-      { archetype: 'tide_sorceress', gx: 3, gz: 2, level: 8 },
-      { archetype: 'tide_sorceress', gx: 8, gz: 2, level: 8 },
+      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 9 },
+      { archetype: 'drowned_guard', gx: 5, gz: 4, level: 7 },
+      { archetype: 'drowned_guard', gx: 6, gz: 4, level: 7 },
+      { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 7 },
+      { archetype: 'mist_arcanist', gx: 10, gz: 3, level: 7 },
+      { archetype: 'tide_sorceress', gx: 3, gz: 2, level: 7 },
+      { archetype: 'tide_sorceress', gx: 8, gz: 2, level: 7 },
     ],
     introDialogue: [
       {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
+import { voice } from '../voice.js';
 import { FloatingText } from './floatingText.js';
 import { Particles } from './particles.js';
 import { QuadPool } from './quads.js';
@@ -339,9 +340,19 @@ export class BattleEffects {
     this.text.show(() => view.getPoint(1.4), text, options);
   }
 
-  bark(unit) {
+  bark(unit, category = 'basicAttack', { mood = 'neutral', speak = true, cooldownMs = 0 } = {}) {
+    if (!unit?.view) return;
+    if (cooldownMs > 0 && !voice.canBark(`unit:${unit.id}:${category}`, cooldownMs)) return;
+    if (unit.heroId) {
+      const reaction = voice.pickHeroLine(unit.heroId, category);
+      if (reaction) {
+        this.text.bark(() => unit.view.getPoint(1.5), reaction.text);
+        if (speak) voice.speakReaction(reaction, { mood, duckMusic: false });
+        return;
+      }
+    }
     if (!unit.barks?.length) return;
-    const line = unit.barks[Math.floor(Math.random() * unit.barks.length)];
-    this.text.bark(() => unit.view.getPoint(1.5), line);
+    const line = voice.pickFromBag(`enemy:${unit.id}`, unit.barks);
+    if (line) this.text.bark(() => unit.view.getPoint(1.5), line);
   }
 }

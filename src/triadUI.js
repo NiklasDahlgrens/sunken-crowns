@@ -32,6 +32,7 @@ import { WORLD_CITIES, WORLD_SHOPS } from './data/worldData.js';
 import { music } from './music.js';
 import { prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
+import { voice } from './voice.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -1012,6 +1013,11 @@ export class TriadController {
     m.masteryBefore = this.camp.getTriadMasteryBonuses().unlockedTiers.length;
     m.rewardSummary = this.camp.recordTriadMatch(m.challenger.id, outcome, { cityId: m.cityId });
     if (m.cup) m.cupResult = this.camp.finishTournamentRound(outcome);
+    if (outcome === 'win' || outcome === 'lose') {
+      const cat = outcome === 'win' ? 'triadWin' : 'triadLose';
+      const line = voice.pickCompanyReaction(this.camp.unlockedHeroes, cat);
+      if (line) this.ui.showVoiceBark(line, { mood: outcome === 'win' ? 'happy' : 'surprised', durationMs: 3400 });
+    }
   }
 
   takeSpoil(m, cardId) {

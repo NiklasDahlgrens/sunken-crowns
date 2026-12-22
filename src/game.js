@@ -16,6 +16,7 @@ import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
+import { voice } from './voice.js';
 import { loadOverlordSprites } from './sprites.js';
 import { Stage } from './stage.js';
 import { CampaignState } from './state.js';
@@ -130,6 +131,7 @@ export class SunkenCrownsGame {
     this.battleSessionId = 0; // changes whenever a battle starts or is left; UI callbacks compare it
     this.units = [];
     this.playerTurns = 0;
+    this.battleExpTotal = 0;
     this.activeUnit = null;
     this.inspectedUnit = null;
     this.commandMode = 'move'; // 'move' | 'skill'
@@ -268,11 +270,16 @@ export class SunkenCrownsGame {
     this.ui.hideForecast();
   }
 
-  startChapter(chapterId) {
+  startChapter(chapterId, { party = null } = {}) {
     const def = this.campaign.getChapter(chapterId);
     if (!def.isBounty) this.campaign.currentChapterId = def.id;
     this.campaign.unlockChapterHeroes(def.id);
-    this.startEncounter({ kind: 'chapter', def }, { isAnnounced: this.campaign.persist });
+    const cap = def.maxParty || def.heroSpawns.length;
+    const chosen = party?.length
+      ? [...new Set(party)].filter((id) => this.campaign.unlockedHeroes.includes(id)).slice(0, cap)
+      : this.campaign.getDefaultBattleParty(def);
+    if (party?.length) this.campaign.setBattleParty(chosen);
+    this.startEncounter({ kind: 'chapter', def, party: chosen }, { isAnnounced: this.campaign.persist });
   }
 
   /**
@@ -358,8 +365,23 @@ export class SunkenCrownsGame {
   }
 
   spawnUnits({ def, party, veteran }) {
-    // Chapters place each hero on a fixed tile; contracts fill their deploy tiles with the chosen party.
-    const heroSpawns = party ? party.map((id, i) => ({ id, ...def.deploySpots[i] })) : def.heroSpawns;
+    // Contracts fill deploySpots; chapters place the chosen squad (up to maxParty) onto heroSpawns tiles.
+    let heroSpawns;
+    if (def.deploySpots) {
+      heroSpawns = party.map((id, i) => ({ id, ...def.deploySpots[i] }));
+    } else {
+      const cap = def.maxParty || def.heroSpawns.length;
+      const chosen = (party?.length ? party : this.campaign.getDefaultBattleParty(def))
+        .filter((id) => this.campaign.unlockedHeroes.includes(id))
+        .slice(0, cap);
+      const usedIdx = new Set();
+      heroSpawns = chosen.map((id) => {
+        let idx = def.heroSpawns.findIndex((s, i) => s.id === id && !usedIdx.has(i));
+        if (idx < 0) idx = def.heroSpawns.findIndex((_, i) => !usedIdx.has(i));
+        usedIdx.add(idx);
+        return { id, gx: def.heroSpawns[idx].gx, gz: def.heroSpawns[idx].gz };
+      });
+    }
     const heroes = heroSpawns
       .filter(({ id }) => this.campaign.unlockedHeroes.includes(id))
       .map(({ id, gx, gz }) => {
@@ -442,6 +464,11 @@ export class SunkenCrownsGame {
       this.playerTurns++;
       this.busy = false;
       this.setCommandMode('move');
+      const isLow = unit.hp <= unit.stats.maxHp * 0.35;
+      this.effects.bark(unit, isLow ? 'lowHp' : 'turnStart', {
+        mood: isLow ? 'surprised' : 'neutral',
+        cooldownMs: isLow ? 4500 : 8500,
+      });
     } else {
       this.overlays.clear();
       this.ui.updateBattleHUD();
@@ -456,7 +483,14 @@ export class SunkenCrownsGame {
       await this.moveUnitAlongPath(enemy, plan.path);
       await this.timeline.wait(0.14);
     }
-    if (plan?.skill) await this.executeSkill(enemy, plan.skill, plan.tx, plan.tz);
+    if (plan?.skill) {
+      await this.executeSkill(enemy, plan.skill, plan.tx, plan.tz);
+    } else {
+      const { mpGain } = rules.applyWaitBonus(enemy);
+      if (mpGain > 0 && enemy.skills.length > 0) {
+        this.effects.say(enemy.view, `+${mpGain} MP`, { tag: 'FOCUS', kind: 'buff', color: '#78d8ff' });
+      }
+    }
     if (this.battleEnded) return;
     if (plan?.face) rules.faceToward(enemy, plan.face.gx, plan.face.gz);
     await this.timeline.wait(0.22);
@@ -484,12 +518,23 @@ export class SunkenCrownsGame {
 
   async finishVictory() {
     const { def, kind, veteran } = this.encounter;
-    this.campaign.recordBattleVitals(this.units.filter((u) => u.heroId));
-    const rewardInfo =
-      kind === 'contract'
+    const deployedHeroes = this.units.filter((u) => u.heroId);
+    this.campaign.recordBattleVitals(deployedHeroes);
+    const reserveExp = Math.max(12, Math.round((this.battleExpTotal / Math.max(1, deployedHeroes.length)) * 0.5));
+    const reserveUpdates = this.campaign.grantReserveExp(
+      deployedHeroes.map((u) => u.heroId),
+      reserveExp
+    );
+    const rewardInfo = {
+      ...(kind === 'contract'
         ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
-        : this.campaign.completeChapter(def.id);
+        : this.campaign.completeChapter(def.id)),
+      reserveUpdates,
+    };
     sfx.victory();
+    const survivors = deployedHeroes.filter((u) => u.alive).map((u) => u.heroId);
+    const cheerLine = voice.pickCompanyReaction(survivors.length ? survivors : this.campaign.unlockedHeroes, 'victory');
+    if (cheerLine) this.ui.showVoiceBark(cheerLine, { mood: 'happy', durationMs: 3600 });
     this.setOrbit(VICTORY_ORBIT);
     this.units.filter((u) => u.alive).forEach((u, i) => cheer(this.effects, u.view, 0.2 + i * 0.13));
     await this.timeline.wait(FALL_PAUSE);
@@ -506,6 +551,8 @@ export class SunkenCrownsGame {
   async finishDefeat() {
     this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
     sfx.defeat();
+    const defeatLine = voice.pickCompanyReaction(this.campaign.unlockedHeroes, 'defeat', 'tala');
+    if (defeatLine) this.ui.showVoiceBark(defeatLine, { mood: 'surprised', durationMs: 3600 });
     await this.timeline.wait(FALL_PAUSE);
     this.ui.showDefeatModal(this.activeChapter);
   }
@@ -567,6 +614,7 @@ export class SunkenCrownsGame {
     if (mpGain > 0) {
       this.effects.mend(u.view);
       this.effects.say(u.view, `+${mpGain} MP`, { tag: '✦ FOCUS', kind: 'buff', color: '#78d8ff' });
+      this.effects.bark(u, 'focus', { mood: 'thoughtful', cooldownMs: 3500 });
     }
     this.moveSnapshot = null;
     this.overlays.clear();
@@ -719,7 +767,7 @@ export class SunkenCrownsGame {
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
     if (hasCutIn(attacker, skill)) await this.playCutIn(attacker, skill);
-    else this.effects.bark(attacker);
+    else this.effects.bark(attacker, skill.target === 'ally' ? 'healCast' : 'basicAttack', { mood: 'fierce' });
     if (attacker.team === 'enemy') await this.telegraph(tiles);
 
     // The rules speak when the blow lands and not before, so the HUD never gives a result away.
@@ -740,7 +788,10 @@ export class SunkenCrownsGame {
     });
     await contact();
 
-    if (earned > 0 && attacker.heroId) await this.grantExp(attacker, earned);
+    if (earned > 0 && attacker.heroId) {
+      this.battleExpTotal += earned;
+      await this.grantExp(attacker, earned);
+    }
     this.ui.updateBattleHUD();
     if (rules.getBattleResult(this.units)) await this.timeline.wait(FALL_PAUSE / 2);
     if (this.checkBattleOutcome()) return;
@@ -810,7 +861,7 @@ export class SunkenCrownsGame {
       case 'damage':
         return this.playDamage(event, cast);
       case 'heal':
-        return this.playHeal(event);
+        return this.playHeal(event, cast);
       case 'mp':
         effects.say(view, `+${event.amount} MP`, {
           tag: event.source === 'shrine' ? 'SHRINE' : 'MOMENTUM',
@@ -856,6 +907,19 @@ export class SunkenCrownsGame {
       tag: isBurn ? 'BURN' : crit ? '★ CRITICAL!' : tags[0],
       kind: crit ? 'crit' : 'dmg',
     });
+    if (killed && cast?.attacker?.heroId) {
+      this.effects.bark(cast.attacker, 'kill', { mood: 'happy', cooldownMs: 1400 });
+    } else if (crit && cast?.attacker?.heroId) {
+      this.effects.bark(cast.attacker, 'crit', { mood: 'fierce', cooldownMs: 1600 });
+    } else if (unit.heroId && !killed) {
+      if (hp <= unit.stats.maxHp * 0.35) {
+        this.effects.bark(unit, 'lowHp', { mood: 'surprised', cooldownMs: 3500 });
+      } else if (amount >= unit.stats.maxHp * 0.22) {
+        this.effects.bark(unit, 'hurt', { mood: 'surprised', cooldownMs: 2800 });
+      }
+    } else if (unit.heroId && killed) {
+      this.effects.bark(unit, 'defeat', { mood: 'surprised', cooldownMs: 1200 });
+    }
     return this.effects.landHit(unit.view, {
       source: cast?.attacker.view.group.position,
       vfx: isBurn ? 'flare' : cast?.skill.vfx,
@@ -865,7 +929,7 @@ export class SunkenCrownsGame {
   }
 
   /** A heal may also ward, cleanse or restore MP, and an amount of 0 means that it only did that. */
-  playHeal({ unit, amount, hp, source, buff, mp, cleansed }) {
+  playHeal({ unit, amount, hp, source, buff, mp, cleansed }, cast = null) {
     const { effects } = this;
     const extra = mp ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP` : cleansed ? 'CLEANSED' : buff ? 'AEGIS WARD' : 'SANCTUARY';
     const tag = { shrine: mp ? `SHRINE +${mp} MP` : 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED' }[source] || extra;
@@ -875,6 +939,9 @@ export class SunkenCrownsGame {
     if (buff) effects.guard(unit.view);
     if (amount > 0) effects.say(unit.view, `+${amount}`, { tag, kind: 'heal' });
     else effects.say(unit.view, extra, { kind: 'heal' });
+    if (source === 'skill' && amount > 0 && unit.heroId && cast?.attacker?.id !== unit.id) {
+      effects.bark(unit, 'healed', { mood: 'happy', cooldownMs: 2500 });
+    }
   }
 
   async playPhase({ unit, phase }) {
@@ -911,6 +978,7 @@ export class SunkenCrownsGame {
     this.showHp(hero, hero.hp);
     this.effects.levelUp(hero.view);
     this.effects.say(hero.view, `LEVEL ${newLevel}!`, { tag: '★ LEVEL UP', kind: 'levelup' });
+    this.effects.bark(hero, 'levelUp', { mood: 'happy', cooldownMs: 1000 });
     await this.timeline.wait(0.6);
   }
 

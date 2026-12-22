@@ -587,4 +587,30 @@ describe('resting & vitals', () => {
     assert.equal(camp.gold, 75);
     assert.equal(camp.needsRest(), false);
   });
+
+  test('benched reserve heroes recover vitals and earn passive reserve EXP after battle', () => {
+    const camp = new CampaignState();
+    camp.unlockedHeroes = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+    const kaelenMax = camp.getHeroComputedStats('kaelen').total;
+    camp.world.heroVitals = { kaelen: { hp: 20, mp: 2 } };
+    camp.recordBattleVitals([
+      { heroId: 'tala', hp: 50, mp: 10 },
+      { heroId: 'astrid', hp: 60, mp: 8 },
+    ]);
+    const afterBench = camp.getHeroVitals('kaelen');
+    assert.ok(afterBench.hp > 20, 'benched hero recovers HP while sitting out');
+    assert.ok(afterBench.mp > 2, 'benched hero recovers MP while sitting out');
+    assert.ok(afterBench.hp <= kaelenMax.maxHp);
+
+    const expBefore = camp.heroes.kaelen.exp;
+    const updates = camp.grantReserveExp(['tala', 'astrid'], 25);
+    assert.ok(updates.some((u) => u.heroId === 'kaelen' && u.exp === 25));
+    assert.equal(camp.heroes.kaelen.exp, expBefore + 25);
+    assert.equal(updates.some((u) => u.heroId === 'tala'), false, 'deployed heroes do not double-dip reserve EXP');
+
+    const ch3 = camp.getChapter(3);
+    const defaultSquad = camp.getDefaultBattleParty(ch3);
+    assert.equal(defaultSquad.length, ch3.maxParty, 'default battle party respects chapter maxParty cap');
+    assert.ok(defaultSquad.includes('tala') && defaultSquad.includes('corvus'), 'keeps Tala and debuting recruit');
+  });
 });

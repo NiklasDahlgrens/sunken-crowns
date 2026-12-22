@@ -41,6 +41,46 @@
       <circle cx="15.2" cy="7" r="2.3" />
       <circle cx="8.7" cy="17" r="2.3" />
     </symbol>
+    <symbol id="icon-quests" viewBox="0 0 24 24">
+      <path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+      <path d="M8.5 9h7M8.5 13h7M8.5 17h4" />
+    </symbol>
+    <symbol id="icon-feats" viewBox="0 0 24 24">
+      <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" />
+      <path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 13v4M9 20h6M10 17h4" />
+    </symbol>
+    <symbol id="icon-story" viewBox="0 0 24 24">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M10 9.5 15 12l-5 2.5v-5Z" />
+    </symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24">
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4Z" />
+      <path d="M8 4v5h7V4M8 20v-6h8v6" />
+    </symbol>
+    <symbol id="icon-title" viewBox="0 0 24 24">
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M15 8l4 4-4 4M9 12h10" />
+    </symbol>
+    <symbol id="icon-rotate-l" viewBox="0 0 24 24">
+      <path d="M7.5 8.5A6.5 6.5 0 1 1 6 14.5" />
+      <path d="M7.5 4.5v4h4" />
+    </symbol>
+    <symbol id="icon-rotate-r" viewBox="0 0 24 24">
+      <path d="M16.5 8.5A6.5 6.5 0 1 0 18 14.5" />
+      <path d="M16.5 4.5v4h-4" />
+    </symbol>
+    <symbol id="icon-threat" viewBox="0 0 24 24">
+      <path d="M12 4 3.5 19h17L12 4Z" />
+      <path d="M12 10v4.2M12 16.8h.01" />
+    </symbol>
+    <symbol id="icon-world" viewBox="0 0 24 24">
+      <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13Z" />
+      <path d="M9 4.5v13M15 6.5v13" />
+    </symbol>
+    <symbol id="icon-restart" viewBox="0 0 24 24">
+      <path d="M5.5 11A6.5 6.5 0 1 1 7.2 16.2" />
+      <path d="M5.5 6.5V11H10" />
+    </symbol>
   </svg>
 
   <!-- Live 3D HD-2D Sunlit Miniature Diorama Viewport -->
@@ -190,32 +230,49 @@
     <div class="camp-shell">
       <header class="camp-topbar">
         <div class="camp-brand">
-          <h1>✦ Sunken Crowns</h1>
-          <div id="camp-progress"></div>
+          <span class="camp-crest" aria-hidden="true">✦</span>
+          <span id="camp-city-name" class="camp-city-name">Banaue Aerie</span>
+          <span id="camp-progress" class="camp-meta-pill"></span>
+          <span class="gold-readout" title="Gold">🪙 <span id="camp-gold"></span></span>
         </div>
 
         <nav class="camp-tabs" aria-label="Explorer Sections">
-          <button class="camp-tab-btn active" data-camp-tab="city">🏘 Explore City</button>
-          <button class="camp-tab-btn" data-camp-tab="map">🗺 World Map</button>
-          <button class="camp-tab-btn" data-camp-tab="party">🛡 Party &amp; Gear</button>
-          <button class="camp-tab-btn" data-camp-tab="deck">🃏 Deck &amp; Mod</button>
+          <button class="camp-tab-btn active" data-camp-tab="city" title="Walk &amp; explore current city">🏘 City</button>
+          <button class="camp-tab-btn" data-camp-tab="map" title="Sky World Map (M)">🗺 Map</button>
+          <button class="camp-tab-btn" data-camp-tab="party" title="Heroes, Stats &amp; Equipment">🛡 Party</button>
+          <button class="camp-tab-btn" data-camp-tab="deck" title="Aerie Triad Deck &amp; Card-Mod">🃏 Triad</button>
         </nav>
 
         <div class="camp-right">
-          <span class="gold-readout">🪙 <span id="camp-gold"></span></span>
+          <button id="btn-open-quests" class="icon-btn badge-host" aria-label="Quests" title="Quest Log">
+            <svg><use href="#icon-quests" /></svg>
+            <span id="badge-quests" class="icon-count" hidden>0</span>
+          </button>
+          <button id="btn-open-feats" class="icon-btn" aria-label="Feats" title="Achievements &amp; Reputation">
+            <svg><use href="#icon-feats" /></svg>
+          </button>
+          <button id="btn-open-chronicle" class="icon-btn" aria-label="Story Chronicle" title="Replay Story Cutscenes">
+            <svg><use href="#icon-story" /></svg>
+          </button>
+          <button id="btn-open-saves" class="icon-btn" aria-label="Save &amp; Load" title="Save &amp; Load Journal">
+            <svg><use href="#icon-save" /></svg>
+          </button>
+          <span class="topbar-sep" aria-hidden="true"></span>
           <button id="btn-camp-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
             <svg><use href="#icon-music" /></svg>
           </button>
           <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
             <svg><use href="#icon-sound" /></svg>
           </button>
-          <button class="icon-btn" data-fs-toggle>
+          <button class="icon-btn" data-fs-toggle aria-label="Fullscreen">
             <svg><use href="#icon-fullscreen" /></svg>
           </button>
-          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+          <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings &amp; Controls">
             <svg><use href="#icon-settings" /></svg>
           </button>
-          <button id="btn-camp-title" class="btn-ghost">Title</button>
+          <button id="btn-camp-title" class="icon-btn" aria-label="Title Screen" title="Return to Title Screen">
+            <svg><use href="#icon-title" /></svg>
+          </button>
         </div>
       </header>
 
@@ -227,7 +284,7 @@
        BATTLE HUD
        ===================================================================== -->
   <section id="battle-hud" aria-label="Battle HUD">
-    <!-- Top-Left: Battle, Objective & Controls -->
+    <!-- Top-Left: Compact Battle & Objective Pill -->
     <div class="hud-top-left">
       <div class="chapter-pill">
         <div class="cp-head">
@@ -237,19 +294,32 @@
         <div id="hud-objective"></div>
         <div id="hud-turn-count" hidden></div>
       </div>
-      <div class="hud-mini-controls" role="toolbar" aria-label="Battle Controls">
-        <button id="btn-camp" class="hud-pill-btn" title="Leave the battle for the open world">🗺 World</button>
-        <button id="btn-rot-l" class="hud-pill-btn" title="Turn the view to the left" aria-label="Turn left">
-          ↶ <kbd>Q</kbd>
+    </div>
+
+    <!-- Top-Center: Slim CT Speed Turn Timeline -->
+    <div id="turn-strip" aria-label="Turn Order Timeline"></div>
+
+    <!-- Top-Right: Compact Unified Utility Cluster & Boss HP -->
+    <div class="hud-top-right">
+      <div class="hud-options" role="toolbar" aria-label="Battle Controls">
+        <button id="btn-rot-l" class="icon-btn" title="Rotate camera left (Q)" aria-label="Turn left">
+          <svg><use href="#icon-rotate-l" /></svg>
         </button>
-        <button id="btn-rot-r" class="hud-pill-btn" title="Turn the view to the right" aria-label="Turn right">
-          ↷ <kbd>E</kbd>
+        <button id="btn-rot-r" class="icon-btn" title="Rotate camera right (E)" aria-label="Turn right">
+          <svg><use href="#icon-rotate-r" /></svg>
         </button>
-        <button id="btn-danger" class="hud-pill-btn" title="Show every tile your foes can strike">
-          ⚠ Threat <kbd>T</kbd>
+        <button id="btn-danger" class="icon-btn" title="Toggle enemy threat range (T)" aria-label="Threat range">
+          <svg><use href="#icon-threat" /></svg>
         </button>
-        <button id="btn-speed" class="hud-pill-btn" title="Change the battle speed">
-          ⏩ <span id="hud-speed"></span> <kbd>F</kbd>
+        <button id="btn-speed" class="hud-pill-btn hud-speed-pill" title="Cycle battle speed (F)">
+          <span id="hud-speed"></span>
+        </button>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <button id="btn-camp" class="icon-btn" title="Leave battle for Open World" aria-label="Open World">
+          <svg><use href="#icon-world" /></svg>
+        </button>
+        <button id="btn-reset" class="icon-btn" title="Restart this battle" aria-label="Restart battle">
+          <svg><use href="#icon-restart" /></svg>
         </button>
         <button id="btn-music" class="icon-btn" data-audio-toggle="music" aria-label="Music">
           <svg><use href="#icon-music" /></svg>
@@ -257,28 +327,17 @@
         <button id="btn-mute" class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
           <svg><use href="#icon-sound" /></svg>
         </button>
-      </div>
-      <div class="hud-key-hint"><kbd>WASD</kbd> slide the view · <kbd>C</kbd> back to the hero</div>
-    </div>
-
-    <!-- Top-Center: CT Speed Turn Timeline -->
-    <div id="turn-strip" aria-label="Turn Order Timeline"></div>
-
-    <!-- Top-Right: Restart, Fullscreen, Settings & Boss HP -->
-    <div class="hud-top-right">
-      <div class="hud-options">
-        <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
-        <button class="icon-btn" data-fs-toggle>
+        <button class="icon-btn" data-fs-toggle aria-label="Fullscreen">
           <svg><use href="#icon-fullscreen" /></svg>
         </button>
-        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
+        <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings &amp; Hotkeys">
           <svg><use href="#icon-settings" /></svg>
         </button>
       </div>
       <div id="boss-bars"></div>
     </div>
 
-    <!-- Bottom-Left: Hovered Terrain Badge & Active/Inspected Unit Card -->
+    <!-- Bottom-Left: Hovered Terrain Badge & Compact Active/Inspected Unit Card -->
     <div class="hud-bottom-left">
       <div id="terrain-badge"></div>
       <div id="unit-card" class="unit-card"></div>
@@ -289,8 +348,6 @@
       <div id="skill-info-bar"></div>
       <div id="action-buttons"></div>
     </div>
-
-    <!-- Boss Phase Announcement -->
 
     <!-- Floating Hover Combat Forecast -->
     <div id="forecast-tip"></div>
@@ -334,6 +391,7 @@
     <div id="result-box" class="result-box"></div>
   </div>
 
+  <div id="voice-bark-pill" role="status" aria-live="polite"></div>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
