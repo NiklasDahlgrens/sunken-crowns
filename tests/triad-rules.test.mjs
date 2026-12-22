@@ -79,7 +79,7 @@ test('Plus takes rival cards whose touching pairs share a sum', () => {
   const laid = card(2, 1, 1, 4);
   const pair = { 1: theirs(card(9, 9, 7, 9)), 3: theirs(card(9, 5, 9, 9)) };
   assert.deepEqual(lay(pair, { plus: true }, 4, laid).triggers, [
-    { kind: 'PLUS', from: 4, cells: [1, 3], sides: [0, 3], sums: [9] },
+    { kind: 'PLUS', from: 4, cells: [1, 3], sides: [0, 3] },
   ]);
   assert.deepEqual(lay(pair, { same: true }, 4, laid).flippedCells, []);
   assert.deepEqual(lay({ 1: mine(pair[1].cardId), 3: pair[3] }, { plus: true }, 4, laid).flippedCells, [3]);
@@ -95,7 +95,7 @@ test('two different sums can score Plus in one move', () => {
   };
   const [plus] = lay(cells, { plus: true }, 4, laid).triggers;
   assert.deepEqual([...plus.cells].sort(), [1, 3, 5, 7]);
-  assert.deepEqual([...plus.sums].sort(), [11, 9]);
+  assert.deepEqual([...plus.sides].sort(), [0, 1, 2, 3]);
 });
 
 test('Combo carries on from cards won by Same or Plus, link after link', () => {
@@ -135,7 +135,8 @@ test('Same, Plus, plain captures and Combo resolve in that order', () => {
   assert.deepEqual(kinds(result), ['SAME', 'BASIC', 'COMBO']);
   assert.deepEqual(result.flippedCells, [1, 3, 7, 2]);
 
-  const plusFirst = lay({ 1: theirs(card(9, 9, 6, 9)), 3: theirs(card(9, 6, 9, 9)), 7: theirs(LOW) }, { plus: true }, 4, FIVES);
+  const sums = { 1: theirs(card(9, 9, 6, 9)), 3: theirs(card(9, 6, 9, 9)), 7: theirs(LOW) };
+  const plusFirst = lay(sums, { plus: true }, 4, FIVES);
   assert.deepEqual(kinds(plusFirst), ['PLUS', 'BASIC']);
 });
 
@@ -193,7 +194,8 @@ test('Fallen Ace lets the humblest numbers take an A, and nothing else', () => {
     assert.deepEqual(lay({ 1: ace }, {}, 4, card(humble, 1, 1, 1)).flippedCells, []);
   }
   assert.deepEqual(lay({ 1: ace }, { fallenAce: true }, 4, card(3, 1, 1, 1)).flippedCells, []);
-  assert.deepEqual(lay({ 1: theirs(LOW) }, { fallenAce: true }, 4, card(10, 1, 1, 1)).flippedCells, [1], 'an A still wins');
+  const proud = lay({ 1: theirs(LOW) }, { fallenAce: true }, 4, card(10, 1, 1, 1));
+  assert.deepEqual(proud.flippedCells, [1], 'an A still wins');
 });
 
 test('Fallen Ace reads the numbers after the element tile', () => {
@@ -248,9 +250,13 @@ function referee(board, tiles, rules, cell, cardId, owner) {
   const laid = board.filter(Boolean).length;
   const low = rules.tide && laid >= 3 && laid <= 5;
   const [row, col] = [Math.floor(cell / 3), cell % 3];
-  const around = (r, c) => [[r - 1, c, 0, 2], [r, c + 1, 1, 3], [r + 1, c, 2, 0], [r, c - 1, 3, 1]].map(([rr, cc, me, you]) => ({
-    at: rr < 0 || rr > 2 || cc < 0 || cc > 2 ? 'wall' : rr * 3 + cc, me, you,
-  }));
+  const at = (r, c) => (r < 0 || r > 2 || c < 0 || c > 2 ? 'wall' : r * 3 + c);
+  const around = (r, c) => [
+    { at: at(r - 1, c), me: 0, you: 2 },
+    { at: at(r, c + 1), me: 1, you: 3 },
+    { at: at(r + 1, c), me: 2, you: 0 },
+    { at: at(r, c - 1), me: 3, you: 1 },
+  ];
   const rank = (at, side) => {
     const c = TRIAD_CARDS[next[at].cardId];
     const shift = !tiles[at] ? 0 : tiles[at] === c.element ? 1 : -1;
@@ -296,7 +302,8 @@ test('the engine agrees with an independent referee on every mix of rules', () =
   const random = createRng(42);
   const pick = (list) => list[Math.floor(random() * list.length)];
   const real = Object.keys(TRIAD_CARDS).filter((id) => !id.startsWith('test_'));
-  const wild = Array.from({ length: 40 }, () => card(...Array.from({ length: 4 }, () => pick([1, 2, 2, 3, 5, 9, 10, 10]))));
+  const randomRanks = () => Array.from({ length: 4 }, () => pick([1, 2, 2, 3, 5, 9, 10, 10]));
+  const wild = Array.from({ length: 40 }, () => card(...randomRanks()));
   const seen = new Set();
   for (let round = 0; round < 24000; round++) {
     const rules = Object.fromEntries(flags.map((flag, i) => [flag, Boolean((round >> i) & 1)]));
@@ -321,7 +328,7 @@ test('the engine agrees with an independent referee on every mix of rules', () =
 });
 
 test('the score counts cards on the board and in hand and always adds up to ten', () => {
-  const full = boardOf(Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [i, i < 4 ? mine(LOW) : theirs(LOW)])));
+  const full = Array.from({ length: 9 }, (_, i) => (i < 4 ? mine(LOW) : theirs(LOW)));
   assert.deepEqual(computeTriadScores(full, 1, 0), { player: 5, opponent: 5 });
   assert.deepEqual(computeTriadScores(Array(9).fill(null), 5, 5), { player: 5, opponent: 5 });
 });
@@ -331,7 +338,8 @@ test('a draw stands unless Sudden Death can still replay it, three times at most
   assert.equal(settleTriadBoard({ player: 6, opponent: 4 }, { suddenDeath: true }), 'win');
   assert.equal(settleTriadBoard({ player: 3, opponent: 7 }, { suddenDeath: true }), 'lose');
   assert.equal(settleTriadBoard(even, {}), 'draw');
-  assert.deepEqual([0, 1, 2, 3].map((n) => settleTriadBoard(even, { suddenDeath: true }, n)), ['replay', 'replay', 'replay', 'draw']);
+  const settled = [0, 1, 2, 3].map((replays) => settleTriadBoard(even, { suddenDeath: true }, replays));
+  assert.deepEqual(settled, ['replay', 'replay', 'replay', 'draw']);
 });
 
 test('in a Sudden Death replay each side plays the cards it holds', () => {

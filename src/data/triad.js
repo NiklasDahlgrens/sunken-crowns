@@ -1201,8 +1201,9 @@ export const TRIAD_TOURNAMENTS = [
 ];
 
 /**
- * A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules; one
- * given as an object may set its own, and may let the challenger bring another `deck` or play at another `difficulty`.
+ * A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules. One
+ * given as an object may set its own, and may let the challenger bring another `deck` or play at another
+ * `difficulty`.
  */
 export function getTournamentRound(tournament, index) {
   const { rules, rulesLabel } = tournament;
@@ -1215,8 +1216,8 @@ export function getTournamentRound(tournament, index) {
 // =========================================================================
 
 /**
- * What a table can play by. Every id except `capture` and `combo` is a flag in a `rules` object: capturing is always on,
- * and Combo comes along with Same and Plus.
+ * What a table can play by. Every id except `capture` and `combo` is a flag in a `rules` object: capturing is always
+ * on, and Combo comes along with Same and Plus.
  */
 export const TRIAD_RULES = {
   capture: {
@@ -1278,8 +1279,8 @@ export function getActiveRules(rules) {
 const ACE = 10;
 const HUMBLE = 2; // the ranks up to here topple an Ace under Fallen Ace
 
-// Sides are 0 top, 1 right, 2 bottom, 3 left. NEIGHBORS lists the cells around each cell with the side that touches them
-// and the side of theirs that faces back; RIM_SIDES lists the sides that lie against the edge of the board.
+// Sides are 0 top, 1 right, 2 bottom, 3 left. NEIGHBORS lists the cells around each cell with the side that touches
+// them and the side of theirs that faces back; RIM_SIDES lists the sides that lie against the edge of the board.
 const NEIGHBORS = [];
 const RIM_SIDES = [];
 for (let idx = 0; idx < 9; idx++) {
@@ -1358,7 +1359,7 @@ export function getTriadContacts(board, cellIdx, cardId, owner) {
  * Same and Plus turned. The given board stays as it is.
  *
  * `triggers` retells it in that order as { kind: 'SAME' | 'PLUS' | 'BASIC' | 'COMBO', from, cells }: the cell that
- * captured and the cells it took. Same and Plus add `sides`, the matching sides of the laid card, and Plus its `sums`.
+ * captured and the cells it took. Same and Plus add `sides`, the matching sides of the laid card.
  */
 export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
   const nextBoard = board.slice();
@@ -1402,7 +1403,7 @@ export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, card
       contacts.some((b) => a !== b && a.sum === b.sum && (isRival(a.cell) || isRival(b.cell)))
     );
     const cells = pairs.map((c) => c.cell).filter(isRival);
-    capture('PLUS', cellIdx, cells, { sides: pairs.map((c) => c.side), sums: [...new Set(pairs.map((c) => c.sum))] });
+    capture('PLUS', cellIdx, cells, { sides: pairs.map((c) => c.side) });
   }
 
   const chain = flippedCells.slice();

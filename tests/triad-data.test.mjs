@@ -36,7 +36,8 @@ const KNOWN_RANKS = {
 
 test('the album keeps every card older saves know, with its ranks', () => {
   for (const [id, ranks] of Object.entries(KNOWN_RANKS)) assert.equal(TRIAD_CARDS[id]?.ranks.join(' '), ranks, id);
-  assert.deepEqual(STARTER_TRIAD_CARDS, ['village_sparrow', 'militia_spear', 'terrace_hound', 'wood_buckler', 'lantern_moth']);
+  const starters = ['village_sparrow', 'militia_spear', 'terrace_hound', 'wood_buckler', 'lantern_moth'];
+  assert.deepEqual(STARTER_TRIAD_CARDS, starters);
   assert.deepEqual(DEFAULT_TRIAD_DECK, STARTER_TRIAD_CARDS);
 });
 
@@ -75,7 +76,8 @@ test('every card can be found: in a pack, at a table or as a prize', () => {
   for (const pack of Object.values(BOOSTER_PACKS)) pack.pool.forEach((entry) => found.add(entry.id));
   for (const ch of TRIAD_CHALLENGERS) ch.deck.forEach((id) => found.add(id));
   for (const cup of TRIAD_TOURNAMENTS) found.add(cup.prizeCard);
-  assert.deepEqual(TRIAD_CARD_ORDER.filter((id) => !found.has(id)), ['corsair_flagship'], 'only a bounty trophy is missing');
+  const missing = TRIAD_CARD_ORDER.filter((id) => !found.has(id));
+  assert.deepEqual(missing, ['corsair_flagship'], 'only a bounty trophy is missing');
   const feast = TRIAD_TOURNAMENTS.at(-1).rounds.flatMap((round) => round.deck ?? []);
   assert.ok(feast.includes('corsair_flagship'), 'and even that one turns up at the feast');
 });
@@ -150,7 +152,9 @@ test('every challenger has a full hand, true rules and something to say', () => 
   assert.equal(new Set(TRIAD_CHALLENGERS.map((ch) => ch.id)).size, TRIAD_CHALLENGERS.length);
   for (const ch of TRIAD_CHALLENGERS) {
     assertTable(ch.id, ch);
-    for (const line of ['quote', 'winQuote', 'loseQuote', 'drawQuote']) assert.match(ch[line], /^“.+”$/, `${ch.id} ${line}`);
+    for (const line of ['quote', 'winQuote', 'loseQuote', 'drawQuote']) {
+      assert.match(ch[line], /^“.+”$/, `${ch.id} ${line}`);
+    }
     assert.ok(ch.firstWinGold > ch.repeatWinGold && ch.repeatWinGold > 0, ch.id);
     assert.ok(ch.firstWinItem === null || ITEMS[ch.firstWinItem], ch.id);
     assert.ok(ch.spriteKey && ch.name && ch.title, ch.id);
@@ -191,9 +195,11 @@ test('cups name real challengers, prizes and rules', () => {
 });
 
 test('a cup round uses the rules of the cup unless it brings its own', () => {
-  const cup = { rules: { same: true }, rulesLabel: 'Same', rounds: ['tomas_fisher', { challenger: 'kaelen_camp', rules: { plus: true }, rulesLabel: 'Plus' }] };
-  assert.deepEqual(getTournamentRound(cup, 0), { challenger: 'tomas_fisher', rules: { same: true }, rulesLabel: 'Same' });
-  assert.deepEqual(getTournamentRound(cup, 1), { challenger: 'kaelen_camp', rules: { plus: true }, rulesLabel: 'Plus' });
+  const house = { rules: { same: true }, rulesLabel: 'Same' };
+  const ownRules = { challenger: 'kaelen_camp', rules: { plus: true }, rulesLabel: 'Plus' };
+  const cup = { ...house, rounds: ['tomas_fisher', ownRules] };
+  assert.deepEqual(getTournamentRound(cup, 0), { challenger: 'tomas_fisher', ...house });
+  assert.deepEqual(getTournamentRound(cup, 1), ownRules);
 });
 
 test('the championship opens with Chapter IV and changes its rules every round', () => {

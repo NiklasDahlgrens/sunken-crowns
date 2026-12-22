@@ -23,7 +23,8 @@ function listMoves(board, hand) {
 function takeMost(board, tiles, rules, hand, random) {
   let best = null;
   for (const move of listMoves(board, hand)) {
-    const taken = evaluateTriadPlacement(board, tiles, rules, move.cellIdx, hand[move.handIdx], 'player').flippedCells.length;
+    const { flippedCells } = evaluateTriadPlacement(board, tiles, rules, move.cellIdx, hand[move.handIdx], 'player');
+    const taken = flippedCells.length;
     const value = taken + random() * 0.5;
     if (!best || value > best.value) best = { ...move, value };
   }
@@ -54,7 +55,7 @@ function playBoard({ rules, playerDeck, aiDeck, difficulty, playerFirst, random,
 }
 
 test('every challenger and every cup round plays legal moves to the end', () => {
-  const tables = TRIAD_CHALLENGERS.map((ch) => ({ id: ch.id, rules: ch.rules, deck: ch.deck, difficulty: ch.difficulty }));
+  const tables = TRIAD_CHALLENGERS.map(({ id, rules, deck, difficulty }) => ({ id, rules, deck, difficulty }));
   for (const cup of TRIAD_TOURNAMENTS) {
     cup.rounds.forEach((_, idx) => {
       const round = getTournamentRound(cup, idx);
@@ -140,7 +141,8 @@ function solve(board, tiles, rules, hand, rivalHand, owner) {
   }
   return Math.max(...moves.map(({ handIdx, cellIdx }) => {
     const { nextBoard } = evaluateTriadPlacement(board, tiles, rules, cellIdx, hand[handIdx], owner);
-    return -solve(nextBoard, tiles, rules, rivalHand, without(hand, handIdx), owner === 'player' ? 'opponent' : 'player');
+    const rival = owner === 'player' ? 'opponent' : 'player';
+    return -solve(nextBoard, tiles, rules, rivalHand, without(hand, handIdx), rival);
   }));
 }
 
@@ -148,7 +150,12 @@ test('a four-star opponent never gives away an ending it could win', () => {
   const random = createRng(2024);
   const ids = Object.keys(TRIAD_CARDS);
   const deal = (n) => Array.from({ length: n }, () => ids[Math.floor(random() * ids.length)]);
-  for (const rules of [{ same: true, plus: true, elemental: true }, { same: true, sameWall: true }, { tide: true, fallenAce: true }]) {
+  const tables = [
+    { same: true, plus: true, elemental: true },
+    { same: true, sameWall: true },
+    { tide: true, fallenAce: true },
+  ];
+  for (const rules of tables) {
     for (let round = 0; round < 20; round++) {
       const board = Array.from({ length: 9 }, (_, i) => (
         i < 5 ? { cardId: deal(1)[0], owner: random() < 0.5 ? 'player' : 'opponent' } : null

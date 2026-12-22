@@ -1,4 +1,4 @@
-/* Sunken Crowns — Aerie Triad arena, album and championship. Loaded after styles.css, which holds the design tokens. */
+/* Sunken Crowns — Aerie Triad: cards, table, album and forge. Loaded after styles.css, which has the design tokens. */
 
 /* =========================================================================
    THE CARD
@@ -77,7 +77,10 @@ button.triad-card {
 
 button.triad-card:hover {
   z-index: 3;
-  transform: perspective(600px) translateY(-0.45em) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.05);
+  transform:
+    perspective(600px) translateY(-0.45em)
+    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+    scale(1.05);
   box-shadow: 0 1.1em 1.9em rgba(4, 8, 18, 0.55), inset 0 0 0 0.12em rgba(255, 240, 190, 0.8);
 }
 
@@ -980,8 +983,15 @@ button.triad-card.selected:hover {
     --cell-h: clamp(96px, min((100vh - 350px) / 3, 14vw), 188px);
   }
 
+  /* Two lines high on both sides, so the hands stay level. */
   .tt-aside {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 0 14px;
+    min-height: 55px;
+    text-wrap: balance;
   }
 
   .tt-foot {

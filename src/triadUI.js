@@ -205,7 +205,8 @@ const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - T
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 function buildStars(difficulty) {
-  return `<span class="triad-stars" role="img" aria-label="${plural(difficulty, 'star')} of 4">${'★'.repeat(difficulty)}<s>${'★'.repeat(4 - difficulty)}</s></span>`;
+  const stars = `${'★'.repeat(difficulty)}<s>${'★'.repeat(4 - difficulty)}</s>`;
+  return `<span class="triad-stars" role="img" aria-label="${plural(difficulty, 'star')} of 4">${stars}</span>`;
 }
 
 function createElement(html) {
@@ -230,7 +231,7 @@ function tiltCard(e) {
   card.style.setProperty('--glare', `${(x * 100).toFixed(0)}% ${(y * 100).toFixed(0)}%`);
 }
 
-/** The steps in which the board plays a placement back. Links of a Combo chain that are equally far along turn together. */
+/** The steps in which the board plays a placement back. Links that are equally far along a Combo chain share one. */
 function groupIntoWaves(triggers) {
   const linkOf = new Map();
   const waves = [];
@@ -295,7 +296,7 @@ export class TriadController {
     this.hoveredCell = null;
   }
 
-  /** Resolves after `ms`. cleanup() drops the timer and with it whatever waits for it, so a closed match simply stops. */
+  /** Resolves after `ms`. cleanup() drops the timer and whatever waits for it, so a closed match simply stops. */
   wait(ms) {
     return new Promise((resolve) => {
       const id = setTimeout(() => {
@@ -458,6 +459,7 @@ export class TriadController {
 
   buildDeckBuilderHTML() {
     const { deck, ownedCards } = this.camp.triad;
+    const strength = deck.reduce((sum, cardId) => sum + rankSum(cardId), 0);
     const waiting = this.deckSlot;
     const slots = deck.map((cardId, idx) =>
       this.renderCardHTML(cardId, {
@@ -469,7 +471,7 @@ export class TriadController {
     );
     const hint =
       waiting === null
-        ? 'Pick a slot, then the card that should take it. A card picked straight from the album takes the weakest slot.'
+        ? 'Pick a slot, then the card that should take it. Without a slot, a card takes the weakest one.'
         : `Slot ${waiting + 1} is waiting: pick a card for it, or another slot to trade places.`;
     const levels = [1, 2, 3, 4, 5].map((level) => {
       const ids = TRIAD_CARD_ORDER.filter((cardId) => TRIAD_CARDS[cardId].level === level);
@@ -487,7 +489,7 @@ export class TriadController {
             <div class="deck-strip-head">
               <div>
                 <div class="panel-heading">Active 5-Card Battle Hand
-                  <span class="deck-strength">Strength ${deck.reduce((sum, cardId) => sum + rankSum(cardId), 0)}</span>
+                  <span class="deck-strength">Strength ${strength}</span>
                 </div>
                 <div class="deck-hint">${hint}</div>
               </div>
@@ -534,6 +536,7 @@ export class TriadController {
     const card = TRIAD_CARDS[cardId];
     const element = ELEMENTS[card.element];
     const owned = this.camp.triad.ownedCards[cardId] || 0;
+    const copies = `${plural(owned, 'copy', 'copies')}, ${this.countInHand(cardId) || 'none'} in your hand`;
     const sources = `
       <h4>Where to find ${owned > 0 ? 'more' : 'it'}</h4>
       <ul>${this.listCardSources(cardId).map((source) => `<li>${esc(source)}</li>`).join('')}</ul>
@@ -555,7 +558,7 @@ export class TriadController {
         <span>Strength ${rankSum(cardId)}</span>
       </div>
       <p>${esc(card.flavor)}</p>
-      <div class="ci-copies">${plural(owned, 'copy', 'copies')}, ${this.countInHand(cardId) || 'none'} in your hand</div>
+      <div class="ci-copies">${copies}</div>
       ${sources}
     `;
   }
@@ -567,7 +570,7 @@ export class TriadController {
       .filter((spot) => !spot.isHiddenUntil || spot.isHiddenUntil(this.camp));
   }
 
-  /** Whether a challenger, cup or battle has opened to the player: its region, and its own condition if it has one. */
+  /** Whether a challenger, cup or battle has opened to the player: its region, and its own condition if any. */
   isOpen({ cityId, isUnlocked }) {
     return (!cityId || this.camp.isCityUnlocked(cityId)) && (!isUnlocked || isUnlocked(this.camp));
   }
@@ -690,12 +693,16 @@ export class TriadController {
         </div>
       `;
     }
-    const beaten = this.camp.triad.beatenChallengers.includes(ch.id);
-    const { ownedCards } = this.camp.triad;
-    const hand = ch.deck.map((cardId) => {
-      const owned = ownedCards[cardId] > 0;
-      return `<span class="chall-card-chip ${owned ? 'owned' : 'new'}">${owned ? '' : '✦ '}${esc(cardName(cardId))}</span>`;
-    });
+    const { beatenChallengers, ownedCards } = this.camp.triad;
+    const beaten = beatenChallengers.includes(ch.id);
+    const badge = beaten
+      ? '<span class="badge badge-clear">✓ Defeated</span>'
+      : '<span class="badge badge-open">Find in City</span>';
+    const hand = ch.deck.map((cardId) =>
+      ownedCards[cardId] > 0
+        ? `<span class="chall-card-chip owned">${esc(cardName(cardId))}</span>`
+        : `<span class="chall-card-chip new">✦ ${esc(cardName(cardId))}</span>`
+    );
     return `
       <div class="opp-ledger-row ${beaten ? 'beaten' : ''}">
         <img src="${this.getPortrait(ch.spriteKey)}" alt="" />
@@ -705,27 +712,29 @@ export class TriadController {
           <div class="olr-rules">${this.buildRuleChipsHTML(ch.rules)}</div>
           <div class="chip-row">${hand.join('')}</div>
         </div>
-        <span class="badge ${beaten ? 'badge-clear' : 'badge-open'}">${beaten ? '✓ Defeated' : 'Find in City'}</span>
+        ${badge}
       </div>
     `;
   }
 
   buildCupRowHTML(cup) {
-    const { world } = this.camp;
+    const { triad, world } = this.camp;
     const won = world.tournamentsWon.includes(cup.id);
     const open = this.isOpen(cup);
     let status = 'Open';
     if (won) status = '✓ Champion';
     else if (!open) status = 'Not yet open';
     else if (world.reputation < cup.minRep) status = `${cup.minRep} Rep needed`;
+    const about = open ? cup.rulesLabel : cup.lockText || 'Beyond the islands you know';
+    const prizeClass = triad.ownedCards[cup.prizeCard] > 0 ? 'owned' : 'new';
+    const prize = open ? cardName(cup.prizeCard) : '???';
     return `
       <div class="opp-ledger-row ${won ? 'beaten' : ''}">
         <span class="cup-mark" aria-hidden="true">🏆</span>
         <div class="olr-main">
           <strong>${esc(cup.name)}</strong>
-          <span>${esc(cityName(cup.cityId))} · ${esc(open ? cup.rulesLabel : cup.lockText || 'Beyond the islands you know')}</span>
-          <div class="chip-row"><span class="chall-card-chip ${this.camp.triad.ownedCards[cup.prizeCard] > 0 ? 'owned' : 'new'}">
-            ${open ? `Prize: ${esc(cardName(cup.prizeCard))}` : 'Prize: ???'}</span></div>
+          <span>${esc(cityName(cup.cityId))} · ${esc(about)}</span>
+          <div class="chip-row"><span class="chall-card-chip ${prizeClass}">Prize: ${esc(prize)}</span></div>
         </div>
         <span class="badge ${won ? 'badge-clear' : open ? 'badge-open' : 'badge-lock'}">${status}</span>
       </div>
@@ -742,27 +751,28 @@ export class TriadController {
           <div class="tt-kicker">🔒 LOCKED SYSTEM — FF8 CARD-MOD FORGE</div>
           <h3>Ancient Card Transmutation Awaits</h3>
           <p>Discover the hidden <b>Cracked Obelisk Rune</b> at <b>Weeping Watchtower</b> — or reach
-            <b>Silver Tactician Reputation (110 Rep)</b> — to unlock the Card-Mod Forge and refine duplicate cards into
-            permanent Hero Stat Elixirs &amp; Gold!</p>
+            <b>Silver Tactician Reputation (110 Rep)</b> — to unlock the Card-Mod Forge and refine duplicate
+            cards into permanent Hero Stat Elixirs &amp; Gold!</p>
         </div>
       `;
     }
     if (!camp.unlockedHeroes.includes(this.modHeroId)) this.modHeroId = camp.unlockedHeroes[0] || 'tala';
+    const heroes = camp.unlockedHeroes.map((heroId) => this.buildForgeHeroHTML(heroId));
     const spareCards = TRIAD_CARD_ORDER.filter((cardId) => (camp.triad.ownedCards[cardId] || 0) > 1);
     const rows =
       spareCards.length > 0
         ? spareCards.map((cardId) => this.buildForgeRowHTML(cardId)).join('')
-        : `<div class="empty-note">No duplicate cards ready to refine yet! Spare copies come from the challengers in the
-            cities and from booster packs. Your last copy of every card is always kept safe for your Collection &amp;
-            Mastery bonuses.</div>`;
+        : `<div class="empty-note">No duplicate cards ready to refine yet! Spare copies come from the challengers
+            in the cities and from booster packs. Your last copy of every card is always kept safe for your
+            Collection &amp; Mastery bonuses.</div>`;
 
     return `
-      <div>
+      <section>
         <div class="panel-heading">1. Choose Hero to Receive Permanent Stat Infusions (FF8 Card-Mod)</div>
-        <div class="mod-hero-strip">${camp.unlockedHeroes.map((heroId) => this.buildForgeHeroHTML(heroId)).join('')}</div>
+        <div class="mod-hero-strip">${heroes.join('')}</div>
         <div class="panel-heading">2. Transmute Duplicate Cards (${spareCards.length} available)</div>
         <div class="cardmod-list">${rows}</div>
-      </div>
+      </section>
     `;
   }
 
@@ -786,18 +796,22 @@ export class TriadController {
   buildForgeRowHTML(cardId) {
     const card = TRIAD_CARDS[cardId];
     const owned = this.camp.triad.ownedCards[cardId];
+    const spares = plural(owned - 1, 'spare copy', 'spare copies');
     const elixir = CARD_MOD_ELIXIRS[card.modElixir];
     const heroName = esc(HERO_DEFS[this.modHeroId].name);
     const isSated = this.camp.getElixirDosesLeft?.(this.modHeroId, card.modElixir) === 0;
     const infuse = isSated ? `${heroName} has had enough of this` : `✦ Infuse ${esc(elixir.label)} → ${heroName}`;
-    const allInHand = this.countFree(cardId) === 0;
+    const warning =
+      this.countFree(cardId) === 0
+        ? '<div class="cm-warning">Every copy is in your hand, so another card will step in.</div>'
+        : '';
     return `
       <div class="cardmod-row">
         ${this.renderCardHTML(cardId, { mini: true, badgeText: `×${owned}` })}
         <div class="cm-info">
-          <div class="cm-title">${esc(card.name)} <span class="muted">(${plural(owned - 1, 'spare copy', 'spare copies')})</span></div>
+          <div class="cm-title">${esc(card.name)} <span class="muted">(${spares})</span></div>
           <div class="cm-elixir-desc"><b>${esc(elixir.name)}:</b> ${esc(elixir.desc)}</div>
-          ${allInHand ? '<div class="cm-warning">Every copy is in your hand, so another card will step in.</div>' : ''}
+          ${warning}
           <div class="cm-actions">
             <button class="btn-primary" data-mod-elixir="${cardId}" ${isSated ? 'disabled' : ''}>${infuse}</button>
             <button class="btn-secondary" data-mod-gold="${cardId}">🪙 Refine → +${card.modGold} G</button>
@@ -879,7 +893,7 @@ export class TriadController {
     });
   }
 
-  /** Ends the match, if one is open: an unfinished one counts as lost, and a spoil card still on the table comes along. */
+  /** Ends the match, if one is open. An unfinished one counts as lost; a spoil card still on the table is taken. */
   leaveMatch() {
     const m = this.match;
     this.cleanup();
@@ -906,7 +920,7 @@ export class TriadController {
     else this.ui.showToast(`You leave the table. The match goes to ${m.challenger.name}.`);
   }
 
-  /** `cityId` is where the match is played; `cup` is the run from campaign.getTournamentRun(), if it is a cup match. */
+  /** `cityId` is where the match is played, `cup` the run from campaign.getTournamentRun() if it is a cup match. */
   startMatch(challengerId, { cityId = null, cup = null } = {}) {
     this.cleanup();
     const challenger = TRIAD_CHALLENGERS.find((c) => c.id === challengerId) || TRIAD_CHALLENGERS[0];
@@ -1022,9 +1036,11 @@ export class TriadController {
   renderMatch() {
     const m = this.match;
     const tide = m.rules.tide ? `data-tide="${isLowTide(m.board) ? 'low' : 'high'}"` : '';
+    const painting = CITY_PAINTINGS[m.cityId] || CITY_PAINTINGS.banaue_aerie;
+    const gems = '<i></i>'.repeat(HAND_SIZE);
     this.container.innerHTML = `
       <div class="tt-arena" ${tide}>
-        <div class="tt-backdrop" style="background-image:url('${CITY_PAINTINGS[m.cityId] || CITY_PAINTINGS.banaue_aerie}')"></div>
+        <div class="tt-backdrop" style="background-image:url('${painting}')"></div>
         <header class="tt-bar">
           ${this.buildVenueHTML()}
           <div class="tt-rules" aria-label="Rules at this table">${this.buildRuleChipsHTML(m.rules)}</div>
@@ -1038,7 +1054,7 @@ export class TriadController {
           <div class="tt-center">
             <div class="tt-score">
               <b class="tt-count player"></b>
-              <span class="tt-gems">${'<i></i>'.repeat(HAND_SIZE)}<span class="tt-arrow"></span>${'<i></i>'.repeat(HAND_SIZE)}</span>
+              <span class="tt-gems">${gems}<span class="tt-arrow"></span>${gems}</span>
               <b class="tt-count opponent"></b>
             </div>
             <div class="tt-board">
@@ -1080,7 +1096,9 @@ export class TriadController {
 
   buildVenueHTML() {
     const { cup, cityId } = this.match;
-    if (!cup) return `<div class="tt-venue"><strong>Friendly match</strong><span>${esc(cityName(cityId))}</span></div>`;
+    if (!cup) {
+      return `<div class="tt-venue"><strong>Friendly match</strong><span>${esc(cityName(cityId))}</span></div>`;
+    }
     const { name, rounds } = cup.tournament;
     const pips = rounds.map((_, i) => `<i class="${i < cup.round ? 'won' : i === cup.round ? 'now' : ''}"></i>`);
     return `
@@ -1095,8 +1113,9 @@ export class TriadController {
     const { challenger, difficulty } = this.match;
     const seat =
       side === 'player'
-        ? { face: 'tala', name: 'Tala', line: 'Pick a card, then a cell', turn: 'Your turn' }
+        ? { hand: 'Your hand', face: 'tala', name: 'Tala', line: 'Pick a card, then a cell', turn: 'Your turn' }
         : {
+            hand: `${challenger.name}’s hand`,
             face: challenger.spriteKey,
             name: challenger.name,
             line: `${buildStars(difficulty)} ${esc(challenger.title)}`,
@@ -1104,11 +1123,13 @@ export class TriadController {
           };
     const aside =
       side === 'player'
-        ? `<kbd>1</kbd>–<kbd>5</kbd> choose a card · <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> aim ·
-           <kbd>Enter</kbd> lay it · <kbd>R</kbd> rules`
+        ? `<span><kbd>1</kbd>–<kbd>5</kbd> pick</span>
+           <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> aim</span>
+           <span><kbd>Enter</kbd> lay</span>
+           <span><kbd>R</kbd> rules</span>`
         : esc(challenger.quote);
     return `
-      <section class="tt-side ${side}" aria-label="${side === 'player' ? 'Your hand' : `${esc(challenger.name)}’s hand`}">
+      <section class="tt-side ${side}" aria-label="${esc(seat.hand)}">
         <div class="tt-seat">
           <img src="${this.getPortrait(seat.face)}" alt="" />
           <div class="tt-who"><strong>${esc(seat.name)}</strong><span>${seat.line}</span></div>
@@ -1125,7 +1146,8 @@ export class TriadController {
     const element = ELEMENTS[tileElements[cellIdx]];
     const laid = board[cellIdx];
     const tile = element
-      ? `<span class="tt-tile" style="color:${element.color}">${sigil(element.id)}<small>${element.label}</small></span>`
+      ? `<span class="tt-tile" style="color:${element.color}">
+          ${sigil(element.id)}<small>${element.label}</small></span>`
       : '';
     return `<button type="button" class="tt-cell">
       ${tile}${laid ? this.buildLaidCardHTML(laid.cardId, laid.owner, cellIdx) : ''}</button>`;
@@ -1139,7 +1161,7 @@ export class TriadController {
     return [...this.els.hands[side].querySelectorAll('.triad-card')];
   }
 
-  /** Deals the hands into their slots. Later the other cards stay where they are, so nothing moves under the cursor. */
+  /** Deals the hands into their slots. Later the cards that are left stay put, so nothing moves under the cursor. */
   fillHands() {
     for (const [side, hand] of [['player', this.match.playerHand], ['opponent', this.match.opponentHand]]) {
       const shown = this.listHandCards(side).map((card) => card.dataset.card);
@@ -1316,7 +1338,8 @@ export class TriadController {
       m.board, m.tileElements, m.rules, cellIdx, cardId, 'player'
     );
     const special = triggers.filter(({ kind }) => kind === 'SAME' || kind === 'PLUS').map(({ kind }) => kind);
-    const gain = flippedCells.length > 0 ? `<span class="tt-gain">${[...special, `+${flippedCells.length}`].join(' ')}</span>` : '';
+    const words = [...special, `+${flippedCells.length}`].join(' ');
+    const gain = flippedCells.length > 0 ? `<span class="tt-gain">${words}</span>` : '';
     const signs = this.listContactSigns(cellIdx, cardId, 'player', m.board, triggers);
     this.els.cells[cellIdx].insertAdjacentHTML('beforeend', `
       <span class="tt-ghost">${this.buildLaidCardHTML(cardId, 'player', cellIdx)}</span>
@@ -1542,8 +1565,9 @@ export class TriadController {
     this.els.exit.hidden = true;
     this.labelCells();
     await this.wait(PACE.settle);
-    OUTCOMES[outcome].sound();
-    this.showCallout(OUTCOMES[outcome].callout, outcome === 'win' ? 'gold' : 'opponent', `${scores.player} to ${scores.opponent}`);
+    const { callout, sound } = OUTCOMES[outcome];
+    sound();
+    this.showCallout(callout, outcome === 'win' ? 'gold' : 'opponent', `${scores.player} to ${scores.opponent}`);
     await this.wait(PACE.outcome);
     // The veil comes before the result, so a hurried click on the board cannot pick a prize.
     this.els.result.hidden = false;
@@ -1638,7 +1662,8 @@ export class TriadController {
       lose: () => `${esc(challenger.name)} Wins`,
     }[outcome]();
     const quote = outcome === 'win' ? '' : `<p class="tt-says">${esc(challenger[`${outcome}Quote`])}</p>`;
-    const stakes = cup ? this.describeCupResult() : outcome === 'win' ? '' : 'Friendly stakes — none of your cards were lost!';
+    const friendlyStakes = outcome === 'win' ? '' : 'Friendly stakes — none of your cards were lost!';
+    const stakes = cup ? this.describeCupResult() : friendlyStakes;
     return `
       <div class="tt-result-box ${outcome}" role="dialog" aria-label="${OUTCOMES[outcome].word}">
         <div class="tt-kicker">${OUTCOMES[outcome].word.toUpperCase()} (${scores.player} – ${scores.opponent})</div>
