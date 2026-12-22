@@ -930,6 +930,8 @@
 /* A boss enters its next phase */
 #phase-banner {
   position: fixed;
+  z-index: 23;
+  pointer-events: none;
   top: 57%;
   left: 0;
   right: 0;

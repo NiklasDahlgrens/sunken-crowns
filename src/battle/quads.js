@@ -84,6 +84,7 @@ class Quad {
       premultipliedAlpha: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     this.mesh = new THREE.Mesh(quadGeometry, this.material);
   }

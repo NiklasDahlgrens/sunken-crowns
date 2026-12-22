@@ -98,6 +98,10 @@ test('every module is used by the page', () => {
     for (const { specifier } of importsOf(file)) {
       if (isRelative(specifier)) queue.push(resolveFrom(file, specifier));
     }
+    // Workers are loaded by address instead of an import
+    for (const [, worker] of read(file).matchAll(/new URL\(\s*['"](\.[^'"]+\.js)['"],\s*import\.meta\.url/g)) {
+      queue.push(resolveFrom(file, worker));
+    }
   }
   assert.ok(entries.length > 0, 'index.html loads no module');
   assert.deepEqual(modules.filter((file) => !reached.has(file)), []);

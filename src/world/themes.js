@@ -320,7 +320,7 @@ const THEMES = {
       paving: 'marble',
       inlay: '#c9a45a',
       mortar: '#3f5a63',
-      tones: ['#c9d8cf', '#b4c9c3', '#d9e4d8', '#9fb8b6'],
+      tones: ['#93a9a6', '#819997', '#a5b8b1', '#6f8a8b'],
       masonry: { mortar: '#36505a', tones: ['#bfd0c8', '#a9c0bb', '#d0ddd2', '#93adac', '#b6c9c2'] },
       growth: ['rgba(70, 152, 122, 0.5)', 'rgba(214, 118, 118, 0.42)'],
       growthCount: 8,

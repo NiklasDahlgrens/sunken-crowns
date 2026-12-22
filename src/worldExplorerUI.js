@@ -97,23 +97,6 @@ function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [],
   return chips.join('');
 }
 
-/** What the next clear of a contract pays, the running world event included. */
-function getContractPay(camp, contract, veteran) {
-  const record = camp.getContractRecord(contract.id);
-  const isFirstClear = (veteran ? record.veteranClears : record.clears) === 0;
-  const { gold = 0, shards = 0, rep = 0, items = [], card = null } = isFirstClear ? contract.rewards : contract.repeatRewards;
-  const mult = veteran ? VETERAN_REWARD_MULT : 1;
-  const evt = camp.getActiveWorldEvent();
-  const eventMult = evt.cityId === contract.cityId && evt.bonusType === 'contract_boost' ? 1.5 : 1;
-  return {
-    gold: Math.round(gold * mult * eventMult),
-    shards: Math.round(shards * mult),
-    rep: Math.round(rep * mult),
-    items: veteran ? [] : items,
-    card: veteran ? null : card,
-  };
-}
-
 /** Why duels, or contracts, pay more in this city right now. Empty when the world event is about something else. */
 function buildEventNote(camp, subject) {
   const { cityId, bonusType, desc } = camp.getActiveWorldEvent();
@@ -813,14 +796,7 @@ export class WorldExplorerUI {
 
   buildDuelHTML(camp, challenger) {
     const isBeaten = camp.triad.beatenChallengers.includes(challenger.id);
-    const pay = isBeaten
-      ? { gold: challenger.repeatWinGold }
-      : {
-          gold: challenger.firstWinGold,
-          shards: challenger.firstWinShards,
-          rep: challenger.firstWinRep,
-          item: challenger.firstWinItem,
-        };
+    const pay = camp.getMatchRewards(challenger, 'win', !isBeaten, camp.world.currentCityId);
     const deck = challenger.deck
       .map((cardId) => {
         const [state, mark] = camp.triad.ownedCards[cardId] > 0 ? ['owned', ''] : ['new', '✦ '];
@@ -1187,7 +1163,7 @@ export class WorldExplorerUI {
         <span class="bn-foes">${this.buildFoesHTML(contract.enemies)}</span>
         ${
           isOpen
-            ? `<span class="chip-row">${buildRewardChips(getContractPay(camp, contract, false))}</span>`
+            ? `<span class="chip-row">${buildRewardChips(camp.getContractRewards(contract.id))}</span>`
             : `<span class="notice-lock">🔒 ${esc(contract.lockText)}</span>`
         }
         ${stamp ? `<span class="stamp">${stamp}</span>` : ''}
@@ -1255,7 +1231,7 @@ export class WorldExplorerUI {
       </div>
       <div class="contract-actions">
         <button class="btn-ghost" data-close-modal>‹ Back to the Board</button>
-        <div class="chip-row" aria-label="Reward">${buildRewardChips(getContractPay(camp, contract, veteran))}</div>
+        <div class="chip-row" aria-label="Reward">${buildRewardChips(camp.getContractRewards(contract.id, { veteran }))}</div>
         <button class="btn-primary" data-start-contract="${contract.id}" ${party.length > 0 ? '' : 'disabled'}>
           ⚔ March with ${plural(party.length, 'Hero', 'Heroes')}
         </button>

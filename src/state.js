@@ -577,9 +577,18 @@ export class CampaignState {
   recruitHero(heroId) {
     if (!has(HERO_DEFS, heroId) || this.unlockedHeroes.includes(heroId)) return false;
     this.unlockedHeroes.push(heroId);
+    this.markOldRecruitNews();
     this.pushNote(`⚔ ${HERO_DEFS[heroId].name} joined your company!`, 'unlock');
     this.commit();
     return true;
+  }
+
+  /** A chapter need not announce allies who have all joined already. */
+  markOldRecruitNews() {
+    for (const { id, newlyRecruited = [] } of CHAPTERS) {
+      const isOldNews = newlyRecruited.length > 0 && newlyRecruited.every((r) => this.unlockedHeroes.includes(r.id));
+      if (isOldNews && !this.seenRecruitChapters.includes(id)) this.seenRecruitChapters.push(id);
+    }
   }
 
   /** Every secret hidden in a city: the original `secretSpot` first, then any `extraSecrets`. */

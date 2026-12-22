@@ -167,6 +167,7 @@ export class UnitView {
       transparent: true,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       color: tint,
       userData: { uniforms: this.uniforms },
     });
@@ -179,6 +180,7 @@ export class UnitView {
       transparent: true,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       color: SILHOUETTE_COLORS[this.look],
       opacity: 0.55,
       depthWrite: false,

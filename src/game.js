@@ -250,7 +250,10 @@ export class SunkenCrownsGame {
   }
 
   continueCampaign() {
-    this.campaign.load();
+    if (!this.campaign.load()) {
+      this.ui.showToast('This save could not be opened.');
+      return;
+    }
     this.openCamp();
   }
 
@@ -421,7 +424,7 @@ export class SunkenCrownsGame {
     this.moveSnapshot = null;
     this.focusCameraOnUnit(unit);
 
-    const events = rules.startTurn(this.world, unit);
+    const events = rules.startTurn(this.world, unit, this.units);
     unit.view.showStatuses();
     await this.playEvents(events);
     if (!unit.alive) {
