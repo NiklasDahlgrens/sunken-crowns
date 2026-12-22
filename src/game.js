@@ -1007,7 +1007,8 @@ export class SunkenCrownsGame {
 
   handleKey(e) {
     if (e.target.closest?.('dialog, input') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (this.screen !== 'battle' && !this.dialogueActive) return;
+    // Whoever leaves for the title in the middle of a story still needs the keys for its buttons.
+    if (this.screen === 'title' || (this.screen === 'camp' && !this.dialogueActive)) return;
     if (e.key === ' ') e.preventDefault(); // or it would press the button that was clicked last
     if (e.repeat) return;
     if (this.dialogueActive) {
