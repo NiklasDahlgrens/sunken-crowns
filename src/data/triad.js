@@ -1459,8 +1459,8 @@ export function getSuddenDeathHands(board, playerHand, opponentHand) {
 //   countsOut   open cells from which it plays the rest out in its head
 const PLAY_STYLES = [
   { attention: 0.45, rulesSense: 0.3, foresight: 0, placement: 0.3, whim: 0.8, countsOut: 0 },
-  { attention: 0.8, rulesSense: 0.7, foresight: 0.05, placement: 0.7, whim: 0.5, countsOut: 2 },
-  { attention: 0.85, rulesSense: 0.95, foresight: 0, placement: 1, whim: 0.5, countsOut: 4 },
+  { attention: 0.8, rulesSense: 0.7, foresight: 0, placement: 0.7, whim: 0.5, countsOut: 2 },
+  { attention: 0.9, rulesSense: 0.9, foresight: 0.05, placement: 0.9, whim: 0.5, countsOut: 3 },
   { attention: 1, rulesSense: 1, foresight: 0.1, placement: 1, whim: 0.5, countsOut: 4 },
 ];
 
