@@ -35,9 +35,11 @@ test('every weapon type and armor class comes in common, rare and epic', () => {
 test('a rarer weapon is always an upgrade for the heroes who can wield it', () => {
   for (const hero of Object.values(HERO_DEFS)) {
     for (const type of hero.weaponTypes) {
-      const scores = RARITIES.map((rarity) => itemsOfType(type, rarity).map((item) => scoreItemForHero(item.id, hero)));
-      assert.ok(Math.max(...scores[0]) < Math.min(...scores[1]), `${hero.id}: rare ${type}`);
-      assert.ok(Math.max(...scores[1]) < Math.min(...scores[2]), `${hero.id}: epic ${type}`);
+      const [common, rare, epic] = RARITIES.map((rarity) =>
+        itemsOfType(type, rarity).map((item) => scoreItemForHero(item.id, hero))
+      );
+      assert.ok(Math.max(...common) < Math.min(...rare), `${hero.id}: rare ${type}`);
+      assert.ok(Math.max(...rare) < Math.min(...epic), `${hero.id}: epic ${type}`);
     }
   }
 });

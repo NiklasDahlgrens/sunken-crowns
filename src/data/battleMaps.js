@@ -138,10 +138,10 @@ export const BATTLE_MAPS = {
       crates: [{ gx: 3, gz: 4, h: 2, ox: 0, oz: 0, s: 1.1 }],
       braziers: [
         { gx: 4, gz: 4, h: 1, ox: 0.38, oz: 0.36 },
-        { gx: 3, gz: 2, h: 2, ox: -0.36, oz: -0.36 },
+        { gx: 4, gz: 2, h: 2, ox: 0.36, oz: -0.36 },
         { gx: 8, gz: 2, h: 3, ox: 0.36, oz: -0.36 },
       ],
-      banners: [{ gx: 4, gz: 3, h: 2, ox: 0.38, oz: 0.34, color: 0x4a6fa8 }],
+      banners: [{ gx: 3, gz: 4, h: 2, ox: -0.38, oz: 0.3, color: 0x4a6fa8 }],
       waterfalls: [{ gx: 9.5, gz: 6, height: 3.9, y: -1.72, edge: true }],
     },
     cells: drawCells([
