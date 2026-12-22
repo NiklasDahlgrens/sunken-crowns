@@ -248,6 +248,7 @@ export class GameUI {
     this.shownHp = new Map(); // see getShownHp()
     this.cardUnit = null;
     this.forecastAim = null; // attacker, skill and tile the forecast is about
+    this.forecastPointer = []; // the last arguments of updateForecast()
     this.previousBestTurns = null;
     this.levelsAtStart = {}; // hero id -> level when the battle began
 
@@ -815,6 +816,7 @@ export class GameUI {
     this.levelsAtStart = Object.fromEntries(Object.entries(campaign.heroes).map(([id, hero]) => [id, hero.level]));
     this.renderBattleHeader(def);
     setHtml(this.elTerrainBadge, '<span class="tb-loc">Hover a tile to inspect terrain</span>');
+    this.forecastPointer = [];
     this.updateBattleHUD();
   }
 
@@ -1004,7 +1006,7 @@ export class GameUI {
     return `
       <div class="dossier-hero-head">
         <img class="dossier-portrait" src="${this.getPortraitUrl(def.spriteKey)}" alt="${esc(def.name)}" />
-        <div class="dossier-title-block">
+        <div>
           <div class="dossier-kicker">${esc(def.title)}</div>
           <h2 class="dossier-name">${esc(def.name)}</h2>
           <div class="dossier-lvl-row">
@@ -1111,7 +1113,7 @@ export class GameUI {
     const isUpgrade = this.isUpgradeFor(this.selectedHeroId, item.id);
     return `
       <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}" title="${esc(item.desc)}">
-        <div class="inv-main">
+        <div>
           <div class="inv-title">
             ${isUpgrade ? '<span class="inv-better" title="Upgrade">▲</span>' : ''}
             <span>${esc(item.name)}${formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id))}${count > 1 ? ` <b class="inv-count">×${count}</b>` : ''}</span>
@@ -1224,7 +1226,7 @@ export class GameUI {
         return `
           <div class="recruit-card">
             <img class="recruit-portrait" src="${url}" alt="${esc(def.name)}" />
-            <div class="recruit-info">
+            <div>
               <div class="recruit-role">${esc(def.title)}</div>
               <div class="recruit-name">${esc(def.name)}</div>
               <p class="recruit-note">${esc(r.note)}</p>
@@ -1244,7 +1246,6 @@ export class GameUI {
   updateBattleHUD() {
     if (this.game.screen !== 'battle') return;
     if (!this.game.busy) this.shownHp = new Map(this.game.units.map((u) => [u.id, u.hp]));
-    this.forecastAim = null;
     const speed = settings.get('battleSpeed');
     this.elBtnDanger.setAttribute('aria-pressed', this.game.showDangerZone);
     this.elBtnSpeed.setAttribute('aria-pressed', speed > 1);
@@ -1254,6 +1255,9 @@ export class GameUI {
     this.renderUnitCard();
     this.renderBossBars();
     this.renderCommandDock();
+    // Another order, an undone step or a fallen foe changes the forecast even while the pointer rests.
+    this.forecastAim = null;
+    this.updateForecast(...this.forecastPointer);
   }
 
   renderBattleHeader({ code, title, objective, stars }) {
@@ -1530,6 +1534,7 @@ export class GameUI {
   // =========================================================================
   /** Shows what a click on `tile` would do. Cheap enough for every pointer move: only a new aim is calculated. */
   updateForecast(tile, clientX, clientY) {
+    this.forecastPointer = [tile, clientX, clientY];
     const unit = this.game.getCommandableUnit();
     const skill = tile && unit && !unit.acted ? this.getSkillAimedAt(unit, tile) : null;
     const aim = skill && `${unit.id} ${skill.id} ${tileKey(tile.gx, tile.gz)}`;
