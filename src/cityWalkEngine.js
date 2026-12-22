@@ -1786,10 +1786,11 @@ export class CityWalkEngine {
     this.ctx.globalAlpha = 1;
   }
 
-  /** From 0, clear of Tala, to 1, right across her: she shines through the signs she walks behind. */
+  /** From 0, at most brushing Tala, to 1, right across her: she shines through the signs she walks behind. */
   getShareOverTala(x, y, { w, h }) {
     const { left, right, top, bottom } = this.player.body;
-    return clamp(Math.min(x + w - left, right - x, y + h - top, bottom - y) / 16, 0, 1);
+    const overlap = Math.min(x + w - left, right - x, y + h - top, bottom - y);
+    return clamp((overlap - 14) / 12, 0, 1);
   }
 
   /** Where a label starts that hangs above someone's head without hiding Tala's. */
