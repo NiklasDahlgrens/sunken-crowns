@@ -74,6 +74,11 @@ button:active:not(:disabled) {
   outline-offset: 2px;
 }
 
+/* Whole screens fade in when they are shown. */
+@keyframes appear {
+  from { opacity: 0; }
+}
+
 /* =========================================================================
    VIEWPORT
    ========================================================================= */
@@ -201,6 +206,7 @@ button:active:not(:disabled) {
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s;
 }
 
 .btn-ghost:hover:not(:disabled) {
@@ -390,6 +396,12 @@ kbd {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text-muted);
+  transition: border-color 0.14s, color 0.14s;
+}
+
+.filter-pill:hover {
+  border-color: var(--gold-dim);
+  color: var(--text-light);
 }
 
 .filter-pill.active {
@@ -405,6 +417,7 @@ kbd {
   color: #1f140a;
   font-weight: 800;
   font-size: 12px;
+  transition: filter 0.14s;
 }
 
 .btn-buy:hover:not(:disabled) {

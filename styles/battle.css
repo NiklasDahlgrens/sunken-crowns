@@ -139,6 +139,7 @@
 
 #battle-hud.show {
   display: block;
+  animation: appear 0.2s ease-out;
 }
 
 #battle-hud button,
@@ -1220,6 +1221,11 @@
 
 #story-dialogue.show {
   display: flex;
+  animation: storyRise 0.2s ease-out;
+}
+
+@keyframes storyRise {
+  from { opacity: 0; translate: 0 14px; }
 }
 
 #story-dialogue.rival {

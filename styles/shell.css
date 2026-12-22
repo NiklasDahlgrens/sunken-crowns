@@ -327,10 +327,19 @@
   transition: opacity 0.16s ease, visibility 0s 0.16s;
 }
 
+.modal-backdrop > * {
+  translate: 0 10px;
+  transition: translate 0.16s ease;
+}
+
 .modal-backdrop.show {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.16s ease;
+}
+
+.modal-backdrop.show > * {
+  translate: 0 0;
 }
 
 #toast {
@@ -597,6 +606,7 @@ label.set-row {
 
 #screen-camp.show {
   display: flex;
+  animation: appear 0.2s ease-out;
 }
 
 .camp-shell {

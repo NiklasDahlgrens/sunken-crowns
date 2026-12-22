@@ -16,7 +16,7 @@ import {
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
 import { LIGHTING_PRESETS } from './lighting.js';
-import { BATTLE_SPEEDS, settings } from './settings.js';
+import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
 
@@ -182,8 +182,6 @@ function formatStatusChips(unit) {
     })
     .join('');
 }
-
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Lets every number in [data-count-to] run up from zero. */
 function countUp(el) {
@@ -521,10 +519,15 @@ export class GameUI {
         if (!(await this.triad.confirmLeave())) return;
         this.triad.leaveMatch();
         this.worldUI.destroyWalkEngine();
-        const tab = btn.dataset.campTab;
+        const { campTab } = btn.dataset;
+        const isNewTab = this.worldUI.mode !== campTab;
         this.worldUI.modal = null;
-        this.worldUI.mode = tab;
+        this.worldUI.mode = campTab;
         this.worldUI.render();
+        // The page redraws often; only a change of tab may move.
+        if (isNewTab && !prefersReducedMotion()) {
+          this.elCampBody.animate({ opacity: [0, 1], translate: ['0 8px', '0 0'] }, { duration: 170, easing: 'ease-out' });
+        }
       });
     });
 
@@ -1701,6 +1704,7 @@ export class GameUI {
         ...(hasUpgrade ? [{ label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
       ]
     );
+    sfx.coin();
     countUp(this.elResultBox);
   }
 
