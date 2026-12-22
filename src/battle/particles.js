@@ -54,6 +54,12 @@ function toColor(hex) {
   return colorCache.get(hex);
 }
 
+const createParticle = () => ({
+  position: new THREE.Vector3(),
+  velocity: new THREE.Vector3(),
+  from: new THREE.Vector3(),
+});
+
 const DEFAULTS = {
   count: 1,
   colors: [0xffffff],
@@ -80,6 +86,11 @@ const DEFAULTS = {
   toward: null, // a point to stream to, along an arc
   arc: 0.8,
 };
+
+/** Options a particle keeps as they are; the others are rolled once when it is released. */
+const COPIED = [
+  'aspect', 'grow', 'gravity', 'drag', 'stretch', 'glow', 'alpha', 'fadeIn', 'floor', 'toward', 'arc',
+];
 
 export class Particles {
   constructor(rig, atlas) {
@@ -118,10 +129,11 @@ export class Particles {
     const o = { ...DEFAULTS, ...options };
     const cell = PARTICLE_CELLS.indexOf(kind);
     for (let i = 0; i < o.count && this.alive.length < MAX_PARTICLES; i++) {
-      const p = this.spares.pop() || { position: new THREE.Vector3(), velocity: new THREE.Vector3(), from: new THREE.Vector3() };
+      const p = this.spares.pop() || createParticle();
       const angle = Math.random() * Math.PI * 2;
       const distance = Math.sqrt(Math.random()) * o.radius;
-      p.position.set(Math.cos(angle) * distance, (Math.random() - 0.5) * o.radius, Math.sin(angle) * distance).add(at);
+      const height = (Math.random() - 0.5) * o.radius;
+      p.position.set(Math.cos(angle) * distance, height, Math.sin(angle) * distance).add(at);
       p.life = between(o.life);
       p.age = -between(o.delay);
       this.setVelocity(p, at, angle, o);
@@ -131,9 +143,7 @@ export class Particles {
       p.spin = between(o.spin) * (Math.random() < 0.5 ? -1 : 1);
       p.color = toColor(o.colors[i % o.colors.length]);
       p.cell = cell;
-      for (const key of ['aspect', 'grow', 'gravity', 'drag', 'stretch', 'glow', 'alpha', 'fadeIn', 'floor', 'toward', 'arc']) {
-        p[key] = o[key];
-      }
+      for (const key of COPIED) p[key] = o[key];
       this.alive.push(p);
     }
   }

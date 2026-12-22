@@ -150,9 +150,8 @@ export class UnitView {
     this.footRing = mark(art.footRing, 1.22, -8, TEAM_COLORS[this.look]);
     this.crest = mark(art.crest, 1.5, -7);
     this.crest.visible = false;
-    this.turnMarker = this.add(barGeometry, new THREE.MeshBasicMaterial({ map: art.turnMarker, transparent: true, depthTest: false }), {
-      order: 13,
-    });
+    const marker = new THREE.MeshBasicMaterial({ map: art.turnMarker, transparent: true, depthTest: false });
+    this.turnMarker = this.add(barGeometry, marker, { order: 13 });
     this.turnMarker.scale.set(0.24, 0.3, 1);
     this.turnMarker.visible = false;
   }

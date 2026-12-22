@@ -135,7 +135,9 @@ async function sunder(cast) {
   sfx.slash();
   dash(fx, view, reachTo(view, target));
   await fx.timeline.wait(SWING * 0.6);
-  cut(cast, 0.45, { color: 0xff8a0c, core: 0xfff6c8, light: 1.7, size: 3.3, arc: 2.7, thickness: 0.34, seconds: 0.42 });
+  cut(cast, 0.45, {
+    color: 0xff8a0c, core: 0xfff6c8, light: 1.7, size: 3.3, arc: 2.7, thickness: 0.34, seconds: 0.42,
+  });
   await fx.timeline.wait(SWING * 1.4);
   fx.burst(above(target, 0.9), 0xffb52e, { size: 3.4, seconds: 0.45, light: 1.5, bias: -0.6 });
   fx.cracks(target, 0xffa63a);
@@ -155,7 +157,9 @@ async function shadowCut(cast) {
   const { uniforms, heading } = view;
   uniforms.embers.value.setHex(0x9a4dff);
   sfx.charge();
-  fx.gather(view.getPoint(CHEST), [0x7a3cff, 0x2a1150], { kind: 'wisp', radius: 0.7, seconds: 0.24, size: [0.2, 0.36] });
+  fx.gather(view.getPoint(CHEST), [0x7a3cff, 0x2a1150], {
+    kind: 'wisp', radius: 0.7, seconds: 0.24, size: [0.2, 0.36],
+  });
   view.poseTo(fx.timeline, { stretch: 0.86, lean: -0.12 }, 0.2, EASE.out);
   await fx.timeline.tween(0.2, (k) => (uniforms.dissolve.value = k * 0.62));
   const from = view.getPoint(CHEST);
@@ -166,7 +170,9 @@ async function shadowCut(cast) {
   cut(cast, 0.5, blade);
   cut(cast, Math.PI + 0.3, { ...blade, size: 2.2 });
   await fx.timeline.wait(SWING);
-  fx.spray('puff', chest, [0x2a1248, 0x4a2378], 10, { glow: 0, alpha: 0.6, gravity: 0, size: [0.25, 0.5], grow: 1.6 });
+  fx.spray('puff', chest, [0x2a1248, 0x4a2378], 10, {
+    glow: 0, alpha: 0.6, gravity: 0, size: [0.25, 0.5], grow: 1.6,
+  });
   fx.stage.flash(target, 0x8a4dff, 3.4);
   contact();
   await fx.timeline.wait(0.1);
@@ -234,7 +240,9 @@ async function eagleDive({ fx, view, target, contact }) {
   const arm = view.getPoint(1.05);
   const to = chestOf(target);
   const sky = above(target, 3.7).addScaledVector(view.heading, -1.1);
-  const feathers = { colors: [0xfff4d6, 0xd9a860, 0x8f6236], glow: 0, gravity: 0.9, drag: 1.8, spin: [1, 5], life: [0.6, 1.2] };
+  const feathers = {
+    colors: [0xfff4d6, 0xd9a860, 0x8f6236], glow: 0, gravity: 0.9, drag: 1.8, spin: [1, 5], life: [0.6, 1.2],
+  };
 
   await windUp(fx, view, 0.12);
   sfx.hawk();
@@ -250,7 +258,9 @@ async function eagleDive({ fx, view, target, contact }) {
   eagle.setTexture(art.eagleDive);
   aim(eagle, fx, to.clone().sub(sky));
   sfx.wind();
-  const trail = fx.quads.take(art.beam, sky, { mode: 'beam', end: sky, height: 0.8, color: 0xffc869, light: 0.7, bias: 2 });
+  const trail = fx.quads.take(art.beam, sky, {
+    mode: 'beam', end: sky, height: 0.8, color: 0xffc869, light: 0.7, bias: 2,
+  });
   await fx.fly(sky, to, { seconds: 0.2, ease: EASE.in }, (point, k) => {
     eagle.at.copy(point);
     trail.end.copy(point);
@@ -284,7 +294,8 @@ async function gunblade(cast) {
     const at = chestOf(ground);
     fx.burst(at, 0xff9a3c, { size: 1.9, light: 2.2 });
     fx.spray('puff', at, [0x5a4a44, 0x9a8a80, 0xe8d8c4], 6, {
-      glow: 0, gravity: -0.6, drag: 2.4, size: [0.22, 0.42], grow: 1.9, alpha: 0.6, speed: [0.3, 1.1], lift: [0.2, 0.8],
+      glow: 0, gravity: -0.6, drag: 2.4, size: [0.22, 0.42], grow: 1.9, alpha: 0.6, speed: [0.3, 1.1],
+      lift: [0.2, 0.8],
     });
     fx.ring(ground, 0xff8a4a, { size: 1.9, seconds: 0.34 });
   };
@@ -339,7 +350,8 @@ async function skyJump({ fx, view, target, contact }) {
   const sky = above(target, 7);
   sfx.wind();
   view.pose.advance = distance;
-  await view.poseTo(timeline, { advance: distance - 0.12, lift: step + 0.3, lean: 0.35, stretch: 1.14 }, 0.12, EASE.in);
+  const dive = { advance: distance - 0.12, lift: step + 0.3, lean: 0.35, stretch: 1.14 };
+  await view.poseTo(timeline, dive, 0.12, EASE.in);
   fx.streak(sky, above(target, 0.3), 0x4aa8ff, { height: 1.15, light: 1.1, seconds: 0.34 });
   fx.streak(sky, above(target, 0.3), 0xcfeaff, { height: 0.34, light: 1.5, seconds: 0.28 });
   fx.cracks(target, 0x7cc8ff);
@@ -382,7 +394,8 @@ async function flare({ fx, view, target, tiles, contact }) {
   fx.eachTile(tiles, (ground) => {
     const isCentre = ground.equals(target);
     const height = isCentre ? 2.9 : 2;
-    fx.show(fx.art.fireColumn, ground, 0.62, { width: isCentre ? 1.3 : 1, light: 1.05, glow: 0.7, bias: 1.2 }, (quad, k) => {
+    const look = { width: isCentre ? 1.3 : 1, light: 1.05, glow: 0.7, bias: 1.2 };
+    fx.show(fx.art.fireColumn, ground, 0.62, look, (quad, k) => {
       quad.height = height * EASE.outCubic(Math.min(1, k * 3.2));
       quad.up = quad.height * 0.48;
       quad.erode = Math.max(0, (k - 0.3) / 0.7);
@@ -442,7 +455,9 @@ async function chill({ fx, view, target, tiles, contact }) {
   fx.eachTile(tiles, (ground) => {
     fx.burst(chestOf(ground), 0xc8f2ff, { size: 1.6, light: 1.2 });
     fx.ring(ground, 0xa8dcff, { size: 2.2, seconds: 0.7, light: 0.9 });
-    fx.spray('shard', chestOf(ground), [0xffffff, 0xaeeaff], 10, { glow: 0.25, size: [0.1, 0.22], floor: ground.y + 0.05 });
+    fx.spray('shard', chestOf(ground), [0xffffff, 0xaeeaff], 10, {
+      glow: 0.25, size: [0.1, 0.22], floor: ground.y + 0.05,
+    });
     fx.particles.emit('puff', above(ground, 0.15), {
       colors: [0xe4f6ff, 0xb8dcf4], count: 16, radius: 0.5, speed: [0.1, 0.5], lift: [0.05, 0.4], drag: 1.2,
       size: [0.35, 0.65], grow: 1.6, life: [0.7, 1.3], delay: [0, 0.25], glow: 0.15, alpha: 0.42, fadeIn: 0.25,
@@ -493,8 +508,8 @@ async function sanctuary({ fx, view, target, tiles, contact }) {
       life: [0.6, 1], grow: 0.3,
     });
     fx.particles.emit('petal', above(ground, 1.3), {
-      colors: [0xffc4d2, 0xfff0d8], count: 5, radius: 0.5, gravity: 0.5, drag: 1, size: [0.09, 0.15], life: [0.8, 1.3],
-      spin: [1, 4], glow: 0.1, delay: [0, 0.3],
+      colors: [0xffc4d2, 0xfff0d8], count: 5, radius: 0.5, gravity: 0.5, drag: 1, size: [0.09, 0.15],
+      life: [0.8, 1.3], spin: [1, 4], glow: 0.1, delay: [0, 0.3],
     });
   });
   await fx.timeline.wait(0.2);
@@ -570,7 +585,9 @@ async function stormLance({ fx, view, target, tiles, contact }) {
   fx.eachTile(tiles, (ground) => {
     bolt(ground, 5);
     fx.ring(ground, 0xaebcff, { size: 2 });
-    fx.spray('spark', chestOf(ground), [0xffffff, 0xaebcff], 9, { stretch: 0.5, speed: [1.8, 4.2], life: [0.2, 0.45] });
+    fx.spray('spark', chestOf(ground), [0xffffff, 0xaebcff], 9, {
+      stretch: 0.5, speed: [1.8, 4.2], life: [0.2, 0.45],
+    });
   });
   await recover(fx, view, 0.3);
 }

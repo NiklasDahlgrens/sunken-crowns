@@ -161,7 +161,8 @@ export class BattleEffects {
 
   /** A shockwave that runs over the ground. */
   ring(ground, color, { size = 2.2, seconds = 0.42, light = 1.3, ...look } = {}) {
-    return this.show(this.art.shockRing, ground, seconds, { mode: 'ground', color, light, bias: 0.3, ...look }, (quad, k) => {
+    const options = { mode: 'ground', color, light, bias: 0.3, ...look };
+    return this.show(this.art.shockRing, ground, seconds, options, (quad, k) => {
       quad.width = quad.height = size * (0.25 + EASE.outCubic(k) * 0.75);
       quad.opacity = 1 - k * k;
     });
@@ -196,7 +197,8 @@ export class BattleEffects {
 
   /** Cracked stone under a heavy blow. */
   cracks(ground, color, { size = 1.9, seconds = 0.9 } = {}) {
-    return this.show(this.art.cracks, ground, seconds, { mode: 'ground', color, light: 1.5, bias: 0.22 }, (quad, k) => {
+    const options = { mode: 'ground', color, light: 1.5, bias: 0.22 };
+    return this.show(this.art.cracks, ground, seconds, options, (quad, k) => {
       quad.width = quad.height = size * EASE.outCubic(Math.min(1, k * 7));
       quad.opacity = 1 - EASE.in(k);
     });
@@ -252,7 +254,8 @@ export class BattleEffects {
       speed: [0.6, 1.9], lift: [2.2, 4.4], gravity: 9, stretch: 0.25, glow: 0.4, size: [0.07, 0.15],
     });
     this.spray('ring', above(ground, 0.5), WATER, 6, {
-      radius: 0.7, speed: [0.1, 0.5], lift: [0.4, 1.2], gravity: -0.4, size: [0.08, 0.17], life: [0.5, 1], delay: [0, 0.4],
+      radius: 0.7, speed: [0.1, 0.5], lift: [0.4, 1.2], gravity: -0.4, size: [0.08, 0.17], life: [0.5, 1],
+      delay: [0, 0.4],
     });
   }
 
@@ -310,7 +313,8 @@ export class BattleEffects {
   guard(view) {
     const ground = view.group.position;
     view.flash(0x8fd0ff, 0.5);
-    this.show(this.art.shockRing, ground, 0.5, { mode: 'ground', color: 0x8fd0ff, light: 1.4, bias: 0.3 }, (quad, k) => {
+    const options = { mode: 'ground', color: 0x8fd0ff, light: 1.4, bias: 0.3 };
+    this.show(this.art.shockRing, ground, 0.5, options, (quad, k) => {
       quad.width = quad.height = 1.9 - EASE.outCubic(k) * 0.8;
       quad.opacity = Math.min(1, k * 5) * (1 - k ** 3);
     });

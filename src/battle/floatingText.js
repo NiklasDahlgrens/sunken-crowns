@@ -74,7 +74,8 @@ export class FloatingText {
     }
     const opacity = Math.min(1, grown * 1.6, ((life - age) / life) * 4);
     el.style.opacity = opacity.toFixed(3);
-    el.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    const place = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
+    el.style.transform = `${place} translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     return box;
   }
 

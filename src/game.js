@@ -660,9 +660,9 @@ export class SunkenCrownsGame {
     const { hoveredTile, inspectedUnit } = this;
     const pointedAt = hoveredTile && this.getUnitAt(hoveredTile.gx, hoveredTile.gz);
     const isAimedAt = (u) => this.commandMode === 'skill' && this.skillTargetSet.has(rules.tileKey(u.gx, u.gz));
-    const unit =
-      this.getCommandableUnit() && [pointedAt, inspectedUnit].find((u) => u?.team === 'enemy' && u.alive && !isAimedAt(u));
-    if ((unit || null) !== this.threat.unit) this.showThreatOf(unit || null);
+    const isShown = (u) => u?.team === 'enemy' && u.alive && !isAimedAt(u);
+    const unit = (this.getCommandableUnit() && [pointedAt, inspectedUnit].find(isShown)) || null;
+    if (unit !== this.threat.unit) this.showThreatOf(unit);
   }
 
   toggleBattleSpeed() {
@@ -701,7 +701,9 @@ export class SunkenCrownsGame {
     this.overlays.clear();
     this.ui.hideForecast();
     rules.faceToward(attacker, gx, gz);
-    const tiles = rules.getSkillAffectedCoords(attacker, skill, gx, gz).filter(([x, z]) => this.world.isWalkable(x, z));
+    const tiles = rules
+      .getSkillAffectedCoords(attacker, skill, gx, gz)
+      .filter(([x, z]) => this.world.isWalkable(x, z));
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
     this.effects.bark(attacker);
@@ -742,7 +744,8 @@ export class SunkenCrownsGame {
   /** Shows the player which tiles an enemy is about to strike. */
   telegraph(tiles) {
     sfx.hover();
-    for (const [gx, gz] of tiles) this.targetOverlays.add(this.world, gx, gz, this.art.targetTile, { opacity: 1, lift: 0.05 });
+    const style = { opacity: 1, lift: 0.05 };
+    for (const [gx, gz] of tiles) this.targetOverlays.add(this.world, gx, gz, this.art.targetTile, style);
     return this.timeline.wait(TELEGRAPH_TIME);
   }
 
@@ -889,7 +892,8 @@ export class SunkenCrownsGame {
     const y = 1 - ((clientY - rect.top) / rect.height) * 2;
     this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.stage.rig.camera);
     const ground = this.world.pickTile(this.raycaster);
-    const position = ground && this.world.gridToWorld(ground.gx, ground.gz, this.world.getCell(ground.gx, ground.gz).h);
+    const height = ground && this.world.getCell(ground.gx, ground.gz).h;
+    const position = ground && this.world.gridToWorld(ground.gx, ground.gz, height);
     const bodies = pickBodies(this.raycaster, this.units, position);
     const isTarget = ({ unit, isHidden }) => !isHidden && (unit.team === 'enemy' || this.canStrike(unit.gx, unit.gz));
     const meant = bodies.find(isTarget) || (this.isOrder(ground) ? null : bodies[0]);
@@ -899,7 +903,8 @@ export class SunkenCrownsGame {
   /** Whether a click on the tile would carry out the selected skill. */
   canStrike(gx, gz) {
     const u = this.getCommandableUnit();
-    if (!u || u.acted || this.commandMode !== 'skill' || !this.skillTargetSet.has(rules.tileKey(gx, gz))) return false;
+    if (!u || u.acted || this.commandMode !== 'skill') return false;
+    if (!this.skillTargetSet.has(rules.tileKey(gx, gz))) return false;
     return rules.getSkillTargets(this.units, u, this.getSelectedSkill(), gx, gz).length > 0;
   }
 
@@ -966,7 +971,8 @@ export class SunkenCrownsGame {
       if (this.commandMode === 'skill') this.renderOverlays();
     }
     const { x, y } = this.pointer || {};
-    const key = [tile?.gx, tile?.gz, x, y, this.commandMode, this.selectedSkillId, !!this.getCommandableUnit()].join();
+    const isReady = !!this.getCommandableUnit();
+    const key = [tile?.gx, tile?.gz, x, y, this.commandMode, this.selectedSkillId, isReady].join();
     if (key === this.forecastKey) return;
     this.forecastKey = key;
     this.ui.updateForecast(tile, x, y);

@@ -324,12 +324,14 @@ function paintShockRing(ctx, w) {
 
 function paintLightColumn(ctx, w, h) {
   ctx.fillStyle = linear(ctx, 0, 0, w, 0, [
-    [0, white(0)], [0.24, white(0.1)], [0.42, white(0.62)], [0.5, white(1)], [0.58, white(0.62)], [0.76, white(0.1)], [1, white(0)],
+    [0, white(0)], [0.24, white(0.1)], [0.42, white(0.62)], [0.5, white(1)],
+    [0.58, white(0.62)], [0.76, white(0.1)], [1, white(0)],
   ]);
   ctx.fillRect(0, 0, w, h);
   for (let i = 0; i < 9; i++) {
     const x = w * (0.2 + scatter(i) * 0.6);
-    ctx.fillStyle = linear(ctx, 0, 0, 0, h, [[0, white(0)], [scatter(i + 9) * 0.5 + 0.2, white(0.5)], [1, white(0.15)]]);
+    const brightest = scatter(i + 9) * 0.5 + 0.2;
+    ctx.fillStyle = linear(ctx, 0, 0, 0, h, [[0, white(0)], [brightest, white(0.5)], [1, white(0.15)]]);
     ctx.fillRect(x, 0, 1.6 + scatter(i + 20) * 2, h);
   }
   ctx.globalCompositeOperation = 'destination-in';
@@ -384,7 +386,9 @@ function paintSplash(ctx, w, h) {
     return { tipX, tipY };
   };
   const back = [[0, 'rgba(16, 84, 152, 0.9)'], [0.6, 'rgba(44, 146, 206, 0.86)'], [1, 'rgba(150, 224, 248, 0.92)']];
-  const front = [[0, 'rgba(30, 118, 184, 0.92)'], [0.55, 'rgba(92, 196, 232, 0.9)'], [1, 'rgba(242, 254, 255, 0.98)']];
+  const front = [
+    [0, 'rgba(30, 118, 184, 0.92)'], [0.55, 'rgba(92, 196, 232, 0.9)'], [1, 'rgba(242, 254, 255, 0.98)'],
+  ];
   for (let i = 0; i < 6; i++) jet(i / 5 - 0.5, h * (0.5 + scatter(i + 3) * 0.16), 24, 5, back);
   for (let i = 0; i < 7; i++) {
     const t = (i / 6 - 0.5) * 1.12;
@@ -402,7 +406,10 @@ function paintSplash(ctx, w, h) {
 
 /** Crystals that burst out of one spot: tall in the middle, leaning outward at the sides. */
 function paintIceSpikes(ctx, w, h) {
-  const spikes = [[-0.95, 0.42, 26], [0.98, 0.46, 26], [-0.62, 0.62, 30], [0.64, 0.58, 30], [-0.26, 0.78, 34], [0.3, 0.7, 32], [0.02, 0.9, 38]];
+  const spikes = [
+    [-0.95, 0.42, 26], [0.98, 0.46, 26], [-0.62, 0.62, 30], [0.64, 0.58, 30],
+    [-0.26, 0.78, 34], [0.3, 0.7, 32], [0.02, 0.9, 38],
+  ];
   for (const [lean, reach, width] of spikes) {
     ctx.save();
     ctx.translate(w / 2 + lean * 44, h * 0.95);
@@ -414,9 +421,18 @@ function paintIceSpikes(ctx, w, h) {
       ctx.fillStyle = linear(ctx, 0, 0, 0, -tall, stops);
       ctx.fill();
     };
-    facet([[-half, 0], [-half * 0.9, -tall * 0.72], [0, -tall], [0, 0]], [[0, 'rgba(122, 196, 238, 0.82)'], [1, 'rgba(250, 255, 255, 0.98)']]);
-    facet([[half, 0], [half * 0.9, -tall * 0.66], [0, -tall], [0, 0]], [[0, 'rgba(62, 128, 196, 0.86)'], [1, 'rgba(186, 236, 255, 0.98)']]);
-    facet([[-half * 0.5, -tall * 0.2], [-half * 0.62, -tall * 0.68], [-half * 0.2, -tall * 0.8]], [[0, white(0.2)], [1, white(0.95)]]);
+    facet(
+      [[-half, 0], [-half * 0.9, -tall * 0.72], [0, -tall], [0, 0]],
+      [[0, 'rgba(122, 196, 238, 0.82)'], [1, 'rgba(250, 255, 255, 0.98)']]
+    );
+    facet(
+      [[half, 0], [half * 0.9, -tall * 0.66], [0, -tall], [0, 0]],
+      [[0, 'rgba(62, 128, 196, 0.86)'], [1, 'rgba(186, 236, 255, 0.98)']]
+    );
+    facet(
+      [[-half * 0.5, -tall * 0.2], [-half * 0.62, -tall * 0.68], [-half * 0.2, -tall * 0.8]],
+      [[0, white(0.2)], [1, white(0.95)]]
+    );
     ctx.restore();
   }
   ctx.globalCompositeOperation = 'destination-in';
@@ -495,11 +511,15 @@ function paintCracks(ctx, w) {
       ctx.moveTo(x, y);
       ctx.lineTo(nextX, nextY);
       ctx.stroke();
-      if (depth > 0 && i === 2) crack(nextX, nextY, bend + 0.8 - scatter(seed) * 1.6, length * 0.42, width * 0.6, seed + 9, 0);
+      if (depth > 0 && i === 2) {
+        crack(nextX, nextY, bend + 0.8 - scatter(seed) * 1.6, length * 0.42, width * 0.6, seed + 9, 0);
+      }
       [x, y] = [nextX, nextY];
     }
   };
-  for (let i = 0; i < 9; i++) crack(0, 0, (i / 9) * TAU + scatter(i) * 0.4, 82 + scatter(i + 5) * 36, 8, i * 17 + 3, 1);
+  for (let i = 0; i < 9; i++) {
+    crack(0, 0, (i / 9) * TAU + scatter(i) * 0.4, 82 + scatter(i + 5) * 36, 8, i * 17 + 3, 1);
+  }
 }
 
 /** The Haribon as an eagle of light, heading right. `sweep` folds the wings: 0 spread for the strike, 1 in a dive. */
@@ -543,7 +563,8 @@ function paintEagle(ctx, sweep) {
     }
     for (let i = 0; i < 7; i++) {
       const t = i / 6;
-      feather(...wrist, side * mix(2.3 - t * 1.06, 2.86 - t * 0.4), (58 + Math.sin(t * 2.6) * 24) * reach, 8.5, FLIGHT);
+      const angle = side * mix(2.3 - t * 1.06, 2.86 - t * 0.4);
+      feather(...wrist, angle, (58 + Math.sin(t * 2.6) * 24) * reach, 8.5, FLIGHT);
     }
     for (let i = 0; i < 6; i++) {
       const t = i / 5;
@@ -776,7 +797,8 @@ function paintDangerCorners(ctx, w) {
 
 /** The tile an enemy is about to strike. */
 function paintTargetTile(ctx, w) {
-  ctx.fillStyle = radial(ctx, w / 2, w / 2, w * 0.62, [[0, 'rgba(255, 62, 48, 0.2)'], [1, 'rgba(255, 34, 34, 0.72)']]);
+  const stops = [[0, 'rgba(255, 62, 48, 0.2)'], [1, 'rgba(255, 34, 34, 0.72)']];
+  ctx.fillStyle = radial(ctx, w / 2, w / 2, w * 0.62, stops);
   ctx.fillRect(6, 6, w - 12, w - 12);
   brackets(ctx, w, 11, 38, 15, 'rgba(60, 4, 8, 0.8)');
   brackets(ctx, w, 11, 36, 9, '#ffe2cc');
@@ -790,7 +812,8 @@ function paintTargetTile(ctx, w) {
 /** Seamless cloudy noise. Sprites and flames dissolve along it. */
 function paintNoise(ctx, w) {
   const image = ctx.createImageData(w, w);
-  const lattice = (x, y, cells) => scatter((((x % cells) + cells) % cells) * 7.13 + (((y % cells) + cells) % cells) * 39.7 + cells);
+  const wrap = (n, cells) => ((n % cells) + cells) % cells;
+  const lattice = (x, y, cells) => scatter(wrap(x, cells) * 7.13 + wrap(y, cells) * 39.7 + cells);
   const smooth = (t) => t * t * (3 - 2 * t);
   const octave = (x, y, cells) => {
     const [fx, fy] = [(x / w) * cells, (y / w) * cells];
