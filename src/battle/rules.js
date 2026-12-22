@@ -91,7 +91,7 @@ export function createHeroUnit(heroId, { level, stats, gx, gz }) {
 }
 
 export function scaleEnemyStats(baseStats, level) {
-  const bonus = Math.max(0, level - 1);
+  const bonus = Math.max(0, (level || 1) - 1);
   return {
     ...baseStats,
     maxHp: baseStats.maxHp + bonus * 10,
