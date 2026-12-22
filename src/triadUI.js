@@ -185,7 +185,8 @@ const PACE = {
   suddenDeath: 1300,
   settle: 240,
   outcome: 950,
-  claimGuard: 350,
+  veil: 350,
+  claim: 460,
 };
 
 const HAND_SIZE = 5;
@@ -396,7 +397,7 @@ export class TriadController {
           </div>
           <div class="triad-record">
             <span>Record: <b>${wins}W</b> · ${draws}D · ${losses}L</span>
-            <button class="btn-ghost th-help" data-triad-help>How to play</button>
+            <button class="btn-ghost" data-triad-help>How to play</button>
           </div>
         </div>
         ${builders[this.hallTab]()}
@@ -481,7 +482,7 @@ export class TriadController {
 
     return `
       <div class="deck-builder">
-        <div class="deck-main">
+        <div>
           <div class="deck-active-strip">
             <div class="deck-strip-head">
               <div>
@@ -756,7 +757,7 @@ export class TriadController {
             Mastery bonuses.</div>`;
 
     return `
-      <div class="cardmod-layout">
+      <div>
         <div class="panel-heading">1. Choose Hero to Receive Permanent Stat Infusions (FF8 Card-Mod)</div>
         <div class="mod-hero-strip">${camp.unlockedHeroes.map((heroId) => this.buildForgeHeroHTML(heroId)).join('')}</div>
         <div class="panel-heading">2. Transmute Duplicate Cards (${spareCards.length} available)</div>
@@ -1126,7 +1127,7 @@ export class TriadController {
     const tile = element
       ? `<span class="tt-tile" style="color:${element.color}">${sigil(element.id)}<small>${element.label}</small></span>`
       : '';
-    return `<button type="button" class="tt-cell" data-cell="${cellIdx}">
+    return `<button type="button" class="tt-cell">
       ${tile}${laid ? this.buildLaidCardHTML(laid.cardId, laid.owner, cellIdx) : ''}</button>`;
   }
 
@@ -1143,7 +1144,7 @@ export class TriadController {
     for (const [side, hand] of [['player', this.match.playerHand], ['opponent', this.match.opponentHand]]) {
       const shown = this.listHandCards(side).map((card) => card.dataset.card);
       if (shown.join() === hand.join()) continue;
-      const clickableAttr = side === 'player' ? 'data-hand-card' : '';
+      const clickableAttr = side === 'player' ? 'data-pick-hand' : '';
       [...this.els.hands[side].children].forEach((slot, i) => {
         slot.innerHTML = hand[i] ? this.renderCardHTML(hand[i], { owner: side, clickableAttr }) : '';
       });
@@ -1182,7 +1183,7 @@ export class TriadController {
         ? `${cardName(laid.cardId)}, ${laid.owner === 'player' ? 'yours' : 'your rival’s'}`
         : `empty${element ? `, ${element.label} tile` : ''}`;
       cell.setAttribute('aria-label', `Row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}: ${content}`);
-      cell.classList.toggle('open', !laid);
+      cell.toggleAttribute('data-place-cell', !laid);
     });
   }
 
@@ -1198,15 +1199,14 @@ export class TriadController {
     arena.addEventListener('click', (e) => this.onArenaClick(e));
     arena.addEventListener('pointermove', tiltCard);
     arena.addEventListener('mouseover', (e) => {
-      if (e.target.closest('[data-hand-card]') && !e.relatedTarget?.closest?.('[data-hand-card]')) sfx.hover();
+      if (e.target.closest('[data-pick-hand]') && !e.relatedTarget?.closest?.('[data-pick-hand]')) sfx.hover();
     });
-    for (const cell of this.els.cells) {
-      const cellIdx = Number(cell.dataset.cell);
+    this.els.cells.forEach((cell, cellIdx) => {
       cell.addEventListener('mouseenter', () => this.showPreview(cellIdx));
       cell.addEventListener('focus', () => this.showPreview(cellIdx));
       cell.addEventListener('mouseleave', () => this.showPreview(null));
       cell.addEventListener('blur', () => this.showPreview(null));
-    }
+    });
   }
 
   bindPageEvents() {
@@ -1232,10 +1232,10 @@ export class TriadController {
   async onArenaClick(e) {
     const control = e.target.closest('button');
     if (!control) return;
-    const { cell, handCard, triadRules } = control.dataset;
-    if (cell) this.tryCell(Number(cell));
-    else if (handCard !== undefined) this.selectCard(this.listHandCards('player').indexOf(control));
-    else if (triadRules !== undefined) this.showTableRules();
+    const cellIdx = this.els.cells.indexOf(control);
+    if (cellIdx >= 0) this.tryCell(cellIdx);
+    else if ('pickHand' in control.dataset) this.selectCard(this.listHandCards('player').indexOf(control));
+    else if ('triadRules' in control.dataset) this.showTableRules();
     else if (control === this.els.exit) {
       sfx.select();
       if (await this.confirmLeave()) this.closeMatch();
@@ -1433,7 +1433,7 @@ export class TriadController {
     const cell = this.els.cells[cellIdx];
     const card = createElement(this.buildLaidCardHTML(cardId, owner, cellIdx));
     cell.append(card);
-    cell.classList.remove('open');
+    cell.removeAttribute('data-place-cell');
     if (!held) return;
     const from = held.getBoundingClientRect();
     const to = card.getBoundingClientRect();
@@ -1545,6 +1545,9 @@ export class TriadController {
     OUTCOMES[outcome].sound();
     this.showCallout(OUTCOMES[outcome].callout, outcome === 'win' ? 'gold' : 'opponent', `${scores.player} to ${scores.opponent}`);
     await this.wait(PACE.outcome);
+    // The veil comes before the result, so a hurried click on the board cannot pick a prize.
+    this.els.result.hidden = false;
+    await this.wait(PACE.veil);
     this.showResult();
   }
 
@@ -1556,7 +1559,6 @@ export class TriadController {
     const { result } = this.els;
     result.innerHTML = m.rewardClaimed ? this.buildSummaryHTML() : this.buildSpoilsHTML();
     result.hidden = false;
-    this.resultReadyAt = performance.now() + PACE.claimGuard;
     result.querySelector('.btn-primary, [data-claim-card]').focus({ preventScroll: true });
     this.refreshHeader();
   }
@@ -1568,10 +1570,7 @@ export class TriadController {
   }
 
   onResultClick(control) {
-    // The click or key press that laid the last card must not also press what appears under it.
-    if (performance.now() < this.resultReadyAt) return;
-    const { claimCard } = control.dataset;
-    if (claimCard) this.claimSpoil(claimCard);
+    if (control.dataset.claimCard) this.claimSpoil(control);
     else if (control.id === 'btn-triad-hall') {
       sfx.select();
       this.closeMatch();
@@ -1581,10 +1580,17 @@ export class TriadController {
     }
   }
 
-  claimSpoil(cardId) {
+  /** The chosen card steps forward while the others fade. The summary follows. */
+  async claimSpoil(chosen) {
+    const cardId = chosen.dataset.claimCard;
     const isNew = !(this.camp.triad.ownedCards[cardId] > 0);
     this.takeSpoil(this.match, cardId);
     sfx.cardReveal(isNew ? 'rare' : 'common');
+    for (const card of this.els.result.querySelectorAll('[data-claim-card]')) {
+      card.disabled = true;
+      card.parentElement.classList.add(card === chosen ? 'chosen' : 'passed');
+    }
+    await this.wait(PACE.claim);
     this.showResult();
   }
 
