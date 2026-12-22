@@ -343,7 +343,7 @@ export const QUESTS = {
     kind: 'main',
     title: 'The Crown Beneath the Shrine',
     cityId: 'mist_hollow',
-    summary: 'The Sky-Queen has asked for a favor that she could ask of nobody else. Take the drowned stair beneath Mist-Hollow Shrine and bring Queen Ysolde home!',
+    summary: 'Word has come from Mist-Hollow: the Sky-Queen has a favor to ask, and nobody else to ask it of. Take the drowned stair beneath her shrine and bring Queen Ysolde home!',
     objectiveText: 'Clear Chapter IV: The Drowned Crown in Mist-Hollow',
     rewards: { gold: 500, rep: 150, shards: 5 },
     startsWhen: (camp) => camp.isChapterUnlocked(7),
