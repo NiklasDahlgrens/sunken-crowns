@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
+import { CAPTAIN_AURAS } from './data/skillTrees.js';
+import { CONSUMABLES, VALOR_ORDERS } from './data/runes.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -31,7 +33,11 @@ const PREVIEW_ROUTES = {
   ch2: { chapters: [1], heroes: FULL_COMPANY.slice(0, 5), open: (game) => game.startChapter(2) },
   ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
   ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(7) },
+  ch5: { chapters: [1, 2, 3, 7], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, open: (game) => game.startChapter(8) },
+  ch6: { chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 10, open: (game) => game.startChapter(9) },
+  ch7: { chapters: [1, 2, 3, 7, 8, 9], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, open: (game) => game.startChapter(10) },
   vaan: { chapters: [1], heroes: [...FULL_COMPANY, 'vaan'], level: 4, open: (game) => game.startChapter(4) },
+  dorian: { chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 7, open: (game) => game.startChapter(8) },
   bounty1: { chapters: [1], heroes: FULL_COMPANY, level: 3, open: (game) => game.startChapter(4) },
   trial: {
     chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'], level: 5, keyItems: ['mist_hollow_chart'],
@@ -39,7 +45,7 @@ const PREVIEW_ROUTES = {
   },
   // ?preview=cutscene&scene=<cutsceneId>
   cutscene: {
-    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'],
+    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan', 'dorian'],
     open: (game, params) => {
       game.openCamp();
       game.ui.cutscene.playCutscene(params.get('scene') || 'prologue_dawn');
@@ -58,6 +64,9 @@ const PREVIEW_ROUTES = {
   world_mist: {
     city: 'mist_hollow', heroes: FULL_COMPANY, chapters: [1, 2, 3], gold: 680, shards: 6, reputation: 360, keyItems: ['mist_hollow_chart'],
   },
+  world_stormwall: {
+    city: 'stormwall_bastion', heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, chapters: [1, 2, 3, 7], gold: 980, shards: 9, reputation: 520, keyItems: ['mist_hollow_chart'],
+  },
 };
 
 // The painted scene that opens a chapter the first time it is played.
@@ -67,14 +76,18 @@ const CHAPTER_CUTSCENES = {
   3: 'ch3_citadel',
   4: 'ch4_corsair',
   6: 'ch6_mist_sanctum',
+  8: 'ch5_stormwall',
+  9: 'ch6_sky_vault',
+  10: 'ch7_sovereign_dawn',
 };
 
 const ARENA_ROSTERS = [
   ['crimson_lancer', 'imperial_archer', 'imperial_mage', 'crimson_lancer'],
-  ['storm_halberdier', 'imperial_archer', 'synod_acolyte', 'shadow_rogue', 'imperial_mage'],
-  ['imperial_captain', 'storm_halberdier', 'imperial_archer', 'synod_acolyte', 'imperial_mage'],
-  ['watchtower_warden', 'crimson_lancer', 'storm_halberdier', 'imperial_mage', 'synod_acolyte'],
-  ['prince_alaric', 'storm_halberdier', 'crimson_lancer', 'imperial_archer', 'synod_acolyte', 'imperial_mage'],
+  ['storm_halberdier', 'imperial_archer', 'synod_acolyte', 'dock_reaver', 'imperial_mage'],
+  ['imperial_captain', 'storm_halberdier', 'imperial_archer', 'synod_acolyte', 'tempest_harpy'],
+  ['watchtower_warden', 'anchor_golem', 'aether_valkyrie', 'sky_alchemist', 'chrono_monk'],
+  ['archon_valerius', 'aether_valkyrie', 'storm_forge_captain', 'imperial_sapper', 'chrono_monk'],
+  ['inquisitor_vespera', 'anchor_golem', 'chrono_monk', 'aether_valkyrie', 'sky_alchemist', 'tempest_harpy'],
 ];
 
 // Keys that slide the battle camera, as [right, back].
@@ -146,13 +159,20 @@ export class SunkenCrownsGame {
     this.units = [];
     this.playerTurns = 0;
     this.battleExpTotal = 0;
+    this.valor = 0; // Shared Squad Valor Gauge (0..100)
+    this.valorUsedCount = 0;
+    this.squadCaptainId = 'tala';
+    this.battleStats = {}; // heroId -> { damage, healing, kills }
+    this.heroKoCount = 0;
     this.activeUnit = null;
     this.inspectedUnit = null;
-    this.commandMode = 'move'; // 'move' | 'skill'
+    this.commandMode = 'move'; // 'move' | 'skill' | 'item'
     this.selectedSkillId = null;
+    this.selectedConsumableId = null;
     this.moveSnapshot = null; // where the active hero stood before moving, for Undo
     this.reachableMap = new Map();
     this.skillTargetSet = new Set();
+    this.itemTargetSet = new Set();
     this.showDangerZone = false;
     this.dangerKeys = new Set(); // tiles any enemy can hit next turn, while the danger zone is on
     this.threat = { unit: null, keys: new Set() }; // the single enemy whose reach is shown
@@ -357,6 +377,11 @@ export class SunkenCrownsGame {
     this.encounter = encounter;
     this.activeChapter = def;
     this.playerTurns = 0;
+    this.battleExpTotal = 0;
+    this.valorUsedCount = 0;
+    this.heroKoCount = 0;
+    this.battleStats = {};
+    this.selectedConsumableId = null;
     this.screen = 'battle';
     this.battleEnded = false;
     this.activeUnit = null;
@@ -370,7 +395,7 @@ export class SunkenCrownsGame {
     this.unitsGroup.visible = true;
     this.ui.showBattleHUD(def);
     const boss = this.units.find((u) => u.isBoss);
-    music.play(boss ? 'boss' : 'battle');
+    music.play(def.musicTrack || (boss ? 'boss' : 'battle'));
     this.stage.rig.establish((boss || this.units.at(-1)).view.group.position);
 
     const ifCurrent = (fn) => () => {
@@ -428,13 +453,30 @@ export class SunkenCrownsGame {
         return { id, gx: def.heroSpawns[idx].gx, gz: def.heroSpawns[idx].gz };
       });
     }
+    const deployedIds = heroSpawns.map(({ id }) => id).filter((id) => this.campaign.unlockedHeroes.includes(id));
+    this.squadCaptainId = this.campaign.getSquadCaptain(deployedIds);
+    const captainAura = CAPTAIN_AURAS[this.squadCaptainId] || null;
+    this.valor = captainAura?.startValor || 0;
+    for (const id of deployedIds) this.battleStats[id] = { damage: 0, healing: 0, kills: 0 };
+
     const heroes = heroSpawns
       .filter(({ id }) => this.campaign.unlockedHeroes.includes(id))
       .map(({ id, gx, gz }) => {
         const { total: stats } = this.campaign.getHeroComputedStats(id);
         const { hp, mp } = this.campaign.getHeroVitals(id);
         const bonds = this.campaign.getHeroBondsMap(id);
-        return rules.createHeroUnit(id, { level: this.campaign.heroes[id].level, stats, gx, gz, hp, mp, bonds });
+        const loadout = this.campaign.getHeroBattleLoadout(id);
+        return rules.createHeroUnit(id, {
+          level: this.campaign.heroes[id].level,
+          stats,
+          gx,
+          gz,
+          hp,
+          mp,
+          bonds,
+          loadout,
+          captainAura,
+        });
       });
     const difficulty = this.campaign.getDifficulty();
     const extraLevels = (veteran ? VETERAN_LEVELS : 0) + (this.campaign.world.ngPlusCount || 0) * 2;
@@ -569,18 +611,69 @@ export class SunkenCrownsGame {
     const { def, kind, veteran } = this.encounter;
     const deployedHeroes = this.units.filter((u) => u.heroId);
     this.campaign.recordBattleVitals(deployedHeroes);
+    // Award Skill Points (SP) to every deployed hero + evaluate MVP & Bonus Objective!
+    const spGrants = {};
+    for (const u of deployedHeroes) {
+      const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
+      const earnedSp = 20 + st.kills * 10 + (u.alive ? 5 : 0);
+      this.campaign.grantSp(u.heroId, earnedSp);
+      spGrants[u.heroId] = earnedSp;
+    }
+    let mvp = null;
+    let bestScore = -1;
+    for (const u of deployedHeroes) {
+      const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
+      const score = st.damage + st.healing * 1.15 + st.kills * 35;
+      if (score > bestScore) {
+        bestScore = score;
+        mvp = { heroId: u.heroId, name: u.name, ...st, bonusSp: 25, bonusExp: 25 };
+      }
+    }
+    if (mvp) this.campaign.recordBattleMvp(mvp.heroId);
+
+    const bonusTarget = def.bonusObjective || {
+      label: this.heroKoCount === 0 ? 'Unbroken Line (Zero Hero KOs)' : 'Swift Command (≤ 14 Hero Turns)',
+      check: () => this.heroKoCount === 0,
+      gold: 65,
+      shards: 1,
+      sp: 25,
+    };
+    const bonusCleared = typeof bonusTarget.check === 'function'
+      ? bonusTarget.check({ turns: this.playerTurns, koCount: this.heroKoCount, valorUsed: this.valorUsedCount })
+      : this.heroKoCount === 0;
+    let bonusObjective = null;
+    if (bonusCleared) {
+      this.campaign.grantRewards({ gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, rep: 15 });
+      for (const u of deployedHeroes) this.campaign.grantSp(u.heroId, bonusTarget.sp || 25);
+      bonusObjective = { label: bonusTarget.label, gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, sp: bonusTarget.sp || 25 };
+    }
+
+    const captainAura = CAPTAIN_AURAS[this.squadCaptainId];
     const reserveExp = Math.max(12, Math.round((this.battleExpTotal / Math.max(1, deployedHeroes.length)) * 0.5));
     const reserveUpdates = this.campaign.grantReserveExp(
       deployedHeroes.map((u) => u.heroId),
       reserveExp
     );
-    const rewardInfo = {
-      ...(kind === 'arena'
+    const baseReward =
+      kind === 'arena'
         ? { ...this.campaign.recordArenaWave(this.encounter.wave), arenaWave: this.encounter.wave }
         : kind === 'contract'
           ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
-          : this.campaign.completeChapter(def.id)),
+          : this.campaign.completeChapter(def.id);
+    if (captainAura?.goldMult && baseReward?.goldEarned > 0) {
+      const extraGold = Math.round(baseReward.goldEarned * (captainAura.goldMult - 1));
+      if (extraGold > 0) {
+        this.campaign.gold += extraGold;
+        baseReward.goldEarned += extraGold;
+        this.campaign.save();
+      }
+    }
+    const rewardInfo = {
+      ...baseReward,
       reserveUpdates,
+      spGrants,
+      mvp,
+      bonusObjective,
     };
     sfx.victory();
     const survivors = deployedHeroes.filter((u) => u.alive).map((u) => u.heroId);
@@ -636,22 +729,77 @@ export class SunkenCrownsGame {
       skillId = u.basicSkill;
     }
     if (mode === 'skill') {
-      const skill = SKILLS[skillId || u.basicSkill];
+      const skill = rules.getEffectiveSkill(u, skillId || u.basicSkill);
       if (!skill || u.acted || u.mp < skill.mpCost) return;
       this.selectedSkillId = skill.id;
+      this.selectedConsumableId = null;
+    } else if (mode === 'item') {
+      const cid = skillId;
+      if (!cid || !CONSUMABLES[cid] || u.acted || !(this.campaign.world.consumables?.[cid] > 0)) return;
+      this.selectedConsumableId = cid;
+      this.selectedSkillId = null;
     } else {
       this.selectedSkillId = null;
+      this.selectedConsumableId = null;
     }
     this.commandMode = mode;
     this.inspectedUnit = u;
     this.reachableMap = u.moved ? new Map() : rules.computeReachable(this.world, this.units, u);
     this.skillTargetSet = u.acted ? new Set() : this.computeSkillTiles(u, this.getSelectedSkill());
+    this.itemTargetSet =
+      mode === 'item' && !u.acted && this.selectedConsumableId
+        ? rules.computeConsumableTiles(this.world, this.units, u, this.selectedConsumableId)
+        : new Set();
     this.renderOverlays();
     this.ui.updateBattleHUD();
   }
 
   getSelectedSkill() {
-    return SKILLS[this.selectedSkillId || this.activeUnit.basicSkill];
+    return rules.getEffectiveSkill(this.activeUnit, this.selectedSkillId || this.activeUnit.basicSkill);
+  }
+
+  /** Uses a Shared Squad Valor Order (40/60/100 Valor) without spending the active hero's turn! */
+  async triggerValorOrder(orderId) {
+    const u = this.getCommandableUnit();
+    const order = VALOR_ORDERS[orderId];
+    if (!u || !order || this.valor < order.cost) return false;
+    this.busy = true;
+    this.overlays.clear();
+    this.ui.hideForecast();
+    this.valor = Math.max(0, this.valor - order.cost);
+    this.valorUsedCount += 1;
+    sfx.levelUp();
+    await this.effects.surge(u.view, orderId === 'sovereign_union' ? 0xffe066 : 0x56f0e4);
+    const { events } = rules.resolveValorOrder({ grid: this.world, units: this.units, activeUnit: u, orderId });
+    await this.playEvents(events);
+    this.ui.updateBattleHUD();
+    if (rules.getBattleResult(this.units)) await this.timeline.wait(FALL_PAUSE / 2);
+    if (this.checkBattleOutcome()) return true;
+    this.busy = false;
+    this.setCommandMode(u.moved ? 'skill' : 'move');
+    return true;
+  }
+
+  async executeConsumable(actor, consumableId, gx, gz) {
+    const item = CONSUMABLES[consumableId];
+    if (!item || !this.campaign.useConsumable(consumableId)) return;
+    this.busy = true;
+    this.moveSnapshot = null;
+    this.overlays.clear();
+    this.ui.hideForecast();
+    rules.faceToward(actor, gx, gz);
+    sfx.heal();
+    const { events } = rules.resolveConsumable({ units: this.units, actor, consumableId, gx, gz });
+    await this.playEvents(events);
+    this.selectedConsumableId = null;
+    this.ui.updateBattleHUD();
+    if (actor.moved) {
+      await this.timeline.wait(0.2);
+      this.advanceTurn();
+    } else {
+      this.busy = false;
+      this.setCommandMode('move');
+    }
   }
 
   undoMove() {
@@ -716,6 +864,8 @@ export class SunkenCrownsGame {
         );
         addKeys(strikeable, tex.attack, 0.034);
       }
+    } else if (this.commandMode === 'item' && !u.acted) {
+      addKeys(this.itemTargetSet, tex.heal, 0.032);
     } else if (this.commandMode === 'skill' && !u.acted) {
       const skill = this.getSelectedSkill();
       const isHeal = skill.target === 'ally';
@@ -837,6 +987,8 @@ export class SunkenCrownsGame {
       this.targetOverlays.clear();
       const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
       const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
+      const valorGain = rules.getValorGainFromEvents(attacker, events);
+      if (valorGain > 0) this.valor = Math.min(100, this.valor + valorGain);
       earned = exp;
       return this.playEvents(events, { attacker, skill, beats });
     };
@@ -959,6 +1111,13 @@ export class SunkenCrownsGame {
       }
       case 'assist':
         return this.playAssist(event);
+      case 'reaction':
+        return this.playReaction(event);
+      case 'valor':
+        this.valor = Math.min(100, this.valor + event.amount);
+        break;
+      case 'revive':
+        return this.playRevive(event);
       case 'knockback':
         return knockBack(effects, view, this.getFooting(event.to.gx, event.to.gz));
       case 'summon':
@@ -970,6 +1129,14 @@ export class SunkenCrownsGame {
 
   playDamage({ unit, amount, hp, crit, tags, killed, source }, cast) {
     const isBurn = source === 'burn';
+    if (cast?.attacker?.heroId && this.battleStats[cast.attacker.heroId]) {
+      this.battleStats[cast.attacker.heroId].damage += amount;
+      if (killed) this.battleStats[cast.attacker.heroId].kills += 1;
+    }
+    if (killed && unit.team === 'enemy' && unit.archetype) {
+      this.campaign.recordDefeatedEnemy(unit.archetype);
+    }
+    if (killed && unit.heroId) this.heroKoCount += 1;
     this.showHp(unit, hp);
     if (crit) sfx.crit();
     else if (isBurn) sfx.burn();
@@ -1002,6 +1169,13 @@ export class SunkenCrownsGame {
 
   /** Plays a Bond-A adjacent Chain Assist follow-up strike! */
   playAssist({ unit, ally, amount, hp, killed }) {
+    if (ally?.heroId && this.battleStats[ally.heroId]) {
+      this.battleStats[ally.heroId].damage += amount;
+      if (killed) this.battleStats[ally.heroId].kills += 1;
+    }
+    if (killed && unit.team === 'enemy' && unit.archetype) {
+      this.campaign.recordDefeatedEnemy(unit.archetype);
+    }
     this.showHp(unit, hp);
     sfx.crit();
     if (killed) sfx.knockOut();
@@ -1016,11 +1190,49 @@ export class SunkenCrownsGame {
     });
   }
 
+  /** Plays a Reaction Skill counter-strike (Counter-Strike or Trump Counter)! */
+  playReaction({ unit, actor, amount, hp, killed, tags }) {
+    if (actor?.heroId && this.battleStats[actor.heroId]) {
+      this.battleStats[actor.heroId].damage += amount;
+      if (killed) this.battleStats[actor.heroId].kills += 1;
+    }
+    if (killed && unit.team === 'enemy' && unit.archetype) {
+      this.campaign.recordDefeatedEnemy(unit.archetype);
+    }
+    this.showHp(unit, hp);
+    sfx.impact(killed);
+    if (killed) sfx.knockOut();
+    this.effects.chainAssist(actor.view, unit.view);
+    this.effects.say(unit.view, `-${amount}`, { tag: tags?.[0] || '⚔ COUNTER!', kind: 'crit' });
+    return this.effects.landHit(unit.view, {
+      source: actor.view.group.position,
+      vfx: 'slash',
+      crit: false,
+      killed,
+    });
+  }
+
+  /** Revives a fallen hero back onto the battlefield with golden Haribon Plume light! */
+  playRevive({ unit, hp }) {
+    unit.view.fade = 1;
+    unit.view.uniforms.dissolve.value = 0;
+    unit.view.group.visible = true;
+    unit.view.settle();
+    this.showHp(unit, hp);
+    sfx.levelUp();
+    this.effects.mend(unit.view);
+    this.effects.say(unit.view, `+${hp} HP`, { tag: '🪶 REVIVED!', kind: 'levelup' });
+    if (unit.heroId) this.effects.bark(unit, 'healed', { mood: 'happy', cooldownMs: 1200 });
+  }
+
   /** A heal may also ward, cleanse or restore MP, and an amount of 0 means that it only did that. */
   playHeal({ unit, amount, hp, source, buff, mp, cleansed }, cast = null) {
+    if (cast?.attacker?.heroId && amount > 0 && this.battleStats[cast.attacker.heroId]) {
+      this.battleStats[cast.attacker.heroId].healing += amount;
+    }
     const { effects } = this;
     const extra = mp ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP` : cleansed ? 'CLEANSED' : buff ? 'AEGIS WARD' : 'SANCTUARY';
-    const tag = { shrine: mp ? `SHRINE +${mp} MP` : 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED' }[source] || extra;
+    const tag = { shrine: mp ? `SHRINE +${mp} MP` : 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED', regen: 'REGEN', item: 'POUCH', valor: 'VALOR' }[source] || extra;
     this.showHp(unit, hp);
     effects.mend(unit.view);
     if (source !== 'skill') sfx.heal(); // a healing skill has already sounded
@@ -1060,8 +1272,10 @@ export class SunkenCrownsGame {
     const { total } = this.campaign.getHeroComputedStats(hero.heroId);
     const hpGain = Math.max(15, total.maxHp - hero.stats.maxHp);
     hero.level = newLevel;
-    hero.role = getHeroRole(hero.heroId, newLevel);
-    hero.skills = getHeroSkills(hero.heroId, newLevel);
+    const loadout = this.campaign.getHeroBattleLoadout(hero.heroId);
+    hero.role = getHeroRole(hero.heroId, newLevel, loadout.branch);
+    hero.skills = loadout.skills;
+    hero.skillRanks = loadout.skillRanks;
     hero.stats = { ...total };
     hero.hp = Math.min(total.maxHp, hero.hp + hpGain);
     hero.mp = total.maxMp;
@@ -1102,7 +1316,9 @@ export class SunkenCrownsGame {
   /** Whether a click on the tile would carry out the selected skill. */
   canStrike(gx, gz) {
     const u = this.getCommandableUnit();
-    if (!u || u.acted || this.commandMode !== 'skill') return false;
+    if (!u || u.acted) return false;
+    if (this.commandMode === 'item') return this.itemTargetSet.has(rules.tileKey(gx, gz));
+    if (this.commandMode !== 'skill') return false;
     if (!this.skillTargetSet.has(rules.tileKey(gx, gz))) return false;
     return rules.getSkillTargets(this.units, u, this.getSelectedSkill(), gx, gz).length > 0;
   }
@@ -1111,7 +1327,7 @@ export class SunkenCrownsGame {
   isOrder(tile) {
     const u = this.getCommandableUnit();
     if (!u || !tile) return false;
-    if (this.commandMode === 'skill') return this.canStrike(tile.gx, tile.gz);
+    if (this.commandMode === 'skill' || this.commandMode === 'item') return this.canStrike(tile.gx, tile.gz);
     return !u.moved && this.reachableMap.has(rules.tileKey(tile.gx, tile.gz));
   }
 
@@ -1121,10 +1337,13 @@ export class SunkenCrownsGame {
     const key = rules.tileKey(tile.gx, tile.gz);
     const clicked = this.getUnitAt(tile.gx, tile.gz);
 
+    if (this.commandMode === 'item' && this.itemTargetSet.has(key) && this.selectedConsumableId) {
+      return this.executeConsumable(u, this.selectedConsumableId, tile.gx, tile.gz);
+    }
     if (this.canStrike(tile.gx, tile.gz)) return this.executeSkill(u, this.getSelectedSkill(), tile.gx, tile.gz);
     // Move mode: striking a foe in reach of the basic attack needs no extra click.
     if (this.commandMode === 'move' && !u.acted && clicked?.team === 'enemy') {
-      const basic = SKILLS[u.basicSkill];
+      const basic = rules.getEffectiveSkill(u, u.basicSkill);
       if (this.computeSkillTiles(u, basic).has(key)) return this.executeSkill(u, basic, tile.gx, tile.gz);
     }
     if (this.commandMode === 'move' && !u.moved && this.reachableMap.has(key)) {
@@ -1150,7 +1369,7 @@ export class SunkenCrownsGame {
     const u = this.getCommandableUnit();
     if (!u) return;
     if (this.moveSnapshot && !u.acted) this.undoMove();
-    else if (this.commandMode === 'skill' && !u.moved) this.setCommandMode('move');
+    else if ((this.commandMode === 'skill' || this.commandMode === 'item') && !u.moved) this.setCommandMode('move');
   }
 
   /**
@@ -1255,6 +1474,17 @@ export class SunkenCrownsGame {
       case '5':
         if (u?.skills[2]) this.setCommandMode('skill', u.skills[2]);
         break;
+      case '6':
+        if (u?.skills[3]) this.setCommandMode('skill', u.skills[3]);
+        break;
+      case '7':
+        if (u?.skills[4]) this.setCommandMode('skill', u.skills[4]);
+        break;
+      case 'i': {
+        const firstItem = Object.keys(CONSUMABLES).find((cid) => (this.campaign.world.consumables?.[cid] || 0) > 0);
+        if (firstItem) this.setCommandMode('item', firstItem);
+        break;
+      }
       case 'z':
         this.undoMove();
         break;

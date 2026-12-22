@@ -156,14 +156,17 @@ test('Sky-Arena Gauntlet and New Game+ carry over cards, bonds, feats, and gold 
   assert.equal(camp.world.arenaBestWave, 4, 'Sky-Arena best wave preserved in NG+');
 });
 
-test('all 10 Jukebox themes, new CG cutscenes, and new portraits/expressions exist on disk', () => {
-  assert.equal(JUKEBOX_TRACKS.length, 10);
+test('all 13 Jukebox themes, new CG cutscenes, and new portraits/expressions exist on disk', () => {
+  assert.equal(JUKEBOX_TRACKS.length, 13);
   for (const t of JUKEBOX_TRACKS) {
     const mp3 = path.join(ASSETS_DIR, 'music', `${t.file}.mp3`);
     assert.ok(fs.existsSync(mp3), `missing Jukebox mp3: ${t.file}.mp3`);
   }
   assert.equal(OST_TRACKS['city:port_solis'].file, 'port_solis');
   assert.equal(OST_TRACKS['city:watchtower_outpost'].file, 'watchtower');
+  assert.equal(OST_TRACKS['city:stormwall_bastion'].file, 'stormwall');
+  assert.equal(OST_TRACKS.act2_boss.file, 'act2_boss');
+  assert.equal(OST_TRACKS.bond_camp.file, 'bond_camp');
 
   for (const id of ['ch4_corsair', 'ch6_mist_sanctum', 'epilogue_lanterns']) {
     assert.ok(CUTSCENE_ORDER.includes(id), `missing cutscene ${id}`);

@@ -41,6 +41,8 @@ const SKY_LANES = [
   ['watchtower_outpost', 'observatory_quarter'],
   ['port_solis', 'mist_hollow'],
   ['observatory_quarter', 'mist_hollow'],
+  ['watchtower_outpost', 'stormwall_bastion'],
+  ['observatory_quarter', 'stormwall_bastion'],
 ];
 
 // =========================================================================

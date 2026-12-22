@@ -639,6 +639,96 @@ export const HERO_VOICE_BANKS = {
       'Rematch! I’m winning that one back!',
     ],
   },
+
+  dorian: {
+    speaker: 'Dorian Hale',
+    spriteKey: 'dorian',
+    turnStart: [
+      'Let’s see what the deck gives us this turn.',
+      'Nine squares or a battlefield—I already read three moves ahead.',
+      'Step aside, amateurs. Time to stack the odds!',
+    ],
+    basicAttack: [
+      'Take a card!',
+      'Clean flick—right between the seams!',
+      'Corner claimed!',
+    ],
+    crit: [
+      'Ace high—read ’em and weep!',
+      'Natural ten! Did you see that edge?!',
+      'House always collects with interest!',
+    ],
+    kill: [
+      'Table cleared. Next challenger?',
+      'Outplayed from the opening draw.',
+      'Fold ’em—that hand is over!',
+    ],
+    hurt: [
+      'Tch—watch the coat, that’s Port Solis silk!',
+      'Alright, decent counter-play…',
+      'Not bad—now watch how a pro answers!',
+    ],
+    lowHp: [
+      'Odds are getting razor-thin here… Elowen, a little grace?',
+      'Playing on my last trump card… stay sharp!',
+      'Never let ’em see you sweat… even when it stings.',
+    ],
+    healed: [
+      'Back in the game—much obliged!',
+      'Fresh hand, fresh fortune! Thanks!',
+      'Just the lifeline a tactician needed.',
+    ],
+    focus: [
+      'Shuffling the deck… wait for the reveal.',
+      'Holding my trump for the perfect turn.',
+      'Counting every tile on the board…',
+    ],
+    levelUp: [
+      'Sharp minds only get sharper!',
+      'Circle of Four? Try Circle of One!',
+      'Another ace added to the sleeve!',
+    ],
+    victory: [
+      'Clean sweep! Drinks are on the house!',
+      'Told you the odds were ours from turn one!',
+      'Every card fell right into place.',
+    ],
+    defeat: [
+      'Impossible… misread the final flip…',
+      'Cut our losses—we live to deal another day!',
+      'Ugh… even pros hit a cold streak.',
+    ],
+    cityArrive: [
+      'New island, new tables—let’s see who plays Triad around here.',
+      'Not a bad skyline. Let’s check the shops before Kaelen buys junk.',
+      'Feels like fortune is blowing our way today!',
+    ],
+    rest: [
+      'Crisp sheets and fresh tea—now that’s civilized campaigning.',
+      'Deck cleaned, sleeves pressed—ready to roll!',
+      'Nothing beats a proper rest between matches.',
+    ],
+    shop: [
+      'Exquisite craftsmanship—worth every gold coin.',
+      'Aha! Try finding quality like this in the borderlands.',
+      'Invest in the best gear and victory pays for itself.',
+    ],
+    secret: [
+      'Aha—knew there was an ace tucked away here!',
+      'Sharp eyes spot what everyone else walks past.',
+      'A hidden prize? Don’t mind if we do!',
+    ],
+    triadWin: [
+      'Flawless! Did you doubt the Circle of Four for a second?',
+      'Same, Plus, Combo—all in a day’s work!',
+      'Check the corners, friend—you never had a shot!',
+    ],
+    triadLose: [
+      'Wait—how did you flip THAT corner?! …Fine, well played.',
+      'Hmph. Beginner’s luck—deal another hand immediately!',
+      'Alright, alright… you earned that card. Rematch soon!',
+    ],
+  },
 };
 
 // Multi-variant battle cries for special skills (index 0 always matches the recorded base cut-in MP3).
@@ -746,5 +836,10 @@ export const CITY_ARRIVAL_REMARKS = {
     { heroId: 'tala', text: 'Above the cloud-sea… even Haribon flies softly here.' },
     { heroId: 'elowen', text: 'The mist shimmers with ancient grace. Stay close together.' },
     { heroId: 'corvus', text: 'Pure sky-anchor resonance—few mortals ever set foot this high.' },
+  ],
+  stormwall_bastion: [
+    { heroId: 'tala', text: 'Stormwall Bastion! Look at those colossal golden wind-turbines spinning above the clouds!' },
+    { heroId: 'astrid', text: 'The eastern wall stands unbroken—let us meet Marshal Valerius with honor.' },
+    { heroId: 'dorian', text: 'Stormwall’s Grand Cup tables await! Let’s inspect the Rune-Forge first.' },
   ],
 };

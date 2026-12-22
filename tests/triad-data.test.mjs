@@ -41,8 +41,8 @@ test('the album keeps every card older saves know, with its ranks', () => {
   assert.deepEqual(DEFAULT_TRIAD_DECK, STARTER_TRIAD_CARDS);
 });
 
-test('the album has 43 cards in level order', () => {
-  assert.equal(TRIAD_CARD_ORDER.length, 43);
+test('the album has 55 cards in level order', () => {
+  assert.equal(TRIAD_CARD_ORDER.length, 55);
   const levels = TRIAD_CARD_ORDER.map((id) => TRIAD_CARDS[id].level);
   assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
 });
@@ -83,7 +83,7 @@ test('every card can be found: in a pack, at a table or as a prize', () => {
 });
 
 test('packs hold real cards of the levels their label promises', () => {
-  const levels = { aerie_pack: [1, 3], solis_pack: [2, 4], observatory_pack: [3, 5] };
+  const levels = { aerie_pack: [1, 3], solis_pack: [2, 4], observatory_pack: [3, 5], stormwall_pack: [2, 5] };
   for (const [id, pack] of Object.entries(BOOSTER_PACKS)) {
     assert.equal(pack.id, id);
     assert.equal(new Set(pack.pool.map((entry) => entry.id)).size, pack.pool.length, `${id} lists each card once`);

@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS } from '../src/data/roster.js';
 
 const SPRITES = [
-  'tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric', 'soldier', 'enemy_archer', 'enemy_mage',
+  'tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'vaan', 'dorian', 'alaric', 'soldier', 'enemy_archer', 'enemy_mage',
   'lion_knight', 'arcanist', 'ranger', 'sorceress', 'huntress', 'halberdier', 'hooded_sage', 'pikeman',
   'drowned_queen', 'sky_queen', 'drowned_guard', 'mist_arcanist', 'poacher', 'reaver', 'storm_halberdier',
   'smuggler', 'first_falconer', 'captain_varo', 'warden_malrik',
+  'archon_valerius', 'inquisitor_vespera', 'sovereign_echo', 'tempest_harpy', 'anchor_golem', 'chrono_monk',
+  'sky_alchemist', 'imperial_sapper', 'aether_valkyrie', 'storm_forge_captain',
 ];
 const EFFECTS = [
   'slash', 'arrow', 'bolt', 'hawk', 'wind_slash', 'gunblade', 'holy_slash', 'sanctuary', 'dragoon_jump', 'flare',

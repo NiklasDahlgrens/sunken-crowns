@@ -581,6 +581,120 @@ export const TOWNSFOLK = {
       ],
     },
   ],
+
+  // =========================================================================
+  // STORMWALL BASTION
+  // =========================================================================
+  stormwall_bastion: [
+    {
+      id: 'tf_torin',
+      name: 'Torin',
+      role: 'Turbine Machinist',
+      spriteKey: 'smith',
+      speed: 4.5,
+      route: [{ x: 46, y: 86, wait: 3 }, { x: 54, y: 86, wait: 3 }],
+      lines: [
+        {
+          text: 'Forge Fever day! Bring Sky-Shards to the Rune-Forge—sparks are flying hot enough for relics!',
+          when: eventIs('evt_stormwall_forge'),
+        },
+        {
+          text: 'Careful by the arch—Valerius hasn’t lowered the storm-gates since the eastern gales picked up.',
+          when: not(cleared(8)),
+        },
+        {
+          text: 'You beat the Storm-Marshal in open thunder! Half the foundry has been cheering all morning!',
+          when: cleared(8),
+        },
+        {
+          text: 'Saw a gleaming brass gear loose behind the left smithy arch—someone ought to grab it!',
+          when: not(hasFound('secret_turbine_gear')),
+        },
+        { text: 'Three hundred brass blades turning in the gale—keep your cloak tucked tight!' },
+        { text: 'Nothing beats the hum of a well-oiled wind-turbine at sunrise.' },
+        { text: 'If the anvil starts singing, that means a storm-front is rolling in from the east.' },
+      ],
+    },
+    {
+      id: 'tf_nora',
+      name: 'Nora',
+      role: 'Storm-Scout',
+      spriteKey: 'huntress',
+      speed: 5.5,
+      route: [{ x: 20, y: 88, wait: 2 }, { x: 24, y: 92, wait: 3 }],
+      lines: [
+        {
+          text: 'Bounty Board pays extra under Eastern Gale Watch! Good weather for brave companies.',
+          when: eventIs('evt_stormwall_gale'),
+        },
+        {
+          text: 'Sappers rigged charges on the lower catwalks! Check the Bounty Board if you want steady coin.',
+          when: not(contractDone('ctr_stormwall_breach')),
+        },
+        {
+          text: 'Thanks for clearing those sappers—our supply skiffs can dock at the anvil bridge again!',
+          when: contractDone('ctr_stormwall_breach'),
+        },
+        {
+          text: 'You really unsealed the First Sky-Vault?! The whole cloud-sea glowed golden from here!',
+          when: cleared(10),
+        },
+        { text: 'Haribon flies higher than our best lookout hawks—impressive partner you’ve got!' },
+        { text: 'Keep your boots dry and your eyes on the eastern cloud-bank.' },
+        { text: 'Stormwall tea is brewed twice as strong as Port Solis cider. Fair warning.' },
+      ],
+    },
+    {
+      id: 'tf_gideon',
+      name: 'Gideon',
+      role: 'Anvil Quartermaster',
+      spriteKey: 'halberdier',
+      speed: 4.2,
+      route: [{ x: 74, y: 93, wait: 3 }, { x: 82, y: 93, wait: 3 }],
+      lines: [
+        {
+          text: 'You bested Archon Valerius at Triple Triad too? The Marshal owes me ten gold pieces!',
+          when: hasBeaten('valerius_table'),
+        },
+        {
+          text: 'A silver weather-vane fell beside the tavern steps last storm—might still be glinting there.',
+          when: not(hasFound('secret_storm_vane')),
+        },
+        {
+          text: 'Stormwall Grand Cup champion! The tavern keeper put your crest right above the hearth!',
+          when: hasWon('stormwall_grand_cup'),
+        },
+        { text: 'Good plate, sharp runes, and a loyal squad—that is what survives the eastern wall.' },
+        { text: 'Every steel beam in this square was hauled up by airship crane a century ago.' },
+        { text: 'Need Battle Pouch supplies? Check the forge before marching up the arch.' },
+      ],
+    },
+    {
+      id: 'tf_lyra',
+      name: 'Lyra',
+      role: 'Sky-Cartographer',
+      spriteKey: 'arcanist',
+      speed: 4.8,
+      route: [{ x: 44, y: 93, wait: 3 }, { x: 56, y: 93, wait: 3 }],
+      lines: [
+        {
+          text: 'High Inquisitor Vespera closed the Vault stairs to scholars—only steel will move her now.',
+          when: not(cleared(9)),
+        },
+        {
+          text: 'Vespera actually invited our archivists back into the First Vault! What did you say to her?!',
+          when: cleared(9),
+        },
+        {
+          text: 'All six floating islands singing in tune—my star-charts have never looked this bright!',
+          when: cleared(10),
+        },
+        { text: 'Six floating islands mapped, and rumor says even more drift past the eastern storms.' },
+        { text: 'Triple Triad cards carry genuine aether resonance—try Junctioning your rarest ones!' },
+        { text: 'Mind the compass needles near the brass arch; the turbines pull them sideways.' },
+      ],
+    },
+  ],
 };
 
 export const COMPANION_BANTER = [
@@ -840,6 +954,81 @@ export const COMPANION_BANTER = [
     speakerId: 'vaan',
     cityId: 'mist_hollow',
     text: 'I am not scared. I just think we should all walk a bit closer together.',
+  },
+
+  // === DORIAN HALE (he waits in Port Solis & Observatory Quarter himself) ===
+  {
+    id: 'bt_dorian_banaue',
+    speakerId: 'dorian',
+    cityId: 'banaue_aerie',
+    text: 'So this is where the undefeated falconer learned her angles. Charming—and breezy.',
+  },
+  {
+    id: 'bt_dorian_watchtower',
+    speakerId: 'dorian',
+    cityId: 'watchtower_outpost',
+    text: 'If one of my cards blows off this cliff, I am billing the Dragoon Corps.',
+  },
+  {
+    id: 'bt_dorian_mist',
+    speakerId: 'dorian',
+    cityId: 'mist_hollow',
+    text: 'A hidden sky-isle above the clouds? Wait until the Gilded Lantern hears about this.',
+  },
+  {
+    id: 'bt_dorian_cards',
+    speakerId: 'dorian',
+    text: 'Never bluff a bird, and never leave a low number on an open corner.',
+  },
+
+  // === STORMWALL BASTION COMPANION BANTER (All 8 Heroes!) ===
+  {
+    id: 'bt_tala_stormwall',
+    speakerId: 'tala',
+    cityId: 'stormwall_bastion',
+    text: 'Feel that updraft off the brass turbines, Haribon? We could glide all the way back to Banaue!',
+  },
+  {
+    id: 'bt_kaelen_stormwall',
+    speakerId: 'kaelen',
+    cityId: 'stormwall_bastion',
+    text: 'Now THAT is a smithy! Hold my coat, boss—I want a word with their gunsmith.',
+  },
+  {
+    id: 'bt_astrid_stormwall',
+    speakerId: 'astrid',
+    cityId: 'stormwall_bastion',
+    text: 'Stormwall’s garrison always drilled harder than the Capital’s. Keep our shields close.',
+  },
+  {
+    id: 'bt_lucian_stormwall',
+    speakerId: 'lucian',
+    cityId: 'stormwall_bastion',
+    text: 'Wind like this is a Dragoon’s paradise. One leap from that arch and I could clear the plaza!',
+  },
+  {
+    id: 'bt_elowen_stormwall',
+    speakerId: 'elowen',
+    cityId: 'stormwall_bastion',
+    text: 'The lanterns here burn bright even in thunder. Somebody cares deeply for this fortress.',
+  },
+  {
+    id: 'bt_corvus_stormwall',
+    speakerId: 'corvus',
+    cityId: 'stormwall_bastion',
+    text: 'Turbines harnessing raw sky-aether—fascinating engineering, if somewhat noisy.',
+  },
+  {
+    id: 'bt_vaan_stormwall',
+    speakerId: 'vaan',
+    cityId: 'stormwall_bastion',
+    text: 'Whoa—look at the size of that windmill tower! Imagine bolting sails like that onto an airship!',
+  },
+  {
+    id: 'bt_dorian_stormwall',
+    speakerId: 'dorian',
+    cityId: 'stormwall_bastion',
+    text: 'High-stakes eastern tables and a Grand Cup? Finally a fortress with proper priorities.',
   },
 ];
 

@@ -93,6 +93,8 @@ export const PAINTED_PORTRAITS = {
   captain_varo: { art: 'portrait_varo.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
   warden_malrik: { art: 'portrait_malrik.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
   dorian: { art: 'portrait_vance.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  archon_valerius: { art: 'portrait_valerius.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
 };
 
 // =========================================================================
@@ -281,6 +283,47 @@ export const CAST = {
   smith: {
     figure: 'pikeman', classic: 'pikeman',
     dyes: [dye([312, 14], { 22: 0x1a0f08, 45: 0x432714, 75: 0x744a27, 115: 0xab7a48, 175: 0xe6c593 })],
+  },
+  // === ACT II · STORMWALL BASTION & SOVEREIGN EXPANSION CAST ===
+  archon_valerius: {
+    figure: 'halberdier',
+    dyes: [dye([310, 15], { 22: 0x0b1730, 50: 0x1f437d, 85: 0x3b78bd, 125: 0x8cc2f2, 165: 0xe8f5ff })],
+  },
+  inquisitor_vespera: {
+    figure: 'sorceress',
+    dyes: [dye([222, 352], { 22: 0x1a060e, 45: 0x4b0f22, 75: 0x861e3c, 110: 0xc95272, 160: 0xf6c2d0 })],
+  },
+  sovereign_echo: {
+    figure: 'knight',
+    dyes: [dye([195, 262], { 25: 0x2b220c, 50: 0x7a6224, 80: 0xc29f3f, 110: 0xeed47d, 150: 0xfff8dc })],
+  },
+  tempest_harpy: {
+    figure: 'huntress',
+    dyes: [dye([48, 170], { 28: 0x07262d, 52: 0x145d69, 82: 0x2a94a2, 112: 0x6fd0d8, 145: 0xd0f7f8 })],
+  },
+  anchor_golem: {
+    figure: 'knight',
+    dyes: [dye([195, 262], { 25: 0x172426, 50: 0x35585c, 80: 0x5c8b91, 110: 0x97c4c9, 150: 0xdff5f6 })],
+  },
+  chrono_monk: {
+    figure: 'hooded_sage', classic: 'hooded_sage',
+    dyes: [dye([222, 318], { 20: 0x071a2d, 40: 0x154672, 60: 0x2c78b4, 85: 0x6ab4e2, 112: 0xc8ebfa })],
+  },
+  sky_alchemist: {
+    figure: 'arcanist',
+    dyes: [dye([225, 355], { 22: 0x082214, 45: 0x185832, 65: 0x2e8c52, 100: 0x72c88c, 140: 0xd2f5dc })],
+  },
+  imperial_sapper: {
+    figure: 'pikeman', classic: 'pikeman',
+    dyes: [dye([312, 14], { 22: 0x261a07, 45: 0x624312, 75: 0xa47424, 115: 0xd8a84e, 175: 0xf7e1a8 })],
+  },
+  aether_valkyrie: {
+    figure: 'halberdier',
+    dyes: [dye([310, 15], { 22: 0x1e202c, 50: 0x5c6478, 85: 0x9aa4b8, 125: 0xd2dae8, 165: 0xf7faff })],
+  },
+  storm_forge_captain: {
+    figure: 'knight',
+    dyes: [dye([195, 262], { 25: 0x2a0c0a, 50: 0x6e1f18, 80: 0xb43a2c, 110: 0xe6725a, 150: 0xffcfc0 })],
   },
 };
 

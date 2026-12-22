@@ -488,6 +488,47 @@ export const TRACKS = {
     ambience: { drips: 0.18, crickets: 0.097, wind: 0.061 },
   },
 
+  // Forge-brass and marching drums high on the gale wall.
+  'city:stormwall_bastion': {
+    song: TOWN,
+    parts: {
+      brass: { line: 'lead', level: 0.32, pan: 0.1, echo: 0.35 },
+      horn: { line: 'counter', level: 0.24, pan: -0.25, echo: 0.35 },
+      strings: { pad: 'Cs4', level: 0.078, pan: 0.2, echo: 0.35 },
+      bass: { line: 'bass', pattern: '0 . . . 2 . . .', low: 'E2', level: 0.19, echo: 0.12 },
+      anvil: { instrument: 'agung', pattern: '0 . . . . . 0 .', low: 'D2', level: 0.16, pan: -0.2, echo: 0.45 },
+      drum: { instrument: 'taiko', beat: 'X..o..x.X..o..xx', fill: 'X..o..x.X.x.xxxx', level: 0.3, echo: 0.25 },
+    },
+    form: [
+      { bars: 'theme answer', parts: 'strings bass anvil drum' },
+      { bars: HOME, parts: 'brass horn strings bass anvil drum' },
+      { bars: HILLS, parts: 'brass strings bass anvil drum' },
+      { bars: DUSK, parts: 'horn strings bass anvil' },
+      { bars: HOME, parts: 'brass horn strings bass anvil drum' },
+    ],
+    loopFrom: 1,
+    ambience: { wind: 0.12 },
+  },
+
+  // Quiet hearthside strings and guitar for hero camp conversations.
+  bond_camp: {
+    song: TOWN,
+    parts: {
+      guitar: { line: 'arp', pattern: '0 1 2 3 2 3 1 2', low: 'G3', ring: true, level: 0.1, pan: -0.25, echo: 0.35 },
+      flute: { line: 'lead', level: 0.26, pan: 0.12, echo: 0.4 },
+      strings: { pad: 'Cs4', level: 0.064, pan: 0.2, echo: 0.45 },
+      bass: { line: 'bass', pattern: '0 . . . . . 2 .', low: 'E2', level: 0.15, echo: 0.15 },
+    },
+    form: [
+      { bars: 'theme answer', parts: 'guitar strings bass' },
+      { bars: HOME, parts: 'guitar strings bass flute' },
+      { bars: DUSK, parts: 'guitar strings bass flute' },
+      { bars: HILLS, parts: 'guitar strings bass flute' },
+    ],
+    loopFrom: 1,
+    ambience: { crickets: 0.08 },
+  },
+
   // The card table.
   triad: {
     song: TRIAD,
@@ -643,6 +684,29 @@ export const TRACKS = {
       { bars: HOME, parts: 'ostinato basses timpani taiko tom snare cymbal voices brass violins' },
       { bars: 'doom1 doom2', parts: 'voices bell timpani violins' },
       { bars: SIEGE, parts: 'ostinato basses timpani taiko tom snare cymbal voices brass violins' },
+    ],
+    loopFrom: 1,
+    followedBy: ['victory', 'defeat'],
+  },
+
+  // Act II Sovereign Finale: soaring strings, brass choir, and urgent timpani.
+  act2_boss: {
+    song: BATTLE,
+    parts: {
+      ostinato: { instrument: 'spiccato', pattern: '0 0 1 0 0 2 0 1', low: 'A3', level: 0.21, pan: -0.3, echo: 0.2 },
+      basses: { instrument: 'spiccato', line: 'bass', level: 0.3, pan: 0.2, echo: 0.12 },
+      timpani: { pattern: '0 . . . 0 . 0 .', low: 'C2', level: 0.22, echo: 0.25 },
+      brass: { line: 'lead', level: 0.36, pan: 0.15, echo: 0.32 },
+      violins: { instrument: 'strings', line: 'lead', level: 0.3, pan: -0.25, echo: 0.35 },
+      voices: { pad: 'A3', level: 0.15, echo: 0.45 },
+      taiko: { beat: 'X.xX.xX.X.xX.xXx', level: 0.3, echo: 0.2 },
+      cymbal: { beat: CRASH, level: 0.13, pan: 0.35, echo: 0.3 },
+    },
+    form: [
+      { bars: 'doom1 doom2', parts: 'voices basses taiko timpani' },
+      { bars: HOME, parts: 'ostinato basses timpani taiko cymbal voices brass violins' },
+      { bars: CHARGE, parts: 'ostinato basses timpani taiko cymbal brass violins' },
+      { bars: DOOM, parts: 'ostinato basses timpani taiko cymbal voices brass violins' },
     ],
     loopFrom: 1,
     followedBy: ['victory', 'defeat'],

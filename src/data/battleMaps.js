@@ -285,4 +285,132 @@ export const BATTLE_MAPS = {
       '..   ..   ..   1s   1s   1s   1s   1s   1s   ..   ..   ..',
     ]),
   },
+
+  // =========================================================================
+  // ACT II · STORMWALL BASTION, FIRST SKY-VAULT & SOVEREIGN SUMMIT
+  // =========================================================================
+
+  // Chapter V & Stormwall Contracts: Wind-Turbine Ramparts overlooking the Eastern Gale Wall!
+  stormwall_ramparts: {
+    id: 'stormwall_ramparts',
+    name: 'Stormwall Turbine Ramparts',
+    w: 12,
+    d: 10,
+    theme: 'canyon',
+    defaultLighting: 'golden',
+    terrainLabels: { stone: 'Bastion Stone', wood: 'Turbine Catwalk', shrine: 'Aether Conduit' },
+    props: {
+      bridgeArch: { gx: 5.5, gz: 4, h: 2, span: 2 },
+      braziers: [
+        { gx: 2, gz: 1, h: 4, ox: -0.34, oz: -0.28 },
+        { gx: 9, gz: 1, h: 4, ox: 0.34, oz: -0.28 },
+        { gx: 3, gz: 6, h: 2, ox: -0.34, oz: -0.28 },
+        { gx: 8, gz: 6, h: 2, ox: 0.28, oz: -0.34 },
+      ],
+      banners: [
+        { gx: 4, gz: 0, h: 4, ox: -0.26, oz: -0.32 },
+        { gx: 7, gz: 0, h: 4, ox: 0.26, oz: -0.32 },
+      ],
+      pillars: [
+        { gx: 1, gz: 2, h: 3, ox: 0, oz: 0, s: 0.95 },
+        { gx: 10, gz: 2, h: 3, ox: 0, oz: 0, s: 0.95 },
+      ],
+      waterfalls: [{ gx: 11.5, gz: 4, height: 4.1, y: -1.78, edge: true }],
+      obelisk: { gx: 5.5, gz: 0, h: 4, oz: -0.45 },
+    },
+    cells: drawCells([
+      '..   ..   4s   4s   4s   4s   4s   4s   4s   4s   ..   ..',
+      '..   3s   4s   4s   4*   4s   4s   4*   4s   4s   3s   ..',
+      '..   3s#  3s^  3s^  3s   3s^  3s^  3s   3s^  3s^  3s#  ..',
+      '2s   3s   3s   2s   2s   3s   3s   2s   2s   3s   3s   2s',
+      '0~   0~   2w   0~   0~   2s   2s   0~   0~   2w   0~   0~',
+      '2s   2s   2w   2s   2s   2s   2s   2s   2s   2w   2s   2s',
+      '..   2s   2*   2s   2s   2s   2s   2s   2s   2*   2s   ..',
+      '..   1s   1s^  1s^  2s   2s   2s   2s   1s^  1s^  1s   ..',
+      '..   ..   1s   1s   1s^  1s^  1s^  1s^  1s   1s   ..   ..',
+      '..   ..   ..   1s   1s   1s   1s   1s   1s   ..   ..   ..',
+    ]),
+  },
+
+  // Chapter VI: Vault of the First Crown — Starlit Astral Chamber suspended above the Cloud-Sea!
+  sky_vault: {
+    id: 'sky_vault',
+    name: 'Vault of the First Crown',
+    w: 12,
+    d: 10,
+    theme: 'observatory',
+    defaultLighting: 'abyss',
+    terrainLabels: { stone: 'Astral Marble', wood: 'Starlight Span', shrine: 'Anchor Seal' },
+    props: {
+      crystals: [
+        { gx: 2, gz: 0, h: 4, ox: -0.3, oz: -0.3, s: 1.05 },
+        { gx: 9, gz: 0, h: 4, ox: 0.3, oz: -0.3, s: 1.05 },
+        { gx: 1, gz: 5, h: 2, ox: -0.32, oz: -0.25, s: 0.85 },
+        { gx: 10, gz: 5, h: 2, ox: 0.25, oz: -0.32, s: 0.85 },
+      ],
+      pillars: [
+        { gx: 0, gz: 3, h: 2, ox: 0, oz: 0, s: 0.9 },
+        { gx: 11, gz: 3, h: 2, ox: 0, oz: 0, s: 0.9 },
+      ],
+      braziers: [
+        { gx: 4, gz: 1, h: 4, ox: -0.32, oz: -0.3 },
+        { gx: 7, gz: 1, h: 4, ox: 0.32, oz: -0.3 },
+      ],
+      obelisk: { gx: 5.5, gz: 0, h: 4, oz: -0.45 },
+    },
+    cells: drawCells([
+      '..   ..   4s   4s   4s   4s   4s   4s   4s   4s   ..   ..',
+      '..   3s   3s^  4s   4s   4*   4*   4s   4s   3s^  3s   ..',
+      '3s   3s   3s   3s^  3s^  3s^  3s^  3s^  3s^  3s   3s   3s',
+      '2s#  2s   2s^  2s^  2s^  2s^  2s^  2s^  2s^  2s^  2s   2s#',
+      '2s   2*   2w   2s   2s   2s   2s   2s   2s   2w   2*   2s',
+      '2s   2s   2w   0~   2s   2s   2s   2s   0~   2w   2s   2s',
+      '..   2s   2s   2s   2s   2*   2*   2s   2s   2s   2s   ..',
+      '..   1s   1s^  1s^  1s^  1s^  1s^  1s^  1s^  1s^  1s   ..',
+      '..   ..   1s   1s   1s   1s   1s   1s   1s   1s   ..   ..',
+      '..   ..   ..   1s   1s   1s   1s   1s   1s   ..   ..   ..',
+    ]),
+  },
+
+  // Chapter VII Grand Finale: Summit of the Sovereign Dawn — Five-Tiered Celestial Sky-Spire!
+  sovereign_summit: {
+    id: 'sovereign_summit',
+    name: 'Summit of the Sovereign Dawn',
+    w: 12,
+    d: 10,
+    theme: 'highland',
+    defaultLighting: 'dawn',
+    terrainLabels: { stone: 'Sovereign Marble', grass: 'Dawn Terrace', shrine: 'First Anchor' },
+    props: {
+      throne: { gx: 5.5, gz: 0, h: 5 },
+      crystals: [
+        { gx: 3, gz: 0, h: 5, ox: -0.32, oz: -0.3, s: 1.1 },
+        { gx: 8, gz: 0, h: 5, ox: 0.32, oz: -0.3, s: 1.1 },
+      ],
+      braziers: [
+        { gx: 2, gz: 6, h: 2, ox: -0.34, oz: -0.28 },
+        { gx: 9, gz: 6, h: 2, ox: 0.28, oz: -0.34 },
+        { gx: 4, gz: 1, h: 5, ox: -0.32, oz: -0.28 },
+        { gx: 7, gz: 1, h: 5, ox: 0.32, oz: -0.28 },
+      ],
+      banners: [
+        { gx: 3, gz: 1, h: 5, ox: -0.28, oz: -0.3 },
+        { gx: 8, gz: 1, h: 5, ox: 0.28, oz: -0.3 },
+      ],
+      waterfalls: [{ gx: 11.5, gz: 5, height: 4.2, y: -1.8, edge: true }],
+      obelisk: { gx: 5.5, gz: 0, h: 5, oz: -0.46 },
+    },
+    cells: drawCells([
+      '..   ..   4s   5s   5s   5s#  5s#  5s   5s   4s   ..   ..',
+      '..   4g   4s   5s   5s   5*   5*   5s   5s   4s   4g   ..',
+      '3g   3s^  4s   4s^  4s^  4s^  4s^  4s^  4s^  4s   3s^  3g',
+      '3s   3s   3s^  4s   4s   4s   4s   4s   4s   3s^  3s   3s',
+      '2g   2s^  3s   3*   3s^  3s^  3s^  3s^  3*   3s   2s^  2g',
+      '2s   2s   2s^  3s   3s   3s   3s   3s   3s   2s^  2s   2s',
+      '..   2g   2s   2s^  2s^  2s^  2s^  2s^  2s^  2s   2g   ..',
+      '..   1g   1s^  2s   2*   2s   2s   2*   2s   1s^  1g   ..',
+      '..   ..   1g   1s^  1s^  1s^  1s^  1s^  1s^  1g   ..   ..',
+      '..   ..   ..   1s   1s   1s   1s   1s   1s   ..   ..   ..',
+    ]),
+  },
 };

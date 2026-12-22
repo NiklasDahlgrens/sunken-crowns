@@ -1,7 +1,7 @@
 // The painted banners that announce a special ability, and who has one.
 import { voice } from './voice.js';
 
-const PAINTED = new Set(['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric']);
+const PAINTED = new Set(['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'dorian', 'alaric']);
 
 export const getCutInUrl = (spriteKey) => `./assets/cutin_${spriteKey}.jpg`;
 

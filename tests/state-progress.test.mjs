@@ -66,10 +66,16 @@ describe('the main quests', () => {
     camp.completeChapter(2);
     assert.deepEqual(activeMain(), ['mq_observatory_summit']);
     camp.completeChapter(3);
-    assert.deepEqual(activeMain(), ['mq_drowned_crown']);
+    assert.deepEqual(activeMain(), ['mq_drowned_crown', 'mq_stormwall_siege']);
     camp.completeChapter(7);
-    assert.deepEqual(activeMain(), ['mq_lantern_feast']);
+    assert.deepEqual(activeMain(), ['mq_stormwall_siege', 'mq_lantern_feast']);
     camp.recordTournamentWin(TRIAD_TOURNAMENTS.find((cup) => cup.id === 'sunken_crown_championship'));
+    assert.deepEqual(activeMain(), ['mq_stormwall_siege']);
+    camp.completeChapter(8);
+    assert.deepEqual(activeMain(), ['mq_sky_vault']);
+    camp.completeChapter(9);
+    assert.deepEqual(activeMain(), ['mq_sovereign_dawn']);
+    camp.completeChapter(10);
     const mainQuests = Object.keys(QUESTS).filter((id) => QUESTS[id].kind === 'main');
     assert.deepEqual(camp.world.completedQuests.filter((id) => mainQuests.includes(id)), mainQuests);
   });

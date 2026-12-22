@@ -193,6 +193,63 @@ export const BOND_PAIRS = {
       ],
     },
   },
+  'dorian+tala': {
+    heroes: ['tala', 'dorian'],
+    title: 'Rivals to Aces',
+    charm: { C: { crit: 2 }, B: { mag: 2 }, A: { spd: 2, crit: 3 } },
+    scenes: {
+      C: [
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Admit it, Tala—having a Circle of Four tactician covering your flank beats hauling mountain rocks.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Only if you stop trying to shuffle cards in the middle of an arrow volley, Dorian!' },
+      ],
+      B: [
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'thoughtful', line: 'Back in Port Solis I thought winning tournaments was the whole sky. Watching you fight for every island… changed my hand.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Glad you sat down at our table, Dorian. Nobody reads a battlefield nine squares ahead like you do.' },
+      ],
+      A: [
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'You take the high ridge, I seal the corners. Best partner in the archipelago—bar none.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal! Let’s sweep the whole board together!' },
+      ],
+    },
+  },
+  'dorian+kaelen': {
+    heroes: ['kaelen', 'dorian'],
+    title: 'Card Sharks of Solis',
+    charm: { C: { crit: 2 }, B: { atk: 1, mag: 1 }, A: { spd: 1, crit: 4 } },
+    scenes: {
+      C: [
+        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Still sore about that corner flip in Port Solis, pretty-boy?' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Hardly—watching a corsair try to count past ten in Plus rules was worth the entry fee!' },
+      ],
+      B: [
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Mark my words, Vance: you trigger the front line, and my Trump Seal drops whoever tries to flank you.' },
+        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Hah! Didn’t peg a salon champ for a real fighter. Alright, Hale—I’ve got your back.' },
+      ],
+      A: [
+        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Gun-saber and gilded cards—name a slicker duo across six floating islands.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Impossible. The odds are officially stacked in our favor!' },
+      ],
+    },
+  },
+  'dorian+vaan': {
+    heroes: ['vaan', 'dorian'],
+    title: 'Lucky Draw',
+    charm: { C: { spd: 1 }, B: { crit: 3 }, A: { atk: 2, mag: 2 } },
+    scenes: {
+      C: [
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Whoa—how do you throw cards like throwing knives without bending the corners?!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Silver filigree, steady wrists, and ten thousand hours at the Gilded Lantern, kid.' },
+      ],
+      B: [
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'You move fast enough to make even my card-counting dizzy, sky-pirate.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Hey, I draw their eyes, you drop the Royal Flush! Easy bounty!' },
+      ],
+      A: [
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'When I get my own airship, you’re running the lounge card table, Dorian!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Only if you let me paint the hull gold. Deal!' },
+      ],
+    },
+  },
 };
 
 export const BOND_PAIR_LIST = Object.entries(BOND_PAIRS).map(([id, def]) => ({ id, ...def }));

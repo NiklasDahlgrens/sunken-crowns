@@ -263,6 +263,60 @@ export const WORLD_SHOPS = {
     packs: [{ id: 'observatory_pack', minRep: 0 }],
     hasUpgradeAnvil: true,
   },
+  stormwall_foundry: {
+    id: 'stormwall_foundry',
+    cityId: 'stormwall_bastion',
+    name: 'Stormwall Rune-Forge & Anvil',
+    kind: 'equipment',
+    kindLabel: 'Forge · Runes · Gear',
+    keeper: 'Forge-Master Orin',
+    spriteKey: 'smith',
+    greeting: '“Welcome to the hottest anvil east of Aurelia! Storm-quenched blades, heavy plate, Triad decks, and full +3 tempering.”',
+    items: [
+      { id: 'gilded_triad_deck', minRep: 0 },
+      { id: 'astral_tarot_deck', minRep: 180 },
+      { id: 'stormwall_kampilan', minRep: 0 },
+      { id: 'stormwall_coat', minRep: 0 },
+      { id: 'wind_shaper_mantle', minRep: 150 },
+      { id: 'tempest_scale_mail', minRep: 0 },
+      { id: 'storm_aegis_plate', minRep: 150 },
+      { id: 'gale_turbine_ring', minRep: 0 },
+      { id: 'valor_medal', minRep: 0 },
+    ],
+    cards: [],
+    packs: [],
+    hasUpgradeAnvil: true,
+  },
+  stormwall_armory: {
+    id: 'stormwall_armory',
+    cityId: 'stormwall_bastion',
+    name: 'Archon’s Reliquary & Card Salon',
+    kind: 'specialty',
+    kindLabel: 'Act II Specialty & Cards',
+    keeper: 'Lady Rhea',
+    spriteKey: 'curator',
+    greeting: '“Eastern Wall relics, Vault vestments, and Stormwall Sovereign Packs for challengers brave enough for the Grand Cup.”',
+    items: [
+      { id: 'sky_vault_vestments', minRep: 0 },
+      { id: 'valerius_halberd', minRep: 200 },
+      { id: 'vespera_codex_staff', minRep: 200 },
+      { id: 'archon_thunder_crest', minRep: 240 },
+      { id: 'vespera_eclipse_veil', minRep: 240 },
+    ],
+    cards: [
+      { id: 'tempest_harpy_card', minRep: 0 },
+      { id: 'imperial_sapper_card', minRep: 0 },
+      { id: 'sky_alchemist_card', minRep: 0 },
+      { id: 'chrono_monk_card', minRep: 0 },
+      { id: 'anchor_golem_card', minRep: 110 },
+      { id: 'storm_forge_captain_card', minRep: 110 },
+      { id: 'aether_valkyrie_card', minRep: 200 },
+      { id: 'stormwall_turbine_card', minRep: 240 },
+      { id: 'sky_vault_gate_card', minRep: 240 },
+    ],
+    packs: [{ id: 'stormwall_pack', minRep: 0 }],
+    hasUpgradeAnvil: false,
+  },
 };
 
 // =========================================================================
@@ -510,7 +564,7 @@ export const QUESTS = {
     title: 'Off the Painted Path',
     cityId: 'banaue_aerie',
     summary: 'Every city keeps a second secret where nobody bothers to look: at the edge of the falls, behind the forge, under the last stone of a cairn. You have found one. Find them all!',
-    objectiveText: 'Find the second secret in all five cities',
+    objectiveText: 'Find the second secret in all six cities',
     rewards: { gold: 250, rep: 90, shards: 3, card: 'lion_templar' },
     startsWhen: (camp) => countSecondSecrets(camp) > 0,
     checkComplete: (camp) => countSecondSecrets(camp) >= WORLD_CITIES.length,
@@ -570,6 +624,136 @@ export const QUESTS = {
     objectiveText: 'Defeat Vaan in Port Solis Triad & invite him to join your company',
     rewards: { gold: 170, rep: 85, shards: 2, card: 'vaan_card' },
     checkComplete: (camp) => camp.unlockedHeroes.includes('vaan'),
+  },
+
+  // === ACT II · STORMWALL BASTION STORY QUESTS ===
+  mq_stormwall_siege: {
+    id: 'mq_stormwall_siege',
+    kind: 'main',
+    title: 'Beyond the Eastern Gale',
+    cityId: 'stormwall_bastion',
+    summary: 'With Prince Alaric’s siphon broken, word reaches Banaue of Stormwall Bastion—and the First Sky-Vault hidden beneath its brass turbines. Sail east and face Archon Valerius in Chapter V!',
+    objectiveText: 'Travel to Stormwall Bastion & clear Chapter V: Siege of the Stormwall',
+    rewards: { gold: 320, rep: 120, shards: 3 },
+    startsWhen: (camp) => camp.completedChapters.includes(3),
+    checkComplete: (camp) => camp.completedChapters.includes(8),
+  },
+  mq_sky_vault: {
+    id: 'mq_sky_vault',
+    kind: 'main',
+    title: 'Key to the First Vault',
+    cityId: 'stormwall_bastion',
+    summary: 'Archon Valerius has opened the inner bridge toward the First Sky-Vault. Confront High Inquisitor Vespera in Chapter VI before she locks the Archipelago in eternal stasis!',
+    objectiveText: 'Clear Chapter VI: Vault of the First Crown',
+    rewards: { gold: 400, rep: 140, shards: 4 },
+    startsWhen: (camp) => camp.completedChapters.includes(8),
+    checkComplete: (camp) => camp.completedChapters.includes(9),
+  },
+  mq_sovereign_dawn: {
+    id: 'mq_sovereign_dawn',
+    kind: 'main',
+    title: 'Heirs of the Sovereign Dawn',
+    cityId: 'stormwall_bastion',
+    summary: 'The First Sky-Anchor awakens above Stormwall’s summit. Ascend with your strongest 5-hero vanguard, conquer The Sovereign Core in Chapter VII, and win freedom for all six floating islands!',
+    objectiveText: 'Clear Chapter VII: The Sovereign Dawn',
+    rewards: { gold: 560, rep: 200, shards: 5 },
+    startsWhen: (camp) => camp.completedChapters.includes(9),
+    checkComplete: (camp) => camp.completedChapters.includes(10),
+  },
+
+  // === 8 LEGENDARY HERO RELIC QUESTS (1 Unique Relic Weapon Art per Hero!) ===
+  rq_tala_relic: {
+    id: 'rq_tala_relic',
+    kind: 'side',
+    title: 'Relic: Morning-Star Sovereign',
+    cityId: 'stormwall_bastion',
+    summary: 'Forge-Master Orin can temper Tala’s ancestral blade into the Legendary Morning-Star Sovereign once she proves herself against Archon Valerius in Chapter V.',
+    objectiveText: 'Clear Chapter V: Siege of the Stormwall',
+    rewards: { gold: 180, rep: 60, shards: 2, item: 'relic_kampilan_dawn' },
+    startsWhen: (camp) => camp.completedChapters.includes(3),
+    checkComplete: (camp) => camp.completedChapters.includes(8),
+  },
+  rq_kaelen_relic: {
+    id: 'rq_kaelen_relic',
+    kind: 'side',
+    title: 'Relic: Stormbreaker Trigger',
+    cityId: 'stormwall_bastion',
+    summary: 'Kaelen spotted prototype twin-spark gunblade parts on Stormwall’s Bounty Board! Clear Breach at the Anvil Gate to claim his Legendary Trigger-Blade.',
+    objectiveText: 'Clear Stormwall Contract: Breach at the Anvil Gate',
+    rewards: { gold: 180, rep: 60, shards: 2, item: 'relic_gunblade_storm' },
+    startsWhen: (camp) => camp.completedChapters.includes(3) && camp.unlockedHeroes.includes('kaelen'),
+    checkComplete: (camp) => camp.isContractCleared('ctr_stormwall_breach'),
+  },
+  rq_astrid_relic: {
+    id: 'rq_astrid_relic',
+    kind: 'side',
+    title: 'Relic: Aurelia’s True Rose',
+    cityId: 'stormwall_bastion',
+    summary: 'Inside the First Sky-Vault rests the original Rose-Crest Greatsword of Aurelia’s founders. Break High Inquisitor Vespera’s seal in Chapter VI to claim it for Astrid!',
+    objectiveText: 'Clear Chapter VI: Vault of the First Crown',
+    rewards: { gold: 200, rep: 65, shards: 2, item: 'relic_sword_rose' },
+    startsWhen: (camp) => camp.completedChapters.includes(8) && camp.unlockedHeroes.includes('astrid'),
+    checkComplete: (camp) => camp.completedChapters.includes(9),
+  },
+  rq_lucian_relic: {
+    id: 'rq_lucian_relic',
+    kind: 'side',
+    title: 'Relic: Gale-Wyvern Gungnir',
+    cityId: 'stormwall_bastion',
+    summary: 'Stormwall’s elite Valkyrie flight holds the legendary Gale-Wyvern Gungnir. Best them in the Wings of the Valkyrie Roost contract to earn Lucian’s ultimate lance!',
+    objectiveText: 'Clear Stormwall Contract: Wings of the Valkyrie Roost',
+    rewards: { gold: 200, rep: 65, shards: 2, item: 'relic_lance_wyvern' },
+    startsWhen: (camp) => camp.isContractCleared('ctr_stormwall_breach') && camp.unlockedHeroes.includes('lucian'),
+    checkComplete: (camp) => camp.isContractCleared('ctr_valkyrie_roost'),
+  },
+  rq_elowen_relic: {
+    id: 'rq_elowen_relic',
+    kind: 'side',
+    title: 'Relic: Lantern of the First Dawn',
+    cityId: 'stormwall_bastion',
+    summary: 'Recover both hidden Stormwall curios and unseal the First Sky-Vault (Chapter VI) to rekindle the Legendary Lantern of the First Dawn for Elowen!',
+    objectiveText: 'Clear Chapter VI & find both secrets in Stormwall Bastion',
+    rewards: { gold: 210, rep: 70, shards: 2, item: 'relic_crozier_elowen' },
+    startsWhen: (camp) => camp.completedChapters.includes(8) && camp.unlockedHeroes.includes('elowen'),
+    checkComplete: (camp) =>
+      camp.completedChapters.includes(9) &&
+      camp.world.discoveredSecrets.includes('secret_turbine_gear') &&
+      camp.world.discoveredSecrets.includes('secret_storm_vane'),
+  },
+  rq_corvus_relic: {
+    id: 'rq_corvus_relic',
+    kind: 'side',
+    title: 'Relic: Star-Eater Astrolabe',
+    cityId: 'stormwall_bastion',
+    summary: 'Clear the Runestone Watch contract and conquer Chapter VII: The Sovereign Dawn to assemble the Legendary Star-Eater Astrolabe for Corvus!',
+    objectiveText: 'Clear Trial of the Runestone Watch & Chapter VII',
+    rewards: { gold: 240, rep: 80, shards: 3, item: 'relic_staff_corvus' },
+    startsWhen: (camp) => camp.completedChapters.includes(8) && camp.unlockedHeroes.includes('corvus'),
+    checkComplete: (camp) => camp.isContractCleared('ctr_vault_sentinels') && camp.completedChapters.includes(10),
+  },
+  rq_vaan_relic: {
+    id: 'rq_vaan_relic',
+    kind: 'side',
+    title: 'Relic: Rabanastre Durandal',
+    cityId: 'stormwall_bastion',
+    summary: 'Vaan heard the Stormwall Grand Cup champion receives an Ivalice-forged relic sword! Recruit Vaan and claim the Stormwall Grand Cup trophy!',
+    objectiveText: 'Recruit Vaan & win the Stormwall Grand Cup in Stormwall Bastion',
+    rewards: { gold: 220, rep: 75, shards: 2, item: 'relic_blade_vaan' },
+    startsWhen: (camp) => camp.unlockedHeroes.includes('vaan') && camp.completedChapters.includes(8),
+    checkComplete: (camp) => camp.world.tournamentsWon.includes('stormwall_grand_cup'),
+  },
+  rq_dorian_relic: {
+    id: 'rq_dorian_relic',
+    kind: 'side',
+    title: 'Relic: Sovereign Arcana Deck',
+    cityId: 'stormwall_bastion',
+    summary: 'Once Dorian Hale joins your company, defeat Archon Valerius or High Inquisitor Vespera at Stormwall Triple Triad to unlock the Legendary Sovereign Arcana Deck!',
+    objectiveText: 'Recruit Dorian & beat Valerius or Vespera in Stormwall Triad',
+    rewards: { gold: 220, rep: 75, shards: 2, item: 'relic_deck_dorian' },
+    startsWhen: (camp) => camp.unlockedHeroes.includes('dorian') && camp.completedChapters.includes(8),
+    checkComplete: (camp) =>
+      camp.triad.beatenChallengers.includes('valerius_table') ||
+      camp.triad.beatenChallengers.includes('vespera_table'),
   },
 };
 
@@ -1143,17 +1327,23 @@ export const WORLD_CITIES = [
         id: 'spot_dorian_2',
         kind: 'npc',
         name: 'Dorian Hale',
-        role: 'Circle of Four',
+        role: 'Circle of Four · Card-Slinger',
         spriteKey: 'dorian',
         x: 65.5,
         y: 71,
         challengerId: 'dorian_rival_2',
+        recruitHeroId: 'dorian',
+        recruitRequires: (camp) => camp.triad.beatenChallengers.includes('dorian_rival_2'),
+        recruitLockText: 'Defeat Dorian in Observatory Triad to recruit him as your 8th Hero!',
         isHiddenUntil: (camp) => camp.triad.beatenChallengers.includes('dorian_rival_1'),
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('dorian_rival_2')) {
             return '“Look who climbed all the way to the Starlight Salon! I made Circle of Four while you were chasing inquisitors. Rematch—Observatory rules!”';
           }
-          return '“Alright, Tala, you’re officially the best card player in the sky-lanes. No hard feelings!”';
+          if (!camp.unlockedHeroes.includes('dorian')) {
+            return '“Alright, Tala, you beat me twice fair and square. Invite me into your company and I’ll bring my silver-edged Triad deck straight to the battlefield!”';
+          }
+          return '“From rivals at the Gilded Lantern to fighting side by side across the sky. Deal me in anytime, boss!”';
         },
       },
       {
@@ -1336,6 +1526,148 @@ export const WORLD_CITIES = [
       },
     ],
   },
+
+  {
+    id: 'stormwall_bastion',
+    name: 'Stormwall Bastion',
+    subtitle: 'Eastern Wind-Turbine Fortress & Rune-Forge',
+    regionRules: 'Same Wall · Plus · Elemental · Sudden Death',
+    mapPos: { x: 85, y: 61 },
+    theme: 'golden',
+    skyGradient: 'linear-gradient(180deg, #2b3556 0%, #7d5b68 52%, #f5c984 100%)',
+    description: 'Colossal brass wind-turbines crown this eastern sky-citadel, home to the Great Rune-Forge, Archon Valerius’s Valkyrie Wing, and the sealed gate to the First Sky-Vault.',
+    unlockHint: 'Clear Chapter III (Citadel of the Sun-Crowned)',
+    isUnlocked: (camp) => camp.completedChapters.includes(3),
+    secretSpot: {
+      id: 'secret_turbine_gear',
+      name: 'Rune-Smithy Brass Gear',
+      x: 10,
+      y: 71,
+      hint: 'A hum of captive stormlight vibrates behind the Rune-Smithy’s archway…',
+      discoveryTitle: 'Master Turbine Core Found!',
+      discoveryText: 'Tucked beside the forge hearth lies a pristine storm-quenched Sky-Shard cache and an ancient forge blessing (+2 ATK to Lucian & Astrid)!',
+      rewards: { gold: 180, shards: 3, rep: 45, heroBlessing: { heroId: 'lucian', atk: 2 } },
+    },
+    extraSecrets: [
+      {
+        id: 'secret_storm_vane',
+        name: 'Silver Gale-Vane',
+        x: 90,
+        y: 72,
+        hint: 'A silver arrow-shaped weather-vane gleams beside the skyfarer tavern steps…',
+        discoveryTitle: 'Eastern Gale-Runner’s Stash!',
+        discoveryText: 'Unscrewing the hollow brass pedestal reveals a courier’s pouch filled with Gold, Sky-Shards, and a rare Stormwall Turbine card!',
+        rewards: { gold: 190, shards: 2, rep: 45, card: 'stormwall_turbine_card' },
+      },
+    ],
+    spots: [
+      {
+        id: 'spot_board_stormwall',
+        kind: 'board',
+        name: 'Bounty Board',
+        role: 'Act II Contracts',
+        x: 29,
+        y: 76,
+      },
+      {
+        id: 'spot_stormwall_smithy',
+        kind: 'shop',
+        shopId: 'stormwall_foundry',
+        name: 'Rune-Forge & Anvil',
+        role: 'Act II Gear & +3 Anvil',
+        x: 19,
+        y: 72,
+      },
+      {
+        id: 'spot_stormwall_vault',
+        kind: 'shop',
+        shopId: 'stormwall_armory',
+        name: 'Archon’s Reliquary',
+        role: 'Relics & Triad Packs',
+        x: 78,
+        y: 72,
+      },
+      {
+        id: 'spot_stormwall_ch5',
+        kind: 'battle',
+        chapterId: 8,
+        name: 'Turbine Ramparts',
+        role: 'Chapter V · Lv.9',
+        x: 50,
+        y: 66,
+      },
+      {
+        id: 'spot_stormwall_ch6',
+        kind: 'battle',
+        chapterId: 9,
+        name: 'First Sky-Vault',
+        role: 'Chapter VI · Lv.10',
+        x: 41,
+        y: 74,
+        isUnlocked: (camp) => camp.completedChapters.includes(8),
+        lockText: 'Clear Chapter V (Siege of the Stormwall) to unlock the First Sky-Vault!',
+      },
+      {
+        id: 'spot_stormwall_ch7',
+        kind: 'battle',
+        chapterId: 10,
+        name: 'Summit of Dawn',
+        role: 'Chapter VII Finale',
+        x: 59,
+        y: 74,
+        isUnlocked: (camp) => camp.completedChapters.includes(9),
+        lockText: 'Clear Chapter VI (Vault of the First Crown) to ascend the Summit of Dawn!',
+      },
+      {
+        id: 'spot_valerius_npc',
+        kind: 'npc',
+        name: 'Archon Valerius',
+        role: 'Storm-Marshal',
+        spriteKey: 'archon_valerius',
+        x: 34,
+        y: 88,
+        challengerId: 'valerius_table',
+        isHiddenUntil: (camp) => camp.completedChapters.includes(8),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('valerius_table')) {
+            return '“Stormwall’s turbines turn for free skies now, Tala. Care to test your tactics across a Same Wall Triple Triad board?”';
+          }
+          if (!camp.completedChapters.includes(10)) {
+            return '“Vespera waits in the First Vault—and something older stirs above it. Keep your company sharp!”';
+          }
+          return '“The First Anchor sings in harmony again. Sit down anytime, Sovereign—my deck is always ready.”';
+        },
+      },
+      {
+        id: 'spot_vespera_npc',
+        kind: 'npc',
+        name: 'High Inquisitor Vespera',
+        role: 'Vault Keeper',
+        spriteKey: 'inquisitor_vespera',
+        x: 66,
+        y: 88,
+        challengerId: 'vespera_table',
+        isHiddenUntil: (camp) => camp.completedChapters.includes(9),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('vespera_table')) {
+            return '“You shattered my eclipse seal with fellowship alone. Indulge an old scholar in one match under Vault Rules?”';
+          }
+          return '“Astonishing command of every corner. The First Sky-Anchor chose its heirs wisely.”';
+        },
+      },
+      {
+        id: 'spot_stormwall_cup',
+        kind: 'tournament',
+        tournamentId: 'stormwall_grand_cup',
+        name: 'Stormwall Grand Cup',
+        role: 'Act II Tournament',
+        spriteKey: 'curator',
+        x: 84,
+        y: 84,
+        isHiddenUntil: (camp) => camp.completedChapters.includes(8),
+      },
+    ],
+  },
 ];
 
 // =========================================================================
@@ -1390,6 +1722,20 @@ export const WORLD_EVENTS = [
     title: 'Lantern Night in Mist-Hollow',
     desc: 'Mist-Hollow Triad victories award +40% Gold & +1 Sky-Shard!',
     bonusType: 'all_boost',
+  },
+  {
+    id: 'evt_stormwall_forge',
+    cityId: 'stormwall_bastion',
+    title: 'Anvil Surge in Stormwall Bastion',
+    desc: 'Stormwall Triad victories drop +1 bonus Sky-Shard & +40% Gold!',
+    bonusType: 'all_boost',
+  },
+  {
+    id: 'evt_stormwall_gale',
+    cityId: 'stormwall_bastion',
+    title: 'Eastern Gale Watch at Stormwall',
+    desc: 'Contracts from the Stormwall Bounty Board pay +50% Gold!',
+    bonusType: 'contract_boost',
   },
 ];
 
@@ -1632,6 +1978,30 @@ export const ACHIEVEMENTS = [
     rewardText: '+300 G · +120 Rep · +3 Shards',
     rewards: { gold: 300, rep: 120, shards: 3 },
     check: (camp) => camp.completedChapters.includes(7),
+  },
+  {
+    id: 'ach_stormwall_hero',
+    name: 'Breaker of the Stormwall',
+    desc: 'Defeat Archon Valerius in Chapter V: Siege of the Stormwall.',
+    rewardText: '+340 G · +120 Rep · +3 Shards',
+    rewards: { gold: 340, rep: 120, shards: 3 },
+    check: (camp) => camp.completedChapters.includes(8),
+  },
+  {
+    id: 'ach_sovereign_dawn',
+    name: 'Heirs of the Sovereign Dawn',
+    desc: 'Conquer Chapter VII: The Sovereign Dawn and restore the First Sky-Anchor.',
+    rewardText: '+500 G · +180 Rep · +5 Shards',
+    rewards: { gold: 500, rep: 180, shards: 5 },
+    check: (camp) => camp.completedChapters.includes(10),
+  },
+  {
+    id: 'ach_dorian_recruited',
+    name: 'Ace in the Company',
+    desc: 'Defeat Dorian Hale twice and recruit him as your 8th playable Hero.',
+    rewardText: '+200 G · +80 Rep · +2 Shards',
+    rewards: { gold: 200, rep: 80, shards: 2 },
+    check: (camp) => camp.unlockedHeroes.includes('dorian'),
   },
   {
     id: 'ach_secret_sky_pirate',

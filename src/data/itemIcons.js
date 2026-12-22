@@ -15,6 +15,10 @@ const SVG_PATHS = {
 
   crozier: `<path d="M6 20V9.5a5.2 5.2 0 0 1 10.4 0c0 2.1-1.3 3.4-2.8 3.4" fill="none" stroke="#e6b95c" stroke-width="2.3" stroke-linecap="round"/><rect x="13.4" y="10.4" width="5.2" height="6.8" rx="2.2" fill="currentColor" opacity="0.95"/><rect x="12.8" y="9.5" width="6.4" height="1.5" rx="0.7" fill="#e6b95c"/><rect x="12.8" y="16.8" width="6.4" height="1.5" rx="0.7" fill="#e6b95c"/><circle cx="16" cy="13.8" r="1.5" fill="#fffbe6"/>`,
 
+  cards: `<rect x="4.6" y="5.6" width="9.2" height="13" rx="1.6" transform="rotate(-14 9.2 12.1)" fill="#3b2c5c" stroke="#e6b95c" stroke-width="1.3"/><rect x="9.6" y="4.8" width="9.8" height="13.8" rx="1.7" transform="rotate(8 14.5 11.7)" fill="currentColor" stroke="#ffe599" stroke-width="1.4"/><polygon points="14.5,8.4 16.5,11.6 14.5,14.8 12.5,11.6" fill="#fff8dc"/>`,
+
+  rune: `<polygon points="12,2.8 19.6,7.4 19.6,16.6 12,21.2 4.4,16.6 4.4,7.4" fill="currentColor" opacity="0.92" stroke="#ffe599" stroke-width="1.4"/><path d="M12 6.2v11.6M8.2 9.4 12 6.2l3.8 3.2M8.2 14.6 12 17.8l3.8-3.2" fill="none" stroke="#fff8dc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+
   // === 4 ARMOR WEIGHT CLASSES ===
   cloth: `<path d="M9.5 4.2 12 6.4l2.5-2.2 4.5 2.4 1.5 4.2-3 1.4 1.2 8.2H5.3l1.2-8.2-3-1.4L5 6.6Z" fill="currentColor" opacity="0.9"/><path d="M12 6.4v14M9.5 4.2 12 9.5l2.5-5.3" fill="none" stroke="#ffe599" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.2 14.5h9.6" stroke="#ffe599" stroke-width="1.5" stroke-linecap="round"/>`,
 
@@ -69,6 +73,8 @@ const ICON_COLORS = {
   lance: '#8cd0ff',
   staff: '#d69eff',
   crozier: '#ffe896',
+  cards: '#e2a6ff',
+  rune: '#80e8ff',
   cloth: '#8ad4ff',
   leather: '#d8ae74',
   mail: '#86e8c8',

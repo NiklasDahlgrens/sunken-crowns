@@ -26,6 +26,8 @@
 
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS, getHeroRole, getHeroSkills, isHeroPromoted } from '../data/roster.js';
 import { BOND_COMBAT_BONUSES } from '../data/bonds.js';
+import { getRankedSkill } from '../data/skillTrees.js';
+import { CONSUMABLES, VALOR_ORDERS } from '../data/runes.js';
 
 export const TURN_CT = 100;
 export const TURN_MP_REGEN = 2;
@@ -99,13 +101,23 @@ function createUnit(fields) {
   };
 }
 
-export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = null, bonds = null }) {
+export function createHeroUnit(
+  heroId,
+  { level, stats, gx, gz, hp = null, mp = null, bonds = null, loadout = null, captainAura = null }
+) {
   const def = HERO_DEFS[heroId];
+  const branch = loadout?.branch || 0;
+  const effectiveStats = { ...stats };
+  if (captainAura?.statBonus) {
+    for (const [stat, val] of Object.entries(captainAura.statBonus)) {
+      if (stat in effectiveStats) effectiveStats[stat] += val;
+    }
+  }
   const unit = createUnit({
     id: heroId,
     heroId,
     name: def.name,
-    role: getHeroRole(heroId, level),
+    role: getHeroRole(heroId, level, branch),
     promoted: isHeroPromoted(level),
     spriteKey: def.spriteKey,
     team: 'player',
@@ -113,9 +125,15 @@ export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = n
     gx,
     gz,
     dir: { x: 0, z: -1 }, // facing north toward the enemies
-    stats: { ...stats },
+    stats: effectiveStats,
     basicSkill: def.basicSkill,
-    skills: getHeroSkills(heroId, level),
+    skills: loadout?.skills?.length ? [...loadout.skills] : getHeroSkills(heroId, level, { branch }),
+    skillRanks: loadout?.skillRanks ? { ...loadout.skillRanks } : {},
+    reactionId: loadout?.reactionId || null,
+    supportId: loadout?.supportId || null,
+    effects: loadout?.effects ? { ...loadout.effects } : {},
+    captainAura: captainAura || null,
+    vengeanceBuff: false,
     passive: def.passive || null,
     bonds: bonds || {},
     barks: def.barks,
@@ -123,6 +141,16 @@ export function createHeroUnit(heroId, { level, stats, gx, gz, hp = null, mp = n
   });
   if (Number.isFinite(hp)) unit.hp = Math.min(unit.stats.maxHp, Math.max(1, Math.round(hp)));
   if (Number.isFinite(mp)) unit.mp = Math.min(unit.stats.maxMp, Math.max(0, Math.round(mp)));
+
+  // Opening initiative & ward bonuses from Captain Aura, Support Passives, Gear Sets & Aether Runes.
+  const startCt =
+    (captainAura?.startCt || 0) +
+    (unit.supportId === 'tactician_poise' ? 25 : 0) +
+    (unit.effects.startCt || 0);
+  if (startCt > 0) unit.ct = Math.min(TURN_CT - 5, unit.ct + startCt);
+  if (unit.supportId === 'tactician_poise' || unit.effects.startAegis) {
+    unit.statuses.aegis = Math.max(unit.statuses.aegis, 1);
+  }
   return unit;
 }
 
@@ -151,6 +179,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
   return createUnit({
     id: `enemy_${index}_${spawn.archetype}`,
     heroId: null,
+    archetype: spawn.archetype,
     name: arch.name,
     role: arch.role,
     spriteKey: arch.spriteKey,
@@ -250,10 +279,16 @@ export function startTurn(grid, unit, units = [unit]) {
   const events = [];
   const { stats, statuses } = unit;
   Object.assign(unit, { onTurn: true, moved: false, acted: false, tilesMovedThisTurn: 0 });
-  unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN);
+  const bonusMp = (unit.effects?.turnMpRegen || 0) + (unit.captainAura?.turnMpRegen || 0);
+  unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN + bonusMp);
   if (statuses.aegis > 0) statuses.aegis -= 1;
   if (statuses.marked > 0) statuses.marked -= 1;
   if (!isOnHold(grid, units, unit)) unit.hold = 0;
+
+  const passiveRegen = (unit.effects?.turnHpRegen || 0) + (unit.captainAura?.turnHpRegen || 0);
+  if (passiveRegen > 0 && unit.hp < stats.maxHp) {
+    events.push(heal(unit, passiveRegen, 'regen'));
+  }
 
   if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine') {
     const mpGain = Math.min(SHRINE_MP, stats.maxMp - unit.mp);
@@ -268,8 +303,10 @@ export function startTurn(grid, unit, units = [unit]) {
   }
   if (statuses.burn > 0) {
     statuses.burn -= 1;
-    events.push(damage(unit, BURN_DAMAGE, { source: 'burn' }));
-    enterDuePhases(grid, units, unit, events);
+    if (!unit.effects?.burnImmune) {
+      events.push(damage(unit, BURN_DAMAGE, { source: 'burn' }));
+      enterDuePhases(grid, units, unit, events);
+    }
   }
   return events;
 }
@@ -280,6 +317,7 @@ export function startTurn(grid, unit, units = [unit]) {
 /** How many tiles the unit can walk on its turn. Chill slows it down but never pins it. */
 export function getMoveRange(unit) {
   const { mov } = unit.stats;
+  if (unit.effects?.chillImmune) return mov;
   return unit.statuses.chill > 0 ? Math.min(mov, Math.max(1, mov - CHILL_SLOW)) : mov;
 }
 
@@ -326,8 +364,18 @@ export function isOnHold(grid, units, unit) {
   return !units.some((u) => u.alive && u.team !== unit.team && nearby.has(tileKey(u.gx, u.gz)));
 }
 
+export function getEffectiveSkill(unit, skillOrId) {
+  const base = typeof skillOrId === 'string' ? SKILLS[skillOrId] : skillOrId;
+  if (!base) return null;
+  const rank = unit?.skillRanks?.[base.id] || 1;
+  if (rank <= 1 && !unit?.supportId) return base;
+  return getRankedSkill(base, rank, { supportId: unit?.supportId || null });
+}
+
 export function getUsableSkills(unit) {
-  return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
+  return [...unit.skills, unit.basicSkill]
+    .map((id) => getEffectiveSkill(unit, id))
+    .filter((s) => s && unit.mp >= s.mpCost);
 }
 
 /** Skills the unit can pay for once its next turn has restored some MP. */
@@ -441,10 +489,13 @@ function getBestAdjacentBond(units, attacker) {
 export function computeCombatOutcome(grid, units, attacker, skill, target, { isSplash = false } = {}) {
   if (skill.target === 'ally') {
     const tags = [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'];
+    if (skill.grantCt) tags.push(`⚡ HASTE +${skill.grantCt} CT`);
     if (hasPassive(attacker, 'lantern_grace')) tags.push(`✦ LANTERN +${LANTERN_MP} MP`);
+    let healAmt = attacker.stats.mag * skill.power + 10;
+    if (attacker.effects?.healMult) healAmt *= 1 + attacker.effects.healMult;
     return {
       isHeal: true,
-      amount: Math.round(attacker.stats.mag * skill.power + 10),
+      amount: Math.round(healAmt),
       critChance: 0,
       tags,
     };
@@ -455,7 +506,11 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   const isMagic = skill.scale === 'mag';
   const offence = isMagic ? attacker.stats.mag : attacker.stats.atk;
   let defence = isMagic ? target.stats.res : target.stats.def;
-  if (skill.pierceDef) defence = Math.round(defence * (1 - skill.pierceDef));
+  const totalPierce = Math.min(
+    0.7,
+    (skill.pierceDef || 0) + (attacker.effects?.pierceBonus || 0) + (attacker.captainAura?.pierceBonus || 0)
+  );
+  if (totalPierce > 0) defence = Math.round(defence * (1 - totalPierce));
 
   let raw = Math.max(6, offence * 1.48 * skill.power - defence * 0.72);
   if (targetCell?.t === 'stone' || targetCell?.t === 'shrine') raw *= 0.9;
@@ -463,13 +518,18 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   if (isSplash) raw *= 0.76;
 
   const tags = [];
-  let critChance = attacker.stats.crit + (skill.bonusCrit || 0);
+  let critChance = attacker.stats.crit + (skill.bonusCrit || 0) + (attacker.captainAura?.critBonus || 0);
   const elevation = (attackerCell?.h || 0) - (targetCell?.h || 0);
 
   if (!isMagic) {
     if (elevation > 0) {
-      raw *= 1.2;
-      tags.push('▲ HIGH GROUND +20%');
+      const hgBonus =
+        0.2 +
+        (attacker.supportId === 'high_ground_mastery' ? 0.1 : 0) +
+        (attacker.effects?.highGroundBonus || 0) +
+        (attacker.captainAura?.highGroundBonus || 0);
+      raw *= 1 + hgBonus;
+      tags.push(`▲ HIGH GROUND +${Math.round(hgBonus * 100)}%`);
     } else if (elevation < 0 && !skill.ignoreLowGround) {
       raw *= 0.85;
       tags.push('▼ LOW GROUND -15%');
@@ -493,9 +553,50 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 1.25;
     tags.push('✦ RESONANCE +25%');
   }
+  if (hasPassive(attacker, 'wild_shuffle') && isMagic) {
+    critChance += 15;
+    tags.push('🃏 WILD SHUFFLE +15% CRIT');
+  }
+
+  // Elemental Synergy Combos!
+  if ((skill.vfx === 'flare' || skill.inflict === 'burn') && target.statuses.chill > 0) {
+    raw *= 1.2;
+    tags.push('🔥 THERMAL SHATTER +20%');
+  }
+  if ((skill.vfx === 'frost' || skill.inflict === 'chill') && ORTHOGONAL.some(([dx, dz]) => grid.getCell(target.gx + dx, target.gz + dz)?.t === 'water')) {
+    raw *= 1.15;
+    tags.push('❄ DEEP FREEZE +15%');
+  }
+
+  if (attacker.vengeanceBuff) {
+    raw *= 1.15;
+    tags.push('🔥 VENGEANCE +15%');
+  }
+  if (skill.mpCost > 0 && attacker.captainAura?.skillDmgBonus) {
+    raw *= 1 + attacker.captainAura.skillDmgBonus;
+  }
+  if (target.isBoss && attacker.effects?.bossSlayer) {
+    raw *= 1 + attacker.effects.bossSlayer;
+    tags.push(`★ BOSS SLAYER +${Math.round(attacker.effects.bossSlayer * 100)}%`);
+  }
+  if ((target.statuses.marked > 0 || target.statuses.burn > 0) && attacker.effects?.statusSlayer) {
+    raw *= 1 + attacker.effects.statusSlayer;
+  }
+
   if (isGuardedByRose(units, target)) {
     raw *= 0.85;
     tags.push('🛡 ROSE BULWARK -15%');
+  }
+  if (target.reactionId === 'wind_step') {
+    raw *= 0.9;
+    tags.push('🍃 WIND-STEP -10%');
+  }
+  if (target.reactionId === 'arcane_ward' && isMagic) {
+    raw *= 0.8;
+    tags.push('🔮 ARCANE WARD -20%');
+  }
+  if (target.effects?.dmgReduce) {
+    raw *= 1 - Math.min(0.3, target.effects.dmgReduce);
   }
 
   const bond = getBestAdjacentBond(units, attacker);
@@ -541,9 +642,10 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   if (skill.inflict === 'marked') tags.push('INFLICTS MARK');
   if (skill.inflict === 'burn') tags.push('INFLICTS BURN');
   if (skill.inflict === 'chill') tags.push('INFLICTS CHILL');
+  if (skill.chainLightning || attacker.effects?.chainLightning) tags.push('⚡ CHAIN ARC');
   if (skill.knockback) tags.push('KNOCKBACK');
-  if (skill.delayCt) tags.push('DELAY TURN');
-  if (skill.drain) tags.push('DRAINS LIFE');
+  if (skill.delayCt || attacker.effects?.bonusDelayCt) tags.push('DELAY TURN');
+  if (skill.drain || attacker.effects?.lifeDrain || attacker.supportId === 'vampiric_edge') tags.push('DRAINS LIFE');
 
   return {
     isHeal: false,
@@ -578,6 +680,7 @@ function inflict(unit, status) {
 
 /** Pushes the target one tile away from the attacker, unless something solid or a high ledge stops it. */
 function knockBack(grid, units, attacker, target) {
+  if (target.supportId === 'iron_will') return null;
   const from = { gx: target.gx, gz: target.gz };
   const to = {
     gx: from.gx + Math.sign(from.gx - attacker.gx),
@@ -637,12 +740,16 @@ function supportAllies(attacker, skill, hits, events) {
       statuses.aegis = STATUS_TURNS;
       event.buff = 'aegis';
     }
-    helped ||= event.amount > 0 || !!event.cleansed || !!event.buff;
+    if (skill.grantCt && target.alive) {
+      target.ct = Math.min(TURN_CT - 2, target.ct + skill.grantCt);
+      event.ct = skill.grantCt;
+    }
+    helped ||= event.amount > 0 || !!event.cleansed || !!event.buff || !!event.ct;
     if (hasPassive(attacker, 'lantern_grace') && target.mp < stats.maxMp) {
       event.mp = Math.min(LANTERN_MP, stats.maxMp - target.mp);
       target.mp += event.mp;
     }
-    if (event.amount > 0 || event.cleansed || event.mp) events.push(event);
+    if (event.amount > 0 || event.cleansed || event.mp || event.ct) events.push(event);
     else if (event.buff) events.push({ type: 'buff', unit: target, status: event.buff });
     if (attacker.heroId && target.heroId && attacker.heroId !== target.heroId) {
       events.push({ type: 'bond', unit: target, a: attacker.heroId, b: target.heroId, amount: 2 });
@@ -655,13 +762,16 @@ function supportAllies(attacker, skill, hits, events) {
 function getStolenGold(attacker, skill, killed) {
   if (attacker.team !== 'player') return 0;
   const fortune = hasPassive(attacker, 'sky_pirate_fortune') ? (killed ? 18 : 8) : 0;
-  return fortune + (skill.stealGold || 0);
+  const auraGold = attacker.captainAura?.hitGold || 0;
+  return fortune + (skill.stealGold || 0) + auraGold;
 }
 
 /** Rolls and applies every hit, then what follows from the whole attack. Returns the EXP. */
 function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
   let exp = 0;
   let dealt = 0;
+  attacker.vengeanceBuff = false; // spent on this strike
+
   for (const { target, outcome } of hits) {
     const crit = rng() * 100 < outcome.critChance;
     const before = target.hp;
@@ -676,7 +786,12 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     if (loot > 0) events.push({ type: 'steal', unit: target, amount: loot });
     target.statuses.marked = 0; // spent by this hit
     if (skill.inflict && target.alive) events.push(inflict(target, skill.inflict));
-    if (skill.delayCt) target.ct = Math.max(0, target.ct - skill.delayCt);
+    else if (attacker.effects?.burnChance && target.alive && rng() < attacker.effects.burnChance) {
+      events.push(inflict(target, 'burn'));
+    }
+    const totalDelay = (skill.delayCt || 0) + (!skill.aoe ? attacker.effects?.bonusDelayCt || 0 : 0);
+    if (totalDelay > 0) target.ct = Math.max(0, target.ct - totalDelay);
+
     if (crit && hasPassive(attacker, 'corsair_gambit')) {
       attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + GAMBIT_MP);
       attacker.ct = Math.min(TURN_CT - 5, attacker.ct + GAMBIT_CT);
@@ -686,6 +801,30 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
         tag: '✦ CORSAIR GAMBIT',
         text: `+${GAMBIT_MP} MP · +${GAMBIT_CT} CT`,
       });
+    }
+
+    // Chain Lightning arc to 1 adjacent foe!
+    if ((skill.chainLightning || (!skill.aoe && attacker.effects?.chainLightning)) && dealt > 0) {
+      const arcTarget = units.find(
+        (u) =>
+          u.alive &&
+          u.team === target.team &&
+          u.id !== target.id &&
+          getDistance(u, target) === 1 &&
+          !hits.some((h) => h.target.id === u.id)
+      );
+      if (arcTarget) {
+        const arcDmg = Math.max(6, Math.round(hit.amount * 0.3));
+        const arcHit = damage(arcTarget, arcDmg, { tags: ['⚡ CHAIN ARC'], source: 'chain' });
+        events.push(arcHit);
+        if (arcHit.killed) exp += scaleActionExp(KILL_EXP, attacker.level, arcTarget.level);
+        enterDuePhases(grid, units, arcTarget, events);
+      }
+    }
+
+    // Trigger defender's Reaction Skill if they survived!
+    if (target.alive && target.reactionId && attacker.alive) {
+      triggerReaction({ grid, units, defender: target, attacker, skill, events });
     }
   }
 
@@ -715,12 +854,17 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     pushed.sort((a, b) => getDistance(attacker, b) - getDistance(attacker, a));
     events.push(...pushed.map((target) => knockBack(grid, units, attacker, target)).filter(Boolean));
   }
-  if (skill.drain) {
-    const event = heal(attacker, Math.round(dealt * skill.drain), 'drain');
+  const totalDrain =
+    (skill.drain || 0) +
+    (attacker.effects?.lifeDrain || 0) +
+    (attacker.supportId === 'vampiric_edge' && skill.scale === 'atk' ? 0.2 : 0);
+  if (totalDrain > 0 && dealt > 0 && attacker.alive) {
+    const event = heal(attacker, Math.round(dealt * Math.min(0.85, totalDrain)), 'drain');
     if (event.amount > 0) events.push(event);
   }
-  if (skill.mpCost === 0 && hits.length > 0 && attacker.alive && attacker.mp < attacker.stats.maxMp) {
-    const mpGain = Math.min(BASIC_HIT_MP, attacker.stats.maxMp - attacker.mp);
+  const mpFromHit = (skill.mpCost === 0 ? BASIC_HIT_MP : 0) + (attacker.effects?.hitMp || 0);
+  if (mpFromHit > 0 && hits.length > 0 && attacker.alive && attacker.mp < attacker.stats.maxMp) {
+    const mpGain = Math.min(mpFromHit, attacker.stats.maxMp - attacker.mp);
     if (mpGain > 0) {
       attacker.mp += mpGain;
       events.push({ type: 'mp', unit: attacker, amount: mpGain, source: 'basic' });
@@ -728,6 +872,177 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
   }
   for (const { target } of hits) enterDuePhases(grid, units, target, events);
   return exp;
+}
+
+/** Shared Squad Valor earned by a player's skill resolution (pure helper; keeps resolveSkill events lean). */
+export function getValorGainFromEvents(attacker, events) {
+  if (!attacker || attacker.team !== 'player' || !Array.isArray(events)) return 0;
+  let gain = 0;
+  let supported = false;
+  for (const ev of events) {
+    if (ev.type === 'damage' && ev.source === 'skill') {
+      gain += (ev.killed ? 14 : 8) + (ev.crit ? 6 : 0) + (hasPassive(attacker, 'wild_shuffle') ? 6 : 0);
+    } else if (ev.type === 'assist') {
+      gain += 6;
+    } else if ((ev.type === 'heal' && ev.source === 'skill') || ev.type === 'buff') {
+      supported = true;
+    }
+  }
+  if (gain === 0 && supported) gain = 8;
+  const mult = attacker.captainAura?.valorMult || 1;
+  return Math.round(gain * mult);
+}
+
+function triggerReaction({ grid, units, defender, attacker, skill, events }) {
+  const dist = getDistance(defender, attacker);
+  switch (defender.reactionId) {
+    case 'counter_strike':
+      if (dist === 1) {
+        const basic = SKILLS[defender.basicSkill] || SKILLS.basic_melee;
+        const out = computeCombatOutcome(grid, units, defender, basic, attacker);
+        const dmg = Math.max(5, Math.round(out.amount * 0.65));
+        const counter = damage(attacker, dmg, { tags: ['⚔ COUNTER'], source: 'reaction' });
+        events.push({ ...counter, type: 'reaction', reactionId: 'counter_strike', actor: defender });
+        enterDuePhases(grid, units, attacker, events);
+      }
+      break;
+    case 'wild_draw':
+      if (dist <= 2) {
+        const dmg = Math.max(5, Math.round(Math.max(defender.stats.mag, defender.stats.atk) * 0.72));
+        const counter = damage(attacker, dmg, { tags: ['🃏 TRUMP COUNTER'], source: 'reaction' });
+        events.push({ ...counter, type: 'reaction', reactionId: 'wild_draw', actor: defender });
+        if (attacker.alive) events.push(inflict(attacker, 'marked'));
+        enterDuePhases(grid, units, attacker, events);
+      }
+      break;
+    case 'wind_step':
+      defender.ct = Math.min(TURN_CT - 2, defender.ct + 15);
+      events.push({ type: 'passive', unit: defender, tag: '🍃 WIND-STEP', text: '+15 CT' });
+      break;
+    case 'arcane_ward': {
+      const gain = Math.min(6, defender.stats.maxMp - defender.mp);
+      if (gain > 0) {
+        defender.mp += gain;
+        events.push({ type: 'mp', unit: defender, amount: gain, source: 'ward' });
+      }
+      break;
+    }
+    case 'vengeance_ct':
+      defender.ct = Math.min(TURN_CT - 2, defender.ct + 24);
+      defender.vengeanceBuff = true;
+      events.push({ type: 'passive', unit: defender, tag: '🔥 VENGEANCE', text: '+24 CT · +15% NEXT' });
+      break;
+    case 'sanctuary_pulse':
+      for (const [dx, dz] of ORTHOGONAL) {
+        const ally = getUnitAt(units, defender.gx + dx, defender.gz + dz);
+        if (ally && ally.team === defender.team && ally.hp < ally.stats.maxHp) {
+          events.push(heal(ally, 10, 'splash'));
+        }
+      }
+      break;
+    default:
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tactical Battle Pouch Consumables & Shared Valor Orders
+// ---------------------------------------------------------------------------
+export function computeConsumableTiles(grid, units, actor, consumableId) {
+  const item = CONSUMABLES[consumableId];
+  const tiles = new Set();
+  if (!item || !actor?.alive) return tiles;
+  for (let gz = 0; gz < grid.d; gz++) {
+    for (let gx = 0; gx < grid.w; gx++) {
+      if (getDistance(actor, { gx, gz }) > item.maxRange || !grid.isWalkable(gx, gz)) continue;
+      const aliveAlly = units.find((u) => u.alive && u.team === actor.team && u.gx === gx && u.gz === gz);
+      const fallenAlly = item.revive
+        ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz)
+        : null;
+      if (aliveAlly || fallenAlly) tiles.add(tileKey(gx, gz));
+    }
+  }
+  return tiles;
+}
+
+export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
+  const item = CONSUMABLES[consumableId];
+  if (!item || !actor?.alive) return { ok: false, events: [] };
+  const target =
+    units.find((u) => u.alive && u.team === actor.team && u.gx === gx && u.gz === gz) ||
+    (item.revive ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz) : null);
+  if (!target) return { ok: false, events: [] };
+
+  actor.acted = true;
+  const events = [];
+  if (!target.alive && item.revive) {
+    target.alive = true;
+    target.hp = Math.max(1, Math.round(target.stats.maxHp * 0.55));
+    target.mp = Math.min(target.stats.maxMp, Math.max(target.mp, Math.round(target.stats.maxMp * 0.3)));
+    target.ct = 30;
+    target.statuses = { marked: 0, aegis: 1, burn: 0, chill: 0 };
+    events.push({ type: 'revive', unit: target, hp: target.hp, mp: target.mp });
+    return { ok: true, events };
+  }
+
+  if (item.healHp) {
+    const ev = heal(target, item.healHp, 'item');
+    if (item.cleanse && AILMENTS.some((s) => target.statuses[s] > 0)) {
+      AILMENTS.forEach((s) => (target.statuses[s] = 0));
+      ev.cleansed = true;
+    }
+    if (item.grantBuff === 'aegis') {
+      target.statuses.aegis = STATUS_TURNS;
+      ev.buff = 'aegis';
+    }
+    events.push(ev);
+  }
+  if (item.restoreMp) {
+    const gain = Math.min(item.restoreMp, target.stats.maxMp - target.mp);
+    target.mp += gain;
+    events.push({ type: 'mp', unit: target, amount: gain || item.restoreMp, source: 'item' });
+  }
+  if (item.grantCt) {
+    target.ct = Math.min(TURN_CT - 2, target.ct + item.grantCt);
+    events.push({ type: 'passive', unit: target, tag: '💠 AETHER PHIAL', text: `+${item.grantCt} CT` });
+  }
+  return { ok: true, events };
+}
+
+export function resolveValorOrder({ grid, units, activeUnit, orderId }) {
+  const order = VALOR_ORDERS[orderId];
+  if (!order || !activeUnit?.alive) return { ok: false, cost: 0, events: [] };
+  const events = [];
+  const heroes = units.filter((u) => u.alive && u.team === 'player');
+  const foes = units.filter((u) => u.alive && u.team === 'enemy');
+
+  if (orderId === 'second_wind') {
+    activeUnit.ct = Math.min(TURN_CT + 20, activeUnit.ct + TURN_CT);
+    const mpGain = Math.min(12, activeUnit.stats.maxMp - activeUnit.mp);
+    activeUnit.mp += mpGain;
+    events.push({ type: 'passive', unit: activeUnit, tag: '⚡ SECOND WIND', text: `EXTRA TURN · +${mpGain} MP` });
+  } else if (orderId === 'formation_rally') {
+    for (const h of heroes) {
+      const ev = heal(h, 32, 'valor');
+      AILMENTS.forEach((s) => (h.statuses[s] = 0));
+      h.statuses.aegis = STATUS_TURNS;
+      h.ct = Math.min(TURN_CT - 2, h.ct + 20);
+      ev.buff = 'aegis';
+      ev.cleansed = true;
+      events.push(ev);
+    }
+  } else if (orderId === 'sovereign_union') {
+    for (const h of heroes) {
+      events.push(heal(h, 35, 'valor'));
+    }
+    const powerBase = heroes.reduce((sum, h) => sum + Math.max(h.stats.atk, h.stats.mag), 0) / Math.max(1, heroes.length);
+    const unionDmg = Math.max(26, Math.round(powerBase * 1.45));
+    for (const foe of foes) {
+      const hit = damage(foe, unionDmg, { crit: true, tags: ['☀ SOVEREIGN UNION'], source: 'valor' });
+      events.push(hit);
+      enterDuePhases(grid, units, foe, events);
+    }
+  }
+  return { ok: true, cost: order.cost, events };
 }
 
 // ---------------------------------------------------------------------------

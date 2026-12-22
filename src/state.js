@@ -1,5 +1,30 @@
-import { HERO_DEFS, HERO_ORDER, PROMOTION_LEVEL, getHeroRole, isHeroPromoted } from './data/roster.js';
+import {
+  ENEMY_ARCHETYPES,
+  HERO_DEFS,
+  HERO_ORDER,
+  PROMOTION_LEVEL,
+  SKILLS,
+  getHeroPromotion,
+  getHeroRole,
+  getHeroSkills,
+  isHeroPromoted,
+} from './data/roster.js';
 import { BOND_PAIRS, BOND_PAIR_LIST, bondPairKey, getBondRank } from './data/bonds.js';
+import {
+  CAPTAIN_AURAS,
+  HERO_SKILL_TREES,
+  MAX_EQUIPPED_ACTIVE_SKILLS,
+  MAX_SKILL_RANK,
+  REACTION_SKILLS,
+  SKILL_RANK_COSTS,
+  SUPPORT_PASSIVES,
+} from './data/skillTrees.js';
+import {
+  AETHER_RUNES,
+  CONSUMABLES,
+  getCardJunctionBonus,
+  getHeroSetBonus,
+} from './data/runes.js';
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_REWARD_MULT, getContract } from './data/contracts.js';
@@ -35,7 +60,7 @@ const SAVE_VERSION = 2;
 
 const LEVEL_CAP = 12;
 const EXP_PER_LEVEL = 100;
-const START_LEVELS = { lucian: 3, elowen: 3, corvus: 5, vaan: 3 }; // everyone else starts at level 1
+const START_LEVELS = { lucian: 3, elowen: 3, corvus: 5, vaan: 3, dorian: 5 }; // everyone else starts at level 1
 const START_GOLD = 50;
 const EQUIP_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_UPGRADE = 3;
@@ -52,6 +77,7 @@ export const CITY_INNS = {
   watchtower_outpost: { name: 'Cliffside Campfire', cost: 20 },
   observatory_quarter: { name: 'Starlight Tea Salon', cost: 30 },
   mist_hollow: { name: 'Cloud-Mist Spring', cost: 30 },
+  stormwall_bastion: { name: 'Stormwall Hearth', cost: 25 },
 };
 
 export const DIFFICULTY_MODES = Object.freeze({
@@ -97,7 +123,33 @@ function addStats(total, stats) {
 // A FRESH CAMPAIGN: everything that is stored in a save slot
 // =========================================================================
 function createFreshHeroProgress(heroId) {
-  return { id: heroId, level: START_LEVELS[heroId] || 1, exp: 0, equip: { ...HERO_DEFS[heroId].defaultEquip } };
+  const def = HERO_DEFS[heroId];
+  const level = START_LEVELS[heroId] || 1;
+  const startSp = 15 + (level - 1) * 15;
+  const baseSkills = [...def.skills];
+  const promo = getHeroPromotion(heroId, 0);
+  const initialEquipped = [...baseSkills];
+  if (isHeroPromoted(level) && promo?.masterSkill && !initialEquipped.includes(promo.masterSkill)) {
+    initialEquipped.push(promo.masterSkill);
+  }
+  return {
+    id: heroId,
+    level,
+    exp: 0,
+    sp: startSp,
+    promotionBranch: 0,
+    unlockedSkills: [...baseSkills],
+    skillRanks: {},
+    equippedSkills: initialEquipped,
+    unlockedReactions: [],
+    equippedReaction: null,
+    unlockedSupports: [],
+    equippedSupport: null,
+    inheritedSkill: null,
+    junctionCard: null,
+    runes: { weapon: null, armor: null },
+    equip: { ...def.defaultEquip },
+  };
 }
 
 function createFreshTriadState() {
@@ -142,6 +194,11 @@ function createFreshWorldState() {
     ngPlusCount: 0,
     arenaBestWave: 0,
     arenaTotalClears: 0,
+    ownedRunes: {},
+    consumables: { healing_draught: 2, aether_phial: 1, remedy_herb: 1, phoenix_feather: 1 },
+    squadCaptain: 'tala',
+    defeatedEnemies: {},
+    mvpCounts: {},
   };
 }
 
@@ -180,6 +237,7 @@ function isWearable(heroId, itemId) {
   const item = ITEMS[itemId];
   const def = HERO_DEFS[heroId];
   if (!item || !def) return false;
+  if (item.relicHero && item.relicHero !== heroId) return false;
   if (item.slot === 'weapon') return def.weaponTypes.includes(item.itemType);
   if (item.slot === 'armor') return def.armorTypes.includes(item.itemType);
   return true;
@@ -188,9 +246,55 @@ function isWearable(heroId, itemId) {
 /** Gear a hero may not wear goes back into the pack, and the hero gets the default for that slot. */
 function repairHero(heroId, raw, inventory) {
   const fresh = createFreshHeroProgress(heroId);
+  const def = HERO_DEFS[heroId];
+  const tree = HERO_SKILL_TREES[heroId] || { activeNodes: [], reactions: [], supports: [] };
   const saved = asRecord(raw);
   const level = Math.min(LEVEL_CAP, Math.max(1, asCount(saved.level, fresh.level)));
   const exp = level < LEVEL_CAP ? Math.min(EXP_PER_LEVEL - 1, asCount(saved.exp)) : EXP_PER_LEVEL;
+  const sp = isCount(saved.sp) ? asCount(saved.sp) : fresh.sp;
+  const promotionBranch = saved.promotionBranch === 1 && def.promotionBranches?.[1] ? 1 : 0;
+  const promo = getHeroPromotion(heroId, promotionBranch);
+
+  const validTreeActive = new Set([...def.skills, ...tree.activeNodes.map((n) => n.id)]);
+  const unlockedSkills = [
+    ...new Set([...def.skills, ...knownOnly(saved.unlockedSkills, (id) => validTreeActive.has(id))]),
+  ];
+  const availableActive = new Set(unlockedSkills);
+  if (isHeroPromoted(level) && promo?.masterSkill) availableActive.add(promo.masterSkill);
+
+  const skillRanks = {};
+  for (const [sid, rk] of Object.entries(asRecord(saved.skillRanks))) {
+    if (has(SKILLS, sid) && asCount(rk) >= 1) {
+      skillRanks[sid] = Math.min(MAX_SKILL_RANK, Math.max(1, asCount(rk)));
+    }
+  }
+
+  let equippedSkills = knownOnly(saved.equippedSkills, (id) => availableActive.has(id)).slice(
+    0,
+    MAX_EQUIPPED_ACTIVE_SKILLS
+  );
+  if (equippedSkills.length === 0) {
+    equippedSkills = [...def.skills];
+    if (isHeroPromoted(level) && promo?.masterSkill && !equippedSkills.includes(promo.masterSkill)) {
+      equippedSkills.push(promo.masterSkill);
+    }
+  }
+
+  const unlockedReactions = knownOnly(saved.unlockedReactions, (id) => tree.reactions.includes(id));
+  const equippedReaction = unlockedReactions.includes(saved.equippedReaction) ? saved.equippedReaction : null;
+  const unlockedSupports = knownOnly(saved.unlockedSupports, (id) => tree.supports.includes(id));
+  const equippedSupport = unlockedSupports.includes(saved.equippedSupport) ? saved.equippedSupport : null;
+  const inheritedSkill =
+    typeof saved.inheritedSkill === 'string' && has(SKILLS, saved.inheritedSkill) ? saved.inheritedSkill : null;
+  const junctionCard =
+    typeof saved.junctionCard === 'string' && has(TRIAD_CARDS, saved.junctionCard) ? saved.junctionCard : null;
+
+  const rawRunes = asRecord(saved.runes);
+  const runes = {
+    weapon: has(AETHER_RUNES, rawRunes.weapon) ? rawRunes.weapon : null,
+    armor: has(AETHER_RUNES, rawRunes.armor) ? rawRunes.armor : null,
+  };
+
   const equip = {};
   for (const slot of EQUIP_SLOTS) {
     const itemId = asRecord(saved.equip)[slot];
@@ -202,7 +306,24 @@ function repairHero(heroId, raw, inventory) {
     if (isKnown) inventory.push(itemId);
     equip[slot] = itemId === null && slot !== 'weapon' ? null : fresh.equip[slot];
   }
-  return { id: heroId, level, exp, equip };
+  return {
+    id: heroId,
+    level,
+    exp,
+    sp,
+    promotionBranch,
+    unlockedSkills,
+    skillRanks,
+    equippedSkills,
+    unlockedReactions,
+    equippedReaction,
+    unlockedSupports,
+    equippedSupport,
+    inheritedSkill,
+    junctionCard,
+    runes,
+    equip,
+  };
 }
 
 const cardStrength = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum + rank, 0);
@@ -337,6 +458,32 @@ function repairWorld(raw, unlockedHeroes) {
     ngPlusCount: asCount(saved.ngPlusCount),
     arenaBestWave: asCount(saved.arenaBestWave),
     arenaTotalClears: asCount(saved.arenaTotalClears),
+    ownedRunes: Object.fromEntries(
+      Object.entries(asRecord(saved.ownedRunes))
+        .filter(([id, n]) => has(AETHER_RUNES, id) && asCount(n) > 0)
+        .map(([id, n]) => [id, asCount(n)])
+    ),
+    consumables: isRecord(saved.consumables)
+      ? Object.fromEntries(
+          Object.entries(saved.consumables)
+            .filter(([id, n]) => has(CONSUMABLES, id) && isCount(n))
+            .map(([id, n]) => [id, Math.min(CONSUMABLES[id].maxStack, asCount(n))])
+        )
+      : { ...fresh.consumables },
+    squadCaptain:
+      typeof saved.squadCaptain === 'string' && unlockedHeroes.includes(saved.squadCaptain)
+        ? saved.squadCaptain
+        : fresh.squadCaptain,
+    defeatedEnemies: Object.fromEntries(
+      Object.entries(asRecord(saved.defeatedEnemies))
+        .filter(([id, n]) => has(ENEMY_ARCHETYPES, id) && asCount(n) > 0)
+        .map(([id, n]) => [id, asCount(n)])
+    ),
+    mvpCounts: Object.fromEntries(
+      Object.entries(asRecord(saved.mvpCounts))
+        .filter(([id, n]) => has(HERO_DEFS, id) && asCount(n) > 0)
+        .map(([id, n]) => [id, asCount(n)])
+    ),
   };
 }
 
@@ -829,14 +976,16 @@ export class CampaignState {
     return lvl + 1;
   }
 
-  // Compute full effective stats (Base + Level Growths + Lv.5 Promotion + Upgraded Gear + Triad Mastery + Bond Charms!)
+  // Compute full effective stats (Base + Level Growths + Branch Promotion + Upgraded Gear + Runes + Junction + Sets + Support + Triad + Bonds!)
   getHeroComputedStats(heroId) {
-    const { baseStats, growth, promotion } = HERO_DEFS[heroId];
-    const { level, equip } = this.heroes[heroId];
+    const { baseStats, growth } = HERO_DEFS[heroId];
+    const hero = this.heroes[heroId];
+    const { level, equip, promotionBranch = 0, equippedSupport = null, junctionCard = null, runes = {} } = hero;
     const base = addStats(emptyStats(), baseStats);
     for (const [stat, perLevel] of Object.entries(growth)) base[stat] += Math.floor(perLevel * (level - 1));
     const promoted = isHeroPromoted(level);
-    if (promoted && promotion?.statBonus) addStats(base, promotion.statBonus);
+    const promo = getHeroPromotion(heroId, promotionBranch);
+    if (promoted && promo?.statBonus) addStats(base, promo.statBonus);
 
     const triadBonus = this.getTriadMasteryBonuses().totals;
     addStats(triadBonus, this.triad.heroStatBonuses[heroId] || {});
@@ -848,7 +997,28 @@ export class CampaignState {
       if (pair?.heroes.includes(heroId) && pair.charm?.[rank]) addStats(bondBonus, pair.charm[rank]);
     }
 
+    const junction = junctionCard && this.triad.ownedCards[junctionCard] > 0 ? getCardJunctionBonus(junctionCard) : null;
+    const junctionBonus = emptyStats();
+    if (junction?.stats) addStats(junctionBonus, junction.stats);
+
+    const runeBonus = emptyStats();
+    if (runes?.weapon && AETHER_RUNES[runes.weapon]) addStats(runeBonus, AETHER_RUNES[runes.weapon].weaponStats);
+    if (runes?.armor && AETHER_RUNES[runes.armor]) addStats(runeBonus, AETHER_RUNES[runes.armor].armorStats);
+
+    const setBonus = getHeroSetBonus(equip);
+    const setStats = emptyStats();
+    if (setBonus?.stats) addStats(setStats, setBonus.stats);
+
+    const supportBonus = emptyStats();
+    if (equippedSupport && SUPPORT_PASSIVES[equippedSupport]?.statBonus) {
+      addStats(supportBonus, SUPPORT_PASSIVES[equippedSupport].statBonus);
+    }
+
     const bonus = addStats({ ...triadBonus }, bondBonus);
+    addStats(bonus, junctionBonus);
+    addStats(bonus, runeBonus);
+    addStats(bonus, setStats);
+    addStats(bonus, supportBonus);
     for (const itemId of Object.values(equip)) {
       if (itemId) addStats(bonus, getUpgradedItemStats(itemId, this.getItemUpgradeLevel(itemId)));
     }
@@ -857,9 +1027,360 @@ export class CampaignState {
       bonus,
       triadBonus,
       bondBonus,
+      junctionBonus,
+      runeBonus,
+      setBonus,
+      supportBonus,
       promoted,
-      className: getHeroRole(heroId, level),
+      promotion: promo,
+      className: getHeroRole(heroId, level, promotionBranch),
       total: addStats({ ...base }, bonus),
+    };
+  }
+
+  // =========================================================================
+  // SKILL TREES, BRANCHING PROMOTIONS, RUNES, CARD JUNCTION & BATTLE POUCH
+  // =========================================================================
+  grantSp(heroId, amount) {
+    const hero = this.heroes[heroId];
+    if (!hero || !Number.isFinite(amount) || amount <= 0) return 0;
+    hero.sp = Math.min(9999, (hero.sp || 0) + Math.round(amount));
+    this.save();
+    return hero.sp;
+  }
+
+  getHeroAvailableActiveSkills(heroId) {
+    const hero = this.heroes[heroId];
+    const def = HERO_DEFS[heroId];
+    if (!hero || !def) return [];
+    const list = [...new Set([...def.skills, ...(hero.unlockedSkills || [])])];
+    const promo = getHeroPromotion(heroId, hero.promotionBranch || 0);
+    if (isHeroPromoted(hero.level) && promo?.masterSkill && !list.includes(promo.masterSkill)) {
+      list.push(promo.masterSkill);
+    }
+    return list;
+  }
+
+  setHeroPromotionBranch(heroId, branch) {
+    const hero = this.heroes[heroId];
+    const def = HERO_DEFS[heroId];
+    if (!hero || !def || !isHeroPromoted(hero.level)) return false;
+    const nextBranch = branch === 1 && def.promotionBranches?.[1] ? 1 : 0;
+    if ((hero.promotionBranch || 0) === nextBranch) return true;
+    const oldPromo = getHeroPromotion(heroId, hero.promotionBranch || 0);
+    const newPromo = getHeroPromotion(heroId, nextBranch);
+    hero.promotionBranch = nextBranch;
+    const eq = (hero.equippedSkills || []).filter((id) => id !== oldPromo?.masterSkill);
+    if (newPromo?.masterSkill && !eq.includes(newPromo.masterSkill)) {
+      if (eq.length < MAX_EQUIPPED_ACTIVE_SKILLS) eq.push(newPromo.masterSkill);
+      else eq[eq.length - 1] = newPromo.masterSkill;
+    }
+    hero.equippedSkills = eq;
+    this.pushNote(`👑 ${def.name} shifted class path to ${newPromo.className}!`, 'unlock');
+    this.commit();
+    return true;
+  }
+
+  unlockHeroSkill(heroId, skillId) {
+    const hero = this.heroes[heroId];
+    const tree = HERO_SKILL_TREES[heroId];
+    const node = tree?.activeNodes?.find((n) => n.id === skillId);
+    if (!hero || !node) return { ok: false, reason: 'Unknown skill.' };
+    if (hero.unlockedSkills.includes(skillId)) return { ok: false, reason: 'Already learned.' };
+    if (hero.level < node.reqLevel) return { ok: false, reason: `Requires Lv.${node.reqLevel}.` };
+    if ((hero.sp || 0) < node.cost) return { ok: false, reason: `Need ${node.cost} SP.` };
+    hero.sp -= node.cost;
+    hero.unlockedSkills.push(skillId);
+    if ((hero.equippedSkills || []).length < MAX_EQUIPPED_ACTIVE_SKILLS) {
+      hero.equippedSkills.push(skillId);
+    }
+    this.pushNote(`✦ ${HERO_DEFS[heroId].name} learned ${SKILLS[skillId].name}!`, 'unlock');
+    this.commit();
+    return { ok: true };
+  }
+
+  upgradeHeroSkillRank(heroId, skillId) {
+    const hero = this.heroes[heroId];
+    if (!hero || !this.getHeroAvailableActiveSkills(heroId).includes(skillId)) {
+      return { ok: false, reason: 'Learn this skill first.' };
+    }
+    const currentRank = hero.skillRanks?.[skillId] || 1;
+    if (currentRank >= MAX_SKILL_RANK) return { ok: false, reason: 'Already Rank III (MAX).' };
+    const cost = SKILL_RANK_COSTS[currentRank + 1] || 40;
+    if ((hero.sp || 0) < cost) return { ok: false, reason: `Need ${cost} SP.` };
+    hero.sp -= cost;
+    hero.skillRanks ??= {};
+    hero.skillRanks[skillId] = currentRank + 1;
+    this.pushNote(`★ ${SKILLS[skillId].name} upgraded to Rank ${currentRank + 1}!`, 'unlock');
+    this.commit();
+    return { ok: true, rank: currentRank + 1 };
+  }
+
+  toggleEquipHeroSkill(heroId, skillId) {
+    const hero = this.heroes[heroId];
+    if (!hero || !this.getHeroAvailableActiveSkills(heroId).includes(skillId)) return false;
+    const eq = [...(hero.equippedSkills || [])];
+    const idx = eq.indexOf(skillId);
+    if (idx >= 0) {
+      if (eq.length <= 1) return false;
+      eq.splice(idx, 1);
+    } else {
+      if (eq.length >= MAX_EQUIPPED_ACTIVE_SKILLS) eq.shift();
+      eq.push(skillId);
+    }
+    hero.equippedSkills = eq;
+    this.save();
+    return true;
+  }
+
+  unlockHeroReaction(heroId, reactionId) {
+    const hero = this.heroes[heroId];
+    const tree = HERO_SKILL_TREES[heroId];
+    const def = REACTION_SKILLS[reactionId];
+    if (!hero || !def || !tree?.reactions?.includes(reactionId)) return { ok: false, reason: 'Unavailable.' };
+    if (hero.unlockedReactions.includes(reactionId)) {
+      hero.equippedReaction = reactionId;
+      this.save();
+      return { ok: true };
+    }
+    if ((hero.sp || 0) < def.cost) return { ok: false, reason: `Need ${def.cost} SP.` };
+    hero.sp -= def.cost;
+    hero.unlockedReactions.push(reactionId);
+    hero.equippedReaction = reactionId;
+    this.pushNote(`⚡ ${HERO_DEFS[heroId].name} learned Reaction: ${def.name}!`, 'unlock');
+    this.commit();
+    return { ok: true };
+  }
+
+  equipHeroReaction(heroId, reactionId) {
+    const hero = this.heroes[heroId];
+    if (!hero) return false;
+    if (reactionId === null) {
+      hero.equippedReaction = null;
+      this.save();
+      return true;
+    }
+    if (!hero.unlockedReactions.includes(reactionId)) return false;
+    hero.equippedReaction = reactionId;
+    this.save();
+    return true;
+  }
+
+  unlockHeroSupport(heroId, supportId) {
+    const hero = this.heroes[heroId];
+    const tree = HERO_SKILL_TREES[heroId];
+    const def = SUPPORT_PASSIVES[supportId];
+    if (!hero || !def || !tree?.supports?.includes(supportId)) return { ok: false, reason: 'Unavailable.' };
+    if (hero.unlockedSupports.includes(supportId)) {
+      hero.equippedSupport = supportId;
+      this.save();
+      return { ok: true };
+    }
+    if ((hero.sp || 0) < def.cost) return { ok: false, reason: `Need ${def.cost} SP.` };
+    hero.sp -= def.cost;
+    hero.unlockedSupports.push(supportId);
+    hero.equippedSupport = supportId;
+    this.pushNote(`✦ ${HERO_DEFS[heroId].name} learned Support: ${def.name}!`, 'unlock');
+    this.commit();
+    return { ok: true };
+  }
+
+  equipHeroSupport(heroId, supportId) {
+    const hero = this.heroes[heroId];
+    if (!hero) return false;
+    if (supportId === null) {
+      hero.equippedSupport = null;
+      this.save();
+      return true;
+    }
+    if (!hero.unlockedSupports.includes(supportId)) return false;
+    hero.equippedSupport = supportId;
+    this.save();
+    return true;
+  }
+
+  /** Returns active skills that `heroId` can inherit from Bond Rank B+ partners! */
+  getInheritableSkills(heroId) {
+    const own = new Set(this.getHeroAvailableActiveSkills(heroId));
+    const options = [];
+    for (const otherId of this.unlockedHeroes) {
+      if (otherId === heroId) continue;
+      const rank = this.getBondRank(heroId, otherId);
+      if (rank !== 'B' && rank !== 'A') continue;
+      for (const skillId of HERO_DEFS[otherId].skills) {
+        if (!own.has(skillId) && SKILLS[skillId]) {
+          options.push({ skillId, fromHeroId: otherId, fromName: HERO_DEFS[otherId].name, bondRank: rank });
+        }
+      }
+    }
+    return options;
+  }
+
+  setHeroInheritedSkill(heroId, skillId) {
+    const hero = this.heroes[heroId];
+    if (!hero) return false;
+    if (!skillId) {
+      hero.inheritedSkill = null;
+      this.save();
+      return true;
+    }
+    if (!this.getInheritableSkills(heroId).some((opt) => opt.skillId === skillId)) return false;
+    hero.inheritedSkill = skillId;
+    this.pushNote(`♥ ${HERO_DEFS[heroId].name} inherited ${SKILLS[skillId].name} via Hero Bond!`, 'unlock');
+    this.save();
+    return true;
+  }
+
+  /** Crafts 1 Aether Rune from Gold + Sky-Shards. */
+  craftRune(runeId) {
+    const rune = AETHER_RUNES[runeId];
+    if (!rune) return { ok: false, reason: 'Unknown rune.' };
+    if (this.gold < rune.cost.gold || this.world.shards < rune.cost.shards) {
+      return { ok: false, reason: `Need ${rune.cost.gold} G & ${rune.cost.shards} Shard(s).` };
+    }
+    this.gold -= rune.cost.gold;
+    this.world.shards -= rune.cost.shards;
+    this.world.ownedRunes ??= {};
+    this.world.ownedRunes[runeId] = (this.world.ownedRunes[runeId] || 0) + 1;
+    this.pushNote(`◈ Crafted ${rune.name}! Socket it in Party → Runes.`, 'unlock');
+    this.commit();
+    return { ok: true };
+  }
+
+  getFreeRuneCount(runeId) {
+    const owned = this.world.ownedRunes?.[runeId] || 0;
+    let used = 0;
+    for (const hid of HERO_ORDER) {
+      const r = this.heroes[hid]?.runes;
+      if (r?.weapon === runeId) used += 1;
+      if (r?.armor === runeId) used += 1;
+    }
+    return Math.max(0, owned - used);
+  }
+
+  equipRune(heroId, slot, runeId) {
+    const hero = this.heroes[heroId];
+    if (!hero || (slot !== 'weapon' && slot !== 'armor')) return false;
+    hero.runes ??= { weapon: null, armor: null };
+    if (!runeId) {
+      hero.runes[slot] = null;
+      this.save();
+      return true;
+    }
+    if (!has(AETHER_RUNES, runeId)) return false;
+    if (hero.runes[slot] === runeId) return true;
+    if (this.getFreeRuneCount(runeId) <= 0) return false;
+    hero.runes[slot] = runeId;
+    this.save();
+    return true;
+  }
+
+  setHeroJunctionCard(heroId, cardId) {
+    const hero = this.heroes[heroId];
+    if (!hero) return false;
+    if (!cardId) {
+      hero.junctionCard = null;
+      this.save();
+      return true;
+    }
+    if (!has(TRIAD_CARDS, cardId) || !(this.triad.ownedCards[cardId] > 0)) return false;
+    const owned = this.triad.ownedCards[cardId];
+    const holders = HERO_ORDER.filter((hid) => hid !== heroId && this.heroes[hid]?.junctionCard === cardId);
+    if (holders.length >= owned) {
+      this.heroes[holders[0]].junctionCard = null;
+    }
+    hero.junctionCard = cardId;
+    this.save();
+    return true;
+  }
+
+  buyConsumable(consumableId) {
+    const item = CONSUMABLES[consumableId];
+    if (!item) return { ok: false, reason: 'Unknown item.' };
+    this.world.consumables ??= {};
+    const cur = this.world.consumables[consumableId] || 0;
+    if (cur >= item.maxStack) return { ok: false, reason: `Pouch full (max ${item.maxStack}).` };
+    if (this.gold < item.price) return { ok: false, reason: `Need ${item.price} G.` };
+    this.gold -= item.price;
+    this.world.consumables[consumableId] = cur + 1;
+    this.save();
+    return { ok: true, count: cur + 1 };
+  }
+
+  useConsumable(consumableId) {
+    this.world.consumables ??= {};
+    const cur = this.world.consumables[consumableId] || 0;
+    if (cur <= 0) return false;
+    this.world.consumables[consumableId] = cur - 1;
+    this.save();
+    return true;
+  }
+
+  setSquadCaptain(heroId) {
+    if (!this.unlockedHeroes.includes(heroId) || !CAPTAIN_AURAS[heroId]) return false;
+    this.world.squadCaptain = heroId;
+    this.save();
+    return true;
+  }
+
+  getSquadCaptain(deployedIds = null) {
+    const pref = this.world.squadCaptain;
+    if (deployedIds?.length) {
+      return deployedIds.includes(pref) ? pref : deployedIds[0];
+    }
+    return this.unlockedHeroes.includes(pref) ? pref : 'tala';
+  }
+
+  recordDefeatedEnemy(archetypeId) {
+    if (!has(ENEMY_ARCHETYPES, archetypeId)) return;
+    this.world.defeatedEnemies ??= {};
+    this.world.defeatedEnemies[archetypeId] = (this.world.defeatedEnemies[archetypeId] || 0) + 1;
+  }
+
+  recordBattleMvp(heroId) {
+    if (!has(HERO_DEFS, heroId)) return;
+    this.world.mvpCounts ??= {};
+    this.world.mvpCounts[heroId] = (this.world.mvpCounts[heroId] || 0) + 1;
+    this.grantSp(heroId, 25);
+    this.grantExp(heroId, 25);
+  }
+
+  /** Assembles full combat loadout (equipped active arts, ranks, reaction, support, runes, card junction, gear set & relic art). */
+  getHeroBattleLoadout(heroId) {
+    const hero = this.heroes[heroId];
+    if (!hero) return {};
+    const weapon = ITEMS[hero.equip?.weapon];
+    const relicSkill = weapon?.relicSkill && SKILLS[weapon.relicSkill] ? weapon.relicSkill : null;
+    const skills = getHeroSkills(heroId, hero.level, {
+      branch: hero.promotionBranch || 0,
+      equippedSkills: hero.equippedSkills,
+      inheritedSkill: hero.inheritedSkill,
+      relicSkill,
+    });
+    const junction = hero.junctionCard && this.triad.ownedCards[hero.junctionCard] > 0
+      ? getCardJunctionBonus(hero.junctionCard)
+      : null;
+    const setBonus = getHeroSetBonus(hero.equip);
+    const wRune = hero.runes?.weapon ? AETHER_RUNES[hero.runes.weapon] : null;
+    const aRune = hero.runes?.armor ? AETHER_RUNES[hero.runes.armor] : null;
+    const effects = {};
+    for (const src of [junction?.effects, setBonus?.effects, wRune?.weaponEffect, aRune?.armorEffect]) {
+      if (!src) continue;
+      for (const [k, v] of Object.entries(src)) {
+        if (typeof v === 'boolean') effects[k] = effects[k] || v;
+        else if (typeof v === 'number') effects[k] = (effects[k] || 0) + v;
+      }
+    }
+    return {
+      branch: hero.promotionBranch || 0,
+      skills,
+      skillRanks: { ...(hero.skillRanks || {}) },
+      reactionId: hero.equippedReaction || null,
+      supportId: hero.equippedSupport || null,
+      junction,
+      setBonus,
+      relicSkill,
+      effects,
     };
   }
 
@@ -1098,15 +1619,22 @@ export class CampaignState {
     }
     if (this.isMaxLevel(heroId)) prog.exp = EXP_PER_LEVEL;
     const promotedNow = levelBefore < PROMOTION_LEVEL && prog.level >= PROMOTION_LEVEL;
+    const levelsGained = prog.level - levelBefore;
+    if (levelsGained > 0) {
+      prog.sp = Math.min(9999, (prog.sp || 0) + levelsGained * 15);
+    }
     if (promotedNow) {
-      const promo = HERO_DEFS[heroId].promotion;
+      const promo = getHeroPromotion(heroId, prog.promotionBranch || 0);
+      if (promo?.masterSkill && !(prog.equippedSkills || []).includes(promo.masterSkill)) {
+        if ((prog.equippedSkills || []).length < MAX_EQUIPPED_ACTIVE_SKILLS) prog.equippedSkills.push(promo.masterSkill);
+      }
       this.pushNote(`👑 Class Promotion: ${HERO_DEFS[heroId].name} ascended to ${promo.className}!`, 'unlock');
     }
     this.commit();
     return {
       leveledUp: prog.level > levelBefore,
       promotedNow,
-      promotion: promotedNow ? HERO_DEFS[heroId].promotion : null,
+      promotion: promotedNow ? getHeroPromotion(heroId, prog.promotionBranch || 0) : null,
       newLevel: prog.level,
       gains: HERO_DEFS[heroId].growth,
     };

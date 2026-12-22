@@ -48,10 +48,13 @@ const PLACES = {
   'city:watchtower_outpost': 'town',
   'city:observatory_quarter': 'mystic',
   'city:mist_hollow': 'mystic',
+  'city:stormwall_bastion': 'town',
+  bond_camp: 'town',
   triad: 'triad',
   triad_final: 'triad',
   battle: 'battle',
   boss: 'battle',
+  act2_boss: 'battle',
   victory: 'town',
   defeat: 'battle',
 };

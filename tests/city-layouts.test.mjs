@@ -75,6 +75,7 @@ test('sky, water and roofs are not walkable', () => {
     watchtower_outpost: [[48, 80], [48, 48], [26, 72], [64, 12], [70, 85]],
     observatory_quarter: [[10, 20], [45, 90], [22, 45], [56, 74], [60, 30]],
     mist_hollow: [[30, 60], [42, 60], [60, 95], [15, 65], [95, 50]],
+    stormwall_bastion: [[50, 15], [10, 30], [88, 35], [2, 90], [98, 90]],
   };
   for (const [id, points] of Object.entries(offGround)) {
     for (const [x, y] of points) assert.ok(!isWalkable(CITY_LAYOUTS[id], x, y), `${id}: ${x},${y}`);

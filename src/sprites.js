@@ -510,6 +510,8 @@ export async function loadOverlordSprites(onProgress = () => {}) {
     () => hangPortraits('portrait_varo.jpg', portraits),
     () => hangPortraits('portrait_malrik.jpg', portraits),
     () => hangPortraits('portrait_vance.jpg', portraits),
+    () => hangPortraits('portrait_valerius.jpg', portraits),
+    () => hangPortraits('portrait_vespera.jpg', portraits),
     () => warmUp(bank),
   ];
   const hangTala = () => hangPortraits('art_tala.jpg', portraits);

@@ -27,15 +27,18 @@ export const OST_TRACKS = Object.freeze({
   'city:watchtower_outpost': { file: 'watchtower', title: 'Bastion Above the Clouds', subtitle: 'Weeping Watchtower', loop: true, fadeIn: 0.7 },
   'city:observatory_quarter': { file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist', loop: true, fadeIn: 0.8 },
   'city:mist_hollow': { file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist', loop: true, fadeIn: 0.8 },
+  'city:stormwall_bastion': { file: 'stormwall', title: 'Anvil of the Stormwall', subtitle: 'Stormwall Bastion', loop: true, fadeIn: 0.7 },
   battle: { file: 'battle', title: 'Blades of the Sky-Anchors', subtitle: 'Tactical Battle', loop: true, fadeIn: 0.25 },
   boss: { file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Royal Boss Clash', loop: true, fadeIn: 0.25 },
+  act2_boss: { file: 'act2_boss', title: 'Requiem of the Sky-Anchors', subtitle: 'Act II Sovereign Showdown', loop: true, fadeIn: 0.25 },
+  bond_camp: { file: 'bond_camp', title: 'Hearthlight & Starlight', subtitle: 'Campfire Bonds', loop: true, fadeIn: 0.6 },
   triad: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
   triad_final: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
   victory: { file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory Fanfare', loop: true, fadeIn: 0.08 },
   defeat: { file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Fallen Echo', loop: true, fadeIn: 0.8 },
 });
 
-// Unique soundtrack catalogue for the in-game Jukebox (10 original studio orchestral themes).
+// Unique soundtrack catalogue for the in-game Jukebox (13 original studio orchestral themes).
 export const JUKEBOX_TRACKS = Object.freeze([
   { id: 'title', file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Title Screen · Solo Piano & Cello' },
   { id: 'map', file: 'map', title: 'Winds Across the Broken Sky', subtitle: 'Overworld · Symphonic March' },
@@ -43,8 +46,11 @@ export const JUKEBOX_TRACKS = Object.freeze([
   { id: 'city:port_solis', file: 'port_solis', title: 'Sails of Port Solis', subtitle: 'Port Solis · Mediterranean Sky-Harbor' },
   { id: 'city:watchtower_outpost', file: 'watchtower', title: 'Bastion Above the Clouds', subtitle: 'Weeping Watchtower · Frontier Keep' },
   { id: 'city:observatory_quarter', file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist Hollow · Nocturne' },
+  { id: 'city:stormwall_bastion', file: 'stormwall', title: 'Anvil of the Stormwall', subtitle: 'Stormwall Bastion · Sky-Forge Fortress' },
+  { id: 'bond_camp', file: 'bond_camp', title: 'Hearthlight & Starlight', subtitle: 'Campfire Bonds · Guitar & Cello Duet' },
   { id: 'battle', file: 'battle', title: 'Blades of the Sky-Anchors', subtitle: 'Tactical Battle · Orchestral Clash' },
   { id: 'boss', file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Boss Battle · Citadel Showdown' },
+  { id: 'act2_boss', file: 'act2_boss', title: 'Requiem of the Sky-Anchors', subtitle: 'Act II Finale · Sovereign Reckoning' },
   { id: 'triad', file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad · Tavern Groove' },
   { id: 'victory', file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory · Brass Fanfare & March' },
 ]);

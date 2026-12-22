@@ -442,6 +442,45 @@ export const CITY_LAYOUTS = {
       { kind: 'mote', colors: ['#fff5c4', '#9cf7e8', '#ffffff'] },
     ],
   },
+
+  // =========================================================================
+  // STORMWALL BASTION: cobblestone plaza, broad steps, rune-smithy, brass arch & skyfarer tavern
+  // =========================================================================
+  stormwall_bastion: {
+    image: './assets/city_stormwall.jpg',
+    spawn: { x: 50, y: 86 },
+    ground: [
+      // Wide lower cobblestone square + middle stairs + left forge / center arch / right tavern promenade
+      [
+        [8, 95.5], [8, 80.5], [14, 77], [15, 73.5], [9, 73.5], [9, 69.5], [33, 69.5], [37, 72.5],
+        [42, 72.5], [43, 64.5], [57, 64.5], [58, 72.5], [64, 72.5], [68, 69.5], [92, 69.5], [92, 74.5],
+        [86, 77], [92, 81], [92, 95.5],
+      ],
+    ],
+    holes: [],
+    covers: [
+      { base: 74, shape: [[34.4, 46], [36, 46], [36, 74], [34.4, 74]] },
+      { base: 74, shape: [[64, 46], [65.6, 46], [65.6, 74], [64, 74]] },
+    ],
+    shade: '28, 20, 36',
+    sky: { birds: 4, eagle: true, y: [8, 22] },
+    glows: [
+      { x: 50, y: 36, r: 12, color: 'rgba(255, 206, 118, 0.24)' },
+      { x: 8.5, y: 64, r: 9.5, color: 'rgba(255, 148, 56, 0.30)' },
+      { x: 50, y: 54, r: 8.4, color: 'rgba(128, 212, 255, 0.18)' },
+    ],
+    lamps: [[35.2, 46.8], [64.7, 46.8], [12.7, 59.5], [24.7, 60.5], [81.8, 60.5]],
+    fires: [[8.2, 64.5], [14.2, 78.8], [41.4, 63.8], [58.4, 63.8], [90.7, 79.4]],
+    emitters: [
+      { kind: 'smoke', x: 6.6, y: 19.5 },
+      { kind: 'smoke', x: 21.6, y: 26.8 },
+      { kind: 'smoke', x: 53, y: 27, colors: ['#e8eef8'] },
+      { kind: 'cloud', area: [0, 6, 45, 24] },
+      { kind: 'cloud', area: [58, 6, 100, 26] },
+      { kind: 'cinder', colors: ['#ffc45c', '#ff8c42', '#ffe8a8'] },
+      { kind: 'mote', colors: ['#ffe699', '#a8dcff', '#ffffff'] },
+    ],
+  },
 };
 
 // =========================================================================
