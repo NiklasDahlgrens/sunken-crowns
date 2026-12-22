@@ -13,6 +13,8 @@ import {
   getSkillAffectedCoords,
   getUsableSkills,
   isInRange,
+  resolveSkill,
+  startTurn,
   tileKey,
 } from '../src/battle/rules.js';
 import { CHAPTERS } from '../src/data/chapters.js';
@@ -284,6 +286,20 @@ describe('closing in', () => {
     const mage = enemy(4, 4, { basicSkill: 'basic_staff', skills: ['test_spark'], stats: { mag: 0, mov: 0 } });
     const knight = hero(4, 7, { stats: { maxHp: 999, res: 99 }, statuses: { aegis: 2 } });
     assert.equal(decide([mage, knight]).skill, 'test_spark');
+  });
+
+  test('raises wards on the way without losing time', () => {
+    const knight = enemy(4, 0, { skills: ['rose_aegis'] });
+    const units = [knight, hero(4, 8, { stats: { maxHp: 999, atk: 90, mov: 5 } })];
+    const used = [];
+    while (used.length < 9 && !used.includes('basic_melee')) {
+      startTurn(field, knight, units);
+      const { path, skill, tx, tz } = planEnemyTurn({ grid: field, units, unit: knight });
+      Object.assign(knight, path.at(-1));
+      if (skill) resolveSkill({ grid: field, units, attacker: knight, skill, gx: tx, gz: tz, rng: () => 0.9 });
+      used.push(skill?.id);
+    }
+    assert.deepEqual(used, ['rose_aegis', 'rose_aegis', 'basic_melee']);
   });
 
   test('takes higher ground on the way', () => {

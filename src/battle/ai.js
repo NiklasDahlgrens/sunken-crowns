@@ -36,8 +36,8 @@ const MELEE_CAUTION = 0.1; // how much the damage a unit might take on a tile co
 const RANGED_CAUTION = 0.35;
 const RANGED_DISTANCE = 5; // archers and mages like to be this far from the nearest foe
 const COVER = { stone: 0.9, shrine: 0.9, bridge: 0.95 };
-const WORTH_A_TURN = 15; // help that brings this much is as good as an attack
-const TURN_LOST = 1000; // with nothing useful in reach, getting there comes before everything else
+const URGENT_CARE = 15; // healing and cleansing that bring this much are as good as an attack
+const TURN_LOST = 1000; // outweighs everything else
 const QUEUE_TURNS = 2; // a detour of up to this many turns beats waiting behind an ally
 
 const isAttack = (skill) => skill.target === 'enemy';
@@ -58,12 +58,9 @@ export function planEnemyTurn({ grid, units, unit }) {
 
   const scene = surveyScene(grid, units, unit, foes);
   const stops = findStops(scene);
-  let options = stops.flatMap((stop) => findActions(scene, stop));
-  if (!options.some(({ skill, gain }) => isAttack(skill) || gain >= WORTH_A_TURN)) {
-    const countTurns = createApproach(scene);
-    options = [...stops.map((stop) => ({ stop, gain: 0 })), ...options];
-    for (const option of options) option.gain -= countTurns(option.stop.ghost) * TURN_LOST;
-  }
+  const actions = stops.flatMap((stop) => findActions(scene, stop));
+  const urgent = actions.filter(({ isUrgent }) => isUrgent);
+  const options = urgent.length > 0 ? urgent : weighAdvance(scene, stops, actions);
 
   const getScore = ({ stop, gain }) => stop.value + gain;
   const { stop, skill, tx, tz } = options.reduce((best, o) => (getScore(o) > getScore(best) ? o : best));
@@ -130,12 +127,19 @@ function rateTile(scene, ghost) {
   return value;
 }
 
-/** Counts the turns from a tile to the nearest one from which the unit could attack or really help somebody. */
+/** With nothing urgent in reach, getting there comes before everything else. Wards are raised on the way. */
+function weighAdvance(scene, stops, actions) {
+  const countTurns = createApproach(scene);
+  const options = [...stops.map((stop) => ({ stop, gain: 0 })), ...actions];
+  return options.map((option) => ({ ...option, gain: option.gain - countTurns(option.stop.ghost) * TURN_LOST }));
+}
+
+/** Counts the turns from a tile to the nearest one from which the unit could attack or care for somebody. */
 function createApproach(scene) {
   const { grid, units, unit, foes, allies } = scene;
   const jobs = getNextTurnSkills(unit).map((skill) => {
     const isInNeed = (ally) =>
-      rateHelp(scene, skill, ally, computeCombatOutcome(grid, units, unit, skill, ally)) >= WORTH_A_TURN;
+      rateCare(scene, skill, ally, computeCombatOutcome(grid, units, unit, skill, ally)) >= URGENT_CARE;
     return { skill, aims: findAims(grid, skill, isAttack(skill) ? foes : allies.filter(isInNeed)) };
   });
   const posts = [];
@@ -167,8 +171,8 @@ function findActions(scene, stop) {
     const own = isAttack(skill) ? [] : findAims(scene.grid, skill, [stop.ghost]); // it may help itself as well
     for (const { gx, gz } of [...aims, ...own]) {
       if (!isInRange(stop.ghost, skill, gx, gz)) continue;
-      const gain = rateAction(scene, stop, skill, gx, gz);
-      if (isAttack(skill) || gain > 0) options.push({ stop, skill, tx: gx, tz: gz, gain });
+      const { gain, isUrgent } = rateAction(scene, stop, skill, gx, gz);
+      if (isAttack(skill) || gain > 0) options.push({ stop, skill, tx: gx, tz: gz, gain, isUrgent });
     }
   }
   return options;
@@ -186,19 +190,22 @@ function findAims(grid, skill, targets) {
   return [...aims.values()];
 }
 
+/** Attacks and care for the badly hurt are urgent. Wards are not: whoever waits to raise them never arrives. */
 function rateAction(scene, { ghost, cast }, skill, gx, gz) {
   let gain = -skill.mpCost * MP_PRICE;
+  let care = 0;
   for (const { unit: target, isSplash } of getSkillTargets(cast, ghost, skill, gx, gz)) {
     const outcome = computeCombatOutcome(scene.grid, cast, ghost, skill, target, { isSplash });
     if (isAttack(skill)) gain += rateHit(scene, ghost, skill, target, outcome);
-    else gain += rateHelp(scene, skill, target, outcome);
+    else care += rateCare(scene, skill, target, outcome);
+    if (skill.grantBuff === 'aegis') gain += rateAegis(scene, target);
   }
   if (skill.selfBuff === 'aegis') gain += rateAegis(scene, ghost);
   if (skill.allySplashHeal) {
     const neighbours = cast.filter((u) => u.alive && u.team === ghost.team && getDistance(u, ghost) === 1);
     for (const ally of neighbours) gain += rateHeal(scene, ally, skill.allySplashHeal);
   }
-  return gain;
+  return { gain: gain + care, isUrgent: isAttack(skill) || care >= URGENT_CARE };
 }
 
 function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
@@ -223,12 +230,10 @@ function rateHit({ worth }, ghost, skill, target, { amount, critChance }) {
   return gain;
 }
 
-function rateHelp(scene, skill, ally, { amount }) {
+function rateCare(scene, skill, ally, { amount }) {
   const { burn, marked, chill } = ally.statuses;
-  let gain = rateHeal(scene, ally, amount);
-  if (skill.cleanse) gain += burn * BURN_DAMAGE * 0.8 + (marked > 0 ? 6 : 0) + chill * 3;
-  if (skill.grantBuff === 'aegis') gain += rateAegis(scene, ally);
-  return gain;
+  const healing = rateHeal(scene, ally, amount);
+  return skill.cleanse ? healing + burn * BURN_DAMAGE * 0.8 + (marked > 0 ? 6 : 0) + chill * 3 : healing;
 }
 
 /** Healing counts more the worse the ally is off. */
