@@ -77,7 +77,13 @@ function createFreshWorldState() {
     bounties: {}, // bountyId -> { clears, veteranClears, bestTurns }
     bountyParty: [], // heroes picked for the last bounty
     townsfolkMet: [],
+    tournamentRun: null, // the paid cup in progress: { id, round }
   };
+}
+
+function sanitizeTournamentRun(raw) {
+  const cup = TRIAD_TOURNAMENTS.find((t) => t.id === raw?.id);
+  return cup && Number.isInteger(raw.round) && cup.rounds[raw.round] ? { id: cup.id, round: raw.round } : null;
 }
 
 function sanitizeBountyRecords(raw) {
@@ -144,6 +150,7 @@ export class CampaignState {
         summaries.push({
           slot,
           exists: true,
+          slotIsActive: slot === this.activeSlot,
           savedAt: data.savedAt || 0,
           cityName: city?.name || 'Banaue Aerie',
           gold: data.gold ?? 65,
@@ -152,6 +159,7 @@ export class CampaignState {
           cardsCount,
           heroesCount: (data.unlockedHeroes || ['tala']).length,
           chaptersCleared: (data.completedChapters || []).length,
+          bountiesCleared: Object.values(sanitizeBountyRecords(data.world?.bounties)).filter((r) => r.clears > 0).length,
         });
       } catch {
         summaries.push({ slot, exists: false });
@@ -164,8 +172,25 @@ export class CampaignState {
   save(slot = null) {
     if (slot === null && !this.persist) return false;
     this.persist = true;
-    if (slot === null) slot = this.activeSlot;
-    this.activeSlot = slot;
+    if (slot !== null) this.activeSlot = slot;
+    return this.writeSlot(this.activeSlot) && this.rememberActiveSlot();
+  }
+
+  /** Writes a backup into another slot. Play carries on, and autosaves stay, in the active slot. */
+  saveCopy(slot) {
+    return this.writeSlot(slot);
+  }
+
+  rememberActiveSlot() {
+    try {
+      localStorage.setItem(ACTIVE_SLOT_KEY, String(this.activeSlot));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  writeSlot(slot) {
     try {
       const payload = {
         version: 2,
@@ -181,7 +206,6 @@ export class CampaignState {
         world: this.world,
       };
       localStorage.setItem(this.getSlotKey(slot), JSON.stringify(payload));
-      localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
       return true;
     } catch {
       return false;
@@ -255,6 +279,7 @@ export class CampaignState {
             bounties: sanitizeBountyRecords(data.world.bounties),
             bountyParty: Array.isArray(data.world.bountyParty) ? data.world.bountyParty.filter((id) => HERO_DEFS[id]) : [],
             townsfolkMet: Array.isArray(data.world.townsfolkMet) ? [...data.world.townsfolkMet] : [],
+            tournamentRun: sanitizeTournamentRun(data.world.tournamentRun),
           }
         : freshWorld;
 
@@ -296,6 +321,12 @@ export class CampaignState {
     if (clearStorage) {
       this.deleteSlot(slot);
     }
+  }
+
+  /** Starts a fresh campaign in a slot, replacing whatever was saved there. */
+  startNewGame(slot = this.activeSlot) {
+    this.reset(true, slot);
+    this.save();
   }
 
   popNotifications() {
@@ -906,7 +937,11 @@ export class CampaignState {
     return true;
   }
 
-  recordTriadMatch(challengerId, outcome, claimedCardId = null) {
+  /**
+   * Records a finished match and pays its rewards. Call it once, when the last card lands; the spoil card of a win is
+   * claimed separately with addTriadCard(). World-event bonuses follow `cityId`, the city where the match is played.
+   */
+  recordTriadMatch(challengerId, outcome, { cityId } = {}) {
     const ch = TRIAD_CHALLENGERS.find((c) => c.id === challengerId);
     if (!ch) return { goldEarned: 0, repEarned: 0, shardsEarned: 0, itemEarned: null, cardEarned: null, firstWin: false };
 
@@ -927,7 +962,7 @@ export class CampaignState {
     this.triad.wins += 1;
     const firstWin = !this.triad.beatenChallengers.includes(challengerId);
     const activeEvt = this.getActiveWorldEvent();
-    const inEventCity = activeEvt && activeEvt.cityId === ch.cityId;
+    const inEventCity = activeEvt && activeEvt.cityId === (cityId || ch.cityId);
 
     let goldEarned = firstWin ? ch.firstWinGold : ch.repeatWinGold;
     let repEarned = firstWin ? (ch.firstWinRep || 25) : 10;
@@ -957,21 +992,55 @@ export class CampaignState {
       }
     }
 
-    let cardEarned = null;
-    if (claimedCardId && TRIAD_CARDS[claimedCardId]) {
-      this.triad.ownedCards[claimedCardId] = (this.triad.ownedCards[claimedCardId] || 0) + 1;
-      cardEarned = claimedCardId;
-    }
-
     this.addReputation(repEarned);
     this.evaluateProgressionEvents();
     this.save();
-    return { goldEarned, repEarned, shardsEarned, itemEarned, cardEarned, firstWin };
+    return { goldEarned, repEarned, shardsEarned, itemEarned, cardEarned: null, firstWin };
+  }
+
+  // Cups. A paid run lives in the save, so a friendly duel or a reload between rounds never loses it.
+
+  /** The cup in progress as { tournament, round }, or null. */
+  getTournamentRun() {
+    const run = this.world.tournamentRun;
+    if (!run) return null;
+    return { tournament: TRIAD_TOURNAMENTS.find((t) => t.id === run.id), round: run.round };
+  }
+
+  enterTournament(tournamentId) {
+    const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
+    if (!t || (t.isUnlocked && !t.isUnlocked(this))) return { ok: false, reason: 'locked' };
+    if (this.world.reputation < t.minRep) return { ok: false, reason: 'rep' };
+    if (this.gold < t.entryFee) return { ok: false, reason: 'gold' };
+    this.gold -= t.entryFee;
+    this.world.tournamentRun = { id: t.id, round: 0 };
+    this.save();
+    return { ok: true };
+  }
+
+  /** Advances the cup after a match ('win' | 'draw' | 'lose'). `prize` comes with the 'champion' status. */
+  finishTournamentRound(outcome) {
+    const run = this.getTournamentRun();
+    if (!run) return null;
+    const { tournament, round } = run;
+    if (outcome === 'draw') return { status: 'replay', tournament, round };
+    if (outcome === 'win' && round + 1 < tournament.rounds.length) {
+      this.world.tournamentRun = { id: tournament.id, round: round + 1 };
+      this.save();
+      return { status: 'advanced', tournament, round: round + 1 };
+    }
+    this.world.tournamentRun = null;
+    if (outcome === 'win') {
+      return { status: 'champion', tournament, round, prize: this.recordTournamentWin(tournament.id) };
+    }
+    this.save();
+    return { status: 'eliminated', tournament, round };
   }
 
   recordTournamentWin(tournamentId) {
     const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
     if (!t) return null;
+    const ownedBefore = new Set(Object.keys(this.triad.ownedCards).filter((id) => this.triad.ownedCards[id] > 0));
     if (!this.world.tournamentsWon.includes(tournamentId)) {
       this.world.tournamentsWon.push(tournamentId);
     }
@@ -987,7 +1056,8 @@ export class CampaignState {
     this.addReputation(t.prizeRep);
     this.evaluateProgressionEvents();
     this.save();
-    return { tournament: t, packPulls };
+    const newCards = [...new Set([t.prizeCard, ...packPulls])].filter((id) => id && !ownedBefore.has(id));
+    return { tournament: t, packPulls, newCards };
   }
 
   modCardToGold(cardId) {

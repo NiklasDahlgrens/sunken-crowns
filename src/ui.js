@@ -985,6 +985,9 @@ export class GameUI {
     this.renderCommandDock();
   }
 
+  /** Announces that a boss entered a new phase ({ name, line }). */
+  showPhaseBanner() {}
+
   /** Called for every HP change while a hit or heal plays out; `hp` is what the bars should show now. */
   showHpChange() {}
 

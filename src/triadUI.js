@@ -820,7 +820,9 @@ export class TriadController {
       el.addEventListener('click', () => {
         const cid = el.dataset.claimCard;
         const prevTiers = this.game.campaign.getTriadMasteryBonuses().unlockedTiers.length;
-        const summary = this.game.campaign.recordTriadMatch(m.challenger.id, 'win', cid);
+        const summary = this.game.campaign.recordTriadMatch(m.challenger.id, 'win');
+        this.game.campaign.addTriadCard(cid);
+        summary.cardEarned = cid;
         const newMastery = this.game.campaign.getTriadMasteryBonuses();
 
         m.rewardClaimed = true;

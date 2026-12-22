@@ -183,9 +183,8 @@ export class SunkenCrownsGame {
     this.stage.rig.reset();
   }
 
-  startNewCampaign() {
-    this.campaign.reset(true);
-    this.campaign.save();
+  startNewCampaign(slot = this.campaign.activeSlot) {
+    this.campaign.startNewGame(slot);
     this.openCamp();
     // Brief atmospheric opening story beat welcoming Tala to Banaue Aerie!
     this.dialogueActive = true;
