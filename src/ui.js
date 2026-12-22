@@ -39,6 +39,11 @@ const GEAR_SLOTS = {
   accessory: { icon: '💍', label: 'Accessory' },
 };
 
+// Story lines type themselves by the clock, so a slow page does not slow them down…
+const MS_PER_LETTER = 9;
+// …but after a long hitch, such as building a battlefield, they still start from their first word.
+const MAX_TYPING_STEP = 100;
+
 const RARITIES = ['epic', 'rare', 'common'];
 
 const GEAR_SORTS = {
@@ -240,7 +245,6 @@ export class GameUI {
     this.dialogueCallback = null;
     this.typingTimer = null;
     this.typingFullText = '';
-    this.typingCharIdx = 0;
 
     this.recruitCallback = null;
 
@@ -1207,17 +1211,15 @@ export class GameUI {
       this.elDlgText.textContent = beat.line;
       return;
     }
-    this.typingCharIdx = 0;
     this.elDlgText.textContent = '';
-
+    let shown = 0;
+    let last = performance.now();
     this.typingTimer = setInterval(() => {
-      this.typingCharIdx += 2;
-      if (this.typingCharIdx >= this.typingFullText.length) {
-        this.elDlgText.textContent = this.typingFullText;
-        this.stopTyping();
-      } else {
-        this.elDlgText.textContent = this.typingFullText.slice(0, this.typingCharIdx);
-      }
+      const now = performance.now();
+      shown += Math.min(now - last, MAX_TYPING_STEP) / MS_PER_LETTER;
+      last = now;
+      this.elDlgText.textContent = beat.line.slice(0, shown);
+      if (shown >= beat.line.length) this.stopTyping();
     }, 18);
   }
 
