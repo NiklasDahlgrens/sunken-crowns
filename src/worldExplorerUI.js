@@ -321,6 +321,7 @@ export class WorldExplorerUI {
   startWalking(city) {
     this.walkEngine = new CityWalkEngine({
       canvas: this.frame.querySelector('#city-walk-canvas'),
+      header: this.getPart('city'),
       game: this.game,
       city,
       onInteractSpot: (spot) => this.handleSpotInteraction(spot),

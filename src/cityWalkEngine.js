@@ -876,9 +876,12 @@ export class CityWalkEngine {
   /**
    * onInteractSpot(spot), onInteractSecret(secret), onChat(person) and onOpenMap() tell the explorer what Tala does.
    * The explorer calls refresh() after the campaign changed, pause() and resume() around its modals, and destroy().
+   * `header` holds the title and buttons that lie over the top of the stage; no label hides behind them.
    */
-  constructor({ canvas, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap }) {
+  constructor({ canvas, header, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap }) {
     this.canvas = canvas;
+    this.header = header;
+    this.headerBoxes = [];
     this.ctx = canvas.getContext('2d');
     this.game = game;
     this.city = city;
@@ -1641,6 +1644,7 @@ export class CityWalkEngine {
   /** Gives every name plate its place: right above its owner, or as near as possible without covering another. */
   arrangeSigns() {
     if (!this.view) return;
+    this.headerBoxes = this.measureHeader();
     for (const target of this.targets) this.paintSigns(target);
     for (const actor of this.actors) if (actor.speech) actor.speech.bubble = null;
     const owners = this.targets.filter((t) => t.kind === 'npc' || t.kind === 'beacon').sort((a, b) => b.y - a.y);
@@ -1656,9 +1660,42 @@ export class CityWalkEngine {
         !placed.some((other) => boxesTouch(box, other)) &&
         !owners.some((other) => other !== owner && boxesTouch(box, other.body));
       const shift = SIGN_SHIFTS.find((candidate) => isFree(place(candidate))) || SIGN_SHIFTS[0];
-      owner.sign = place(shift);
-      placed.push(owner.sign);
+      owner.home = place(shift);
+      owner.sign = { ...owner.home };
+      placed.push(owner.home);
     }
+  }
+
+  /** { left, right, bottom } of the title and the buttons over the stage, in stage pixels. */
+  measureHeader() {
+    const stage = this.canvas.getBoundingClientRect();
+    return [...this.header.children].map((child) => {
+      const box = child.getBoundingClientRect();
+      return { left: box.left - stage.left, right: box.right - stage.left, bottom: box.bottom - stage.top };
+    });
+  }
+
+  /** The highest place in the current view where a label from x to x + w is covered by nothing. */
+  getClearTop(x, w, left, top) {
+    let bottom = 2;
+    for (const box of this.headerBoxes) {
+      if (x < left + box.right && x + w > left + box.left) bottom = Math.max(bottom, box.bottom);
+    }
+    return top + bottom + 4;
+  }
+
+  /** A sign hangs at its home, or slides down beside its owner when the view leaves no room above. */
+  placeSign({ x, home, sign, body }, left, top) {
+    const width = home.right - home.left;
+    const clearTop = this.getClearTop(home.left, width, left, top);
+    const isOwnerInSight = body.bottom > clearTop + 12;
+    const drop = isOwnerInSight ? Math.max(0, clearTop - home.top) : 0;
+    const beside = ((width + body.right - body.left) / 2 + 4) * Math.min(1, (drop * 2) / (home.bottom - home.top));
+    const side = x < 50 ? beside : -beside;
+    sign.left = home.left + side;
+    sign.right = home.right + side;
+    sign.top = home.top + drop;
+    sign.bottom = home.bottom + drop;
   }
 
   /** Draws a painted sign on whole pixels, so its text stays sharp. */
@@ -1669,6 +1706,7 @@ export class CityWalkEngine {
 
   drawSigns(left, top) {
     this.measureBody(this.player);
+    for (const target of this.targets) if (target.sign) this.placeSign(target, left, top);
     for (const target of this.targets) if (target.plate && !this.isLit(target)) this.drawPlate(target, target.plate);
     for (const target of this.targets) if (this.isLit(target) && !target.speech) this.drawPlate(target, target.litPlate);
     for (const actor of this.actors) if (actor.speech) this.drawSpeech(actor, left, top);
@@ -1684,9 +1722,13 @@ export class CityWalkEngine {
       this.drawSign(plate, target.x * this.unitX - plate.w / 2, target.y * this.unitY + this.unitX * 1.4);
       return;
     }
-    const { sign } = target;
-    if (sign) this.drawSign(plate, (sign.left + sign.right - plate.w) / 2, sign.bottom - plate.h);
-    else this.drawSign(plate, target.x * this.unitX - plate.w / 2, this.getLabelTop(target, plate));
+    const { home, sign } = target;
+    if (!sign) {
+      this.drawSign(plate, target.x * this.unitX - plate.w / 2, this.getLabelTop(target, plate));
+      return;
+    }
+    const y = sign.top > home.top ? sign.top : sign.bottom - plate.h; // a lit plate is higher and grows into free space
+    this.drawSign(plate, (sign.left + sign.right - plate.w) / 2, y);
   }
 
   /** Where a label starts that hangs above someone's head without hiding Tala's. */
@@ -1703,7 +1745,7 @@ export class CityWalkEngine {
     const { speech } = figure;
     const bubble = (speech.bubble ??= this.signs.bubble(figure.name, speech.text));
     const x = clamp(figure.x * this.unitX - bubble.w / 2, left + 6, left + this.width - bubble.w - 6);
-    const y = Math.max(this.getLabelTop(figure, bubble), top + 6);
+    const y = Math.max(this.getLabelTop(figure, bubble), this.getClearTop(x, bubble.w, left, top));
     this.ctx.globalAlpha = clamp(Math.min(speech.age * 7, (speech.seconds - speech.age) * 3), 0, 1);
     this.drawSign(bubble, x, y);
     this.ctx.globalAlpha = 1;
