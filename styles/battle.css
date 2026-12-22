@@ -1300,6 +1300,10 @@
   text-align: center;
 }
 
+.result-box {
+  width: min(660px, 100%);
+}
+
 .result-box.defeat {
   border-color: var(--crimson);
 }
@@ -1386,27 +1390,61 @@
   font-weight: 600;
 }
 
-.res-rewards {
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: rgba(10, 15, 26, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  margin-bottom: 14px;
+/* Contracts count the hero turns they took. */
+.res-turns {
+  margin: -12px 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
 }
 
-.res-gold {
+.res-turns b {
+  color: var(--gold-bright);
+}
+
+.res-tiles {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.res-tile {
+  flex: 1;
+  padding: 9px 8px 10px;
+  border-radius: 8px;
+  background: rgba(10, 15, 26, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.res-tile b {
+  display: block;
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
   color: var(--gold-bright);
 }
 
-.res-loot-grid {
+.res-finds {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.res-loot {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 7px;
-  margin-top: 10px;
   text-align: left;
+}
+
+.res-loot:empty {
+  display: none;
 }
 
 .res-loot-item {
@@ -1421,9 +1459,16 @@
 }
 
 .rli-name {
+  margin-bottom: 4px;
   font-size: 13px;
   font-weight: 700;
-  margin-bottom: 4px;
+}
+
+.rli-for {
+  margin-left: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6ef7b2;
 }
 
 .rli-stats {
@@ -1432,21 +1477,104 @@
   gap: 4px;
 }
 
-.res-unlock-note {
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: #9bf7ee;
+.res-party {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.res-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 60px;
+}
+
+.res-hero img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: radial-gradient(circle, #fff7df 0%, #c6a870 100%);
+  object-fit: cover;
+}
+
+.res-hero.fallen img {
+  border-color: var(--text-muted);
+  filter: grayscale(0.9);
+}
+
+.res-level {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.res-level.up {
+  color: #6ef7b2;
+}
+
+.res-hero .bar-track {
+  flex: none;
+  width: 100%;
+  height: 4px;
+}
+
+.res-hero .bar-fill {
+  animation: fillUp 0.8s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes fillUp {
+  from { width: 0; }
+}
+
+.res-note {
+  margin-bottom: 16px;
   padding: 10px 12px;
   border-radius: 7px;
   background: rgba(73, 227, 212, 0.12);
   border: 1px solid rgba(73, 227, 212, 0.3);
-  margin-bottom: 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #9bf7ee;
 }
 
-.res-unlock-note.finale {
-  color: #ffe89e;
+.res-note.finale {
   background: rgba(223, 179, 90, 0.16);
   border-color: var(--gold);
+  color: #ffe89e;
+}
+
+.res-journey {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.res-journey span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 15, 26, 0.5);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* The end of a story glows. */
+.result-box.finale {
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(255, 214, 120, 0.3) 0%, transparent 100%),
+    linear-gradient(180deg, #172138 0%, #0e1424 100%);
+  box-shadow: var(--shadow-lg), 0 0 70px rgba(255, 214, 120, 0.3);
+}
+
+.result-box.finale .res-title {
+  font-size: 33px;
 }
 
 .res-actions {

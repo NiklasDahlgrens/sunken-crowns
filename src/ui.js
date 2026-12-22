@@ -8,11 +8,12 @@ import {
   scoreItemForHero,
 } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
-import { CONTRACTS } from './data/contracts.js';
-import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
-import { WORLD_CITIES } from './data/worldData.js';
+import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
+import { TRIAD_CARD_ORDER } from './data/triad.js';
+import { ACHIEVEMENTS, WORLD_CITIES } from './data/worldData.js';
 import {
   BURN_DAMAGE,
+  SHRINE_HEAL,
   getMoveRange,
   getSkillTargets,
   parseTileKey,
@@ -56,6 +57,13 @@ const LIGHT_LABELS = {
   starlight: 'Starlight',
   abyss: 'Drowned Abyss',
 };
+
+const DEFEAT_TIPS = [
+  `Sanctuary Shrines restore ${SHRINE_HEAL} HP a turn. Fight from one, and never let a foe stand on it.`,
+  'Strikes from behind deal 30% more damage, strikes from the side 15%. High ground adds another 20%.',
+  'Press T to see every tile your foes can strike, and stay just outside it until they come to you.',
+  'A hero who waits without acting comes back sooner. Let the foe walk into your first strike.',
+];
 
 const FORECAST_DISTANCE = 88; // px between the pointer and the forecast
 
@@ -144,6 +152,23 @@ function formatStatusChips(unit) {
     .join('');
 }
 
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Lets every number in [data-count-to] run up from zero. */
+function countUp(el) {
+  if (prefersReducedMotion()) return;
+  const counters = [...el.querySelectorAll('[data-count-to]')];
+  let start = null;
+  const step = (now) => {
+    start ??= now;
+    const progress = Math.min(1, (now - start) / 800);
+    const eased = 1 - (1 - progress) ** 3;
+    counters.forEach((counter) => (counter.textContent = Math.round(counter.dataset.countTo * eased)));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
 function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }) {
   const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
@@ -192,6 +217,7 @@ export class GameUI {
     this.cardUnit = null;
     this.forecastAim = null; // attacker, skill and tile the forecast is about
     this.previousBestTurns = null;
+    this.levelsAtStart = {}; // hero id -> level when the battle began
 
     this.cacheEls();
     this.triad = new TriadController(this);
@@ -593,6 +619,10 @@ export class GameUI {
       if (e.target.closest('button')) return;
       this.advanceDialogue();
     });
+    // Space and Enter press the focused button; anywhere else the game takes them as "next".
+    this.elDialogue.addEventListener('keydown', (e) => {
+      if (e.target.closest('button')) e.stopPropagation();
+    });
 
     this.elRecruitContinue.addEventListener('click', () => {
       sfx.select();
@@ -610,7 +640,7 @@ export class GameUI {
     if (battleEnded || playerTurns === 0) return true;
     return this.confirm({
       title,
-      text: 'What you have won and lost in it so far will be forgotten.',
+      text: 'Your heroes keep the experience they have earned, but the battle will start from the beginning.',
       confirmLabel,
       cancelLabel: 'Fight On',
     });
@@ -743,8 +773,9 @@ export class GameUI {
     this.elCamp.classList.remove('show');
     this.elHud.classList.add('show');
 
-    const { kind } = this.game.encounter;
-    this.previousBestTurns = kind === 'contract' ? this.game.campaign.getContractRecord(def.id).bestTurns : null;
+    const { encounter, campaign } = this.game;
+    this.previousBestTurns = encounter.kind === 'contract' ? campaign.getContractRecord(def.id).bestTurns : null;
+    this.levelsAtStart = Object.fromEntries(Object.entries(campaign.heroes).map(([id, hero]) => [id, hero.level]));
     this.renderBattleHeader(def);
     setHtml(this.elTerrainBadge, '<span class="tb-loc">Hover a tile to inspect terrain</span>');
     this.updateBattleHUD();
@@ -1141,6 +1172,10 @@ export class GameUI {
     if (pUrl) this.elDlgPortrait.src = pUrl;
 
     this.typingFullText = beat.line;
+    if (prefersReducedMotion()) {
+      this.elDlgText.textContent = beat.line;
+      return;
+    }
     this.typingCharIdx = 0;
     this.elDlgText.textContent = '';
 
@@ -1606,93 +1641,172 @@ export class GameUI {
   }
 
   // =========================================================================
-  // VICTORY & DEFEAT MODALS
+  // RESULTS
   // =========================================================================
-  showVictoryModal(chapter, rewardInfo) {
-    const nextCh = getNextStoryChapter(chapter.id);
-
-    const lootHtml = (rewardInfo.lootItems || [])
-      .map((id) => {
-        const it = ITEMS[id];
-        if (!it) return '';
-        return `
-          <div class="res-loot-item rarity-${it.rarity}">
-            <div class="rli-name">${esc(it.name)}</div>
-            <div class="rli-stats">${formatStatChips(it.stats)}</div>
-          </div>
-        `;
-      })
-      .join('');
-
-    let note = '';
-    if (nextCh && rewardInfo.firstClear) {
-      note = `<div class="res-unlock-note">✦ Unlocked <b>${esc(nextCh.code)}: ${esc(nextCh.title)}</b> — Return to the Open World to explore new islands, Bounties &amp; gear!</div>`;
-    } else if (chapter.victoryNote) {
-      note = `<div class="res-unlock-note finale">${esc(chapter.victoryNote)}</div>`;
-    }
-
-    const trophyCard = rewardInfo.trophyCard ? TRIAD_CARDS[rewardInfo.trophyCard] : null;
-    this.elResultBox.className = 'result-box victory';
+  /** Fills and opens the result window. `actions` are { label, run }; the first one is the main button. */
+  openResult(className, html, actions) {
+    this.elResultBox.className = `result-box ${className}`;
     this.elResultBox.innerHTML = `
-      <div class="res-kicker">${esc(chapter.code)} COMPLETE</div>
-      <h2 class="res-title">${esc(chapter.victoryTitle || 'Victory Achieved')}</h2>
-      <p class="res-sub">${esc(chapter.title)}</p>
-      <div class="res-rewards">
-        <div class="res-gold">🪙 +${rewardInfo.goldEarned} Gold${rewardInfo.shardsEarned ? ` · 💎 +${rewardInfo.shardsEarned} Shards` : ''} ${rewardInfo.firstClear ? '' : '(Replay Bonus)'}</div>
-        ${trophyCard ? `<div class="res-trophy-card">🃏 Trophy Triad Card Won: <b>${esc(trophyCard.name)}</b> (Lv.${trophyCard.level})</div>` : ''}
-        ${lootHtml ? `<div class="res-loot-grid">${lootHtml}</div>` : ''}
-      </div>
-      ${note}
+      ${html}
       <div class="res-actions">
-        <button class="btn-primary" id="btn-res-camp">🗺 Return to Open World</button>
-        ${
-          nextCh
-            ? `<button class="btn-secondary" id="btn-res-next">⚔ Next Battle: ${esc(nextCh.code)}</button>`
-            : `<button class="btn-secondary" id="btn-res-replay">↺ Replay Battle</button>`
-        }
-      </div>
-    `;
+        ${actions
+          .map(({ label }, i) => `<button class="${i ? 'btn-secondary' : 'btn-primary'}">${esc(label)}</button>`)
+          .join('')}
+      </div>`;
+    this.elResultBox.querySelectorAll('.res-actions button').forEach((button, i) =>
+      button.addEventListener('click', () => {
+        sfx.select();
+        this.closePanel(this.elResultModal);
+        actions[i].run();
+      })
+    );
     this.openPanel(this.elResultModal);
-
-    this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
-      sfx.select();
-      this.closePanel(this.elResultModal);
-      this.game.openCamp();
-    });
-    this.elResultBox.querySelector('#btn-res-next')?.addEventListener('click', () => {
-      sfx.select();
-      this.closePanel(this.elResultModal);
-      this.game.startChapter(nextCh.id);
-    });
-    this.elResultBox.querySelector('#btn-res-replay')?.addEventListener('click', () => {
-      sfx.select();
-      this.closePanel(this.elResultModal);
-      this.game.restartEncounter();
-    });
   }
 
-  showDefeatModal(chapter) {
-    this.elResultBox.className = 'result-box defeat';
-    this.elResultBox.innerHTML = `
-      <div class="res-kicker">${esc(chapter.code)}</div>
-      <h2 class="res-title">Company Fallen</h2>
-      <p class="res-sub">Use Sanctuary Shrines (+8 HP/turn), flank bonuses, and War-Room equipment upgrades to turn the tide.</p>
-      <div class="res-actions">
-        <button class="btn-primary" id="btn-res-retry">↺ Retry Battle</button>
-        <button class="btn-secondary" id="btn-res-camp">⛺ War-Room Camp</button>
-      </div>
-    `;
-    this.openPanel(this.elResultModal);
+  /** `def` is the chapter or contract just won, `rewardInfo` what the campaign paid for it. */
+  showVictoryModal(def, rewardInfo) {
+    const { encounter, campaign } = this.game;
+    const { firstClear, lootItems, trophyCard } = rewardInfo;
+    const isContract = encounter.kind === 'contract';
+    const next = isContract ? null : getNextStoryChapter(def.id);
+    const nextCity = next && WORLD_CITIES.find((c) => c.spots.some((spot) => spot.chapterId === next.id));
+    const canFightNext = next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
+    const hasUpgrade = lootItems.some((id) => campaign.getItemUpgradeAdvice(id).upgradedFor.length > 0);
 
-    this.elResultBox.querySelector('#btn-res-retry')?.addEventListener('click', () => {
-      sfx.select();
-      this.closePanel(this.elResultModal);
-      this.game.restartEncounter();
-    });
-    this.elResultBox.querySelector('#btn-res-camp')?.addEventListener('click', () => {
-      sfx.select();
-      this.closePanel(this.elResultModal);
-      this.game.openCamp();
-    });
+    const kicker = isContract
+      ? `${encounter.veteran ? 'VETERAN ' : ''}CONTRACT FULFILLED${firstClear ? '' : ' AGAIN'}`
+      : `${def.code} ${firstClear ? 'COMPLETE' : 'WON AGAIN'}`;
+    let note = '';
+    if (def.victoryNote) {
+      note = `<div class="res-note finale">${esc(def.victoryNote)}${this.formatJourneyChips()}</div>`;
+    } else if (firstClear && next) {
+      const place = canFightNext ? `The battle waits at ${nextCity.name}.` : `To get there: ${nextCity.unlockHint}.`;
+      note = `<div class="res-note">✦ Unlocked <b>${esc(next.code)}: ${esc(next.title)}</b>. ${esc(place)}</div>`;
+    } else if (firstClear && isContract && !encounter.veteran) {
+      note = `<div class="res-note">✦ The Bounty Board now offers <b>veteran terms</b>: foes gain ${VETERAN_LEVELS} levels, and the first win pays ${VETERAN_REWARD_MULT} times as much.</div>`;
+    }
+
+    this.openResult(
+      `victory ${def.victoryNote ? 'finale' : ''}`,
+      `
+      <div class="res-kicker">${esc(kicker)}</div>
+      <h2 class="res-title">${esc(def.victoryTitle || 'Victory Achieved')}</h2>
+      <p class="res-sub">${esc(def.title)}</p>
+      ${isContract ? `<p class="res-turns">${this.formatTurnRecord()}</p>` : ''}
+      <div class="res-tiles">${this.formatRewardTiles(rewardInfo)}</div>
+      ${
+        lootItems.length || trophyCard
+          ? `<div class="res-finds">
+              ${trophyCard ? this.triad.renderCardHTML(trophyCard, { mini: true, badgeText: 'TROPHY' }) : ''}
+              <div class="res-loot">${lootItems.map((id) => this.formatLootItem(id)).join('')}</div>
+            </div>`
+          : ''
+      }
+      <div class="res-party">${this.formatPartyProgress()}</div>
+      ${note}`,
+      [
+        { label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+        canFightNext
+          ? { label: `⚔ Next Battle: ${next.code}`, run: () => this.game.startChapter(next.id) }
+          : { label: '↺ Replay Battle', run: () => this.game.restartEncounter() },
+        ...(hasUpgrade ? [{ label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+      ]
+    );
+    countUp(this.elResultBox);
+  }
+
+  formatRewardTiles({ goldEarned, shardsEarned, repEarned }) {
+    return [
+      ['🪙', goldEarned, 'Gold'],
+      ['💎', shardsEarned, 'Shards'],
+      ['★', repEarned, 'Reputation'],
+    ]
+      .filter(([, amount]) => amount > 0)
+      .map(([icon, amount, label]) => `<div class="res-tile"><b>${icon} +<span data-count-to="${amount}">${amount}</span></b>${label}</div>`)
+      .join('');
+  }
+
+  formatLootItem(itemId) {
+    const item = ITEMS[itemId];
+    const [best] = this.game.campaign.getItemUpgradeAdvice(itemId).upgradedFor;
+    return `
+      <div class="res-loot-item rarity-${item.rarity}">
+        <div class="rli-name">${esc(item.name)}${best ? ` <span class="rli-for">▲ Upgrade for ${esc(best.name)}</span>` : ''}</div>
+        <div class="rli-stats">${formatStatChips(item.stats)}</div>
+      </div>`;
+  }
+
+  formatTurnRecord() {
+    const { playerTurns } = this.game;
+    const best = this.previousBestTurns;
+    if (!best) return `Won in ${playerTurns} hero turns`;
+    return playerTurns < best
+      ? `Won in ${playerTurns} hero turns · <b>✦ New best (was ${best})</b>`
+      : `Won in ${playerTurns} hero turns · your best is ${best}`;
+  }
+
+  formatPartyProgress() {
+    const { units, campaign } = this.game;
+    return units
+      .filter((u) => u.heroId)
+      .map((u) => {
+        const progress = campaign.heroes[u.heroId];
+        const gained = progress.level - this.levelsAtStart[u.heroId];
+        const toNext = isMaxLevel(progress) ? 'highest level' : `${progress.exp}% of the way to level ${progress.level + 1}`;
+        return `
+          <div class="res-hero ${u.alive ? '' : 'fallen'}" title="${esc(u.name)}: ${toNext}">
+            <img src="${this.getPortraitUrl(u.spriteKey)}" alt="${esc(u.name)}" />
+            <span class="res-level ${gained ? 'up' : ''}">Lv.${progress.level}${gained ? ` ▲${gained}` : ''}</span>
+            <span class="bar-track"><span class="bar-fill exp" style="width:${getExpShare(progress)}%"></span></span>
+          </div>`;
+      })
+      .join('');
+  }
+
+  /** How far the whole adventure has come, for the end of a story. */
+  formatJourneyChips() {
+    const { campaign } = this.game;
+    const islands = WORLD_CITIES.filter((c) => campaign.isCityUnlocked(c.id)).length;
+    const chips = [
+      `🗺 ${islands}/${WORLD_CITIES.length} islands`,
+      `⚔ ${campaign.getClearedContractCount()}/${CONTRACTS.length} contracts`,
+      `🃏 ${Object.keys(campaign.triad.ownedCards).length}/${TRIAD_CARD_ORDER.length} cards`,
+      `🏆 ${campaign.world.achievements.length}/${ACHIEVEMENTS.length} feats`,
+    ];
+    return `<div class="res-journey">${chips.map((chip) => `<span>${chip}</span>`).join('')}</div>`;
+  }
+
+  showDefeatModal(def) {
+    const hint = this.getDefeatHint();
+    this.openResult(
+      'defeat',
+      `
+      <div class="res-kicker">${esc(def.code)}</div>
+      <h2 class="res-title">Company Fallen</h2>
+      <p class="res-sub">${esc(def.title)}</p>
+      <div class="res-note">${esc(hint.text)}</div>`,
+      [
+        { label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
+        ...(hint.gear ? [{ label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
+        { label: '🗺 Return to Open World', run: () => this.game.openCamp() },
+      ]
+    );
+  }
+
+  /** The most useful thing to try before the next attempt: gear, then levels, then tactics. */
+  getDefeatHint() {
+    const { campaign, units } = this.game;
+    const party = units.filter((u) => u.heroId);
+    const foes = units.filter((u) => u.team === 'enemy');
+    const upgrades = campaign.inventory.flatMap((itemId) => campaign.getItemUpgradeAdvice(itemId).upgradedFor);
+    const poorlyEquipped = party.find((u) => upgrades.some(({ heroId }) => heroId === u.heroId));
+    if (poorlyEquipped) {
+      return { gear: true, text: `There is better gear for ${poorlyEquipped.name} in your satchel. Put it on before you return.` };
+    }
+    const averageLevel = (list) => list.reduce((sum, u) => sum + u.level, 0) / list.length;
+    if (averageLevel(foes) > averageLevel(party)) {
+      return { text: 'These foes outrank you. Contracts on the Bounty Boards pay gold for gear and make your heroes stronger.' };
+    }
+    return { text: DEFEAT_TIPS[Math.floor(Math.random() * DEFEAT_TIPS.length)] };
   }
 }
