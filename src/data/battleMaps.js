@@ -1,0 +1,288 @@
+// Battle maps of the contracts and of Chapter IV. The maps of the story chapters and bounties live in chapters.js.
+//
+// `cells` is drawn as seen from above: the heroes start at the bottom, the enemies at the top. One token per tile,
+// its height followed by its marks:
+//   g grass   s stone   w wood   ~ water   * shrine   o stepping stone in shallow water   .. open sky
+//   ^ v < >   stairs climbing north, south, west or east (the tile has the height of their foot)
+//   #         taken up by scenery, nobody can stand there
+// Neighboring tiles connect when their heights differ by no more than a unit's JMP: 1 for most, 2 for the nimble.
+
+const MARKS = {
+  g: { t: 'grass' },
+  s: { t: 'stone' },
+  w: { t: 'wood' },
+  '~': { t: 'water' },
+  '*': { t: 'shrine' },
+  o: { t: 'stone', ford: true },
+  '^': { stair: 'n' },
+  v: { stair: 's' },
+  '<': { stair: 'w' },
+  '>': { stair: 'e' },
+  '#': { blocked: true },
+};
+
+function parseTile(token) {
+  if (token === '..') return { h: -1, t: 'void' };
+  const [height, ...marks] = token;
+  return Object.assign({ h: Number(height) }, ...marks.map((mark) => MARKS[mark]));
+}
+
+const drawCells = (rows) => rows.map((row) => row.split(/\s+/).map(parseTile));
+
+export const BATTLE_MAPS = {
+  // Banaue Aerie. Flooded paddies cut the hillside into narrow dikes: pick your stairs, or climb the left ledges.
+  terrace_fields: {
+    id: 'terrace_fields',
+    name: 'Upper Rice Terraces',
+    w: 10,
+    d: 9,
+    theme: 'highland',
+    defaultLighting: 'golden',
+    terrainLabels: { grass: 'Terrace Dike', stone: 'Terrace Steps', wood: 'Bamboo Plank' },
+    props: {
+      statue: { gx: 5, gz: 0, h: 4, kind: 'eagle' },
+      crates: [{ gx: 4, gz: 0, h: 4, ox: 0, oz: 0, s: 1 }],
+      trees: [
+        { gx: 1, gz: 1, h: 4, ox: 0, oz: 0, s: 1.1 },
+        { gx: 8, gz: 0, h: 4, ox: 0.26, oz: -0.24, s: 0.9 },
+        { gx: 1, gz: 8, h: 1, ox: -0.28, oz: 0.26, s: 0.85 },
+      ],
+      pines: [{ gx: 0, gz: 2, h: 4, ox: 0, oz: 0, s: 1.05 }],
+      lanterns: [
+        { gx: 3, gz: 4, h: 2, ox: 0.38, oz: -0.36 },
+        { gx: 5, gz: 2, h: 3, ox: 0.38, oz: -0.36 },
+        { gx: 7, gz: 6, h: 1, ox: -0.38, oz: -0.36 },
+      ],
+      waterfalls: [{ gx: 9.5, gz: 5, height: 3.9, y: -1.72, edge: true }],
+    },
+    cells: drawCells([
+      '..   ..   4g   4g   4g#  4s#  4g   4g   4g   ..',
+      '..   4g#  4g   3s^  2~   2~   2~   3s^  3g   ..',
+      '4g#  4g   3g   3g   3g   3*   3g   3g   3g   3g',
+      '4g   3g   1~   1~   1~   2s^  1~   1~   1~   3g',
+      '3g   2g   2g   2g   2g   2g   2g   2g   2*   2g',
+      '3g   0~   0~   1s^  0~   0~   0~   1w   0~   0~',
+      '1g   1g   1g   1s   1g   1g   1g   1g   1g   1g',
+      '1g   1g   1g   1s   1s   0~   0~   1g   1g   ..',
+      '..   1g   1g   1g   1s   1g   1g   1g   ..   ..',
+    ]),
+  },
+
+  // Port Solis. The quay bends around an airship's berth: push past the cargo, or cross the open gangway.
+  sky_dock: {
+    id: 'sky_dock',
+    name: 'Sky-Dock Nine',
+    w: 10,
+    d: 9,
+    theme: 'harbor',
+    defaultLighting: 'day',
+    terrainLabels: { grass: 'Harbor Green', stone: 'Dock Stone', wood: 'Cargo Planks' },
+    props: {
+      skiff: { gx: 5.5, gz: 4, h: 1, ox: 0, oz: 0, rot: 0 },
+      crates: [
+        { gx: 1, gz: 1, h: 3, ox: 0, oz: 0, s: 1.1 },
+        { gx: 7, gz: 0, h: 3, ox: 0, oz: 0, s: 1 },
+        { gx: 2, gz: 4, h: 2, ox: 0, oz: 0, s: 1.05 },
+        { gx: 5, gz: 7, h: 2, ox: 0, oz: 0, s: 0.95 },
+      ],
+      trees: [{ gx: 0, gz: 3, h: 2, ox: 0, oz: 0, s: 0.95 }],
+      lanterns: [
+        { gx: 4, gz: 6, h: 2, ox: 0.38, oz: -0.38 },
+        { gx: 8, gz: 6, h: 2, ox: -0.38, oz: -0.38 },
+        { gx: 6, gz: 2, h: 3, ox: -0.38, oz: 0.38 },
+      ],
+      banners: [
+        { gx: 3, gz: 0, h: 3, ox: -0.3, oz: -0.36 },
+        { gx: 6, gz: 0, h: 3, ox: 0.3, oz: -0.36 },
+      ],
+      walls: [
+        [2, 0, 3, 0, -0.42, 0.98, 0.42, 0.16],
+        [4.5, 0, 4, 0, -0.42, 1.98, 0.36, 0.16],
+        [9, 1, 3, 0.42, 0, 0.16, 0.42, 0.98],
+        [9, 6, 2, 0.42, 0, 0.16, 0.42, 0.98],
+      ],
+    },
+    cells: drawCells([
+      '..   ..   3s   3s   4w   4w   3s   3s#  ..   ..',
+      '..   3s#  3s   3s   3s   3s   3s   3s   3s   3s',
+      '..   2s   2s^  3s   3s   3*   3s   3s   2s^  2s',
+      '2g#  2s   2s   3w   ..   ..   ..   ..   2w   ..',
+      '2s   2s   2s#  2s   ..   ..   ..   ..   2w   ..',
+      '2s   2s   2s   2s   ..   ..   ..   ..   2w   ..',
+      '..   2s   2*   2s   2s   2s   2s   2s   2s   2s',
+      '..   1g   1s^  1s^  2s   2s#  2s   1s^  1g   ..',
+      '..   ..   1g   1s   1s   1s   1s   1s   ..   ..',
+    ]),
+  },
+
+  // Weeping Watchtower. Road and river share one bed between two walls, and a toll gate plugs the road.
+  red_gorge: {
+    id: 'red_gorge',
+    name: 'Red Gorge',
+    w: 10,
+    d: 9,
+    theme: 'canyon',
+    defaultLighting: 'dusk',
+    terrainLabels: { grass: 'Red Scrub', stone: 'Canyon Road' },
+    props: {
+      pines: [
+        { gx: 1, gz: 0, h: 5, ox: 0, oz: 0, s: 0.95 },
+        { gx: 0, gz: 1, h: 5, ox: 0, oz: 0, s: 1.1 },
+        { gx: 0, gz: 3, h: 5, ox: 0, oz: 0, s: 0.9 },
+        { gx: 9, gz: 7, h: 1, ox: 0.28, oz: -0.26, s: 0.8 },
+      ],
+      pillars: [
+        { gx: 0, gz: 2, h: 5, ox: 0, oz: 0, s: 0.9, broken: true },
+        { gx: 0, gz: 4, h: 5, ox: 0, oz: 0, s: 1 },
+        { gx: 6, gz: 3, h: 2, ox: 0, oz: 0, s: 0.9, broken: true },
+      ],
+      crates: [{ gx: 3, gz: 4, h: 2, ox: 0, oz: 0, s: 1.1 }],
+      braziers: [
+        { gx: 4, gz: 4, h: 1, ox: 0.38, oz: -0.36 },
+        { gx: 4, gz: 2, h: 2, ox: 0.36, oz: -0.36 },
+        { gx: 9, gz: 1, h: 3, ox: 0.36, oz: -0.36 },
+      ],
+      banners: [{ gx: 3, gz: 4, h: 2, ox: -0.38, oz: 0.3, color: 0x4a6fa8 }],
+      waterfalls: [{ gx: 9.5, gz: 6, height: 3.9, y: -1.72, edge: true }],
+    },
+    cells: drawCells([
+      '..   5g#  3s   2g   2g   0~   2g   2g   2g   ..',
+      '5g#  4g   3s   2g   2g   0~   2g   2g   2sv  3g',
+      '5g#  4g   4g   2s   2s   1o   2s   2g   3g   3g',
+      '5g#  4*   4g   2g   2s   0~   2g#  1g   3g   3g',
+      '5g#  4g   4g   2s#  1s^  0~   1g   1g   3g   3g',
+      '4g   4g   1g   1s   1g   0~   1g   1g   2g   3g',
+      '3g   3g   0~   1o   0~   0~   0~   1o   0~   0~',
+      '2g   2g   1g   1s   1g   1g   1*   1g   1g   1g',
+      '..   1g   1g   1s   1s   1g   1g   1g   1g   ..',
+    ]),
+  },
+
+  // Observatory Quarter. The fight circles the stopped orrery like the hands of a clock, under a high gallery.
+  orrery_court: {
+    id: 'orrery_court',
+    name: 'Orrery Court',
+    w: 11,
+    d: 9,
+    theme: 'observatory',
+    defaultLighting: 'starlight',
+    terrainLabels: { grass: 'Court Garden', stone: 'Star-Marble' },
+    props: {
+      orrery: { gx: 5, gz: 4, h: 2 },
+      pillars: [
+        { gx: 0, gz: 2, h: 3, ox: 0, oz: 0, s: 1 },
+        { gx: 9, gz: 1, h: 3, ox: 0, oz: 0, s: 1 },
+      ],
+      lanterns: [
+        { gx: 3, gz: 0, h: 4, ox: -0.38, oz: 0.36 },
+        { gx: 7, gz: 0, h: 4, ox: 0.36, oz: -0.36 },
+        { gx: 2, gz: 7, h: 1, ox: 0.38, oz: -0.36 },
+        { gx: 8, gz: 7, h: 1, ox: -0.38, oz: -0.36 },
+      ],
+      trees: [
+        { gx: 1, gz: 1, h: 3, ox: -0.26, oz: -0.24, s: 0.9 },
+        { gx: 10, gz: 2, h: 3, ox: 0, oz: 0, s: 0.9 },
+      ],
+      walls: [
+        [5, 1, 4, 0, 0.42, 2.9, 0.26, 0.14],
+        [4.8, 0, 4, 0, -0.42, 4.5, 0.34, 0.14],
+        [0, 3.5, 3, -0.42, 0, 0.14, 0.34, 1.9],
+        [10, 3.5, 3, 0.42, 0, 0.14, 0.34, 1.9],
+      ],
+    },
+    cells: drawCells([
+      '..   ..   ..   4s   4s   4*   4s   4s   ..   ..   ..',
+      '..   3g   3s   4s   4s   4s   4s   4s   3s   3s#  ..',
+      '3s#  3s   3s   3s^  2s   2s   2s   3s^  3s   3s   3g#',
+      '3s   3*   2s<  2s   1~   1~   1~   2s   2s>  3*   3s',
+      '3s   3s   2s   2s   1~   2s#  1~   2s   2s   3s   3s',
+      '..   2s^  2s   2s   1~   1~   1~   2s   2s   2s^  ..',
+      '..   2s   2s   2s   2s   2s   2s   2s   2s   2s   ..',
+      '..   1g   1g   1s^  1s^  1s^  1s^  1s^  1g   1g   ..',
+      '..   ..   1g   1s   1s   1s   1s   1s   1g   ..   ..',
+    ]),
+  },
+
+  // Mist-Hollow. A long causeway, broken in two places: hold the road, or island-hop around the gaps.
+  mist_causeway: {
+    id: 'mist_causeway',
+    name: 'Mist Causeway',
+    w: 8,
+    d: 10,
+    theme: 'mist',
+    defaultLighting: 'mist',
+    terrainLabels: { grass: 'Mossy Islet', stone: 'Old Causeway', wood: 'Drifted Planks' },
+    props: {
+      statue: { gx: 3.5, gz: 0, h: 3, kind: 'queen' },
+      lanterns: [
+        { gx: 6, gz: 1, h: 3, ox: 0.38, oz: -0.38 },
+        { gx: 3, gz: 3, h: 2, ox: -0.38, oz: 0.38 },
+        { gx: 3, gz: 7, h: 2, ox: -0.38, oz: -0.36 },
+        { gx: 0, gz: 5, h: 3, ox: -0.36, oz: -0.36 },
+      ],
+      trees: [
+        { gx: 1, gz: 1, h: 3, ox: -0.26, oz: -0.24, s: 1 },
+        { gx: 0, gz: 4, h: 2, ox: -0.26, oz: -0.24, s: 0.85 },
+      ],
+      pines: [{ gx: 7, gz: 5, h: 2, ox: 0.26, oz: -0.22, s: 0.85 }],
+      pillars: [
+        { gx: 5, gz: 0, h: 3, ox: 0.32, oz: -0.3, s: 0.55, broken: true },
+        { gx: 3, gz: 5, h: 2, ox: -0.34, oz: 0.3, s: 0.5, broken: true },
+      ],
+    },
+    cells: drawCells([
+      '..   ..   3s   3s#  3s#  3s   ..   ..',
+      '..   3g   3s   3*   3s   3s   3g   ..',
+      '..   2g   0~   2s^  3s   0~   2g   ..',
+      '0~   1o   0~   2s   0~   0~   1o   0~',
+      '2g   2g   1o   2s   2s   2w   3g   3g',
+      '3*   2g   0~   2s   2s   0~   3g   2g',
+      '2g   1o   0~   0~   2s   0~   1o   0~',
+      '..   1o   0~   2s   2s   0~   1o   ..',
+      '..   1g   1o   2s   2s   1o   1g   ..',
+      '..   ..   1g   2s   2s   1g   ..   ..',
+    ]),
+  },
+
+  // Chapter IV. The aisle leads straight to the throne; the galleries are longer, but higher and dry.
+  drowned_throne: {
+    id: 'drowned_throne',
+    name: 'The Drowned Throne',
+    w: 12,
+    d: 10,
+    theme: 'drowned',
+    defaultLighting: 'abyss',
+    terrainLabels: { stone: 'Sunken Marble' },
+    props: {
+      throne: { gx: 5.5, gz: 0, h: 5 },
+      pillars: [
+        { gx: 0, gz: 4, h: 3, ox: 0, oz: 0, s: 1.1 },
+        { gx: 10, gz: 4, h: 3, ox: 0, oz: 0, s: 0.85 },
+        { gx: 1, gz: 6, h: 2, ox: 0, oz: 0, s: 1.1, broken: true },
+        { gx: 10, gz: 6, h: 2, ox: 0, oz: 0, s: 0.8, broken: true },
+        { gx: 3, gz: 1, h: 4, ox: -0.3, oz: 0.3, s: 0.6 },
+        { gx: 8, gz: 1, h: 4, ox: 0.3, oz: -0.3, s: 0.6 },
+      ],
+      crystals: [
+        { gx: 3, gz: 0, h: 4, ox: -0.3, oz: -0.3, s: 1 },
+        { gx: 8, gz: 0, h: 4, ox: 0.3, oz: -0.3, s: 1 },
+        { gx: 0, gz: 2, h: 3, ox: -0.3, oz: -0.3, s: 0.8 },
+        { gx: 11, gz: 2, h: 3, ox: 0.3, oz: -0.3, s: 0.8 },
+        { gx: 3, gz: 9, h: 1, ox: -0.34, oz: 0.3, s: 0.7 },
+      ],
+      waterfalls: [{ gx: 10.5, gz: 8, height: 3.9, y: -1.72, edge: true }],
+    },
+    cells: drawCells([
+      '..   ..   3s   4s   4s   5s#  5s#  4s   4s   3s   ..   ..',
+      '..   3s   3s   4s   4s   4s   4s   4s   4s   3s   3s   ..',
+      '3s   3s   3s   3s   3s^  3s^  3s^  3s^  3s   3s   3s   3s',
+      '3s   3*   0~   0~   2s   2s   2s   2s   0~   0~   3*   3s',
+      '3s#  3s   0~   0~   1o   2s   2s   1o   0~   0~   3s#  3s',
+      '3s   2s   1o   1o   0~   2s   2s   0~   1o   1o   2s   3s',
+      '2s^  2s#  0~   0~   0~   1s^  1s^  0~   0~   0~   2s#  2s^',
+      '2s   2s   1s   1s   0~   1s   1s   0~   1s   1s   2s   2s',
+      '..   0~   0~   1*   1s   1s   1s   1s   1*   0~   0~   ..',
+      '..   ..   ..   1s   1s   1s   1s   1s   1s   ..   ..   ..',
+    ]),
+  },
+};
