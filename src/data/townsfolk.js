@@ -3,7 +3,7 @@
 // TOWNSFOLK[cityId] = [{
 //   id,            unique across all cities (stored in the save when the player first talks to them)
 //   name, role,    shown on the label above their head
-//   spriteKey,     key of an illustrated sprite in src/sprites.js, not one of an NPC spot in the same city
+//   spriteKey,     an illustrated figure that nobody else in the streets of that city wears
 //   speed,         walking speed in stage % per second (4 to 8 looks natural)
 //   route,         [{ x, y, wait? }] waypoints in stage % that they stroll between, in order, forever
 //   lines,         [{ text, when?(campaign) }]; the lines whose `when` passes are cycled through on each chat,
