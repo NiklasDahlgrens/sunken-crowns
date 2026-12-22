@@ -1,14 +1,13 @@
 import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
 import {
   ITEMS,
-  SHOP_STOCK_BY_CHAPTER,
   WEAPON_TYPES,
   ARMOR_TYPES,
   getItemTypeMeta,
   getUpgradedItemStats,
   scoreItemForHero,
 } from './data/items.js';
-import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
+import { getNextStoryChapter } from './data/chapters.js';
 import { TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
@@ -27,12 +26,6 @@ const STAT_META = [
   ['jmp', 'JMP'],
   ['crit', 'CRIT'],
 ];
-
-const RARITY_LABEL = {
-  common: 'Common',
-  rare: 'Rare',
-  epic: 'Relic',
-};
 
 function esc(str) {
   return String(str ?? '')
@@ -69,11 +62,9 @@ export class GameUI {
   constructor(game) {
     this.game = game;
 
-    // Camp UI state
-    this.campTab = 'chapters'; // 'chapters' | 'party' | 'shop'
+    // Party & Gear state
     this.selectedHeroId = 'tala';
     this.selectedEquipSlot = 'all'; // 'all' | 'weapon' | 'armor' | 'accessory'
-    this.shopFilter = 'all'; // 'all' | 'weapon' | 'armor' | 'accessory'
 
     // Dialogue state
     this.dialogueLines = [];
@@ -411,89 +402,8 @@ export class GameUI {
   }
 
   // =========================================================================
-  // WAR-ROOM CAMP RENDERER (3 MODERN TABS)
+  // PARTY & GEAR
   // =========================================================================
-  renderCamp() {
-    this.worldUI.render();
-  }
-
-  renderCampChapters() {
-    const camp = this.game.campaign;
-    const cards = CHAPTERS.map((ch) => {
-      const unlocked = camp.isChapterUnlocked(ch.id);
-      const cleared = camp.completedChapters.includes(ch.id);
-      const statusBadge = cleared
-        ? `<span class="badge badge-clear">✓ Cleared</span>`
-        : unlocked
-        ? `<span class="badge badge-open">Next Mission</span>`
-        : `<span class="badge badge-lock">🔒 Locked</span>`;
-
-      const recruitsHtml = ch.unlocksOnStart
-        .filter((hid) => HERO_DEFS[hid].unlockChapter === ch.id)
-        .map((hid) => {
-          const h = HERO_DEFS[hid];
-          const url = this.getPortraitUrl(h.spriteKey);
-          return `<span class="mini-hero-chip">
-            ${url ? `<img src="${url}" alt="${esc(h.name)}" />` : ''}
-            <span>${esc(h.name)}</span>
-          </span>`;
-        })
-        .join('');
-
-      const lootHtml = ch.rewards.items
-        .map((id) => `<span class="loot-pill rarity-${ITEMS[id]?.rarity || 'common'}">${esc(ITEMS[id]?.name || id)}</span>`)
-        .join('');
-
-      return `
-        <article class="chapter-card ${unlocked ? 'unlocked' : 'locked'} ${cleared ? 'cleared' : ''}">
-          <div class="ch-head">
-            <div>
-              <div class="ch-code">${esc(ch.code)} · ${esc(ch.subtitle)}</div>
-              <h3 class="ch-title">${esc(ch.title)}</h3>
-            </div>
-            ${statusBadge}
-          </div>
-          <p class="ch-summary">${esc(ch.summary)}</p>
-          <div class="ch-meta-grid">
-            <div class="ch-meta-block">
-              <div class="meta-label">Objective</div>
-              <div class="meta-val">${esc(ch.objective)}</div>
-            </div>
-            <div class="ch-meta-block">
-              <div class="meta-label">Party Joining</div>
-              <div class="chip-row">${recruitsHtml || '<span class="muted">Full Company</span>'}</div>
-            </div>
-            <div class="ch-meta-block">
-              <div class="meta-label">${cleared ? 'Replay Bonus' : 'First-Clear Rewards'}</div>
-              <div class="chip-row">
-                <span class="gold-pill">🪙 ${cleared ? Math.round(ch.rewards.gold * 0.45) : ch.rewards.gold} G</span>
-                ${cleared ? '' : lootHtml}
-              </div>
-            </div>
-          </div>
-          <div class="ch-actions">
-            ${
-              unlocked
-                ? `<button class="btn-primary deploy-btn" data-deploy="${ch.id}">
-                    ${cleared ? '↺ Replay Chapter' : '⚔ Deploy to Battle'}
-                  </button>`
-                : `<button class="btn-ghost" disabled>Clear Chapter ${ch.id - 1} to Unlock</button>`
-            }
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    this.elCampBody.innerHTML = `<div class="chapters-grid">${cards}</div>`;
-
-    this.elCampBody.querySelectorAll('[data-deploy]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.game.startChapter(Number(btn.dataset.deploy));
-      });
-    });
-  }
-
   renderCampParty() {
     const camp = this.game.campaign;
     if (!camp.unlockedHeroes.includes(this.selectedHeroId)) {
@@ -767,7 +677,7 @@ export class GameUI {
       if (equipped.length > 0) {
         sfx.levelUp();
         this.showToast(`✦ Auto-equipped on ${def.name}: ${equipped.join(', ')}`);
-        this.renderCamp();
+        this.worldUI.render();
       } else {
         sfx.select();
         this.showToast(`${def.name} is already wearing the strongest gear in your pack!`);
@@ -825,7 +735,7 @@ export class GameUI {
         if (camp.equipItem(selId, idx)) {
           sfx.buy();
           this.showToast(`Equipped ${item?.name || 'item'} on ${def.name}`);
-          this.renderCamp();
+          this.worldUI.render();
         }
       });
     });
@@ -835,95 +745,7 @@ export class GameUI {
         const slot = btn.dataset.unequip;
         if (camp.unequipSlot(selId, slot)) {
           sfx.undo();
-          this.renderCamp();
-        }
-      });
-    });
-  }
-
-  renderCampShop() {
-    const camp = this.game.campaign;
-    const tier = Math.min(3, Math.max(1, camp.completedChapters.length + 1));
-    const stockIds = SHOP_STOCK_BY_CHAPTER[tier] || SHOP_STOCK_BY_CHAPTER[1];
-
-    const countOwned = (itemId) => {
-      let n = camp.inventory.filter((id) => id === itemId).length;
-      for (const hid of camp.unlockedHeroes) {
-        const eq = camp.heroes[hid]?.equip || {};
-        if (eq.weapon === itemId || eq.armor === itemId || eq.accessory === itemId) n++;
-      }
-      return n;
-    };
-
-    const filtered = stockIds
-      .map((id) => ITEMS[id])
-      .filter((item) => item && (this.shopFilter === 'all' || item.slot === this.shopFilter));
-
-    const cardsHtml = filtered
-      .map((item) => {
-        const canAfford = camp.gold >= item.price;
-        const owned = countOwned(item.id);
-        const who = item.classes
-          ? item.classes.map((id) => HERO_DEFS[id]?.name || id).join(', ')
-          : 'Any Hero';
-        return `
-          <div class="shop-card rarity-${item.rarity}">
-            <div class="sc-top">
-              <div>
-                <div class="sc-slot">${item.slot.toUpperCase()} · ${esc(who)}</div>
-                <div class="sc-name">${esc(item.name)}</div>
-              </div>
-              <span class="rarity-tag rarity-${item.rarity}">${RARITY_LABEL[item.rarity]}</span>
-            </div>
-            <p class="sc-desc">${esc(item.desc)}</p>
-            <div class="sc-stats">${formatStatChips(item.stats)}</div>
-            <div class="sc-foot">
-              <span class="sc-owned">${owned > 0 ? `Owned: ${owned}` : 'New Gear'}</span>
-              <button class="btn-buy" data-buy-id="${item.id}" ${canAfford ? '' : 'disabled'}>
-                🪙 ${item.price} G · Buy
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    this.elCampBody.innerHTML = `
-      <div class="shop-header-bar">
-        <div class="shop-filters">
-          ${[
-            ['all', 'All Stock'],
-            ['weapon', 'Weapons'],
-            ['armor', 'Armor'],
-            ['accessory', 'Accessories'],
-          ]
-            .map(
-              ([k, lbl]) =>
-                `<button class="filter-pill ${this.shopFilter === k ? 'active' : ''}" data-shop-filter="${k}">${lbl}</button>`
-            )
-            .join('')}
-        </div>
-        <div class="shop-tier-note">Quartermaster Stock · Chapter ${tier} Tier</div>
-      </div>
-      <div class="shop-grid">${cardsHtml}</div>
-    `;
-
-    this.elCampBody.querySelectorAll('[data-shop-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.select();
-        this.shopFilter = btn.dataset.shopFilter;
-        this.renderCampShop();
-      });
-    });
-
-    this.elCampBody.querySelectorAll('[data-buy-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buyId;
-        const item = ITEMS[id];
-        if (camp.buyItem(id)) {
-          sfx.buy();
-          this.showToast(`Purchased ${item.name}! Equip it in Roster & Gear.`);
-          this.renderCamp();
+          this.worldUI.render();
         }
       });
     });

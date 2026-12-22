@@ -518,60 +518,7 @@ button:disabled {
   padding: 20px 22px;
 }
 
-/* Chapters Grid */
-.chapters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-  gap: 18px;
-}
-
-.chapter-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  border-radius: var(--radius-md);
-  background: var(--navy-card);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: border-color 0.16s, transform 0.16s;
-}
-
-.chapter-card.unlocked {
-  border-color: var(--gold-dim);
-}
-
-.chapter-card.unlocked:hover {
-  border-color: var(--gold);
-  transform: translateY(-2px);
-}
-
-.chapter-card.locked {
-  opacity: 0.62;
-  filter: saturate(0.45);
-}
-
-.ch-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.ch-code {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gold);
-}
-
-.ch-title {
-  margin: 3px 0 0;
-  font-family: var(--font-serif);
-  font-size: 19px;
-  color: #fff6e0;
-}
-
+/* Badges, chips and reward pills */
 .badge {
   padding: 4px 9px;
   border-radius: 20px;
@@ -582,24 +529,6 @@ button:disabled {
 
 .badge-open { background: rgba(73, 227, 212, 0.18); color: #8af7ec; border: 1px solid rgba(73, 227, 212, 0.4); }
 .badge-clear { background: rgba(77, 224, 148, 0.18); color: #96f7c2; border: 1px solid rgba(77, 224, 148, 0.4); }
-.badge-lock { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
-
-.ch-summary {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: rgba(242, 234, 216, 0.88);
-}
-
-.ch-meta-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: var(--radius-sm);
-  background: rgba(12, 18, 30, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-}
 
 .meta-label {
   font-size: 10px;
@@ -610,35 +539,10 @@ button:disabled {
   margin-bottom: 4px;
 }
 
-.meta-val {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-light);
-}
-
 .chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.mini-hero-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px 3px 4px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--gold-dim);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.mini-hero-chip img {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  object-fit: cover;
 }
 
 .gold-pill, .loot-pill {
@@ -664,15 +568,6 @@ button:disabled {
   background: rgba(235, 183, 74, 0.22);
   color: #ffe38f;
   border-color: var(--gold);
-}
-
-.ch-actions {
-  margin-top: auto;
-  padding-top: 6px;
-}
-
-.ch-actions button {
-  width: 100%;
 }
 
 /* Party & Equipment Layout */
@@ -1010,12 +905,6 @@ button:disabled {
   gap: 6px;
 }
 
-.inv-slot-tag {
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
 .inv-diff {
   margin-top: 3px;
   display: flex;
@@ -1058,21 +947,7 @@ button:disabled {
   background: rgba(255, 255, 255, 0.03);
 }
 
-/* Armory Shop */
-.shop-header-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-  flex-wrap: wrap;
-}
-
-.shop-filters {
-  display: flex;
-  gap: 6px;
-}
-
+/* Filter tabs & buy buttons */
 .filter-pill {
   padding: 6px 13px;
   border-radius: 20px;
@@ -1087,80 +962,6 @@ button:disabled {
   background: rgba(223, 179, 90, 0.22);
   border-color: var(--gold);
   color: var(--gold-bright);
-}
-
-.shop-tier-note {
-  font-size: 12px;
-  color: var(--gold);
-  font-weight: 700;
-}
-
-.shop-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 14px;
-}
-
-.shop-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: var(--navy-card);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-}
-
-.shop-card.rarity-rare { border-top: 2px solid var(--sky); }
-.shop-card.rarity-epic { border-top: 2px solid var(--gold); }
-
-.sc-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.sc-slot {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--gold);
-}
-
-.sc-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff6e0;
-  margin-top: 2px;
-}
-
-.sc-desc {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.sc-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.sc-foot {
-  margin-top: auto;
-  padding-top: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.sc-owned {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-weight: 600;
 }
 
 .btn-buy {
@@ -2183,14 +1984,9 @@ button:disabled {
   transform: translate(-50%, 0);
 }
 
-
 /* =========================================================================
    AERIE TRIAD (FF8 TRIPLE TRIAD MINIGAME, DECK BUILDER & CARD-MOD)
    ========================================================================= */
-.triad-shortcut-btn {
-  border-color: rgba(73, 227, 212, 0.45);
-  color: #a9faf1;
-}
 
 .triad-bonus-banner {
   display: flex;
@@ -3081,7 +2877,6 @@ button:disabled {
   gap: 12px;
 }
 
-
 /* =========================================================================
    OPEN-WORLD SKY-ARCHIPELAGO EXPLORER, LIVING CITIES, SHOPS & SAVE MANAGER
    ========================================================================= */
@@ -3148,7 +2943,6 @@ button:disabled {
   box-shadow: var(--shadow-lg), inset 0 0 36px rgba(10, 14, 24, 0.35);
 }
 
-.city-svg-bg,
 .city-art-bg,
 .world-map-art-bg {
   position: absolute;
@@ -3230,153 +3024,9 @@ button:disabled {
   color: #baffd8;
 }
 
-.city-markers-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-}
-
-.city-spot {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 0;
-  transition: transform 0.16s ease;
-}
-
-.city-spot:hover {
-  transform: translate(-50%, -56%) scale(1.06);
-  z-index: 8;
-}
-
-.city-spot.locked {
-  opacity: 0.72;
-  filter: grayscale(0.4);
-}
-
-.spot-pin {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: 2.5px solid var(--gold);
-  background: radial-gradient(circle at 35% 30%, #2c3f66 0%, #141d32 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
-  overflow: hidden;
-}
-
-.spot-battle .spot-pin {
-  border-color: #ff6e63;
-  background: radial-gradient(circle, #7a2320 0%, #361012 100%);
-}
-
-.spot-shop .spot-pin {
-  border-color: #6bc4ff;
-}
-
-.spot-tournament .spot-pin {
-  border-color: #ffe066;
-  background: radial-gradient(circle, #73541a 0%, #2e2009 100%);
-}
-
-.spot-avatar {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.spot-emoji {
-  font-size: 23px;
-}
-
-.spot-tag {
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  white-space: nowrap;
-}
-
-.tag-quest { background: #ffe066; color: #1f140a; animation: pulseTag 1.6s infinite; }
-.tag-duel { background: #49e3d4; color: #082422; }
-.tag-shop { background: #2d8cf0; color: #fff; }
-.tag-secret { background: #a855f7; color: #fff; animation: pulseTag 1.6s infinite; }
-.tag-battle { background: #e34a40; color: #fff; animation: pulseTag 1.5s infinite; }
-.tag-done { background: rgba(20, 32, 46, 0.9); border: 1px solid #4de094; color: #96f7c2; }
-.tag-lock { background: rgba(20, 26, 38, 0.9); color: #cbd5e1; }
-
 @keyframes pulseTag {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
-}
-
-.spot-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: rgba(12, 18, 30, 0.88);
-  border: 1px solid rgba(223, 179, 90, 0.45);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  white-space: nowrap;
-}
-
-.spot-label strong {
-  font-size: 11.5px;
-  color: #fff6e0;
-}
-
-.spot-label span {
-  font-size: 9.5px;
-  color: var(--text-muted);
-}
-
-/* Secret Exploration Sparkle */
-.secret-shimmer {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  z-index: 6;
-}
-
-.shimmer-star {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 240, 150, 0.95) 0%, rgba(255, 210, 80, 0.25) 65%, transparent 100%);
-  color: #fffbe6;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: shimmerPulse 1.8s ease-in-out infinite;
-  text-shadow: 0 0 12px #ffe066;
-}
-
-.shimmer-tip {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(14, 20, 34, 0.86);
-  border: 1px solid var(--gold);
-  color: var(--gold-bright);
-  font-size: 9.5px;
-  font-weight: 800;
-}
-
-@keyframes shimmerPulse {
-  0%, 100% { transform: scale(0.92); opacity: 0.78; }
-  50% { transform: scale(1.18); opacity: 1; }
 }
 
 /* Interactive Sky-Archipelago Overworld Map */
@@ -3956,7 +3606,6 @@ button:disabled {
   font-size: 11px;
   color: var(--text-muted);
 }
-
 
 /* =========================================================================
    WALKABLE HD-2D CITY CANVAS & CLEAR WEAPON/ARMOR TYPE EQUIPMENT UI
