@@ -1,4 +1,4 @@
-// Aerie Triad — 28-Card FF8 Triple Triad Collection, Booster Packs, World Challengers, Tournaments & Pure Rules Engine
+// Aerie Triad — FF8 Triple Triad Collection, Booster Packs, World Challengers, Tournaments & Pure Rules Engine
 
 export const ELEMENTS = {
   wind: { id: 'wind', label: 'Wind', icon: '✦', color: '#5ef0e0' },
@@ -9,7 +9,7 @@ export const ELEMENTS = {
 };
 
 // Ranks: [Top, Right, Bottom, Left], 1..10 (10 displays as 'A')
-// 28 Cards across 5 Tiers — you start with 5 humble Lv.1 cards and earn EVERYTHING!
+// Five levels — you start with 5 humble Lv.1 cards and earn EVERYTHING!
 export const TRIAD_CARDS = {
   // === LEVEL 1: HUMBLE STARTER & VILLAGE CARDS ===
   village_sparrow: {
@@ -115,7 +115,7 @@ export const TRIAD_CARDS = {
     element: 'water',
     ranks: [3, 4, 2, 2],
     artType: 'emblem',
-    emblem: 'feather',
+    emblem: 'koi',
     accent: '#7fd8ff',
     price: 40,
     modGold: 12,
@@ -241,7 +241,7 @@ export const TRIAD_CARDS = {
     element: 'light',
     ranks: [6, 4, 4, 5],
     artType: 'emblem',
-    emblem: 'lantern',
+    emblem: 'lighthouse',
     accent: '#ffe9a8',
     price: 145,
     modGold: 43,
@@ -499,7 +499,7 @@ export const TRIAD_CARDS = {
     element: 'wind',
     ranks: [9, 7, 5, 7],
     artType: 'emblem',
-    emblem: 'eagle',
+    emblem: 'matriarch',
     accent: '#8ff5e4',
     price: 440,
     modGold: 132,
@@ -583,7 +583,7 @@ export const TRIAD_CARDS = {
     element: 'water',
     ranks: [10, 8, 7, 10],
     artType: 'emblem',
-    emblem: 'crown',
+    emblem: 'tidecrown',
     accent: '#7fe6ff',
     price: 880,
     modGold: 264,
@@ -622,6 +622,8 @@ export const BOOSTER_PACKS = {
       { id: 'lantern_moth', w: 14 },
       { id: 'crimson_lancer', w: 14 },
       { id: 'imperial_archer', w: 14 },
+      { id: 'cloud_koi', w: 14 },
+      { id: 'sky_poacher', w: 14 },
       { id: 'haribon', w: 10 },
       { id: 'banaue_arch', w: 10 },
       { id: 'watchtower_anchor', w: 8 },
@@ -643,6 +645,8 @@ export const BOOSTER_PACKS = {
       { id: 'solis_skiff', w: 15 },
       { id: 'ember_brazier', w: 14 },
       { id: 'dusk_owl', w: 14 },
+      { id: 'harbor_lighthouse', w: 14 },
+      { id: 'dock_reaver', w: 14 },
       { id: 'kaelen_card', w: 7 },
       { id: 'astrid_card', w: 7 },
       { id: 'golden_rose_crest', w: 8 },
@@ -663,24 +667,27 @@ export const BOOSTER_PACKS = {
       { id: 'astrid_card', w: 10 },
       { id: 'golden_rose_crest', w: 10 },
       { id: 'smuggler_compass', w: 10 },
+      { id: 'lion_templar', w: 10 },
+      { id: 'mist_arcanist_card', w: 10 },
       { id: 'lucian_card', w: 12 },
       { id: 'elowen_card', w: 12 },
       { id: 'warden_malrik', w: 11 },
       { id: 'corvus_card', w: 10 },
       { id: 'dorian_ace', w: 8 },
+      { id: 'haribon_matriarch', w: 6 },
       { id: 'morning_star_relic', w: 4 },
       { id: 'prince_alaric_card', w: 2 },
     ],
   },
 };
 
-export function rollBoosterPack(packId) {
+export function rollBoosterPack(packId, random = Math.random) {
   const pack = BOOSTER_PACKS[packId];
   if (!pack) return [];
   const totalW = pack.pool.reduce((s, p) => s + p.w, 0);
   const pulls = [];
   for (let i = 0; i < pack.count; i++) {
-    let r = Math.random() * totalW;
+    let r = random() * totalW;
     let picked = pack.pool[0].id;
     for (const entry of pack.pool) {
       r -= entry.w;
@@ -730,7 +737,7 @@ export const CARD_MOD_ELIXIRS = {
   },
 };
 
-// Company-Wide Permanent Stat Blessings for Collecting Unique Cards (out of 28!)
+// Company-Wide Permanent Stat Blessings for Collecting Unique Cards — the last one asks for the whole album!
 export const DECK_MASTERY_TIERS = [
   {
     id: 'tier_1',
@@ -767,6 +774,20 @@ export const DECK_MASTERY_TIERS = [
     stats: { mov: 1, atk: 3, mag: 3, spd: 1 },
     summary: '+1 MOV · +3 ATK/MAG · +1 SPD to all heroes',
   },
+  {
+    id: 'tier_6',
+    needed: 36,
+    name: 'Keeper of the Long Table',
+    stats: { maxHp: 8, def: 1, res: 1 },
+    summary: '+8 HP · +1 DEF · +1 RES to all heroes',
+  },
+  {
+    id: 'tier_7',
+    needed: TRIAD_CARD_ORDER.length,
+    name: 'Every Story Told',
+    stats: { atk: 1, mag: 1, crit: 3 },
+    summary: '+1 ATK · +1 MAG · +3% CRIT to all heroes',
+  },
 ];
 
 // =========================================================================
@@ -779,13 +800,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'banaue_aerie',
     name: 'Old Tomas',
     title: 'Terrace Fisherman',
-    spriteKey: 'soldier',
+    spriteKey: 'fisher',
     difficulty: 1,
     rules: { same: false, plus: false, elemental: false },
     rulesLabel: 'Banaue · Basic Capture',
     quote: '“Care for a friendly hand while the morning mist clears? Good practice before you cross the bridge!”',
     winQuote: '“Sharp eye, Tala! Take whichever card caught your fancy—and check the Wind-Bell Alcove sometime.”',
     loseQuote: '“Heh, old fishermen still know a trick or two! Try putting your highest edge facing the center.”',
+    drawQuote: '“Five and five! The river keeps half and gives half. Fair is fair.”',
     deck: ['haribon', 'crimson_lancer', 'village_sparrow', 'militia_spear', 'wood_buckler'],
     firstWinGold: 65,
     repeatWinGold: 30,
@@ -805,7 +827,8 @@ export const TRIAD_CHALLENGERS = [
     quote: '“Think you can beat a sky-corsair at cards, boss? Win and I’ll hand over my lucky feather charm.”',
     winQuote: '“Alright, alright—you read my hand clean! Take your pick of my cards.”',
     loseQuote: '“Haha! Never bet against a sky-corsair. Run it back whenever you want.”',
-    deck: ['kaelen_card', 'imperial_archer', 'banaue_arch', 'terrace_hound', 'lantern_moth'],
+    drawQuote: '“A tie? My coin just landed on its edge. Go on, one more!”',
+    deck: ['kaelen_card', 'imperial_archer', 'village_sparrow', 'terrace_hound', 'lantern_moth'],
     firstWinGold: 95,
     repeatWinGold: 45,
     firstWinRep: 25,
@@ -817,13 +840,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'banaue_aerie',
     name: 'Elder Mateo',
     title: 'Aerie Keeper',
-    spriteKey: 'elowen',
+    spriteKey: 'elder',
     difficulty: 2,
     rules: { same: true, plus: false, elemental: false },
     rulesLabel: 'Banaue · Same + Combo',
     quote: '“Before you sail to Port Solis, learn the Same rule—two matching edges turn the tide in an instant.”',
     winQuote: '“You’ve mastered the old Aerie ways, Tala. Carry my blessing across the archipelago.”',
     loseQuote: '“Match two adjacent ranks at once to trigger a Same flip—you’ll need it in Port Solis.”',
+    drawQuote: '“Balance. The terraces were built on it, Tala. Shall we disturb it once more?”',
     deck: ['tala_card', 'haribon', 'watchtower_anchor', 'banaue_arch', 'lantern_moth'],
     firstWinGold: 130,
     repeatWinGold: 55,
@@ -845,6 +869,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“Knightly officers train strategy over Triad boards. Watch out for matching Same ranks!”',
     winQuote: '“Well played! A sharp flanking mind serves us on both board and bridge.”',
     loseQuote: '“A steady defense wins the table. Try matching two edges at once for a Same flip!”',
+    drawQuote: '“An honorable stand-off. Neither of us left a gate open.”',
     deck: ['astrid_card', 'golden_rose_crest', 'captain_varo', 'synod_mage', 'banaue_arch'],
     firstWinGold: 170,
     repeatWinGold: 70,
@@ -857,13 +882,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'port_solis',
     name: 'Dorian Hale',
     title: 'Rival Card Prodigy',
-    spriteKey: 'enemy_archer',
+    spriteKey: 'smuggler',
     difficulty: 2,
     rules: { same: true, plus: false, elemental: false },
     rulesLabel: 'Port Solis · Same + Combo',
     quote: '“A mountain falconer at the Gilded Lantern? Cute. Let’s see if your little deck survives Port Solis!”',
     winQuote: '“W-what?! Lucky draw! Don’t get comfortable, Tala—I’ll rebuild my deck and crush you at the Observatory!”',
     loseQuote: '“Too slow, Aerie girl! Go buy a few packs from Sable and come back when you’re serious.”',
+    drawQuote: '“A draw?! That is… basically a win for me. Basically.”',
     deck: ['dorian_ace', 'solis_skiff', 'ember_brazier', 'imperial_archer', 'crimson_lancer'],
     firstWinGold: 210,
     repeatWinGold: 80,
@@ -876,13 +902,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'port_solis',
     name: 'Vex the Smuggler',
     title: 'Back-Alley Shark',
-    spriteKey: 'soldier',
+    spriteKey: 'hooded_sage',
     difficulty: 3,
     rules: { same: true, plus: true, elemental: false },
     rulesLabel: 'Back-Alley · Same · Plus · Combo',
     quote: '“Beat me under Alley rules—Same AND Plus—and I’ll give you the password to the Shadow Broker’s cellar.”',
     winQuote: '“Heh… sharp as a kampilan. Tell the Shadow Broker ‘North Wind Pays.’ And take my compass.”',
     loseQuote: '“Alley rules don’t forgive sloppy sums! Watch the Plus pairs before you drop.”',
+    drawQuote: '“Nobody pays, nobody talks. My favorite kind of evening. Again?”',
     deck: ['smuggler_compass', 'solis_skiff', 'dusk_owl', 'synod_mage', 'captain_varo'],
     firstWinGold: 230,
     repeatWinGold: 85,
@@ -904,6 +931,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“No soft rules up on the cliffs—Same and Plus are both live. Beat me and this gale mantle is yours.”',
     winQuote: '“Tch… didn’t see that Plus chain coming. Earned it fair and square.”',
     loseQuote: '“Check the sums of adjacent sides before you drop your card—Plus flips the whole board.”',
+    drawQuote: '“Hm. Lances crossed, and nobody unhorsed. Once more.”',
     deck: ['lucian_card', 'dusk_owl', 'warden_malrik', 'ember_brazier', 'haribon'],
     firstWinGold: 260,
     repeatWinGold: 95,
@@ -923,6 +951,7 @@ export const TRIAD_CHALLENGERS = [
     quote: '“The cliffside Sky-Anchor bends elemental energies across the board—place Light and Wind cards wisely!”',
     winQuote: '“Warmly played, Tala! May this sanctuary blessing shield you at the Observatory.”',
     loseQuote: '“Mind the glowing elemental tiles—a matching element grants +1 to all four sides!”',
+    drawQuote: '“Two lanterns, one light. Shall we play until one of them burns brighter?”',
     deck: ['elowen_card', 'watchtower_anchor', 'golden_rose_crest', 'dusk_owl', 'lantern_moth'],
     firstWinGold: 250,
     repeatWinGold: 95,
@@ -937,13 +966,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'observatory_quarter',
     name: 'Dorian Hale (Evolved)',
     title: 'Circle of Four · Spade',
-    spriteKey: 'enemy_archer',
+    spriteKey: 'smuggler',
     difficulty: 3,
     rules: { same: true, plus: true, elemental: true },
     rulesLabel: 'Observatory · Same · Plus · Elemental',
     quote: '“Didn’t think I’d make it to the Starlight Salon before you, Tala? My rebuilt deck is unbeatable!”',
     winQuote: '“…Okay, I admit it. You’re the real deal. Take my Ace—and go beat Corvus for both of us!”',
     loseQuote: '“Ha! Told you I’ve been grinding the Observatory tables! Rematch anytime.”',
+    drawQuote: '“Even?! After all that practice? Sit down, we are not done!”',
     deck: ['dorian_ace', 'smuggler_compass', 'solis_skiff', 'ember_brazier', 'captain_varo'],
     firstWinGold: 320,
     repeatWinGold: 115,
@@ -962,7 +992,8 @@ export const TRIAD_CHALLENGERS = [
     rulesLabel: 'Observatory · Same · Plus · Elemental',
     quote: '“Alaric and I played this game for years in the Observatory. Let us see if you can claim his card.”',
     winQuote: '“Magnificent. Not even the Sun-Crowned could break that formation. The Astral Ring is yours.”',
-    loseQuote: '“Respect the elemental ley-tiles—a single +1 shifts every Plus equation on the board.”',
+    loseQuote: '“Respect the elemental ley-tiles—a single +1 decides who captures whom. Only Same and Plus look past them.”',
+    drawQuote: '“Equilibrium. Rarer than victory, and far more interesting.”',
     deck: ['prince_alaric_card', 'morning_star_relic', 'corvus_card', 'lucian_card', 'elowen_card'],
     firstWinGold: 420,
     repeatWinGold: 140,
@@ -977,13 +1008,14 @@ export const TRIAD_CHALLENGERS = [
     cityId: 'mist_hollow',
     name: 'The Sky-Queen',
     title: 'Mythic Triad Sovereign',
-    spriteKey: 'alaric',
+    spriteKey: 'sky_queen',
     difficulty: 4,
     rules: { same: true, plus: true, elemental: true },
     rulesLabel: 'Mist-Hollow · Master Rules (All Active)',
     quote: '“Few mortals find the road through the mist. Show me a hand worthy of the First Falconer’s Diadem.”',
     winQuote: '“Astonishing… The winds themselves bow to your strategy, Tala. My card and diadem belong to you.”',
     loseQuote: '“Return when your collection is stronger, Star-Blade. The mist waits patiently.”',
+    drawQuote: '“The wind holds its breath between us. Breathe, Star-Blade, and play again.”',
     deck: ['sky_queen_card', 'prince_alaric_card', 'morning_star_relic', 'corvus_card', 'dorian_ace'],
     firstWinGold: 650,
     repeatWinGold: 220,
@@ -991,6 +1023,8 @@ export const TRIAD_CHALLENGERS = [
     firstWinShards: 5,
     firstWinItem: 'first_falconer_crown',
   },
+
+  // --- THE BOUNTY BOARD’S BEATEN CAPTAINS (EACH BRINGS A HOUSE RULE) ---
   {
     id: 'reyna_table',
     cityId: 'port_solis',
@@ -998,12 +1032,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'Corsair at Leisure',
     spriteKey: 'smuggler',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Corsair Rules · Same · Plus · Elemental',
+    rules: { same: false, plus: true, elemental: true, fallenAce: true },
+    rulesLabel: 'Corsair Rules · Plus · Elemental · Fallen Ace',
     quote: '“You sank my ship, Falconer. The least you can do is lose at cards.”',
     winQuote: '“Ha! Outdrawn on deck and at the table. Drinks are on me.”',
-    loseQuote: '“And that is how a corsair takes back her pride.”',
-    deck: ['captain_reyna', 'dorian_ace', 'dock_reaver', 'smuggler_compass', 'solis_skiff'],
+    loseQuote: '“And that is how a corsair takes back her pride. The smallest fish sinks the proudest Ace, darling.”',
+    drawQuote: '“Even hands, even stakes. Careful, Falconer, I could get used to this.”',
+    deck: ['captain_reyna', 'dorian_ace', 'dock_reaver', 'smuggler_compass', 'cloud_koi'],
     firstWinGold: 340,
     repeatWinGold: 115,
     firstWinRep: 80,
@@ -1018,12 +1053,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'Storm of the Canyon',
     spriteKey: 'storm_halberdier',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Canyon Rules · Same · Plus · Elemental',
-    quote: '“You beat me with steel. Cards need patience. I have been practising.”',
+    rules: { same: true, plus: true, elemental: false, sameWall: true },
+    rulesLabel: 'Canyon Rules · Same Wall · Plus',
+    quote: '“You beat me with steel. Cards need patience. I have been practicing.”',
     winQuote: '“Hm. Patience, it seems, needs more practice.”',
-    loseQuote: '“The canyon keeps score, little eagle.”',
-    deck: ['warlord_hadrik', 'warden_malrik', 'lion_templar', 'captain_varo', 'lucian_card'],
+    loseQuote: '“The canyon keeps score, little eagle. Lean an Ace against the wall, and the wall fights beside you.”',
+    drawQuote: '“Neither storm nor stone gives way. Good. Again.”',
+    deck: ['warlord_hadrik', 'warden_malrik', 'lion_templar', 'captain_varo', 'prince_alaric_card'],
     firstWinGold: 400,
     repeatWinGold: 135,
     firstWinRep: 95,
@@ -1038,11 +1074,12 @@ export const TRIAD_CHALLENGERS = [
     title: 'The Last Lion',
     spriteKey: 'lion_knight',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Oath Rules · Same · Plus · Elemental',
+    rules: { same: true, plus: true, elemental: true, suddenDeath: true },
+    rulesLabel: 'Oath Rules · Same · Plus · Elemental · Sudden Death',
     quote: '“The old court played by candlelight. Indulge a tired knight, my lady.”',
     winQuote: '“Well played. My queen would have liked you.”',
-    loseQuote: '“Forgive me. Three centuries leave time to study.”',
+    loseQuote: '“Forgive me. Three centuries leave time to study. A knight plays on until the field is decided.”',
+    drawQuote: '“A field shared. In my day that called for a toast, and then another round.”',
     deck: ['sir_aldric_card', 'lion_templar', 'golden_rose_crest', 'elowen_card', 'prince_alaric_card'],
     firstWinGold: 460,
     repeatWinGold: 155,
@@ -1058,12 +1095,13 @@ export const TRIAD_CHALLENGERS = [
     title: 'The Queen at Peace',
     spriteKey: 'drowned_queen',
     difficulty: 4,
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Tidal Rules · Same · Plus · Elemental',
+    rules: { same: true, plus: false, elemental: false, tide: true },
+    rulesLabel: 'Tidal Rules · The Tide · Same',
     quote: '“I had forgotten that water can also play. Sit with me a while.”',
     winQuote: '“So light, to lose. Thank you.”',
-    loseQuote: '“The tide always comes back, dear one. So may you.”',
-    deck: ['drowned_queen_card', 'mist_arcanist_card', 'sky_queen_card', 'sir_aldric_card', 'haribon_matriarch'],
+    loseQuote: '“The tide always comes back, dear one. Keep a humble card for the low water.”',
+    drawQuote: '“High water and low water, just as long. How lovely.”',
+    deck: ['drowned_queen_card', 'sky_queen_card', 'haribon_matriarch', 'mist_arcanist_card', 'cloud_koi'],
     firstWinGold: 620,
     repeatWinGold: 205,
     firstWinRep: 150,
@@ -1073,7 +1111,7 @@ export const TRIAD_CHALLENGERS = [
   },
 ];
 
-// 3 Repeatable Knockout Tournaments!
+// Repeatable Knockout Tournaments!
 export const TRIAD_TOURNAMENTS = [
   {
     id: 'solis_open',
@@ -1128,21 +1166,44 @@ export const TRIAD_TOURNAMENTS = [
     cityId: 'banaue_aerie',
     name: 'Sunken Crown Championship',
     entryFee: 200,
-    minRep: 340,
-    isUnlocked: (camp) => camp.completedChapters.includes(3),
-    rules: { same: true, plus: true, elemental: true },
-    rulesLabel: 'Championship Rules',
-    rounds: ['elder_mateo', 'corvus_master', 'sky_queen_boss'],
+    minRep: 0,
+    isUnlocked: (camp) => camp.completedChapters.includes(7),
+    lockText: 'The feast begins once the Drowned Queen is at peace (Chapter IV).',
+    rules: { suddenDeath: true },
+    rulesLabel: 'Sudden Death · New House Rules Every Round',
+    rounds: [
+      {
+        challenger: 'elder_mateo',
+        rules: { same: true, sameWall: true, suddenDeath: true },
+        rulesLabel: 'Elder’s Table · Same Wall · Sudden Death',
+        deck: ['first_falconer_card', 'morning_star_relic', 'haribon_matriarch', 'elowen_card', 'tala_card'],
+        difficulty: 4,
+      },
+      {
+        challenger: 'reyna_table',
+        rules: { plus: true, elemental: true, fallenAce: true, suddenDeath: true },
+        rulesLabel: 'Corsair Rules · Plus · Elemental · Fallen Ace · Sudden Death',
+        deck: ['captain_reyna', 'dorian_ace', 'corsair_flagship', 'smuggler_compass', 'cloud_koi'],
+      },
+      {
+        challenger: 'ysolde_table',
+        rules: { same: true, tide: true, suddenDeath: true },
+        rulesLabel: 'Ysolde’s Tide · The Tide · Same · Sudden Death',
+      },
+    ],
     prizeGold: 900,
     prizeRep: 200,
     prizeShards: 6,
     prizeCard: 'sunken_crown_relic',
     prizePack: 'observatory_pack',
-    desc: 'Banaue hosts the whole archipelago for one night. Three masters, three rule sets, one crown.',
+    desc: 'Banaue hosts the whole archipelago for one night. Three masters, three house rules, one crown.',
   },
 ];
 
-/** A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules. */
+/**
+ * A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules; one
+ * given as an object may set its own, and may let the challenger bring another `deck` or play at another `difficulty`.
+ */
 export function getTournamentRound(tournament, index) {
   const { rules, rulesLabel } = tournament;
   const round = tournament.rounds[index];
