@@ -43,6 +43,8 @@ const MAX_PIXEL_RATIO = 2;
 const MAX_PIXELS = 3_600_000;
 const SPRITE_SIZE_STEP = 6;
 const TYPICAL_SPRITE = { left: 0.2, right: 0.8, top: 0.06, bottom: 1 }; // until the real one is ready
+const BANTER_GAP = [28, 50]; // seconds
+const BANTER_REST = [140, 220];
 const HOVER_DASH = [4, 4];
 const NO_DASH = [];
 const FONT = 'Inter, system-ui, sans-serif';
@@ -1387,7 +1389,7 @@ export class CityWalkEngine {
     this.banterIn -= dt;
     this.chatterIn -= dt;
     if (this.banterIn <= 0) {
-      this.banterIn = pick([28, 50]);
+      this.banterIn = pick(BANTER_GAP);
       this.speakBanter();
     } else if (this.chatterIn <= 0) {
       this.chatterIn = pick([10, 18]);
@@ -1399,7 +1401,7 @@ export class CityWalkEngine {
     for (const actor of this.actors) actor.speech = null;
   }
 
-  /** A line from Tala or a companion: those about this city first, and none again before all others were heard. */
+  /** A line from Tala or a companion: those about this city first. Once all were heard, a long silence follows. */
   speakBanter() {
     const { heardBanter } = this.memory;
     const findSpeaker = ({ speakerId }) => [this.player, ...this.companions].find(({ id }) => id === speakerId);
@@ -1409,9 +1411,12 @@ export class CityWalkEngine {
         findSpeaker(line) &&
         (!line.when || line.when(this.game.campaign))
     );
-    if (lines.length === 0) return;
-    if (lines.every((line) => heardBanter.has(line.id))) lines.forEach((line) => heardBanter.delete(line.id));
     const fresh = lines.filter((line) => !heardBanter.has(line.id));
+    if (fresh.length === 0) {
+      lines.forEach((line) => heardBanter.delete(line.id));
+      this.banterIn = pick(BANTER_REST);
+      return;
+    }
     const local = fresh.filter((line) => line.cityId);
     const line = pickOne(local.length > 0 ? local : fresh);
     heardBanter.add(line.id);
@@ -1656,6 +1661,7 @@ export class CityWalkEngine {
   }
 
   drawSigns(left, top) {
+    this.measureBody(this.player);
     for (const target of this.targets) if (target.plate && !this.isLit(target)) this.drawPlate(target, target.plate);
     for (const target of this.targets) if (this.isLit(target) && !target.speech) this.drawPlate(target, target.litPlate);
     for (const actor of this.actors) if (actor.speech) this.drawSpeech(actor, left, top);
@@ -1671,18 +1677,26 @@ export class CityWalkEngine {
       this.drawSign(plate, target.x * this.unitX - plate.w / 2, target.y * this.unitY + this.unitX * 1.4);
       return;
     }
-    if (!target.sign) this.measureBody(target);
-    const x = target.sign ? (target.sign.left + target.sign.right) / 2 : target.x * this.unitX;
-    const bottom = target.sign ? target.sign.bottom : target.body.top - 3;
-    this.drawSign(plate, x - plate.w / 2, bottom - plate.h);
+    const { sign } = target;
+    if (sign) this.drawSign(plate, (sign.left + sign.right - plate.w) / 2, sign.bottom - plate.h);
+    else this.drawSign(plate, target.x * this.unitX - plate.w / 2, this.getLabelTop(target, plate));
+  }
+
+  /** Where a label starts that hangs above someone's head without hiding Tala's. */
+  getLabelTop(figure, { w, h }) {
+    this.measureBody(figure);
+    const { body } = this.player;
+    const middle = figure.x * this.unitX;
+    const top = figure.body.top - 3 - h;
+    const isOnTala = middle - w / 2 < body.right && middle + w / 2 > body.left && top < body.bottom && top + h > body.top;
+    return isOnTala ? Math.min(top, body.top - 3 - h) : top;
   }
 
   drawSpeech(figure, left, top) {
     const { speech } = figure;
     const bubble = (speech.bubble ??= this.signs.bubble(figure.name, speech.text));
-    this.measureBody(figure);
     const x = clamp(figure.x * this.unitX - bubble.w / 2, left + 6, left + this.width - bubble.w - 6);
-    const y = Math.max(figure.body.top - bubble.h - 2, top + 6);
+    const y = Math.max(this.getLabelTop(figure, bubble), top + 6);
     this.ctx.globalAlpha = clamp(Math.min(speech.age * 7, (speech.seconds - speech.age) * 3), 0, 1);
     this.drawSign(bubble, x, y);
     this.ctx.globalAlpha = 1;
