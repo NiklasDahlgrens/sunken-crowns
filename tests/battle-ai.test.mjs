@@ -74,9 +74,11 @@ describe('attacking', () => {
     assert.equal(decide([enemy(2, 3), target], { grid }).at, '2,1');
   });
 
-  test('uses a mark and does not waste a new one', () => {
-    const marked = hero(5, 2, { statuses: { marked: 1 } });
-    assert.equal(decide([enemy(4, 4), hero(3, 2), marked]).aim, '5,2');
+  test('strikes a marked hero rather than an unmarked one', () => {
+    for (const [plain, marked] of [[3, 5], [5, 3]]) {
+      const heroes = [hero(plain, 2), hero(marked, 2, { statuses: { marked: 1 } })];
+      assert.equal(decide([enemy(4, 4), ...heroes]).aim, `${marked},2`);
+    }
   });
 
   test('prefers a blow with a useful extra to a slightly stronger one, unless the extra is wasted', () => {
