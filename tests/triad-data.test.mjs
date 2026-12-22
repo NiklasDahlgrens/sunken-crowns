@@ -186,20 +186,23 @@ test('cups name real challengers, prizes and rules', () => {
   for (const cup of TRIAD_TOURNAMENTS) {
     assert.ok(TRIAD_CARDS[cup.prizeCard] && BOOSTER_PACKS[cup.prizePack], cup.id);
     assert.ok(cup.prizeGold > cup.entryFee, cup.id);
-    cup.rounds.forEach((_, idx) => {
-      const round = getTournamentRound(cup, idx);
-      const { deck, difficulty } = challenger(round.challenger);
-      assertTable(`${cup.id} ${idx + 1}`, { deck, difficulty, ...round });
-    });
+    cup.rounds.forEach((_, idx) => assertTable(`${cup.id} ${idx + 1}`, getTournamentRound(cup, idx)));
   }
 });
 
-test('a cup round uses the rules of the cup unless it brings its own', () => {
+test('a cup round uses the rules of the cup and the deck of the challenger unless it brings its own', () => {
   const house = { rules: { same: true }, rulesLabel: 'Same' };
-  const ownRules = { challenger: 'kaelen_camp', rules: { plus: true }, rulesLabel: 'Plus' };
-  const cup = { ...house, rounds: ['tomas_fisher', ownRules] };
-  assert.deepEqual(getTournamentRound(cup, 0), { challenger: 'tomas_fisher', ...house });
-  assert.deepEqual(getTournamentRound(cup, 1), ownRules);
+  const special = {
+    challenger: 'kaelen_camp',
+    rules: { plus: true },
+    rulesLabel: 'Plus',
+    deck: STARTER_TRIAD_CARDS,
+    difficulty: 4,
+  };
+  const cup = { ...house, rounds: ['tomas_fisher', special] };
+  const { deck, difficulty } = challenger('tomas_fisher');
+  assert.deepEqual(getTournamentRound(cup, 0), { challenger: 'tomas_fisher', ...house, deck, difficulty });
+  assert.deepEqual(getTournamentRound(cup, 1), special);
 });
 
 test('the championship opens with Chapter IV and changes its rules every round', () => {

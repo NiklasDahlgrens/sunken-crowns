@@ -1201,14 +1201,15 @@ export const TRIAD_TOURNAMENTS = [
 ];
 
 /**
- * A cup round as { challenger, rules, rulesLabel }. A round given as a plain challenger id uses the cup's rules. One
- * given as an object may set its own, and may let the challenger bring another `deck` or play at another
- * `difficulty`.
+ * A cup round as { challenger, rules, rulesLabel, deck, difficulty }. The rules are the cup's and the rest is the
+ * challenger's own, unless the round is given as an object that says otherwise.
  */
 export function getTournamentRound(tournament, index) {
   const { rules, rulesLabel } = tournament;
-  const round = tournament.rounds[index];
-  return typeof round === 'string' ? { challenger: round, rules, rulesLabel } : { rules, rulesLabel, ...round };
+  const given = tournament.rounds[index];
+  const round = typeof given === 'string' ? { challenger: given } : given;
+  const { deck, difficulty } = TRIAD_CHALLENGERS.find((ch) => ch.id === round.challenger);
+  return { rules, rulesLabel, deck, difficulty, ...round };
 }
 
 // =========================================================================

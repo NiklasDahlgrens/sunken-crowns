@@ -924,10 +924,9 @@ export class TriadController {
   startMatch(challengerId, { cityId = null, cup = null } = {}) {
     this.cleanup();
     const challenger = TRIAD_CHALLENGERS.find((c) => c.id === challengerId) || TRIAD_CHALLENGERS[0];
-    const { rules, rulesLabel, deck, difficulty } = {
-      ...challenger,
-      ...(cup && getTournamentRound(cup.tournament, cup.round)),
-    };
+    const { rules, rulesLabel, deck, difficulty } = cup
+      ? getTournamentRound(cup.tournament, cup.round)
+      : challenger;
     const starter = Math.random() < 0.6 ? 'player' : 'opponent'; // slight edge for the player
 
     this.view = 'match';

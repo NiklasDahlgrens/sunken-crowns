@@ -57,12 +57,7 @@ function playBoard({ rules, playerDeck, aiDeck, difficulty, playerFirst, random,
 test('every challenger and every cup round plays legal moves to the end', () => {
   const tables = TRIAD_CHALLENGERS.map(({ id, rules, deck, difficulty }) => ({ id, rules, deck, difficulty }));
   for (const cup of TRIAD_TOURNAMENTS) {
-    cup.rounds.forEach((_, idx) => {
-      const round = getTournamentRound(cup, idx);
-      const ch = TRIAD_CHALLENGERS.find((c) => c.id === round.challenger);
-      const { rules, deck = ch.deck, difficulty = ch.difficulty } = round;
-      tables.push({ id: `${cup.id} ${idx + 1}`, rules, deck, difficulty });
-    });
+    cup.rounds.forEach((_, idx) => tables.push({ id: `${cup.id} ${idx + 1}`, ...getTournamentRound(cup, idx) }));
   }
   const random = createRng(11);
   for (const { id, rules, deck, difficulty } of tables) {
