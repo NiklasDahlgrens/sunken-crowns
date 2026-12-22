@@ -1,35 +1,823 @@
-// Roaming townsfolk and companion banter for the walkable cities.
+// The people who stroll through the walkable cities, and what the company says on the way.
 //
 // TOWNSFOLK[cityId] = [{
 //   id,            unique across all cities (stored in the save when the player first talks to them)
 //   name, role,    shown on the label above their head
-//   spriteKey,     key of an illustrated sprite in src/sprites.js
+//   spriteKey,     key of an illustrated sprite in src/sprites.js, not one of an NPC spot in the same city
 //   speed,         walking speed in stage % per second (4 to 8 looks natural)
 //   route,         [{ x, y, wait? }] waypoints in stage % that they stroll between, in order, forever
-//   lines,         [{ text, when?(campaign) }]; the lines whose `when` passes are cycled through on each chat
+//   lines,         [{ text, when?(campaign) }]; the lines whose `when` passes are cycled through on each chat,
+//                  so news comes first and everyday talk last
 // }]
 //
 // COMPANION_BANTER = [{
-//   id, speakerId, a hero that must be walking with Tala for the line to play
+//   id, speakerId, Tala, or a hero who must be walking with her for the line to play
 //   cityId?,       only in this city (omit for any city)
 //   text, when?(campaign)
 // }]
 
+const cleared = (chapterId) => (camp) => camp.completedChapters.includes(chapterId);
+const contractDone = (contractId) => (camp) => camp.isContractCleared(contractId);
+const eventIs = (eventId) => (camp) => camp.getActiveWorldEvent().id === eventId;
+const hasBeaten = (challengerId) => (camp) => camp.triad.beatenChallengers.includes(challengerId);
+const hasFound = (secretId) => (camp) => camp.world.discoveredSecrets.includes(secretId);
+const hasWon = (tournamentId) => (camp) => camp.world.tournamentsWon.includes(tournamentId);
+const not = (condition) => (camp) => !condition(camp);
+const both = (first, second) => (camp) => first(camp) && second(camp);
+
 export const TOWNSFOLK = {
+  // =========================================================================
+  // BANAUE AERIE
+  // =========================================================================
   banaue_aerie: [
     {
-      id: 'tf_sample',
-      name: 'Traveler',
-      role: 'Villager',
-      spriteKey: 'enemy_archer',
+      id: 'tf_ligaya',
+      name: 'Ligaya',
+      role: 'Bell Keeper',
+      spriteKey: 'archivist',
+      speed: 4.5,
+      route: [{ x: 30, y: 73.5, wait: 3 }, { x: 39, y: 78.5 }, { x: 46.5, y: 74.5, wait: 2 }],
+      lines: [
+        {
+          text: 'Festival week! Win a match today, and the whole valley will hear about it.',
+          when: eventIs('evt_aerie_festival'),
+        },
+        {
+          text: 'I have hung a lantern for every island that came back. I am running out of hooks!',
+          when: cleared(7),
+        },
+        {
+          text: 'So you found the pouch in the cedar bell. I had wondered why it sang so flat.',
+          when: hasFound('secret_wind_bell'),
+        },
+        { text: 'Quiet morning above the clouds!' },
+        { text: 'Mina has fresh Triad cards today.' },
+        { text: 'Haribon is soaring high!' },
+      ],
+    },
+    {
+      id: 'tf_bantay',
+      name: 'Bantay',
+      role: 'Bridge Watch',
+      spriteKey: 'ranger',
+      speed: 5.2,
+      route: [{ x: 54.5, y: 66 }, { x: 58.5, y: 58, wait: 2 }, { x: 62.3, y: 55.5, wait: 4 }],
+      lines: [
+        { text: 'Lancers on the South Arch! Take a friend along before you march, Tala.', when: not(cleared(1)) },
+        {
+          text: 'Varo is gone, but some of his boys still creep about. There is a notice on the board.',
+          when: both(cleared(1), not(contractDone('ctr_bridge_remnants'))),
+        },
+        {
+          text: 'Not one red cloak on the bridge since you swept it. I have taken up whittling.',
+          when: contractDone('ctr_bridge_remnants'),
+        },
+        { text: 'Keeping watch on the South Arch.' },
+        { text: 'Stay sharp near the bridge!' },
+        { text: 'The Aerie stands with you, Tala!' },
+      ],
+    },
+    {
+      id: 'tf_amihan',
+      name: 'Amihan',
+      role: 'Young Scout',
+      spriteKey: 'huntress',
+      speed: 6.5,
+      route: [{ x: 62, y: 70, wait: 2 }, { x: 69, y: 73, wait: 3 }, { x: 66, y: 63.5 }, { x: 58, y: 63, wait: 1 }],
+      lines: [
+        {
+          text: 'My red kite! It blew toward the falls, and Grandpa says that I may not go after it.',
+          when: not(hasFound('secret_runaway_kite')),
+        },
+        {
+          text: 'You found my kite! Next time I will tie it to something heavy. Grandpa, maybe.',
+          when: hasFound('secret_runaway_kite'),
+        },
+        {
+          text: 'The haribon chicks are flying again! I counted four. One of them flew into a tree.',
+          when: contractDone('ctr_terrace_poachers'),
+        },
+        { text: 'When I am big I will have an eagle, too. A small one, to begin with.' },
+        { text: 'Watch this shot! …Did you see it? Right past the target.' },
+      ],
+    },
+    {
+      id: 'tf_sabel',
+      name: 'Lola Sabel',
+      role: 'Terrace Farmer',
+      spriteKey: 'merchant',
+      speed: 4,
+      route: [{ x: 22.5, y: 50, wait: 4 }, { x: 29, y: 45 }, { x: 30.5, y: 37.8, wait: 3 }, { x: 29, y: 45 }],
+      lines: [
+        {
+          text: 'No ferry, no market. My rice is ripe, and the Empire is sitting on my bridge!',
+          when: not(cleared(1)),
+        },
+        { text: 'They say you talked a prince down from his throne. Good. Have you eaten?', when: cleared(3) },
+        { text: 'The ferry runs again! Port Solis pays double for mountain rice, you know.', when: cleared(1) },
+        { text: 'You look thin, child. Adventures are no reason to skip breakfast.' },
+        { text: 'These terraces are older than the Empire, and not once have they been late with supper.' },
+      ],
+    },
+    {
+      id: 'tf_berto',
+      name: 'Berto',
+      role: 'Goatherd',
+      spriteKey: 'poacher',
+      speed: 4.4,
+      route: [{ x: 86, y: 50.5, wait: 3 }, { x: 91.5, y: 51.5, wait: 5 }],
+      lines: [
+        {
+          text: 'Soldiers on the bridge, and my supper on the far side of it. We will wait, the goats and I.',
+          when: not(cleared(1)),
+        },
+        { text: 'The bridge is open! The goats crossed before I did. No patience at all.', when: cleared(1) },
+        {
+          text: 'Those poachers sold their nets as “hammocks.” One of my goats believed them.',
+          when: contractDone('ctr_terrace_poachers'),
+        },
+        { text: 'From under this tree you can see the rain an hour before it comes.' },
+        { text: 'Count them with me? One, two, three… no, that one is a rock.' },
+      ],
+    },
+  ],
+
+  // =========================================================================
+  // PORT SOLIS
+  // =========================================================================
+  port_solis: [
+    {
+      id: 'tf_pell',
+      name: 'Pell',
+      role: 'Card Runner',
+      spriteKey: 'fisher',
       speed: 5,
-      route: [{ x: 36, y: 76, wait: 2 }, { x: 52, y: 66 }, { x: 60, y: 60, wait: 3 }],
-      lines: [{ text: 'The wind-bells are loud today.' }],
+      route: [
+        { x: 23.5, y: 60.6, wait: 3 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8 }, { x: 43, y: 51.4, wait: 3 },
+        { x: 35, y: 48.8 }, { x: 31.3, y: 53.4 },
+      ],
+      lines: [
+        {
+          text: 'The trade winds are up! Everybody plays for higher stakes while they blow.',
+          when: eventIs('evt_solis_trade'),
+        },
+        {
+          text: 'You won the Gilded Lantern Cup! I had a coin on you. A small one. I’m sorry I doubted you.',
+          when: hasWon('solis_open'),
+        },
+        {
+          text: 'You beat Dorian? He told the whole tavern that your cards were sticky.',
+          when: hasBeaten('dorian_rival_1'),
+        },
+        { text: 'Watch out for Dorian’s deck!', when: not(hasBeaten('dorian_rival_1')) },
+        { text: 'Gilded Lantern Cup is heating up!' },
+        { text: 'Ever played Same + Combo?' },
+      ],
+    },
+    {
+      id: 'tf_bram',
+      name: 'Bram',
+      role: 'Harbor Watch',
+      spriteKey: 'storm_halberdier',
+      speed: 4.4,
+      route: [
+        { x: 58, y: 66, wait: 2 }, { x: 63.5, y: 69.5 }, { x: 70.5, y: 77 }, { x: 76, y: 72, wait: 4 },
+        { x: 70.5, y: 77 }, { x: 63.5, y: 69.5 },
+      ],
+      lines: [
+        {
+          text: 'Guild payday! Every contract on our board pays half again as much today.',
+          when: eventIs('evt_solis_payday'),
+        },
+        { text: 'Corsair Brass is taxing the piers!', when: not(cleared(4)) },
+        { text: 'Brass is gone, and the piers are free. Now the gulls are taxing us.', when: cleared(4) },
+        {
+          text: 'Captain Reyna pays for her drinks now. The innkeeper had to sit down.',
+          when: contractDone('ctr_reyna'),
+        },
+        { text: 'Master Ren’s +3 anvil works wonders.' },
+        { text: 'Airships inbound from Aurelia!' },
+      ],
+    },
+    {
+      id: 'tf_nila',
+      name: 'Nila',
+      role: 'Line Archer',
+      spriteKey: 'huntress',
+      speed: 5.6,
+      route: [{ x: 65.5, y: 95, wait: 3 }, { x: 71, y: 85.5 }, { x: 73, y: 78.5, wait: 2 }],
+      lines: [
+        { text: 'New islands on the chart, green ones! I’m going to need longer arrows.', when: cleared(7) },
+        {
+          text: 'So that is where my old captain left her spyglass. Keep it! You look farther than she did.',
+          when: hasFound('secret_lookout_wall'),
+        },
+        {
+          text: 'My old captain used to watch the harbor from the low wall behind the forge.',
+          when: not(hasFound('secret_lookout_wall')),
+        },
+        {
+          text: 'Forty-one crates, all of them signed for! I didn’t know that we could do that.',
+          when: contractDone('ctr_dock_smugglers'),
+        },
+        { text: 'Every ship that docks here, I catch first. One arrow, one mooring line.' },
+        { text: 'Mind the ropes! They are friendlier than they look, but not by much.' },
+      ],
+    },
+    {
+      id: 'tf_oriel',
+      name: 'Oriel',
+      role: 'Fruit Seller',
+      spriteKey: 'merchant',
+      speed: 4.2,
+      route: [{ x: 38, y: 84, wait: 3 }, { x: 41.5, y: 78 }, { x: 48, y: 69.5, wait: 3 }, { x: 41.5, y: 78 }],
+      lines: [
+        {
+          text: 'No more crown tax! So I lowered my prices. Then I raised them a little. Old habits.',
+          when: cleared(3),
+        },
+        {
+          text: 'The Crown takes a third of every basket. Never the bruised third, mind you.',
+          when: not(cleared(3)),
+        },
+        {
+          text: 'Lysa is out of Dusk-Bloom again. It only grows on the cliffs at the Watchtower.',
+          when: not(hasBeaten('elowen_table')),
+        },
+        {
+          text: 'Lysa’s whole stall smells of Dusk-Bloom. My plums do, too, by now.',
+          when: hasBeaten('elowen_table'),
+        },
+        { text: 'Sun-plums, three for two coins! For you, Falconer, four for three.' },
+      ],
+    },
+    {
+      id: 'tf_wick',
+      name: 'Wick',
+      role: 'Lamplighter',
+      spriteKey: 'arcanist',
+      speed: 4.6,
+      route: [{ x: 18, y: 94, wait: 3 }, { x: 17, y: 82 }, { x: 12, y: 70, wait: 3 }, { x: 17, y: 82 }],
+      lines: [
+        {
+          text: 'Strange. Last night was an hour too long. I ran out of oil, and I never run out of oil.',
+          when: both(cleared(3), not(contractDone('ctr_endless_night'))),
+        },
+        {
+          text: 'There is one lamp behind the dock crates that I never light. Somebody else does.',
+          when: not(hasFound('secret_dock_crate')),
+        },
+        {
+          text: 'So you know the door behind the crates. Then you never heard of it from me.',
+          when: hasFound('secret_dock_crate'),
+        },
+        { text: 'I light forty lamps every evening. Your eagle always picks the tallest one to sit on.' },
+        { text: 'Dusk is the best hour in Port Solis. Everybody looks up, if only to see whether I’m late.' },
+      ],
+    },
+  ],
+
+  // =========================================================================
+  // WEEPING WATCHTOWER
+  // =========================================================================
+  watchtower_outpost: [
+    {
+      id: 'tf_maud',
+      name: 'Maud',
+      role: 'Bridge Sentry',
+      spriteKey: 'smith',
+      speed: 4.8,
+      route: [{ x: 41, y: 59.4, wait: 3 }, { x: 57, y: 63.8 }, { x: 72, y: 66.5, wait: 4 }, { x: 57, y: 63.8 }],
+      lines: [
+        {
+          text: 'The garrison is mustering! Every contract on our board pays half again as much.',
+          when: eventIs('evt_watchtower_muster'),
+        },
+        {
+          text: 'Malrik has the far end of the gorge. We have this end, and very strong tea.',
+          when: not(cleared(2)),
+        },
+        { text: 'Lucian’s lance saved half the ridge.', when: cleared(2) },
+        { text: 'Arch-Mage Ignis sighted on Ashen Ridge!', when: both(cleared(2), not(cleared(5))) },
+        { text: 'Ashen Ridge is quiet. I can hang out the washing without it catching fire.', when: cleared(5) },
+        {
+          text: 'Warlord Hadrik drinks his tea with us now. He holds the cup like a halberd.',
+          when: contractDone('ctr_hadrik'),
+        },
+        { text: 'The Sky-Anchor hums louder at dusk.' },
+        { text: 'Eleven planks of this bridge creak. I know them all by name.' },
+      ],
+    },
+    {
+      id: 'tf_teo',
+      name: 'Teo',
+      role: 'Canyon Scout',
+      spriteKey: 'ranger',
+      speed: 6,
+      route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 22, y: 54.6, wait: 2 }, { x: 17, y: 50 }],
+      lines: [
+        {
+          text: 'Reavers have put a toll gate in the Red Gorge. I paid with a button.',
+          when: both(cleared(2), not(contractDone('ctr_canyon_reavers'))),
+        },
+        {
+          text: 'The toll gate is firewood now, and the farmers have their seed money back.',
+          when: contractDone('ctr_canyon_reavers'),
+        },
+        {
+          text: 'See the stacked stones at the edge of the cliff? The first Dragoons left them. Mind the wind.',
+          when: not(hasFound('secret_dragoon_cairn')),
+        },
+        {
+          text: 'You put the cairn back just as it was. They would have liked you, those old Dragoons.',
+          when: hasFound('secret_dragoon_cairn'),
+        },
+        { text: 'I know forty ways down this canyon. Thirty-nine of them are slow.' },
+        { text: 'Dust in the west means riders. Dust in the tea means that I am late again.' },
+      ],
+    },
+    {
+      id: 'tf_ilse',
+      name: 'Ilse',
+      role: 'Field Healer',
+      spriteKey: 'archivist',
+      speed: 4.2,
+      route: [{ x: 85, y: 82, wait: 4 }, { x: 90, y: 86.5, wait: 1 }, { x: 92.5, y: 83.5, wait: 3 }],
+      lines: [
+        {
+          text: 'Twelve cots and nineteen patients. Elowen sings to the ones on the floor.',
+          when: not(cleared(2)),
+        },
+        {
+          text: 'Burns, all of them, and all from Ashen Ridge. Somebody ought to have a word with that mage.',
+          when: both(cleared(2), not(cleared(5))),
+        },
+        {
+          text: 'My last patient went home this morning. I don’t know what to do with my hands.',
+          when: cleared(5),
+        },
+        { text: 'Dusk-Bloom for sleep, sage for fever, and soup for everything else.' },
+        { text: 'Show me your hands. …Good. Those are the hands of somebody who climbs. Wear gloves.' },
+      ],
+    },
+    {
+      id: 'tf_garrick',
+      name: 'Garrick',
+      role: 'Anchor Warden',
+      spriteKey: 'mist_arcanist',
+      speed: 4,
+      route: [{ x: 56, y: 31.8, wait: 5 }, { x: 71, y: 32, wait: 5 }],
+      lines: [
+        {
+          text: 'Crystal surge! Win a match up here today, and the Anchor itself will pay you.',
+          when: eventIs('evt_watchtower_shards'),
+        },
+        {
+          text: 'They are bleeding the Anchor dry. Put your ear to the stone. It is afraid.',
+          when: not(cleared(2)),
+        },
+        { text: 'It sings again! Not loudly yet. But in tune.', when: both(cleared(2), not(cleared(7))) },
+        {
+          text: 'Last night all the Anchors answered each other, for the first time ever. I wrote down the tune.',
+          when: cleared(7),
+        },
+        {
+          text: 'Those runes wake up for card players, of all people. Touch the foot of the crystal.',
+          when: not(hasFound('secret_obelisk_vault')),
+        },
+        {
+          text: 'Cards into elixirs! Forty years I have swept around those runes, and nobody told me.',
+          when: hasFound('secret_obelisk_vault'),
+        },
+        { text: 'Three steps to the left, please. You are standing in its light.' },
+      ],
+    },
+  ],
+
+  // =========================================================================
+  // OBSERVATORY QUARTER
+  // =========================================================================
+  observatory_quarter: [
+    {
+      id: 'tf_thessaly',
+      name: 'Thessaly',
+      role: 'Star-Scholar',
+      spriteKey: 'arcanist',
+      speed: 4,
+      route: [{ x: 32, y: 75, wait: 3 }, { x: 38, y: 76 }, { x: 42, y: 74.4, wait: 3 }],
+      lines: [
+        {
+          text: 'The stars are in line! On a night like this, even the salon pays better.',
+          when: eventIs('evt_observatory_stars'),
+        },
+        {
+          text: 'My clock has stopped at midnight. So have all the others. How very rude.',
+          when: both(cleared(3), not(contractDone('ctr_endless_night'))),
+        },
+        {
+          text: 'One in the morning, and then two! I had quite forgotten what comes after midnight.',
+          when: contractDone('ctr_endless_night'),
+        },
+        { text: 'Corvus knows every flaw in the Citadel.', when: not(cleared(3)) },
+        { text: 'The brass astrolabe predicts dawn.' },
+        { text: 'Circle of Four meets tonight!' },
+      ],
+    },
+    {
+      id: 'tf_linus',
+      name: 'Linus',
+      role: 'Orrery Apprentice',
+      spriteKey: 'fisher',
+      speed: 5,
+      route: [{ x: 52, y: 71.9, wait: 4 }, { x: 60.2, y: 70.4, wait: 4 }],
+      lines: [
+        {
+          text: 'One ring of the great orrery is out of line. I’m not allowed to touch it. Are you?',
+          when: not(hasFound('secret_astrolabe')),
+        },
+        {
+          text: 'You turned the ring! It purrs now. I told the master that it was me. Sorry.',
+          when: hasFound('secret_astrolabe'),
+        },
+        {
+          text: 'No more candles around the orrery! Scraping off the wax took me two days.',
+          when: contractDone('ctr_synod_vigil'),
+        },
+        {
+          text: 'Seven new islands, and I have to add them to the model. With a very small hammer.',
+          when: cleared(7),
+        },
+        { text: 'I polish nineteen planets a day. Nobody polishes me.' },
+        { text: 'Careful, that moon comes around every eleven minutes. Ask me how I know.' },
+      ],
+    },
+    {
+      id: 'tf_emeric',
+      name: 'Emeric',
+      role: 'Palace Guard',
+      spriteKey: 'pikeman',
+      speed: 3.8,
+      route: [{ x: 73, y: 57, wait: 4 }, { x: 76, y: 54.5, wait: 5 }],
+      lines: [
+        {
+          text: 'Nobody passes these stairs, Miss. …I’m going to look at the clouds for a while.',
+          when: not(cleared(3)),
+        },
+        {
+          text: 'The Prince has not slept in a month. Somebody ought to stop him. Kindly, if possible.',
+          when: not(cleared(3)),
+        },
+        {
+          text: 'The stairs are open to everybody now. An old lady climbed them with a picnic.',
+          when: cleared(3),
+        },
+        { text: 'I kept the armor. My mother says that red suits me.', when: cleared(3) },
+        { text: 'One hundred and twelve steps. I count them when it rains.' },
+      ],
+    },
+    {
+      id: 'tf_celestine',
+      name: 'Celestine',
+      role: 'Salon Regular',
+      spriteKey: 'sorceress',
+      speed: 4.6,
+      route: [{ x: 71, y: 75, wait: 2 }, { x: 79.5, y: 88 }, { x: 80, y: 94, wait: 4 }, { x: 79.5, y: 88 }],
+      lines: [
+        { text: 'No curfew, no crown guard, and dancing until dawn! Thank you, Falconer.', when: cleared(3) },
+        {
+          text: 'I was there when you won The Morning Star. I clapped until I lost a glove.',
+          when: hasWon('observatory_invitational'),
+        },
+        {
+          text: 'The Grand Invitational is no place for a weak corner, darling. Guard yours.',
+          when: not(hasWon('observatory_invitational')),
+        },
+        {
+          text: 'You beat Corvus at his own table? And he smiled? I want to hear everything.',
+          when: hasBeaten('corvus_master'),
+        },
+        { text: 'I only come for the music. And the cards. And to watch Dorian lose.' },
+        { text: 'Everybody who is somebody takes the stairs. The rest of us stop to enjoy the view.' },
+      ],
+    },
+  ],
+
+  // =========================================================================
+  // MIST-HOLLOW SHRINE
+  // =========================================================================
+  mist_hollow: [
+    {
+      id: 'tf_suri',
+      name: 'Suri',
+      role: 'Lantern Keeper',
+      spriteKey: 'mist_arcanist',
+      speed: 4,
+      route: [
+        { x: 40, y: 83, wait: 3 }, { x: 47, y: 80.5 }, { x: 54, y: 73, wait: 3 }, { x: 69.5, y: 73.8, wait: 3 },
+        { x: 54, y: 73 }, { x: 47, y: 80.5 },
+      ],
+      lines: [
+        {
+          text: 'Lantern Night! Tonight the shrine gives back a little of what it was given.',
+          when: eventIs('evt_mist_lanterns'),
+        },
+        {
+          text: 'At night I hear a bell below the stones. We never had a bell down there.',
+          when: not(cleared(7)),
+        },
+        { text: 'Queen Ysolde greets every lantern by its name. She still knew them all.', when: cleared(7) },
+        {
+          text: 'The causeway lanterns burn warm again. Whatever you said to that old watchman, thank you.',
+          when: contractDone('ctr_mist_causeway'),
+        },
+        { text: 'Every lantern keeps a name. When one goes out, I say it aloud until it catches again.' },
+        { text: 'Walk slowly. The mist only hides things from people in a hurry.' },
+      ],
+    },
+    {
+      id: 'tf_oswin',
+      name: 'Oswin',
+      role: 'Old Pilgrim',
+      spriteKey: 'elder',
+      speed: 4,
+      route: [{ x: 24, y: 94, wait: 4 }, { x: 36, y: 91 }, { x: 45, y: 88, wait: 4 }, { x: 36, y: 91 }],
+      lines: [
+        {
+          text: 'Golden feathers keep falling around that statue, and there is no bird. Go and see!',
+          when: not(hasFound('secret_first_falconer')),
+        },
+        { text: 'The First Falconer bowed to you. I saw it. I did not blink once.', when: cleared(6) },
+        {
+          text: 'The old knight is sitting down! I brought him a cushion. He saluted it.',
+          when: contractDone('ctr_lion_oath'),
+        },
+        {
+          text: 'There are two names at the foot of the gate. The moss has been kinder to one of them.',
+          when: not(hasFound('secret_second_name')),
+        },
+        { text: 'Sixty years I looked for this island. It was behind a cloud. Naturally.' },
+        { text: 'My knees say that it will rain. My knees have been wrong since spring.' },
+        { text: 'I packed for a week, and I have been here for eleven. Best decision I ever failed to make.' },
+      ],
+    },
+    {
+      id: 'tf_wren',
+      name: 'Wren',
+      role: 'Skiff Pilot',
+      spriteKey: 'poacher',
+      speed: 5.2,
+      route: [{ x: 4.5, y: 79, wait: 4 }, { x: 8, y: 86 }, { x: 13.5, y: 92, wait: 3 }, { x: 8, y: 86 }],
+      lines: [
+        { text: 'Passage to the new islands, ten coins! Five, if you tell me what is on them.', when: cleared(7) },
+        {
+          text: 'You bought the smuggler’s chart? I drew that! Badly. I’m so glad you made it.',
+          when: (camp) => camp.world.keyItems.includes('mist_hollow_chart'),
+        },
+        {
+          text: 'You beat the Sky-Queen? I have lost to her every Tuesday for a year.',
+          when: hasBeaten('sky_queen_boss'),
+        },
+        { text: 'Don’t ask me how I found this place. I was asleep at the rudder.' },
+        { text: 'Fuel, rope and a sandwich. Never fly into the mist without a sandwich.' },
+        { text: 'My skiff is the one that isn’t on fire. It was on fire last week, but we got over it.' },
+      ],
     },
   ],
 };
 
-export const COMPANION_BANTER = [];
+export const COMPANION_BANTER = [
+  // === TALA, TO HARIBON ===
+  {
+    id: 'bt_tala_banaue',
+    speakerId: 'tala',
+    cityId: 'banaue_aerie',
+    text: 'Good wind today, Haribon. Once around the valley, and then back to me!',
+  },
+  { id: 'bt_tala_solis', speakerId: 'tala', cityId: 'port_solis', text: 'Haribon, no. That is somebody’s hat.' },
+  {
+    id: 'bt_tala_watchtower',
+    speakerId: 'tala',
+    cityId: 'watchtower_outpost',
+    text: 'Feel that? The wind comes up out of this gorge like a wall. Haribon loves it.',
+  },
+  {
+    id: 'bt_tala_observatory',
+    speakerId: 'tala',
+    cityId: 'observatory_quarter',
+    text: 'They have maps of the sky here, Haribon. We could just tell them what is up there.',
+  },
+  {
+    id: 'bt_tala_mist',
+    speakerId: 'tala',
+    cityId: 'mist_hollow',
+    text: 'You know this place, don’t you, Haribon? You have stopped looking around.',
+  },
+
+  // === KAELEN (he waits in Banaue himself) ===
+  {
+    id: 'bt_kaelen_solis',
+    speakerId: 'kaelen',
+    cityId: 'port_solis',
+    text: 'I owe money in this port. If anyone asks, my name is Dorian.',
+  },
+  {
+    id: 'bt_kaelen_reyna',
+    speakerId: 'kaelen',
+    cityId: 'port_solis',
+    text: 'Reyna is waving at us. Smile and keep walking. No, don’t wave back!',
+    when: contractDone('ctr_reyna'),
+  },
+  {
+    id: 'bt_kaelen_watchtower',
+    speakerId: 'kaelen',
+    cityId: 'watchtower_outpost',
+    text: 'That is a long way down. Nobody lean on anything, and nobody dare me.',
+  },
+  {
+    id: 'bt_kaelen_observatory',
+    speakerId: 'kaelen',
+    cityId: 'observatory_quarter',
+    text: 'All this brass, and not one lock worth picking. What a waste of brass.',
+  },
+  {
+    id: 'bt_kaelen_mist',
+    speakerId: 'kaelen',
+    cityId: 'mist_hollow',
+    text: 'No tavern, no dice, no creditors. I could stay here forever. For an hour.',
+  },
+  {
+    id: 'bt_kaelen_sandwich',
+    speakerId: 'kaelen',
+    text: 'Haribon is staring at my sandwich again, boss. Make it stop.',
+  },
+  {
+    id: 'bt_kaelen_prince',
+    speakerId: 'kaelen',
+    text: 'We beat a prince. Do you think that is worth a free drink somewhere?',
+    when: cleared(3),
+  },
+
+  // === ASTRID (she waits in Port Solis herself) ===
+  {
+    id: 'bt_astrid_banaue',
+    speakerId: 'astrid',
+    cityId: 'banaue_aerie',
+    text: 'So this is where you learned to fight. On stairs. That explains a great deal.',
+  },
+  {
+    id: 'bt_astrid_watchtower',
+    speakerId: 'astrid',
+    cityId: 'watchtower_outpost',
+    text: 'Good walls, poor sight lines. I would put a second brazier over there.',
+  },
+  {
+    id: 'bt_astrid_observatory',
+    speakerId: 'astrid',
+    cityId: 'observatory_quarter',
+    text: 'I stood guard on these stairs once. They seemed shorter from the top.',
+  },
+  {
+    id: 'bt_astrid_mist',
+    speakerId: 'astrid',
+    cityId: 'mist_hollow',
+    text: 'After three hundred years, somebody still sweeps these steps. I would like to shake that hand.',
+    when: not(contractDone('ctr_lion_oath')),
+  },
+  {
+    id: 'bt_astrid_oath',
+    speakerId: 'astrid',
+    cityId: 'mist_hollow',
+    text: 'Sir Aldric asked me to check his straps. I have never been so nervous in my life.',
+    when: contractDone('ctr_lion_oath'),
+  },
+  {
+    id: 'bt_astrid_shoulders',
+    speakerId: 'astrid',
+    text: 'Shoulders back, Tala. You are carrying the sky, not a sack of rice.',
+  },
+  {
+    id: 'bt_astrid_bandages',
+    speakerId: 'astrid',
+    text: 'I counted the bandages. We have eleven. Let us not need twelve.',
+  },
+
+  // === LUCIAN (he waits at the Watchtower himself) ===
+  {
+    id: 'bt_lucian_banaue',
+    speakerId: 'lucian',
+    cityId: 'banaue_aerie',
+    text: 'What is that noise? …Crickets? The barracks only had snoring. I like crickets.',
+  },
+  {
+    id: 'bt_lucian_solis',
+    speakerId: 'lucian',
+    cityId: 'port_solis',
+    text: 'Too many people, and only two exits. Three, if you don’t mind swimming.',
+  },
+  {
+    id: 'bt_lucian_observatory',
+    speakerId: 'lucian',
+    cityId: 'observatory_quarter',
+    text: 'From that dome you could land right on the stairs. I’m only saying.',
+  },
+  {
+    id: 'bt_lucian_mist',
+    speakerId: 'lucian',
+    cityId: 'mist_hollow',
+    text: 'No wind at all. I never trust a sky that holds its breath.',
+  },
+  {
+    id: 'bt_lucian_duck',
+    speakerId: 'lucian',
+    text: 'If I say “duck,” please duck. I will explain on the way down.',
+  },
+  {
+    id: 'bt_lucian_rolls',
+    speakerId: 'lucian',
+    text: 'The Dragoons struck my name from the rolls. Somebody has written it back in. In pencil.',
+    when: cleared(2),
+  },
+
+  // === ELOWEN (she waits at the Watchtower herself) ===
+  {
+    id: 'bt_elowen_banaue',
+    speakerId: 'elowen',
+    cityId: 'banaue_aerie',
+    text: 'Listen, the wind-bells are humming the old evening hymn. Who taught them that?',
+  },
+  {
+    id: 'bt_elowen_solis',
+    speakerId: 'elowen',
+    cityId: 'port_solis',
+    text: 'I bought soap, candles and a very small cake. The cake is for emergencies.',
+  },
+  {
+    id: 'bt_elowen_observatory',
+    speakerId: 'elowen',
+    cityId: 'observatory_quarter',
+    text: 'So many stars, and somebody gave each of them a name. That is a kind of prayer.',
+  },
+  {
+    id: 'bt_elowen_mist',
+    speakerId: 'elowen',
+    cityId: 'mist_hollow',
+    text: 'Hush. Somebody here is sad. Not dangerous. Only very, very sad.',
+    when: not(cleared(7)),
+  },
+  {
+    id: 'bt_elowen_humming',
+    speakerId: 'elowen',
+    cityId: 'mist_hollow',
+    text: 'Do you hear it? The mist is humming. It never did that before.',
+    when: cleared(7),
+  },
+  {
+    id: 'bt_elowen_water',
+    speakerId: 'elowen',
+    text: 'When did you last drink some water? Heroes always forget the water.',
+  },
+  {
+    id: 'bt_elowen_scratch',
+    speakerId: 'elowen',
+    text: 'Let me see that scratch. …No? Then at least learn to hide it better.',
+  },
+
+  // === CORVUS (he waits at the Observatory himself) ===
+  {
+    id: 'bt_corvus_banaue',
+    speakerId: 'corvus',
+    cityId: 'banaue_aerie',
+    text: 'Stairs, goats and more stairs. I begin to see why you never run out of breath.',
+  },
+  {
+    id: 'bt_corvus_solis',
+    speakerId: 'corvus',
+    cityId: 'port_solis',
+    text: 'This tea was brewed by a sailor. I can taste the anchor.',
+  },
+  {
+    id: 'bt_corvus_watchtower',
+    speakerId: 'corvus',
+    cityId: 'watchtower_outpost',
+    text: 'Even cracked, that obelisk is the finest thing in the whole sky. Please do not lean on it.',
+  },
+  {
+    id: 'bt_corvus_mist',
+    speakerId: 'corvus',
+    cityId: 'mist_hollow',
+    text: 'For twenty years I marked this island as a smudge on the lens. I owe it an apology.',
+  },
+  {
+    id: 'bt_corvus_professors',
+    speakerId: 'corvus',
+    text: 'I corrected nine professors this week. It has been a very good week.',
+  },
+  {
+    id: 'bt_corvus_fire',
+    speakerId: 'corvus',
+    text: 'Fire is a tool, a lesson, and an excellent way to end a discussion.',
+  },
+];
 
 /** Every line a townsperson can say right now. */
 export function getTownsfolkLines(person, campaign) {
