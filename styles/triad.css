@@ -1489,6 +1489,11 @@ button.triad-card.selected:hover {
   color: var(--text-muted);
 }
 
+.olr-main .triad-stars {
+  font-size: 13px;
+  color: var(--gold-bright);
+}
+
 .olr-rules {
   display: flex;
   flex-wrap: wrap;
