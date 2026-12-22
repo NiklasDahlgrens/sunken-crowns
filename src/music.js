@@ -59,7 +59,7 @@ function prepare(id) {
 // ONE TRACK WHILE IT SOUNDS
 // ==========================================
 
-class Performance {
+class TrackPlayer {
   constructor({ context, music }, { track, buffers }, start) {
     Object.assign(this, { context, track, buffers, start });
     this.next = 0; // index of the next note
@@ -179,7 +179,7 @@ class MusicEngine {
     this.mixer = audio;
     this.current = null; // the track the game asked for
     this.wanted = null; // the track that should sound: null while the music is off
-    this.performance = null; // the track that does sound
+    this.player = null; // plays the track that does sound
     this.timer = null;
     audio.onUpdate(() => this.refresh());
   }
@@ -202,26 +202,27 @@ class MusicEngine {
     if (wanted === this.wanted) return;
     this.wanted = wanted;
     if (wanted) this.changeTo(wanted);
-    else this.perform(null);
+    else this.crossFade(null);
   }
 
   /** The last track goes on until everything for the next one is ready. */
   async changeTo(id) {
-    const music = await prepare(id);
+    const next = await prepare(id);
     await this.mixer.ready;
-    if (this.wanted !== id || this.performance?.track === music.track) return;
-    this.perform(music);
+    if (this.wanted !== id || this.player?.track === next.track) return;
+    this.crossFade(next);
     TRACKS[id].followedBy?.forEach(prepare);
   }
 
-  perform(music) {
-    const last = this.performance;
-    this.performance = null;
-    if (music) {
+  /** Begins `next` while the last track leaves. Without a next one there is silence afterwards. */
+  crossFade(next) {
+    const last = this.player;
+    this.player = null;
+    if (next) {
       const { graph } = this.mixer;
       const soon = graph.context.currentTime + LEAD_IN;
-      const inStep = last?.track.beat === music.track.beat;
-      this.performance = new Performance(graph, music, inStep ? last.nextBeat(soon) : soon);
+      const inStep = last?.track.beat === next.track.beat;
+      this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
     }
     last?.finish(CROSS_FADE);
     this.look();
@@ -229,8 +230,8 @@ class MusicEngine {
 
   look() {
     clearTimeout(this.timer);
-    if (!this.performance) return;
-    this.performance.schedule(this.mixer.graph.context.currentTime + AHEAD);
+    if (!this.player) return;
+    this.player.schedule(this.mixer.graph.context.currentTime + AHEAD);
     this.timer = setTimeout(() => this.look(), LOOK);
   }
 }
