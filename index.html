@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sunken Crowns — HD-2D Tactical RPG PoC</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141c2e'/%3E%3Cpath d='M6 22 4.5 10l6.5 5L16 7l5 8 6.5-5L26 22Z' fill='%23dfb35a' stroke='%23ffe294' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./styles/shell.css" />
   <link rel="stylesheet" href="./styles/city.css" />
@@ -13,8 +14,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "./node_modules/three/build/three.module.js",
-        "three/addons/": "./node_modules/three/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
       }
     }
   </script>
@@ -252,19 +253,23 @@
             'Browsers only load the game from a web server. Run “npm start” in the game folder and open the address it prints.',
           ];
         }
-        const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
-        const three = await fetch(imports.three, { method: 'HEAD' }).catch(() => null);
-        if (!three) return ['The harbour went quiet', 'The web server no longer answers. Start it again, then try once more.'];
-        if (!three.ok) return ['Three.js is missing', 'Run “npm install” once in the game folder, then try again.'];
         if (!document.createElement('canvas').getContext('webgl2')) {
           return [
             'Your browser cannot draw the islands',
             'Sunken Crowns needs WebGL 2. Turn on hardware acceleration in the browser settings, or try a current Chrome, Edge, Firefox or Safari.',
           ];
         }
+        const { imports } = JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+        const engine = await fetch(imports.three, { method: 'HEAD' }).catch(() => null);
+        if (!engine?.ok) {
+          return [
+            'Three.js did not arrive',
+            `The game fetches its 3D engine from ${new URL(imports.three, location).host}. Check your connection, or allow that address in your blocker, then try again.`,
+          ];
+        }
         const lost = performance.getEntriesByType('resource').find((entry) => entry.responseStatus >= 400);
         const file = (lost?.name || error?.target?.src || '').split('/').pop();
-        if (file) return ['A file was lost on the way', `“${file}” did not load. Check that the game folder is complete, then try again.`];
+        if (file) return ['A file was lost on the way', `“${file}” did not load. Check your connection, then try again.`];
         return ['The journey could not begin', error?.message || String(error)];
       }
 
