@@ -927,7 +927,7 @@ export const CHAPTERS = [
     subtitle: 'Mist-Hollow Cloud Sanctum · Ethereal Dawn',
     summary:
       'At the highest shrine above the clouds, an astral echo of the First Falconer tests Tala’s company in an ultimate 6-hero tactical trial across twin mist crossings and sacred shrines.',
-    objective: 'Best the Echo of the First Falconer and every guardian of the Cloud Sanctum',
+    objective: 'Best the Echo of the First Falconer and every sanctum guardian',
     map: MAP_MIST_SANCTUM,
     unlocksOnStart: [],
     newlyRecruited: [],
