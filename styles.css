@@ -4427,3 +4427,24 @@ button:disabled {
   0% { opacity: 0; transform: translateX(-34px) skewY(2.4deg) scale(1.12); }
   100% { opacity: 1; transform: translateX(0) skewY(2.4deg) scale(1); }
 }
+
+/* =========================================================================
+   FULLSCREEN MODE POLISH
+   ========================================================================= */
+.title-fs-btn {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 32;
+}
+
+:fullscreen #screen-camp,
+:-webkit-full-screen #screen-camp {
+  padding: 8px 10px;
+}
+
+:fullscreen .camp-shell,
+:-webkit-full-screen .camp-shell {
+  width: 100%;
+  max-width: none;
+}

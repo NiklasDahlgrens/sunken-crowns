@@ -290,6 +290,60 @@ export class GameUI {
     });
     syncMusicButtons();
 
+    // Fullscreen toggle (Title, World Explorer & Battle HUD + Alt+Enter shortcut)
+    const isFullscreen = () =>
+      !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+    const syncFullscreenButtons = () => {
+      const fs = isFullscreen();
+      document.querySelectorAll('[data-fs-toggle]').forEach((btn) => {
+        const isTitle = btn.id === 'btn-title-fs';
+        btn.textContent = fs ? (isTitle ? '🗗 Exit Fullscreen' : '🗗') : isTitle ? '⛶ Fullscreen' : '⛶';
+        btn.title = fs ? 'Exit Fullscreen (Esc / Alt+Enter)' : 'Enter Fullscreen (Alt+Enter)';
+        btn.classList.toggle('active', fs);
+      });
+    };
+
+    const toggleFullscreen = async () => {
+      sfx.select();
+      try {
+        if (!isFullscreen()) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch {
+        this.showToast('Fullscreen was blocked by the browser.');
+      }
+    };
+
+    document.querySelectorAll('[data-fs-toggle]').forEach((btn) => {
+      btn.addEventListener('click', toggleFullscreen);
+    });
+
+    const onFsChange = () => {
+      syncFullscreenButtons();
+      // Trigger clean resize for both 3D WebGL composer & 2D Walkable City canvas
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => {
+        window.dispatchEvent(new Event('resize'));
+        this.worldUI?.walkEngine?.resize();
+      }, 60);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.altKey && e.key === 'Enter') {
+        e.preventDefault();
+        toggleFullscreen();
+      }
+    });
+    syncFullscreenButtons();
+
     // Quick Art Style cycle
     this.elBtnStyleQuick?.addEventListener('click', () => {
       const order = ['hybrid', 'uo', 'pixel'];
