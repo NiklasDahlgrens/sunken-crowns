@@ -1538,12 +1538,15 @@ export class TriadController {
   /** A drawn board under Sudden Death: every card goes back to the hand that holds it, and the other side begins. */
   async presentSuddenDeath() {
     const { challenger, turn } = this.match;
+    const { arena, board } = this.els;
+    arena.dataset.turn = 'over';
+    arena.dataset.aim = turn;
     const beginner = turn === 'player' ? 'You begin' : `${challenger.name} begins`;
     this.showCallout('Sudden Death!', 'gold', `Each side takes its cards back. ${beginner}.`);
     sfx.cardDraw();
     await this.wait(PACE.suddenDeath);
-    for (const cell of this.els.cells) {
-      const card = cell.querySelector('.triad-card');
+    const cards = board.querySelectorAll('.triad-card');
+    for (const card of cards) {
       const way = card.classList.contains('owner-player') ? -1 : 1;
       animate(card, [{ transform: 'none', opacity: 1 }, { transform: `translateX(${way * 320}px)`, opacity: 0 }], {
         duration: PACE.fly,
@@ -1552,9 +1555,9 @@ export class TriadController {
       });
     }
     await this.wait(PACE.fly);
-    this.els.cells.forEach((cell) => cell.querySelector('.triad-card').remove());
+    cards.forEach((card) => card.remove());
     this.showScore({ player: HAND_SIZE, opponent: HAND_SIZE });
-    if (this.match.rules.tide) await this.updateTide(this.els.arena.dataset.tide === 'low');
+    if (this.match.rules.tide) await this.updateTide(arena.dataset.tide === 'low');
     this.beginTurn();
   }
 
