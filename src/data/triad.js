@@ -500,7 +500,7 @@ export const TRIAD_CARDS = {
     ranks: [9, 7, 5, 7],
     artType: 'emblem',
     emblem: 'matriarch',
-    accent: '#8ff5e4',
+    accent: '#f3e6cc',
     price: 440,
     modGold: 132,
     modElixir: 'swift_tonic',
@@ -1341,7 +1341,7 @@ function beats(attack, defend, fallenAce, lowTide) {
 }
 
 /** The cards around a cell as a newly laid card meets them, number against number as printed. */
-function listContacts(board, cellIdx, cardId, owner) {
+export function getTriadContacts(board, cellIdx, cardId, owner) {
   const { ranks } = TRIAD_CARDS[cardId];
   const contacts = [];
   for (const { side, facing, cell } of NEIGHBORS[cellIdx]) {
@@ -1365,7 +1365,7 @@ export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, card
   nextBoard[cellIdx] = { cardId, owner };
   const flippedCells = [];
   const triggers = [];
-  const contacts = listContacts(board, cellIdx, cardId, owner);
+  const contacts = getTriadContacts(board, cellIdx, cardId, owner);
   if (contacts.length === 0) return { nextBoard, flippedCells, triggers };
 
   const lowTide = rules.tide === true && isLowTide(board);
