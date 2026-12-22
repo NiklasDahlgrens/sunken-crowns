@@ -1,217 +1,239 @@
-// Zero-Dependency Procedural Web Audio JRPG Soundtrack Engine
-// 4 Distinct Themes: 'town' (Pastoral Harp & Flute), 'triad' (Upbeat Groove), 'battle' (Heroic Tactical March), 'mystic' (Starlit Celesta)
+// Plays the score of src/data/score.js. Notes are scheduled well ahead on the audio clock, so neither a busy page
+// nor a slow timer can make the music stumble. Between two looks at the clock it costs the main thread nothing.
 
+import { arrange } from './audio/arranger.js';
+import { INSTRUMENTS, sampleKey, sampleSpeed } from './audio/instruments.js';
+import { mixer } from './audio/mixer.js';
+import { frequencyOf } from './audio/notes.js';
+import { SAMPLE_RATE } from './audio/synth.js';
+import { TRACKS } from './data/score.js';
 import { settings } from './settings.js';
 
-const NOTE_FREQ = {
-  C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, B2: 123.47,
-  C3: 130.81, Cs3: 138.59, D3: 146.83, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Gs3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
-  C4: 261.63, Cs4: 277.18, D4: 293.66, Ds4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Gs4: 415.30, A4: 440.00, As4: 466.16, Bb4: 466.16, B4: 493.88,
-  C5: 523.25, Cs5: 554.37, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880.00, B5: 987.77,
-};
+const AHEAD = 2.5; // seconds of music that are always scheduled
+const LOOK = 600; // milliseconds between two looks at the clock
+const LEAD_IN = 0.08; // seconds before the first note of a track
+const CROSS_FADE = 1.4; // seconds in which the last track leaves
+const AMBIENCE_FADE = 2;
 
-const THEMES = {
-  // Warm FF8 Balamb-style Acoustic Harp & Flute Pastoral Waltz (D Major)
-  town: {
-    bpm: 102,
-    stepsPerBar: 16,
-    bass: ['D3', null, null, null, 'A2', null, null, null, 'B2', null, null, null, 'G2', null, 'A2', null],
-    arp:  ['D4', 'Fs4', 'A4', 'D5', 'A3', 'E4', 'A4', 'Cs5', 'B3', 'D4', 'Fs4', 'B4', 'G3', 'B3', 'D4', 'A4'],
-    lead: ['Fs5', null, 'E5', 'D5', 'E5', null, null, 'A4', 'D5', null, 'Cs5', 'B4', 'A4', null, 'Fs4', null],
-    leadWave: 'sine',
-    arpWave: 'triangle',
-    perc: false,
-  },
-  // Upbeat "Shuffle or Boogie"-inspired Triple Triad Groove! (E Minor Funky Shuffle)
-  triad: {
-    bpm: 124,
-    stepsPerBar: 16,
-    bass: ['E2', null, 'G2', 'A2', 'B2', null, 'A2', 'G2', 'E2', null, 'D2', 'E2', 'G2', null, 'A2', 'B2'],
-    arp:  ['E4', null, 'B4', null, 'G4', 'E4', null, 'D4', 'E4', null, 'B4', 'D5', 'B4', null, 'A4', 'G4'],
-    lead: ['E5', null, 'D5', 'B4', null, 'A4', 'G4', 'A4', 'B4', null, 'E5', null, 'D5', 'B4', 'A4', null],
-    leadWave: 'triangle',
-    arpWave: 'triangle',
-    perc: true,
-  },
-  // Heroic FFT-style Orchestral Tactical March (D Minor)
-  battle: {
-    bpm: 118,
-    stepsPerBar: 16,
-    bass: ['D2', null, 'D2', 'A2', 'D2', null, 'F2', 'G2', 'Bb2', null, 'Bb2', 'F2', 'A2', null, 'G2', 'A2'],
-    arp:  ['D4', 'F4', 'A4', 'D4', 'D4', 'F4', 'A4', 'C5', 'Bb3', 'D4', 'F4', 'Bb4', 'A3', 'Cs4', 'E4', 'A4'],
-    lead: ['A4', null, 'D5', null, 'F5', 'E5', 'D5', 'C5', 'D5', null, 'Bb4', 'A4', 'A4', null, 'E4', null],
-    leadWave: 'sawtooth',
-    arpWave: 'triangle',
-    perc: true,
-  },
-  // Ethereal Starlit Observatory / Mist-Hollow Celesta & Pads (F# Lydian)
-  mystic: {
-    bpm: 82,
-    stepsPerBar: 16,
-    bass: ['Fs3', null, null, null, 'Cs3', null, null, null, 'B2', null, null, null, 'Gs3', null, null, null],
-    arp:  ['Fs4', 'Cs5', 'As4', 'Fs5', 'E4', 'B4', 'Gs4', 'E5', 'B3', 'Fs4', 'Ds4', 'B4', 'Cs4', 'Gs4', 'E4', 'Cs5'],
-    lead: ['Cs5', null, null, 'B4', 'Gs4', null, 'Fs4', null, 'B4', null, 'Cs5', null, 'Gs4', null, null, null],
-    leadWave: 'sine',
-    arpWave: 'sine',
-    perc: false,
-  },
-};
+const CAN_PLAY = typeof Worker === 'function' && typeof AudioBuffer === 'function';
 
-// Which theme plays on which screen. Tracks without a theme are silent.
-const TRACK_THEMES = {
-  title: 'town',
-  map: 'town',
-  'city:banaue_aerie': 'town',
-  'city:port_solis': 'town',
-  'city:watchtower_outpost': 'town',
-  'city:observatory_quarter': 'mystic',
-  'city:mist_hollow': 'mystic',
-  triad: 'triad',
-  triad_final: 'triad',
-  battle: 'battle',
-  boss: 'battle',
-};
+// ==========================================
+// SAMPLES
+// ==========================================
 
-const MASTER_GAIN = 0.24;
+const samples = new Map(); // key -> promise of an AudioBuffer
+const waiting = new Map(); // key -> function that settles the promise
+const prepared = new Map(); // track id -> promise of { track, buffers }
+let worker = null;
 
-class MusicEngine {
-  constructor() {
-    this.ctx = null;
-    this.masterGain = null;
-    this.current = null; // track id
-    this.theme = null;
-    this.stepIdx = 0;
-    this.timer = null;
-    this.unlocked = false; // browsers only allow sound after the first gesture
-    settings.onChange(() => this.refresh());
+function startWorker() {
+  worker = new Worker(new URL('./audio/sampleWorker.js', import.meta.url), { type: 'module' });
+  worker.addEventListener('message', ({ data }) => {
+    const buffer = new AudioBuffer({ length: data.samples.length, sampleRate: SAMPLE_RATE, numberOfChannels: 1 });
+    buffer.copyToChannel(data.samples, 0);
+    waiting.get(data.key)(buffer);
+    waiting.delete(data.key);
+  });
+}
 
-    if (typeof window !== 'undefined') {
-      const unlock = () => {
-        this.unlocked = true;
-        this.refresh();
-      };
-      window.addEventListener('pointerdown', unlock, { once: true });
-      window.addEventListener('keydown', unlock, { once: true });
+function getSample(key) {
+  if (!samples.has(key)) {
+    if (!worker) startWorker();
+    samples.set(key, new Promise((resolve) => waiting.set(key, resolve)));
+    worker.postMessage(key);
+  }
+  return samples.get(key);
+}
+
+/** Arranges a track and computes its samples, once per session. */
+function prepare(id) {
+  if (!prepared.has(id)) {
+    const track = arrange(TRACKS[id]);
+    const buffers = Promise.all(track.samples.map(async (key) => [key, await getSample(key)]));
+    prepared.set(id, buffers.then((entries) => ({ track, buffers: new Map(entries) })));
+  }
+  return prepared.get(id);
+}
+
+// ==========================================
+// ONE TRACK WHILE IT SOUNDS
+// ==========================================
+
+class TrackPlayer {
+  constructor({ context, music }, { track, buffers }, start) {
+    Object.assign(this, { context, track, buffers, start });
+    this.next = 0; // index of the next note
+    this.sources = []; // { source, end } of everything that is scheduled
+    this.dry = context.createGain();
+    this.dry.connect(music.input);
+    this.wet = context.createGain();
+    this.wet.connect(music.echo);
+    this.channels = track.parts.map((part) => this.openChannel(part));
+    for (const [name, level] of Object.entries(track.ambience)) this.startAmbience(name, level);
+  }
+
+  openChannel({ level, pan = 0, echo = 0 }) {
+    const channel = this.context.createGain();
+    const panner = this.context.createStereoPanner();
+    const send = this.context.createGain();
+    channel.gain.value = level;
+    panner.pan.value = pan;
+    send.gain.value = echo;
+    channel.connect(panner).connect(this.dry);
+    panner.connect(send).connect(this.wet);
+    return channel;
+  }
+
+  /** The same loop on both sides, at different positions, surrounds the player. */
+  startAmbience(name, level) {
+    for (const pan of [-0.8, 0.8]) {
+      const channel = this.openChannel({ level: 0, pan });
+      channel.gain.setValueAtTime(0, this.start);
+      channel.gain.linearRampToValueAtTime(level, this.start + AMBIENCE_FADE);
+      const source = this.context.createBufferSource();
+      source.buffer = this.buffers.get(sampleKey(name));
+      source.loop = true;
+      source.connect(channel);
+      source.start(this.start, Math.random() * source.buffer.duration);
+      this.sources.push({ source, end: Infinity });
     }
   }
 
-  /** Switches to a track. Tracks that share a theme flow into each other without a restart. */
+  /** Schedules every note that begins before `until`. */
+  schedule(until) {
+    const { notes, length, loopStart } = this.track;
+    const now = this.context.currentTime;
+    this.sources = this.sources.filter(({ end }) => end > now);
+    for (;;) {
+      if (this.next === notes.length) {
+        if (loopStart === null) return;
+        this.next = notes.findIndex(({ time }) => time >= loopStart);
+        this.start += length - loopStart;
+      }
+      const note = notes[this.next];
+      const time = this.start + note.time;
+      if (time > until) return;
+      if (time >= now) this.play(note, time);
+      this.next += 1;
+    }
+  }
+
+  play({ part, midi, level, length }, time) {
+    const { instrument } = this.track.parts[part];
+    const { attack, release, opens } = INSTRUMENTS[instrument] ?? {};
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = this.buffers.get(sampleKey(instrument, midi));
+    source.playbackRate.value = sampleSpeed(instrument, midi);
+    const voice = opens ? source.connect(this.createOpening(frequencyOf(midi), opens, time)) : source;
+    voice.connect(gain).connect(this.channels[part]);
+
+    let end = time + source.buffer.duration / source.playbackRate.value;
+    let offset = 0;
+    gain.gain.setValueAtTime(attack ? 0 : level, time);
+    if (attack) {
+      gain.gain.linearRampToValueAtTime(level, time + attack);
+      source.loop = true;
+      offset = Math.random() * source.buffer.duration;
+      end = Infinity;
+    }
+    if (release) {
+      const over = time + Math.max(attack ?? 0, length);
+      gain.gain.setTargetAtTime(0, over, release / 3);
+      end = Math.min(end, over + release * 2);
+    }
+    source.start(time, offset);
+    source.stop(end);
+    this.sources.push({ source, end });
+  }
+
+  /** The lowpass of a player who leans into a note, then relaxes. */
+  createOpening(pitch, [from, to], time) {
+    const filter = this.context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(pitch * from, time);
+    filter.frequency.exponentialRampToValueAtTime(pitch * to, time + 0.09);
+    filter.frequency.setTargetAtTime(pitch * to * 0.6, time + 0.12, 0.3);
+    return filter;
+  }
+
+  /** The first beat after `time`, so that a track of the same tempo can take over in step. */
+  nextBeat(time) {
+    const { beat } = this.track;
+    return this.start + Math.ceil((time - this.start) / beat) * beat;
+  }
+
+  finish(seconds) {
+    const now = this.context.currentTime;
+    for (const { gain } of [this.dry, this.wet]) gain.setTargetAtTime(0, now, seconds / 4);
+    this.sources.forEach(({ source }) => source.stop(now + seconds * 1.5));
+  }
+}
+
+// ==========================================
+// WHAT THE GAME CALLS
+// ==========================================
+
+class MusicEngine {
+  constructor(audio) {
+    this.mixer = audio;
+    this.current = null; // the track the game asked for
+    this.wanted = null; // the track that should sound: null while the music is off
+    this.player = null; // plays the track that does sound
+    this.timer = null;
+    audio.onUpdate(() => this.refresh());
+  }
+
+  /** Changes to a track of the score. Asking for the current one changes nothing; an unknown id means silence. */
   play(trackId) {
-    this.current = trackId;
-    const theme = THEMES[TRACK_THEMES[trackId]] || null;
-    if (theme === this.theme) return;
-    this.theme = theme;
-    this.stepIdx = 0;
-    this.stopLoop();
+    this.current = trackId in TRACKS ? trackId : null;
     this.refresh();
   }
 
   stop() {
-    this.play(null);
+    this.current = null;
+    this.refresh();
   }
 
-  /** Starts, stops or re-levels the loop to match the current track and settings. */
   refresh() {
-    if (this.masterGain) this.masterGain.gain.value = MASTER_GAIN * settings.get('musicVolume');
-    const audible = this.theme && this.unlocked && settings.get('music') && !settings.get('muted');
-    if (!audible) this.stopLoop();
-    else if (!this.timer) this.startLoop();
+    if (!CAN_PLAY) return;
+    const asleep = settings.get('muted') && !this.mixer.graph; // nothing can sound yet, so nothing is prepared
+    const wanted = settings.get('music') && !asleep ? this.current : null;
+    if (wanted === this.wanted) return;
+    this.wanted = wanted;
+    if (wanted) this.changeTo(wanted);
+    else this.crossFade(null);
   }
 
-  ensureCtx() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = MASTER_GAIN * settings.get('musicVolume');
-      this.masterGain.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
+  /** The last track goes on until everything for the next one is ready. */
+  async changeTo(id) {
+    const next = await prepare(id);
+    await this.mixer.ready;
+    if (this.wanted !== id || this.player?.track === next.track) return;
+    this.crossFade(next);
+    TRACKS[id].followedBy?.forEach(prepare);
   }
 
-  stopLoop() {
-    clearInterval(this.timer);
-    this.timer = null;
+  /** Begins `next` while the last track leaves. Without a next one there is silence afterwards. */
+  crossFade(next) {
+    const last = this.player;
+    this.player = null;
+    if (next) {
+      const { graph } = this.mixer;
+      const soon = graph.context.currentTime + LEAD_IN;
+      const inStep = last?.track.beat === next.track.beat;
+      this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
+    }
+    last?.finish(CROSS_FADE);
+    this.look();
   }
 
-  startLoop() {
-    const stepMs = Math.round((60 / this.theme.bpm / 4) * 1000);
-    this.timer = setInterval(() => this.tick(), stepMs);
-  }
-
-  playVoice(freq, dur, wave, vol, filterHz = 2200) {
-    if (!freq || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = wave;
-    osc.frequency.setValueAtTime(freq, now);
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(filterHz, now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + dur + 0.03);
-  }
-
-  playPerc(isAccent) {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(isAccent ? 135 : 92, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.08);
-    gain.gain.setValueAtTime(isAccent ? 0.24 : 0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.1);
-  }
-
-  tick() {
-    const ctx = this.ensureCtx();
-    if (!ctx || ctx.state !== 'running') return;
-    const { theme } = this;
-    const i = this.stepIdx % theme.stepsPerBar;
-    const stepSec = 60 / theme.bpm / 4;
-
-    const bassNote = theme.bass[i];
-    if (bassNote && NOTE_FREQ[bassNote]) {
-      this.playVoice(NOTE_FREQ[bassNote], stepSec * 2.4, 'triangle', 0.32, 650);
-    }
-
-    const arpNote = theme.arp[i];
-    if (arpNote && NOTE_FREQ[arpNote]) {
-      this.playVoice(NOTE_FREQ[arpNote], stepSec * 1.4, theme.arpWave, 0.16, 1800);
-    }
-
-    const leadNote = theme.lead[i];
-    if (leadNote && NOTE_FREQ[leadNote]) {
-      const filt = theme.leadWave === 'sawtooth' ? 1150 : 2400;
-      const vol = theme.leadWave === 'sawtooth' ? 0.13 : 0.22;
-      this.playVoice(NOTE_FREQ[leadNote], stepSec * 2.1, theme.leadWave, vol, filt);
-    }
-
-    if (theme.perc && i % 4 === 0) {
-      this.playPerc(i === 0 || i === 8);
-    }
-
-    this.stepIdx = (this.stepIdx + 1) % 64;
+  look() {
+    clearTimeout(this.timer);
+    if (!this.player) return;
+    this.player.schedule(this.mixer.graph.context.currentTime + AHEAD);
+    this.timer = setTimeout(() => this.look(), LOOK);
   }
 }
 
-export const music = new MusicEngine();
+export const music = new MusicEngine(mixer);

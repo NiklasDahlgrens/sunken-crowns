@@ -1,0 +1,275 @@
+// Who is painted where: the illustrated figures on the sheets in assets/, and the cast that is made from them.
+// src/sprites.js cuts the figures out and turns them into sprites and portraits.
+
+// =========================================================================
+// FIGURES ON THE SHEETS
+// =========================================================================
+export const SHEETS = {
+  partyA: 'party_sprites_a.jpg',
+  partyB: 'party_sprites_b.jpg',
+  hybrid: 'spritesheet_hybrid.jpg',
+  overlord: 'spritesheet_uo.jpg',
+  classic: 'spritesheet.jpg',
+};
+
+// Where each figure stands, in sheet pixels: its columns, the way it looks and `head`, the square its portrait
+// shows, as [x, y, size]. Optional: `feet`, the middle of the stance, for figures whose weapon or cape would push
+// them off their tile; `isNeighbour(x, y)` marks what reaches in from next door; `maxMagenta(x, y)` drains paint
+// that caught the colour of the sheet; `seams` join cloth across a gap, each from a point above to one below it.
+export const FIGURES = {
+  tala: { sheet: 'partyA', x0: 0, x1: 363, faces: 'right', head: [90, 210, 170] },
+  kaelen: { sheet: 'partyA', x0: 363, x1: 659, faces: 'right', head: [440, 196, 150] },
+  astrid: { sheet: 'partyA', x0: 659, x1: 1001, faces: 'right', head: [750, 208, 150] },
+  lucian: { sheet: 'partyA', x0: 1001, x1: 1344, faces: 'right', head: [1100, 200, 150] },
+  corvus: { sheet: 'partyB', x0: 0, x1: 457, faces: 'right', head: [112, 130, 220] },
+  elowen: { sheet: 'partyB', x0: 457, x1: 887, faces: 'right', head: [570, 170, 180] },
+  alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
+
+  soldier: {
+    sheet: 'hybrid', x0: 954, x1: 1344, faces: 'left', head: [1096, 150, 190],
+    isNeighbour: (x, y) => (x < 985 && y > 290) || (x < 1015 && y > 393),
+  },
+  ranger: {
+    sheet: 'hybrid', x0: 692, x1: 1011, faces: 'right', head: [734, 196, 180],
+    isNeighbour: (x, y) => x > 956 && y < 296,
+    maxMagenta: () => 24,
+  },
+  arcanist: {
+    sheet: 'hybrid', x0: 347, x1: 692, faces: 'right', head: [420, 188, 180],
+    isNeighbour: (x, y) => x < 397 && y < 424,
+  },
+  lion_knight: {
+    sheet: 'hybrid', x0: 20, x1: 386, faces: 'right', head: [96, 188, 180], feet: 181,
+    isNeighbour: (x, y) => x > 340 && y > 400,
+    maxMagenta: () => 24,
+  },
+
+  // The knight's blade lies across the sorceress' cape: he keeps what is between its edges, her cape is mended.
+  knight: {
+    sheet: 'overlord', x0: 10, x1: 440, faces: 'right', head: [128, 184, 142], feet: 196,
+    isNeighbour: (x, y) =>
+      x > 343 &&
+      (y < Math.max(442 + (x - 343) * 0.634, 510 + (x - 437) * 1.09) ||
+        y > Math.min(461 + (x - 343) * 0.635, 511 + (x - 437) * 0.275)),
+    maxMagenta: () => 24,
+  },
+  sorceress: {
+    sheet: 'overlord', x0: 343, x1: 672, faces: 'right', head: [448, 200, 136],
+    isNeighbour: (x, y) => y > 436 && y < 468 && x < 360 - (y - 452) * 0.55,
+    maxMagenta: (x) => (x > 590 ? 10 : 255), // the lantern's glow is painted over the magenta
+    seams: [
+      [361, 450, 352, 470], [373, 459, 367, 479], [392, 470, 387, 491], [411, 482, 407, 503],
+      [421, 489, 415, 507], [428, 495, 425, 511], [437, 506, 437, 514],
+    ],
+  },
+  huntress: {
+    sheet: 'overlord', x0: 690, x1: 992, faces: 'right', head: [756, 203, 124], feet: 823,
+    isNeighbour: (x, y) => x > 910 && y > 505 - (x - 920) * 0.72,
+    maxMagenta: () => 24,
+  },
+  halberdier: {
+    sheet: 'overlord', x0: 908, x1: 1332, faces: 'right', head: [1076, 183, 158], feet: 1157,
+    isNeighbour: (x, y) => x < 992 && y < 505 - (x - 920) * 0.72,
+  },
+
+  classic_knight: { sheet: 'classic', x0: 34, x1: 363, faces: 'right' },
+  hooded_sage: { sheet: 'classic', x0: 363, x1: 685, faces: 'right', head: [440, 240, 130], feet: 504 },
+  bowman: { sheet: 'classic', x0: 685, x1: 981, faces: 'right' },
+  pikeman: { sheet: 'classic', x0: 981, x1: 1344, faces: 'left', head: [1104, 240, 130] },
+};
+
+// Heroes and Prince Alaric have a painted portrait: the part of the artwork it shows, as fractions of its size.
+export const PAINTED_PORTRAITS = {
+  tala: { art: 'art_tala.jpg', left: 0.57, top: 0.02, right: 0.94, bottom: 0.54 },
+  kaelen: { art: 'art_kaelen.jpg', left: 0.58, top: 0.03, right: 0.9, bottom: 0.57 },
+  astrid: { art: 'art_astrid_lucian.jpg', left: 0.21, top: 0.06, right: 0.39, bottom: 0.38 },
+  lucian: { art: 'art_astrid_lucian.jpg', left: 0.62, top: 0.04, right: 0.8, bottom: 0.36 },
+  corvus: { art: 'art_corvus_elowen.jpg', left: 0.19, top: 0.02, right: 0.39, bottom: 0.36 },
+  elowen: { art: 'art_corvus_elowen.jpg', left: 0.61, top: 0.08, right: 0.79, bottom: 0.4 },
+  alaric: { art: 'art_alaric.jpg', left: 0.58, top: 0.01, right: 0.89, bottom: 0.54 },
+};
+
+// =========================================================================
+// DYES: PALETTE VARIANTS OF THE PAINTED GARMENTS
+// =========================================================================
+const smoothstep = (from, to, v) => {
+  const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * A dye recolours one garment and leaves skin, metal, leather and gold alone, because they have other hues.
+ * `hues` is the garment's range in degrees; `tones` maps brightness (0-255) to the new colour, so the painted
+ * light and shade stay; `where(x, y)` limits the dye to a part of the sheet. The dye changes `rgb` in place.
+ */
+function dye(hues, tones, { where, maxSaturation = 1, strength = 1 } = {}) {
+  const [from, to] = hues;
+  const stops = Object.entries(tones).map(([luma, hex]) => [Number(luma), hex >> 16, (hex >> 8) & 255, hex & 255]);
+  const span = (to - from + 360) % 360;
+  return (rgb, x, y) => {
+    const [r, g, b] = rgb;
+    const max = Math.max(r, g, b);
+    const chroma = max - Math.min(r, g, b);
+    if (chroma < 4 || (where && !where(x, y))) return;
+    const sector = max === r ? (g - b) / chroma : max === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma;
+    const intoRange = (sector * 60 - from + 720) % 360;
+    if (intoRange > span) return;
+    const saturation = chroma / max;
+    const amount =
+      strength *
+      smoothstep(0, 8, Math.min(intoRange, span - intoRange)) *
+      smoothstep(0.07, 0.18, saturation) *
+      smoothstep(4, 11, chroma) *
+      (1 - smoothstep(maxSaturation, maxSaturation + 0.08, saturation));
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    let k = 1;
+    while (k < stops.length - 1 && luma > stops[k][0]) k++;
+    const t = Math.min(1, Math.max(0, (luma - stops[k - 1][0]) / (stops[k][0] - stops[k - 1][0])));
+    for (let c = 0; c < 3; c++) {
+      const tone = stops[k - 1][c + 1] + (stops[k][c + 1] - stops[k - 1][c + 1]) * t;
+      rgb[c] += (tone - rgb[c]) * amount;
+    }
+  };
+}
+
+/** The Imperial Marksman's crimson: the ranger's greens with red and green swapped. */
+function imperialGreens(rgb) {
+  const [r, g, b] = rgb;
+  if (g <= r + 14 || g <= b + 12) return;
+  rgb[0] = Math.round(g * 1.18 + 18);
+  rgb[1] = Math.round(r * 0.62);
+  rgb[2] = Math.round(b * 0.68);
+}
+
+/** The Synod Pyromancer's crimson: the arcanist's indigo with its channels turned around. */
+function imperialIndigos(rgb) {
+  const [r, g, b] = rgb;
+  if (b <= r + 10 || b <= g + 8) return;
+  rgb[0] = Math.round(b * 1.24 + 16);
+  rgb[1] = Math.round(g * 0.56);
+  rgb[2] = Math.round(r * 0.72);
+}
+
+/** For `where`: everything but these rectangles [left, top, right, bottom], usually the face and hands. */
+function except(...boxes) {
+  return (x, y) => !boxes.some(([left, top, right, bottom]) => x > left && x < right && y > top && y < bottom);
+}
+
+/** The hood and shoulder mantle of the hooded sage. */
+function isMantle(x, y) {
+  if (x < 505) return y < 358 + (x - 445) * 0.25;
+  return y < (x < 530 ? 354 : 372 - (x - 533) * 0.85);
+}
+
+// =========================================================================
+// THE CAST
+// =========================================================================
+// Sprite key -> figure and the dyes it wears. `classic` is the figure's counterpart on the pixel-art sheet, which
+// stands in for it in Classic mode; `grain` is the number of pixels per side in Hybrid mode (68 unless given).
+export const CAST = {
+  tala: { figure: 'tala' },
+  kaelen: { figure: 'kaelen' },
+  astrid: { figure: 'astrid' },
+  lucian: { figure: 'lucian' },
+  corvus: { figure: 'corvus' },
+  elowen: { figure: 'elowen' },
+  alaric: { figure: 'alaric' },
+  soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
+  enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },
+  enemy_mage: { figure: 'arcanist', classic: 'hooded_sage', grain: 62, dyes: [imperialIndigos] },
+
+  lion_knight: { figure: 'lion_knight', classic: 'classic_knight' },
+  arcanist: { figure: 'arcanist' },
+  ranger: { figure: 'ranger', classic: 'bowman' },
+  sorceress: { figure: 'sorceress' },
+  huntress: { figure: 'huntress' },
+  halberdier: { figure: 'halberdier' },
+  hooded_sage: { figure: 'hooded_sage', classic: 'hooded_sage' },
+  pikeman: { figure: 'pikeman', classic: 'pikeman' },
+
+  drowned_queen: {
+    figure: 'sorceress',
+    dyes: [dye([222, 352], { 22: 0x04161a, 45: 0x0d3c42, 75: 0x1f6e6e, 110: 0x55b5aa, 160: 0xbdf0e0 })],
+  },
+  sky_queen: {
+    figure: 'sorceress',
+    dyes: [
+      dye([325, 48], { 25: 0x3a2408, 60: 0x94691f, 100: 0xd0a03c, 145: 0xf2d27c, 200: 0xfff6d2 }, {
+        where: except([506, 222, 541, 274], [424, 398, 454, 436], [602, 340, 626, 363]),
+      }),
+      dye([222, 325], { 18: 0x3a2f26, 35: 0xa89a84, 55: 0xdcd3c2, 85: 0xf5f0e5, 120: 0xfffdf8 }),
+    ],
+  },
+  curator: {
+    figure: 'sorceress',
+    dyes: [dye([222, 352], { 22: 0x05060e, 45: 0x111838, 75: 0x233365, 110: 0x4f69a4, 160: 0xb4c8ee })],
+  },
+  drowned_guard: {
+    figure: 'knight',
+    dyes: [
+      dye([195, 262], { 25: 0x04191a, 50: 0x0e4340, 80: 0x1f7568, 110: 0x58b096, 150: 0xb0e6cd }),
+      dye([8, 62], { 25: 0x121c18, 60: 0x33493f, 100: 0x5f8572, 150: 0x97bda6, 215: 0xdcefdf }, {
+        maxSaturation: 0.34, strength: 0.7, where: except([199, 230, 221, 261]),
+      }),
+    ],
+  },
+  mist_arcanist: {
+    figure: 'arcanist',
+    dyes: [dye([225, 355], { 22: 0x0d1518, 45: 0x2a3d42, 65: 0x4c686e, 100: 0x92b5b6, 140: 0xdcece9 })],
+  },
+  archivist: {
+    figure: 'arcanist',
+    dyes: [
+      dye([325, 48], { 25: 0x3a2408, 60: 0x8a621e, 100: 0xc89838, 145: 0xefcd74, 200: 0xfff4cc }, {
+        where: except([496, 236, 566, 330], [436, 450, 470, 497], [603, 374, 638, 410]),
+      }),
+      dye([225, 325], { 18: 0x33261a, 38: 0x9b8664, 58: 0xd3c29b, 88: 0xf3e9cf, 125: 0xfffaf0 }),
+    ],
+  },
+  poacher: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x24100a, 55: 0x5b2c17, 90: 0x97502c, 130: 0xc98352, 165: 0xe9c194 })],
+  },
+  fisher: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x0a1a29, 55: 0x18425f, 90: 0x317c9f, 130: 0x7abcd4, 165: 0xcfebf2 })],
+  },
+  first_falconer: {
+    figure: 'ranger',
+    dyes: [
+      dye([48, 170], { 28: 0x15505a, 55: 0x4a9ea2, 90: 0x92d8d0, 130: 0xccf5ea, 165: 0xf4fffa }),
+      dye([0, 48], { 20: 0x4a3410, 60: 0xa07a2c, 110: 0xe6c263, 170: 0xfff0b8 }),
+    ],
+  },
+  smuggler: {
+    figure: 'huntress',
+    dyes: [dye([48, 170], { 28: 0x1a0a1b, 52: 0x451a40, 82: 0x7c3670, 112: 0xb669a1, 145: 0xe6b6d5 })],
+  },
+  storm_halberdier: {
+    figure: 'halberdier',
+    dyes: [dye([310, 15], { 22: 0x0a111f, 50: 0x203757, 85: 0x426a96, 125: 0x8ab0d3, 165: 0xdbeaf8 })],
+  },
+  elder: {
+    figure: 'hooded_sage', classic: 'hooded_sage',
+    dyes: [dye([222, 318], { 20: 0x1f130a, 40: 0x5b3b15, 60: 0x966920, 85: 0xc9973c, 112: 0xecc976 })],
+  },
+  merchant: {
+    figure: 'hooded_sage', classic: 'hooded_sage',
+    dyes: [
+      dye([222, 318], { 20: 0x07150f, 40: 0x173d29, 60: 0x2c6642, 85: 0x559467, 112: 0x9ccb9c }, {
+        where: isMantle,
+      }),
+      dye([222, 318], { 20: 0x1a070b, 40: 0x481321, 60: 0x7a2336, 85: 0xac4654, 112: 0xdb8c8c }, {
+        where: (x, y) => !isMantle(x, y),
+      }),
+    ],
+  },
+  reaver: {
+    figure: 'pikeman', classic: 'pikeman',
+    dyes: [dye([312, 14], { 22: 0x0b0b0d, 45: 0x1f2024, 75: 0x3a3b41, 115: 0x6a6a70, 175: 0xc2c0bf })],
+  },
+  smith: {
+    figure: 'pikeman', classic: 'pikeman',
+    dyes: [dye([312, 14], { 22: 0x1a0f08, 45: 0x432714, 75: 0x744a27, 115: 0xab7a48, 175: 0xe6c593 })],
+  },
+};
