@@ -71,6 +71,9 @@ export function createGrid(mapDef) {
 // ---------------------------------------------------------------------------
 function createUnit(fields) {
   return {
+    hold: 0, // see isOnHold()
+    phases: [],
+    phaseIndex: 0, // the phase that comes next
     ...fields,
     hp: fields.stats.maxHp,
     mp: fields.stats.maxMp,
@@ -140,6 +143,9 @@ export function createEnemyUnit(spawn, index, extraLevels = 0) {
     passive: arch.passive || null,
     barks: arch.barks,
     isBoss: !!arch.isBoss,
+    hold: spawn.hold || 0,
+    phases: arch.phases || [],
+    extraLevels, // units it summons get them too
   });
 }
 
@@ -208,8 +214,8 @@ export function applyWaitBonus(unit) {
   if (!unit.acted) unit.ct = Math.max(unit.ct, Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24)));
 }
 
-/** Start-of-turn upkeep: MP, status countdown, shrine healing and burn. */
-export function startTurn(grid, unit) {
+/** Start-of-turn upkeep: MP, status countdown, shrine healing and burn. A boss phase may add to `units`. */
+export function startTurn(grid, unit, units = [unit]) {
   if (!unit.alive) return [];
   const events = [];
   const { stats, statuses } = unit;
@@ -217,6 +223,7 @@ export function startTurn(grid, unit) {
   unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN);
   if (statuses.aegis > 0) statuses.aegis -= 1;
   if (statuses.marked > 0) statuses.marked -= 1;
+  if (!isOnHold(grid, units, unit)) unit.hold = 0;
 
   if (grid.getCell(unit.gx, unit.gz)?.t === 'shrine' && unit.hp < stats.maxHp) {
     events.push(heal(unit, SHRINE_HEAL, 'shrine'));
@@ -224,6 +231,7 @@ export function startTurn(grid, unit) {
   if (statuses.burn > 0) {
     statuses.burn -= 1;
     events.push(damage(unit, BURN_DAMAGE, { source: 'burn' }));
+    enterDuePhases(grid, units, unit, events);
   }
   return events;
 }
@@ -271,6 +279,13 @@ export function computeReachable(grid, units, unit) {
   paths.delete(tileKey(unit.gx, unit.gz));
   units.filter((u) => u.alive).forEach((u) => paths.delete(tileKey(u.gx, u.gz)));
   return paths;
+}
+
+/** A guard on hold stays at its post until a foe is within `hold` steps of walking, or until it gets hurt. */
+export function isOnHold(grid, units, unit) {
+  if (unit.hold <= 0) return false;
+  const nearby = explorePaths(grid, [], unit, { steps: unit.hold });
+  return !units.some((u) => u.alive && u.team !== unit.team && nearby.has(tileKey(u.gx, u.gz)));
 }
 
 export function getUsableSkills(unit) {
@@ -473,8 +488,10 @@ function heal(unit, amount, source) {
 }
 
 function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
-  unit.hp = Math.max(0, unit.hp - amount);
+  const floor = isPhaseDue(unit, 1) ? 1 : 0; // no single blow skips a boss phase
+  unit.hp = Math.max(floor, unit.hp - amount);
   unit.alive = unit.hp > 0;
+  unit.hold = 0;
   return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
 }
 
@@ -594,5 +611,46 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     const event = heal(attacker, Math.round(dealt * skill.drain), 'drain');
     if (event.amount > 0) events.push(event);
   }
+  for (const { target } of hits) enterDuePhases(grid, units, target, events);
   return exp;
 }
+
+// ---------------------------------------------------------------------------
+// Boss phases
+// ---------------------------------------------------------------------------
+/** Whether the unit would be in its next phase with this much HP. */
+function isPhaseDue(unit, hp) {
+  const phase = unit.phases[unit.phaseIndex];
+  return !!phase && hp < phase.hpBelow * unit.stats.maxHp;
+}
+
+/** Starts every phase the unit has been beaten down to: new stats, new skills and the help it calls. */
+function enterDuePhases(grid, units, unit, events) {
+  while (unit.alive && isPhaseDue(unit, unit.hp)) {
+    const phase = unit.phases[unit.phaseIndex];
+    unit.phaseIndex += 1;
+    for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
+    if (phase.skills) unit.skills = [...phase.skills];
+    events.push({ type: 'phase', unit, phase });
+    for (const spawn of phase.summon || []) {
+      const tile = findFreeTile(grid, units, spawn);
+      if (!tile) continue; // not a single free tile left
+      const summoned = createEnemyUnit({ ...spawn, ...tile }, units.length, unit.extraLevels);
+      units.push(summoned);
+      events.push({ type: 'summon', unit: summoned });
+    }
+  }
+}
+
+/** The free tile nearest to the wanted one, or null on a full map. */
+function findFreeTile(grid, units, wanted) {
+  let nearest = null;
+  for (let gz = 0; gz < grid.d; gz++) {
+    for (let gx = 0; gx < grid.w; gx++) {
+      if (nearest && getDistance({ gx, gz }, wanted) >= getDistance(nearest, wanted)) continue;
+      if (grid.isWalkable(gx, gz) && !getUnitAt(units, gx, gz)) nearest = { gx, gz };
+    }
+  }
+  return nearest;
+}
+

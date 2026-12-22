@@ -93,7 +93,7 @@ export function createHero({ id, gx, gz, level = 1, equip }) {
 /** One full turn of the next unit, carried out like the game does it. Returns { unit, plan, events, exp }. */
 export function playTurn({ grid, units, rng }) {
   const unit = advanceClock(units);
-  const turn = { unit, plan: null, events: startTurn(grid, unit), exp: 0 };
+  const turn = { unit, plan: null, events: startTurn(grid, unit, units), exp: 0 };
   if (!unit.alive) return turn;
   const plan = planEnemyTurn({ grid, units, unit });
   if (!plan) return turn;
