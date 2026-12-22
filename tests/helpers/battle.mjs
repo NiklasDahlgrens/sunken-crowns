@@ -4,6 +4,7 @@
 import { planEnemyTurn } from '../../src/battle/ai.js';
 import {
   advanceClock,
+  applyWaitBonus,
   createEnemyUnit,
   createGrid,
   createHeroUnit,
@@ -90,12 +91,15 @@ export function createHero({ id, gx, gz, level = 1, equip }) {
 // ---------------------------------------------------------------------------
 // Whole battles
 // ---------------------------------------------------------------------------
-/** One full turn of the next unit, carried out like the game does it. Returns { unit, plan, events, exp }. */
-export function playTurn({ grid, units, rng }) {
+/**
+ * One full turn of the next unit, carried out like the game does it. Returns { unit, plan, events, exp }.
+ * `planTurn` can replace the planner, for example to let a careless player lead the heroes.
+ */
+export function playTurn({ grid, units, rng, planTurn = planEnemyTurn }) {
   const unit = advanceClock(units);
   const turn = { unit, plan: null, events: startTurn(grid, unit, units), exp: 0 };
   if (!unit.alive) return turn;
-  const plan = planEnemyTurn({ grid, units, unit });
+  const plan = planTurn({ grid, units, unit });
   if (!plan) return turn;
   turn.plan = plan;
 
@@ -113,7 +117,10 @@ export function playTurn({ grid, units, rng }) {
     });
     turn.events.push(...events);
     turn.exp = exp;
+  } else if (unit.team === 'player') {
+    applyWaitBonus(unit);
   }
+  if (plan.face) faceToward(unit, plan.face.gx, plan.face.gz);
   return turn;
 }
 
@@ -121,22 +128,51 @@ export function playTurn({ grid, units, rng }) {
  * Plays a battle to its end and returns { result: 'victory' | 'defeat' | 'timeout', turns, heroTurns, units }.
  *   mapDef       a battle map
  *   heroes       [{ id, gx, gz, level, equip }], see createHero()
- *   enemies      a spawn list as in the battle data: [{ archetype, gx, gz, level }]
+ *   enemies      a spawn list as in the battle data: [{ archetype, gx, gz, level, hold }]
  *   seed         rolls the crits; the same seed replays the same battle
  *   extraLevels  added to every enemy, as in veteran contracts
+ *   planTurn     see playTurn()
  *   onTurn       called after every turn with { grid, units, unit, plan, events, exp }
  */
-export function simulateBattle({ mapDef, heroes, enemies, seed = 1, maxTurns = 400, extraLevels = 0, onTurn }) {
+export function simulateBattle({
+  mapDef,
+  heroes,
+  enemies,
+  seed = 1,
+  maxTurns = 400,
+  extraLevels = 0,
+  planTurn,
+  onTurn,
+}) {
   const grid = createGrid(mapDef);
   const rng = createRng(seed);
   const units = [...heroes.map(createHero), ...enemies.map((spawn, i) => createEnemyUnit(spawn, i, extraLevels))];
   let turns = 0;
   let heroTurns = 0;
   while (!getBattleResult(units) && turns < maxTurns) {
-    const turn = playTurn({ grid, units, rng });
+    const turn = playTurn({ grid, units, rng, planTurn });
     turns += 1;
     if (turn.unit.team === 'player') heroTurns += 1;
     onTurn?.({ grid, units, ...turn });
   }
   return { result: getBattleResult(units) || 'timeout', turns, heroTurns, units };
 }
+
+/**
+ * Plays the same battle `battles` times with other dice. Returns the share of victories and the averages of turns
+ * the heroes took, heroes fallen and HP they had left (0 to 1).
+ */
+export function measureBalance({ battles = 20, ...battle }) {
+  const sums = { winRate: 0, heroTurns: 0, fallen: 0, hpLeft: 0 };
+  for (let seed = 1; seed <= battles; seed++) {
+    const { result, heroTurns, units } = simulateBattle({ ...battle, seed });
+    const heroes = units.filter((u) => u.team === 'player');
+    sums.winRate += result === 'victory' ? 1 : 0;
+    sums.heroTurns += heroTurns;
+    sums.fallen += heroes.filter((u) => !u.alive).length;
+    sums.hpLeft += sum(heroes.map((u) => u.hp)) / sum(heroes.map((u) => u.stats.maxHp));
+  }
+  return Object.fromEntries(Object.entries(sums).map(([key, total]) => [key, total / battles]));
+}
+
+const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);

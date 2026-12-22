@@ -16,6 +16,7 @@ import {
   tileKey,
 } from '../src/battle/rules.js';
 import { CHAPTERS } from '../src/data/chapters.js';
+import { SKILLS } from '../src/data/roster.js';
 import { createFighter, createRng, openField, sketchMap } from './helpers/battle.mjs';
 
 const field = createGrid(openField(9, 9));
@@ -45,9 +46,10 @@ describe('attacking', () => {
   });
 
   test('takes the more dangerous of two heroes it could finish', () => {
-    const meek = hero(3, 2, { hp: 5, stats: { atk: 5 } });
-    const fierce = hero(5, 2, { hp: 5, stats: { atk: 60 } });
-    assert.equal(decide([enemy(4, 4), meek, fierce]).aim, '5,2');
+    for (const [meek, fierce] of [[3, 5], [5, 3]]) {
+      const heroes = [hero(meek, 2, { hp: 5, stats: { atk: 5 } }), hero(fierce, 2, { hp: 5, stats: { atk: 60 } })];
+      assert.equal(decide([enemy(4, 4), ...heroes]).aim, `${fierce},2`);
+    }
   });
 
   test('strikes from behind when it can get there', () => {
@@ -66,13 +68,25 @@ describe('attacking', () => {
     assert.equal(decide([enemy(4, 4), hero(3, 2), marked]).aim, '5,2');
   });
 
-  test('spreads burns, chills and delays to where they still matter', () => {
-    const mage = (skill) => enemy(4, 5, { basicSkill: 'basic_staff', skills: [skill], stats: { mov: 0 } });
-    const burning = hero(2, 4, { statuses: { burn: 2 } });
-    assert.equal(decide([mage('crimson_flare'), burning, hero(6, 4)]).aim, '6,4');
-    const later = hero(2, 4, { ct: 5 });
-    const soon = hero(6, 4, { ct: 90 });
-    assert.equal(decide([mage('frost_bind'), later, soon]).aim, '6,4');
+  test('prefers a blow with a useful extra to a slightly stronger one, unless the extra is wasted', () => {
+    SKILLS.test_slash = { ...SKILLS.basic_melee, id: 'test_slash', power: 1.3 };
+    const duel = { attacker: {}, target: {} };
+    const cases = [
+      [{ inflict: 'marked' }, duel],
+      [{ inflict: 'burn' }, duel, { target: { statuses: { burn: 2 } } }],
+      [{ inflict: 'chill' }, duel, { target: { statuses: { chill: 2 } } }],
+      [{ delayCt: 35 }, { target: { ct: 80 } }, { target: { ct: 0 } }],
+      [{ knockback: true }, duel],
+      [{ drain: 0.5 }, { attacker: { hp: 40 } }, duel],
+      [{ selfBuff: 'aegis' }, duel, { attacker: { statuses: { aegis: 2 } } }],
+    ];
+    for (const [extra, useful, wasted] of cases) {
+      SKILLS.test_trick = { ...SKILLS.basic_melee, id: 'test_trick', power: 1.28, ...extra };
+      const choose = ({ attacker, target }) =>
+        decide([enemy(4, 4, { skills: ['test_slash', 'test_trick'], ...attacker }), hero(4, 3, target)]).skill;
+      assert.equal(choose(useful), 'test_trick', JSON.stringify(extra));
+      if (wasted) assert.equal(choose(wasted), 'test_slash', `wasted ${JSON.stringify(extra)}`);
+    }
   });
 
   test('aims area skills at groups, even between them', () => {
@@ -87,6 +101,29 @@ describe('attacking', () => {
       assert.equal(skill, basicSkill);
       assert.equal(getDistance(stop, { gx: 4, gz: 5 }), range);
     }
+  });
+
+  test('archers stay out of reach of whoever could hit back', () => {
+    const lame = hero(4, 4, { stats: { mov: 0 } });
+    const sniper = hero(0, 4, { basicSkill: 'basic_bow' });
+    const { stop, aim } = decide([enemy(2, 1, { basicSkill: 'basic_bow', stats: { mov: 4 } }), lame, sniper]);
+    assert.equal(aim, '4,4');
+    assert.ok(getDistance(stop, sniper) > 7, `${stop.gx},${stop.gz} is in reach of the sniper`);
+  });
+
+  test('attacks where it can also heal a wounded neighbour', () => {
+    const knight = enemy(4, 6, { skills: ['oath_cleave'] });
+    const target = hero(4, 4, { dir: { x: 0, z: 1 } });
+    assert.equal(decide([knight, target, enemy(3, 3, { hp: 30 })]).at, '3,4');
+    assert.equal(decide([knight, target, enemy(5, 3, { hp: 30 })]).at, '5,4');
+  });
+
+  test('fights from a shrine when wounded', () => {
+    const grid = createGrid(sketchMap('1 1 1', '1* 1 1s', '1 1 1', '1 1 1'));
+    const target = hero(1, 1, { dir: { x: 0, z: -1 } });
+    const bystanders = [enemy(1, 2, { id: 'ally' }), hero(1, 0)];
+    const fight = (hp) => decide([enemy(1, 3, { hp, stats: { mov: 5 } }), target, ...bystanders], { grid }).at;
+    assert.deepEqual([fight(100), fight(50)], ['2,1', '0,1']);
   });
 
   test('prefers cover to open ground if the attack is the same', () => {
@@ -125,6 +162,14 @@ describe('support', () => {
     assert.equal(near.skill, 'sanctuary_cure');
     const far = decide([healer(8, 8, { stats: { mov: 2 } }), enemy(8, 0, { hp: 20 }), hero(0, 8)]);
     assert.deepEqual([far.skill, far.at], [undefined, '8,6']);
+  });
+
+  test('saves the ally who is about to fall before one who is safe', () => {
+    const doomed = enemy(2, 4, { hp: 18 });
+    const safe = enemy(6, 1, { hp: 16 });
+    const threat = hero(1, 8, { stats: { mov: 5 } });
+    const { plan } = decide([healer(4, 2, { stats: { mov: 1 } }), doomed, safe, threat]);
+    assert.ok(getDistance(doomed, { gx: plan.tx, gz: plan.tz }) <= 1);
   });
 
   test('cleanses a burning, chilled ally at full health', () => {
@@ -214,11 +259,10 @@ describe('closing in', () => {
   });
 
   test('queues behind allies who block the only way', () => {
-    const grid = createGrid(sketchMap('1 1 1 1 1 1 1', '~ ~ ~ 1b ~ ~ ~', '1 1 1 1 1 1 1'));
-    const onBridge = enemy(3, 1, { id: 'bridge' });
-    const target = hero(3, 2, { stats: { maxHp: 999 } });
-    const { stop } = decide([enemy(0, 0), onBridge, target], { grid });
-    assert.deepEqual(stop, { gx: 3, gz: 0 });
+    const bridge = createGrid(sketchMap('1 1 1 1 1 1 1', '~ ~ ~ 1b ~ ~ ~', '1 1 1 1 1 1 1'));
+    assert.equal(decide([enemy(0, 0), enemy(3, 1), hero(3, 2)], { grid: bridge }).at, '3,0');
+    const bend = createGrid(sketchMap('1 1 1 1 1', '~ ~ ~ ~ 1', '1 1 1 1 1'));
+    assert.equal(decide([enemy(0, 0), enemy(1, 2), hero(0, 2)], { grid: bend }).at, '3,0');
   });
 
   test('walks around allies when there is room', () => {
@@ -236,9 +280,18 @@ describe('closing in', () => {
   });
 
   test('attacks even the toughest armour rather than standing around', () => {
-    const mage = enemy(4, 4, { basicSkill: 'basic_staff', skills: ['crimson_flare'], stats: { mag: 0, mov: 0 } });
+    SKILLS.test_spark = { ...SKILLS.basic_staff, id: 'test_spark', maxRange: 3, mpCost: 20 };
+    const mage = enemy(4, 4, { basicSkill: 'basic_staff', skills: ['test_spark'], stats: { mag: 0, mov: 0 } });
     const knight = hero(4, 7, { stats: { maxHp: 999, res: 99 }, statuses: { aegis: 2 } });
-    assert.equal(decide([mage, knight]).skill, 'crimson_flare');
+    assert.equal(decide([mage, knight]).skill, 'test_spark');
+  });
+
+  test('takes higher ground on the way', () => {
+    const rows = openField(9, 9);
+    rows.cells[5][4] = { h: 2, t: 'grass' };
+    const target = hero(4, 8, { stats: { mov: 0 } });
+    assert.equal(decide([enemy(4, 2), target], { grid: createGrid(rows) }).at, '4,5');
+    assert.equal(decide([enemy(4, 2), target]).at, '4,4');
   });
 
   test('gets as close as possible when there is no way at all', () => {
