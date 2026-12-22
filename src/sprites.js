@@ -1,523 +1,533 @@
 import * as THREE from 'three';
+import { CAST, FIGURES, PAINTED_PORTRAITS, SHEETS } from './data/spriteCast.js';
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = (e) => reject(e);
-    img.src = url;
+// The illustrated cast. Every figure is cut out of its magenta sheet once; art modes, palette variants and portraits
+// derive from that cut the first time something asks for them. Only Tala's two files are loaded before the title:
+// the banks are complete from the start, and an entry whose picture is still on its way fills itself in.
+
+const PAINTED_SIZE = 256; // Overlord mode: the smooth painting itself
+const CLASSIC_SIZE = 128; // Classic mode: figures of the pixel-art sheet
+const HYBRID_GRAIN = 68; // pixels per side of a painting turned into HD-2D pixels
+const CLASSIC_GRAIN = 54;
+const PORTRAIT_SIZE = 160;
+
+// =========================================================================
+// CUTTING FIGURES OUT OF THE MAGENTA SHEETS
+// =========================================================================
+const SHEET_ROWS = [136, 648]; // every sheet keeps its figures between these rows
+const MIN_PART_PIXELS = 40; // smaller loose parts are specks; Prince Alaric's floating halo is larger
+
+function createCanvas(width, height = width) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+/** How magenta a pixel is; `o` is its offset in the image data. */
+const magentaAt = (data, o) => Math.min(data[o], data[o + 2]) - data[o + 1];
+
+/**
+ * Adds every pixel connected to the first `tail` ones in `queue` and clears it in `open`; returns the new length.
+ * The outermost pixels are never open, so the walk cannot leave the picture.
+ */
+function floodFill(queue, tail, open, width) {
+  const steps = [-1, 1, -width, width];
+  for (let head = 0; head < tail; head++) {
+    for (let k = 0; k < 4; k++) {
+      const i = queue[head] + steps[k];
+      if (!open[i]) continue;
+      open[i] = 0;
+      queue[tail++] = i;
+    }
+  }
+  return tail;
+}
+
+/** Marks the magenta around the figure and in its closed pockets, plus everything that belongs to a neighbour. */
+function findBackground({ data, width, height }, isNeighbour) {
+  const background = new Uint8Array(width * height);
+  const open = new Uint8Array(width * height); // magenta enough to belong to the background when connected to it
+  const queue = new Int32Array(width * height);
+  let tail = 0;
+  for (let i = 0, y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      if (isNeighbour?.(x, y)) {
+        background[i] = 1;
+        queue[tail++] = i;
+        continue;
+      }
+      const o = i * 4;
+      const magenta = magentaAt(data, o);
+      if (magenta <= 38 || data[o] <= 95 || data[o + 2] <= 90) continue;
+      // Clear magenta counts anywhere: between limbs, inside a staff's crook, behind a bowstring.
+      if (magenta > 68 && data[o] > 135 && data[o + 2] > 130) background[i] = 1;
+      if (x > 0 && y > 0 && x < width - 1 && y < height - 1) open[i] = 1;
+      else queue[tail++] = i;
+    }
+  }
+  tail = floodFill(queue, tail, open, width);
+  for (let k = 0; k < tail; k++) background[queue[k]] = 1;
+  return background;
+}
+
+/** Cleans the outer three pixels of the figure: strongly tinted ones go, slightly tinted ones lose their magenta. */
+function despillEdges({ data, width, height }, background) {
+  for (let ring = 0; ring < 3; ring++) {
+    const before = background.slice();
+    for (let y = 1; y < height - 1; y++) {
+      for (let i = y * width + 1, end = i + width - 2; i < end; i++) {
+        if (before[i] || !(before[i - 1] || before[i + 1] || before[i - width] || before[i + width])) continue;
+        const o = i * 4;
+        const [r, g, b] = [data[o], data[o + 1], data[o + 2]];
+        const magenta = magentaAt(data, o);
+        if (magenta > 28 && r > 110 && b > 105) {
+          background[i] = 1;
+        } else if (magenta > 8 && 0.299 * r + 0.587 * g + 0.114 * b < 128) {
+          data[o] = 32;
+          data[o + 1] = 23;
+          data[o + 2] = 18;
+        } else if (magenta > 8) {
+          data[o] = Math.min(r, g + 30);
+          data[o + 2] = Math.min(b, g + 10);
+        }
+      }
+    }
+  }
+}
+
+function dropSpecks({ width, height }, background) {
+  const open = new Uint8Array(background.length);
+  for (let y = 1; y < height - 1; y++) {
+    for (let i = y * width + 1, end = i + width - 2; i < end; i++) open[i] = 1 - background[i];
+  }
+  const queue = new Int32Array(open.length);
+  for (let i = 0; i < open.length; i++) {
+    if (!open[i]) continue;
+    open[i] = 0;
+    queue[0] = i;
+    const size = floodFill(queue, 1, open, width);
+    if (size < MIN_PART_PIXELS) for (let k = 0; k < size; k++) background[queue[k]] = 1;
+  }
+}
+
+/** Weaves cloth across a gap: each seam joins a point above the gap with the point below it, as [x, y, x, y]. */
+function mendCloth({ data, width }, seams) {
+  const offset = (x, y) => (Math.round(y) * width + Math.round(x)) * 4;
+  const mix = (a, b, t) => a + (b - a) * t;
+  for (let k = 1; k < seams.length; k++) {
+    for (let t = 0; t <= 1; t += 0.02) {
+      const [ax, ay, bx, by] = seams[k].map((end, i) => mix(seams[k - 1][i], end, t));
+      const above = offset(ax, ay);
+      const below = offset(bx, by);
+      for (let s = 0.02; s < 1; s += 0.02) {
+        const o = offset(mix(ax, bx, s), mix(ay, by, s));
+        for (let c = 0; c < 3; c++) data[o + c] = mix(data[above + c], data[below + c], s);
+      }
+    }
+  }
+}
+
+/** Cuts one figure out of its sheet: a transparent strip as wide as its columns, and the box around the figure. */
+function cutFigure(sheet, { x0, x1, isNeighbour, seams, maxMagenta }) {
+  const strip = createCanvas(x1 - x0, sheet.height);
+  const ctx = strip.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(sheet, -x0, 0);
+  const [y0, y1] = SHEET_ROWS;
+  const image = ctx.getImageData(0, y0, strip.width, y1 - y0);
+  const { width, height } = image;
+  if (seams) mendCloth(image, seams.map(([ax, ay, bx, by]) => [ax - x0, ay - y0, bx - x0, by - y0]));
+  const background = findBackground(image, isNeighbour && ((x, y) => isNeighbour(x0 + x, y0 + y)));
+  despillEdges(image, background);
+  dropSpecks(image, background);
+
+  const { data } = image;
+  let [left, right, top, bottom] = [width, 0, height, 0];
+  for (let i = 0, o = 0, y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++, o += 4) {
+      if (background[i]) {
+        data[o + 3] = 0;
+        continue;
+      }
+      const spill = maxMagenta ? magentaAt(data, o) - maxMagenta(x0 + x, y0 + y) : 0;
+      if (spill > 0) {
+        data[o] -= spill;
+        data[o + 2] -= spill;
+      }
+      if (x < left) left = x;
+      if (x >= right) right = x + 1;
+      if (y < top) top = y;
+      if (y >= bottom) bottom = y + 1;
+    }
+  }
+  ctx.clearRect(0, 0, strip.width, strip.height);
+  ctx.putImageData(image, 0, y0);
+  return { strip, box: { left, right, top: y0 + top, bottom: y0 + bottom } };
+}
+
+/**
+ * Draws `source`, a rectangle of the strip, into a square canvas. The result is a "picture": the canvas, the position
+ * (x, y) of its corner on the sheet and the size `step` of its pixels there, so dyes know where they are.
+ */
+function takePicture(strip, x0, source, size, target, smooth) {
+  const canvas = createCanvas(size);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(strip, source.x, source.y, source.w, source.h, target.x, target.y, target.w, target.h);
+  const step = source.w / target.w;
+  return { canvas, x: x0 + source.x - target.x * step, y: source.y - target.y * step, step };
+}
+
+/** The whole figure, feet on the common foot line. */
+function fitFigure({ strip, box }, { x0, feet }, size, smooth) {
+  const pad = smooth ? 8 : 4;
+  const w = box.right - box.left;
+  const h = box.bottom - box.top;
+  const scale = Math.min((size - pad * 2) / w, (size - pad * 2) / h);
+  const target = { w: Math.round(w * scale), h: Math.round(h * scale) };
+  target.x = Math.round((size - target.w) / 2);
+  target.y = size - pad - target.h;
+  if (feet && smooth) {
+    const room = target.x - 3;
+    const shift = ((box.left + box.right) / 2 + x0 - feet) * scale;
+    target.x += Math.round(Math.max(-room, Math.min(room, shift)));
+  }
+  return takePicture(strip, x0, { x: box.left, y: box.top, w, h }, size, target, smooth);
+}
+
+/** Softens the hard edge of a cut-out, which shows when a picture is as large as on its sheet. */
+function feather(canvas) {
+  const mask = createCanvas(canvas.width);
+  const maskCtx = mask.getContext('2d', { willReadFrequently: true });
+  maskCtx.globalCompositeOperation = 'lighter';
+  maskCtx.globalAlpha = 0.25;
+  for (const [x, y] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) maskCtx.drawImage(canvas, x, y);
+  const ctx = canvas.getContext('2d');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(mask, 0, 0);
+}
+
+/** One illustrated figure. Its pictures exist once it has been cut out of its sheet. */
+class Figure {
+  constructor(spec) {
+    this.spec = spec;
+    this.painting = null;
+    this.classic = null;
+    this.bust = null;
+    this.waiting = [];
+  }
+
+  cut(sheet) {
+    const { spec } = this;
+    const cut = cutFigure(sheet, spec);
+    this.painting = fitFigure(cut, spec, PAINTED_SIZE, true);
+    if (spec.sheet === 'classic') this.classic = fitFigure(cut, spec, CLASSIC_SIZE, false);
+    if (spec.head) {
+      const [x, y, size] = spec.head;
+      const source = { x: x - spec.x0, y, w: size, h: size };
+      const target = { x: 0, y: 0, w: PORTRAIT_SIZE, h: PORTRAIT_SIZE };
+      this.bust = takePicture(cut.strip, spec.x0, source, PORTRAIT_SIZE, target, true);
+      feather(this.bust.canvas);
+    }
+    this.waiting.splice(0).forEach((use) => use());
+  }
+
+  /** Calls `use` as soon as the pictures are there, right away if they are. */
+  whenCut(use) {
+    if (this.painting) use();
+    else this.waiting.push(use);
+  }
+}
+
+/** The picture's canvas in the colours of the dyes. */
+function dyed({ canvas, x, y, step }, dyes) {
+  if (!dyes) return canvas;
+  const size = canvas.width;
+  const image = canvas.getContext('2d').getImageData(0, 0, size, size);
+  const { data } = image;
+  const rgb = [0, 0, 0];
+  for (let i = 0, o = 0; i < size * size; i++, o += 4) {
+    if (data[o + 3] < 20) continue;
+    for (let c = 0; c < 3; c++) rgb[c] = data[o + c];
+    for (const apply of dyes) apply(rgb, x + (i % size) * step, y + Math.floor(i / size) * step);
+    for (let c = 0; c < 3; c++) data[o + c] = rgb[c];
+  }
+  const copy = createCanvas(size);
+  copy.getContext('2d', { willReadFrequently: true }).putImageData(image, 0, 0);
+  return copy;
+}
+
+// =========================================================================
+// ART MODES
+// =========================================================================
+/** Turns a painting into chunky HD-2D pixels with a dark outline; `size` is the number of pixels per side. */
+function pixelize(painting, size) {
+  const canvas = createCanvas(size);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'medium';
+  ctx.drawImage(painting, 0, 0, size, size);
+  const image = ctx.getImageData(0, 0, size, size);
+  const { data } = image;
+  const solid = new Uint8Array(size * size);
+  for (let i = 0, o = 0; i < solid.length; i++, o += 4) {
+    solid[i] = data[o + 3] < 130 ? 0 : 1;
+    data[o + 3] = solid[i] * 255;
+    const average = (data[o] + data[o + 1] + data[o + 2]) / 3;
+    for (let c = o; solid[i] && c < o + 3; c++) {
+      const vivid = Math.max(0, Math.min(255, average + (data[c] - average) * 1.1));
+      data[c] = Math.round(vivid / 14) * 14;
+    }
+  }
+  for (let y = 1; y < size - 1; y++) {
+    for (let x = 1; x < size - 1; x++) {
+      const i = y * size + x;
+      if (solid[i] || !(solid[i - 1] || solid[i + 1] || solid[i - size] || solid[i + size])) continue;
+      data.set([31, 22, 18, 255], i * 4);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function mirror(source) {
+  const canvas = createCanvas(source.width);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(source.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(source, 0, 0);
+  return canvas;
+}
+
+/** The white silhouette a unit shows while it is being hit. */
+function whiten(source) {
+  const canvas = createCanvas(source.width);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(source, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** A texture that shows what `draw` returns as soon as the figure has been cut out. */
+function createTexture(figure, draw, smooth) {
+  const texture = new THREE.CanvasTexture(createCanvas(1));
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (smooth) texture.anisotropy = 4;
+  else texture.magFilter = THREE.NearestFilter; // crisp close up; far away, mipmaps keep pixel rows from vanishing
+  figure.whenCut(() => {
+    texture.dispose(); // the GPU's copy cannot change its size
+    texture.image = draw();
+    texture.needsUpdate = true;
+  });
+  return texture;
+}
+
+/** Defines a property that is worked out on first access and then stays. */
+function lazy(target, name, make) {
+  Object.defineProperty(target, name, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const value = make();
+      Object.defineProperty(target, name, { value, enumerable: true });
+      return value;
+    },
   });
 }
 
-function magentaScore(r, g, b) {
-  return Math.min(r, b) - g;
-}
-
-// Crop a crisp hand-painted sepia-ink & watercolor portrait directly from a concept sheet!
-async function loadCroppedPortrait(url, rx0, ry0, rx1, ry1) {
-  const img = await loadImage(url);
-  const sx = Math.round(rx0 * img.width);
-  const sy = Math.round(ry0 * img.height);
-  const sw = Math.round((rx1 - rx0) * img.width);
-  const sh = Math.round((ry1 - ry0) * img.height);
-
-  const size = 160;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  // Cover-fit nicely into the circular gilded portrait medallion
-  const scale = Math.max(size / sw, size / sh);
-  const dw = sw * scale;
-  const dh = sh * scale;
-  ctx.drawImage(img, sx, sy, sw, sh, (size - dw) / 2, (size - dh) / 2, dw, dh);
-  return c.toDataURL();
-}
-
-function extractCleanSprite(sheetCanvas, spec, { targetSize = 128, smooth = false } = {}) {
-  const W = sheetCanvas.width;
-  const H = sheetCanvas.height;
-  const x0 = Math.round(spec.x0 * W);
-  const x1 = Math.round(spec.x1 * W);
-  const sw = x1 - x0;
-  const sh = H;
-
-  const tmp = document.createElement('canvas');
-  tmp.width = sw;
-  tmp.height = sh;
-  const tctx = tmp.getContext('2d', { willReadFrequently: true });
-  tctx.drawImage(sheetCanvas, x0, 0, sw, sh, 0, 0, sw, sh);
-
-  const imgData = tctx.getImageData(0, 0, sw, sh);
-  const d = imgData.data;
-  const isBg = new Uint8Array(sw * sh);
-
-  if (spec.excludeFn) {
-    for (let y = 0; y < sh; y++) {
-      const ny = y / H;
-      for (let x = 0; x < sw; x++) {
-        const nx = (x0 + x) / W;
-        const idx = y * sw + x;
-        const o = idx * 4;
-        if (spec.excludeFn(nx, ny, d[o], d[o + 1], d[o + 2])) {
-          isBg[idx] = 1;
-        }
-      }
-    }
-  }
-
-  // Pass 1: Border flood-fill through pure #FF00FF magenta background
-  const stack = [];
-  const tryPush = (px, py) => {
-    const idx = py * sw + px;
-    if (isBg[idx]) return;
-    const o = idx * 4;
-    const m = magentaScore(d[o], d[o + 1], d[o + 2]);
-    if (m > 38 && d[o] > 95 && d[o + 2] > 90) {
-      isBg[idx] = 1;
-      stack.push(px, py);
-    }
+/** One sprite bank entry: { right, left: { idle0, hit }, portraitUrl }. `draw` makes the figure as it was painted. */
+function createEntry(figure, portrait, draw, smooth = false) {
+  const entry = {
+    right: {},
+    left: {},
+    get portraitUrl() {
+      return portrait.url;
+    },
   };
-
-  for (let x = 0; x < sw; x++) {
-    tryPush(x, 0);
-    tryPush(x, sh - 1);
-  }
-  for (let y = 0; y < sh; y++) {
-    tryPush(0, y);
-    tryPush(sw - 1, y);
-  }
-  if (spec.excludeFn) {
-    for (let y = 1; y < sh - 1; y++) {
-      for (let x = 1; x < sw - 1; x++) {
-        if (isBg[y * sw + x]) {
-          tryPush(x - 1, y);
-          tryPush(x + 1, y);
-          tryPush(x, y - 1);
-          tryPush(x, y + 1);
-        }
-      }
-    }
-  }
-
-  while (stack.length > 0) {
-    const py = stack.pop();
-    const px = stack.pop();
-    if (px > 0) tryPush(px - 1, py);
-    if (px < sw - 1) tryPush(px + 1, py);
-    if (py > 0) tryPush(px, py - 1);
-    if (py < sh - 1) tryPush(px, py + 1);
-  }
-
-  // Pass 2: Enclosed interior magenta pockets (between limbs, staff crook, bowstring, crown loops)
-  for (let i = 0; i < sw * sh; i++) {
-    if (isBg[i]) continue;
-    const o = i * 4;
-    const r = d[o], g = d[o + 1], b = d[o + 2];
-    const m = magentaScore(r, g, b);
-    if (m > 68 && r > 135 && b > 130) {
-      isBg[i] = 1;
-    }
-  }
-
-  // Pass 3: Zero-halo edge despill (3 rings)
-  const isBgCopy = new Uint8Array(isBg);
-  for (let pass = 0; pass < 3; pass++) {
-    for (let y = 1; y < sh - 1; y++) {
-      for (let x = 1; x < sw - 1; x++) {
-        const idx = y * sw + x;
-        if (isBg[idx]) continue;
-        const touchesBg =
-          isBgCopy[idx - 1] ||
-          isBgCopy[idx + 1] ||
-          isBgCopy[idx - sw] ||
-          isBgCopy[idx + sw];
-        if (!touchesBg) continue;
-
-        const o = idx * 4;
-        const r = d[o], g = d[o + 1], b = d[o + 2];
-        const m = magentaScore(r, g, b);
-
-        if (m > 28 && r > 110 && b > 105) {
-          isBg[idx] = 1;
-        } else if (m > 8) {
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          if (lum < 128) {
-            d[o] = 32;
-            d[o + 1] = 23;
-            d[o + 2] = 18;
-          } else {
-            d[o] = Math.min(r, g + 30);
-            d[o + 2] = Math.min(b, g + 10);
-          }
-        }
-      }
-    }
-    isBgCopy.set(isBg);
-  }
-
-  // Connected-component filter: keep main character AND floating ornaments >= 40px (like Prince Alaric's floating halo crown!)
-  const visited = new Uint8Array(sw * sh);
-  const keep = new Uint8Array(sw * sh);
-  for (let i = 0; i < sw * sh; i++) {
-    if (isBg[i] || visited[i]) continue;
-    const comp = [];
-    const q = [i];
-    visited[i] = 1;
-    while (q.length > 0) {
-      const cur = q.pop();
-      comp.push(cur);
-      const cx = cur % sw;
-      const cy = (cur - cx) / sw;
-      if (cx > 0 && !isBg[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
-      if (cx < sw - 1 && !isBg[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
-      if (cy > 0 && !isBg[cur - sw] && !visited[cur - sw]) { visited[cur - sw] = 1; q.push(cur - sw); }
-      if (cy < sh - 1 && !isBg[cur + sw] && !visited[cur + sw]) { visited[cur + sw] = 1; q.push(cur + sw); }
-    }
-    if (comp.length >= 40) {
-      for (const idx of comp) keep[idx] = 1;
-    }
-  }
-
-  let minX = sw, maxX = 0, minY = sh, maxY = 0;
-  for (let y = 0; y < sh; y++) {
-    for (let x = 0; x < sw; x++) {
-      const idx = y * sw + x;
-      const o = idx * 4;
-      if (!keep[idx]) {
-        d[o + 3] = 0;
-      } else {
-        d[o + 3] = 255;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  tctx.putImageData(imgData, 0, 0);
-
-  const bw = Math.max(1, maxX - minX + 1);
-  const bh = Math.max(1, maxY - minY + 1);
-
-  const out = document.createElement('canvas');
-  out.width = targetSize;
-  out.height = targetSize;
-  const octx = out.getContext('2d');
-  octx.imageSmoothingEnabled = smooth;
-  if (smooth) octx.imageSmoothingQuality = 'high';
-
-  const pad = smooth ? 8 : 4;
-  const avail = targetSize - pad * 2;
-  const scale = Math.min(avail / bw, avail / bh);
-  const dw = Math.round(bw * scale);
-  const dh = Math.round(bh * scale);
-  const dx = Math.round((targetSize - dw) / 2);
-  const dy = targetSize - pad - dh;
-  octx.drawImage(tmp, minX, minY, bw, bh, dx, dy, dw, dh);
-
-  // Fallback portrait cropped from sprite (overridden with real hand-painted portraits for official cast!)
-  const port = document.createElement('canvas');
-  port.width = 128;
-  port.height = 128;
-  const pctx = port.getContext('2d');
-  pctx.imageSmoothingEnabled = smooth;
-  if (smooth) pctx.imageSmoothingQuality = 'high';
-  const cropH = Math.round(bh * 0.58);
-  const pScale = Math.min(116 / (bw * 0.82), 116 / cropH);
-  const pdw = Math.round(bw * pScale);
-  const pdh = Math.round(cropH * pScale);
-  pctx.drawImage(tmp, minX, minY, bw, cropH, Math.round((128 - pdw) / 2), Math.round((128 - pdh) / 2) + 4, pdw, pdh);
-
-  return { canvas: out, portraitUrl: port.toDataURL() };
-}
-
-function pixelizeSpriteCanvas(srcCanvas, pixelSize = 68) {
-  const small = document.createElement('canvas');
-  small.width = pixelSize;
-  small.height = pixelSize;
-  const sctx = small.getContext('2d', { willReadFrequently: true });
-  sctx.imageSmoothingEnabled = true;
-  sctx.imageSmoothingQuality = 'medium';
-  sctx.drawImage(srcCanvas, 0, 0, pixelSize, pixelSize);
-
-  const id = sctx.getImageData(0, 0, pixelSize, pixelSize);
-  const d = id.data;
-  const solid = new Uint8Array(pixelSize * pixelSize);
-
-  for (let i = 0; i < pixelSize * pixelSize; i++) {
-    const o = i * 4;
-    if (d[o + 3] < 130) {
-      d[o + 3] = 0;
-    } else {
-      solid[i] = 1;
-      d[o + 3] = 255;
-      const r = d[o], g = d[o + 1], b = d[o + 2];
-      const avg = (r + g + b) / 3;
-      const sr = Math.max(0, Math.min(255, avg + (r - avg) * 1.1));
-      const sg = Math.max(0, Math.min(255, avg + (g - avg) * 1.1));
-      const sb = Math.max(0, Math.min(255, avg + (b - avg) * 1.1));
-      d[o] = Math.round(sr / 14) * 14;
-      d[o + 1] = Math.round(sg / 14) * 14;
-      d[o + 2] = Math.round(sb / 14) * 14;
-    }
-  }
-
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  for (let y = 1; y < pixelSize - 1; y++) {
-    for (let x = 1; x < pixelSize - 1; x++) {
-      const idx = y * pixelSize + x;
-      if (solid[idx]) continue;
-      for (const [dx, dy] of dirs) {
-        if (solid[(y + dy) * pixelSize + (x + dx)]) {
-          const o = idx * 4;
-          d[o] = 31;
-          d[o + 1] = 22;
-          d[o + 2] = 18;
-          d[o + 3] = 255;
-          break;
-        }
-      }
-    }
-  }
-
-  sctx.putImageData(id, 0, 0);
-  return small;
-}
-
-function makeTexFromCanvas(srcCanvas, { flipX = false, flashWhite = false, smooth = false } = {}) {
-  const c = document.createElement('canvas');
-  c.width = srcCanvas.width;
-  c.height = srcCanvas.height;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = smooth;
-
-  if (flipX) {
-    ctx.translate(c.width, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(srcCanvas, 0, 0);
-
-  if (flashWhite) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const id = ctx.getImageData(0, 0, c.width, c.height);
-    for (let i = 0; i < id.data.length; i += 4) {
-      if (id.data[i + 3] > 20) {
-        id.data[i] = 255;
-        id.data[i + 1] = 255;
-        id.data[i + 2] = 255;
-      }
-    }
-    ctx.putImageData(id, 0, 0);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  if (smooth) {
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.anisotropy = 4;
-  } else {
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-  }
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function tintGarmentToImperialCrimson(srcCanvas, mode = 'green') {
-  const c = document.createElement('canvas');
-  c.width = srcCanvas.width;
-  c.height = srcCanvas.height;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(srcCanvas, 0, 0);
-  const id = ctx.getImageData(0, 0, c.width, c.height);
-  const d = id.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 20) continue;
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (mode === 'green' && g > r + 14 && g > b + 12) {
-      // Shift Ranger's emerald hood & tunic into dark Imperial Crimson-Burgundy!
-      d[i] = Math.min(255, Math.round(g * 1.18 + 18));
-      d[i + 1] = Math.round(r * 0.62);
-      d[i + 2] = Math.round(b * 0.68);
-    } else if (mode === 'indigo' && b > r + 10 && b > g + 8) {
-      // Shift Arcanist's indigo robe into dark Synod Crimson-Charcoal!
-      d[i] = Math.min(255, Math.round(b * 1.24 + 16));
-      d[i + 1] = Math.round(g * 0.56);
-      d[i + 2] = Math.round(r * 0.72);
-    }
-  }
-  ctx.putImageData(id, 0, 0);
-  return c;
-}
-
-async function extractSheetEntries(url, specs, { targetSize, smooth, pixelizeTo = 0 }) {
-  const img = await loadImage(url);
-  const sheet = document.createElement('canvas');
-  sheet.width = img.width;
-  sheet.height = img.height;
-  const sctx = sheet.getContext('2d', { willReadFrequently: true });
-  sctx.drawImage(img, 0, 0);
-
-  const bank = {};
-  for (const s of specs) {
-    const extracted = extractCleanSprite(sheet, s, { targetSize, smooth: smooth || pixelizeTo > 0 });
-    const baseCanvas = s.recolor ? tintGarmentToImperialCrimson(extracted.canvas, s.recolor) : extracted.canvas;
-    const canvas = pixelizeTo > 0 ? pixelizeSpriteCanvas(baseCanvas, pixelizeTo) : baseCanvas;
-    const useSmooth = pixelizeTo > 0 ? false : smooth;
-
-    let portraitUrl = extracted.portraitUrl;
-    if (s.recolor) {
-      const p = document.createElement('canvas');
-      p.width = 128;
-      p.height = 128;
-      const pctx = p.getContext('2d');
-      pctx.imageSmoothingEnabled = true;
-      pctx.drawImage(baseCanvas, 18, 4, baseCanvas.width - 36, Math.round(baseCanvas.height * 0.6), 4, 4, 120, 120);
-      portraitUrl = p.toDataURL();
-    }
-
-    const normalTex = makeTexFromCanvas(canvas, { flipX: false, smooth: useSmooth });
-    const flippedTex = makeTexFromCanvas(canvas, { flipX: true, smooth: useSmooth });
-    const hitNormal = makeTexFromCanvas(canvas, { flipX: false, flashWhite: true, smooth: useSmooth });
-    const hitFlipped = makeTexFromCanvas(canvas, { flipX: true, flashWhite: true, smooth: useSmooth });
-
-    const rightTex = s.defaultFacing === 'right' ? normalTex : flippedTex;
-    const leftTex = s.defaultFacing === 'left' ? normalTex : flippedTex;
-    const rightHit = s.defaultFacing === 'right' ? hitNormal : hitFlipped;
-    const leftHit = s.defaultFacing === 'left' ? hitNormal : hitFlipped;
-
-    bank[s.key] = {
-      right: { idle0: rightTex, idle1: rightTex, action: rightTex, hit: rightHit },
-      left: { idle0: leftTex, idle1: leftTex, action: leftTex, hit: leftHit },
-      portraitUrl,
+  let picture = null;
+  for (const facing of ['right', 'left']) {
+    const turned = () => {
+      picture ??= draw();
+      return facing === figure.spec.faces ? picture : mirror(picture);
     };
+    lazy(entry[facing], 'idle0', () => createTexture(figure, turned, smooth));
+    lazy(entry[facing], 'hit', () => createTexture(figure, () => whiten(turned()), smooth));
   }
-  return bank;
+  return entry;
 }
 
-// Keys of the wider cast. Each borrows a similar figure until its own art is cut from the illustrated sheets.
-const STAND_INS = {
-  lion_knight: 'soldier',
-  arcanist: 'enemy_mage',
-  ranger: 'enemy_archer',
-  sorceress: 'enemy_mage',
-  huntress: 'enemy_archer',
-  halberdier: 'soldier',
-  hooded_sage: 'enemy_mage',
-  pikeman: 'soldier',
-  drowned_queen: 'enemy_mage',
-  sky_queen: 'alaric',
-  drowned_guard: 'soldier',
-  mist_arcanist: 'enemy_mage',
-  poacher: 'enemy_archer',
-  reaver: 'soldier',
-  storm_halberdier: 'soldier',
-  elder: 'elowen',
-  fisher: 'enemy_archer',
-  smuggler: 'enemy_archer',
-  archivist: 'enemy_mage',
-  merchant: 'enemy_mage',
-  smith: 'soldier',
-  curator: 'enemy_mage',
-};
+/** Art mode -> sprite key -> entry. */
+function createBanks(figures, portraits) {
+  const banks = { hybrid: {}, uo: {}, pixel: {} };
+  for (const [key, { figure, classic, grain = HYBRID_GRAIN, dyes }] of Object.entries(CAST)) {
+    const painted = figures[figure];
+    const paint = () => dyed(painted.painting, dyes);
+    banks.hybrid[key] = createEntry(painted, portraits[key], () => pixelize(paint(), grain));
+    banks.uo[key] = createEntry(painted, portraits[key], paint, true);
+    banks.pixel[key] = classic
+      ? createEntry(figures[classic], portraits[key], () => dyed(figures[classic].classic, dyes))
+      : createEntry(painted, portraits[key], () => pixelize(paint(), CLASSIC_GRAIN));
+  }
+  return banks;
+}
 
-/** Loads every art mode's sprite bank. `onProgress(ratio)` is called as sheets finish. */
-export async function loadAllSpriteBanks(onProgress = () => {}) {
-  // Official 6-Hero + Prince Alaric magenta sprite sheets (clean wide gaps!)
-  const sheetASpecs = [
-    { key: 'tala', x0: 0.0, x1: 0.27, defaultFacing: 'right' },
-    { key: 'kaelen', x0: 0.27, x1: 0.49, defaultFacing: 'right' },
-    { key: 'astrid', x0: 0.49, x1: 0.745, defaultFacing: 'right' },
-    { key: 'lucian', x0: 0.745, x1: 1.0, defaultFacing: 'right' },
-  ];
-  const sheetBSpecs = [
-    { key: 'corvus', x0: 0.0, x1: 0.34, defaultFacing: 'right' },
-    { key: 'elowen', x0: 0.34, x1: 0.66, defaultFacing: 'right' },
-    { key: 'alaric', x0: 0.66, x1: 1.0, defaultFacing: 'left' },
-  ];
-  // Imperial Vanguard + Crimson Marksman + Synod Pyromancer from studio-illustrated hybrid sheet!
-  const enemyHybridSpecs = [
-    { key: 'soldier', x0: 0.71, x1: 1.0, defaultFacing: 'left', excludeFn: (nx, ny) => nx < 0.755 && ny > 0.52 },
-    { key: 'enemy_archer', x0: 0.515, x1: 0.752, defaultFacing: 'right', recolor: 'green', excludeFn: (nx, ny) => nx > 0.712 && ny < 0.5 },
-    { key: 'enemy_mage', x0: 0.258, x1: 0.515, defaultFacing: 'right', recolor: 'indigo', excludeFn: (nx, ny) => nx < 0.295 && ny < 0.56 },
-  ];
-  const enemyPixelSpecs = [
-    { key: 'soldier', x0: 0.73, x1: 1.0, defaultFacing: 'left' },
-    { key: 'enemy_archer', x0: 0.51, x1: 0.73, defaultFacing: 'right', recolor: 'green' },
-    { key: 'enemy_mage', x0: 0.27, x1: 0.51, defaultFacing: 'right', recolor: 'indigo' },
-  ];
+// =========================================================================
+// PORTRAITS
+// =========================================================================
+/** Head and shoulders of a figure on the cream paper the heroes are painted on. */
+function drawBust(figure, dyes) {
+  const canvas = createCanvas(PORTRAIT_SIZE);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const middle = PORTRAIT_SIZE / 2;
+  const paper = ctx.createRadialGradient(middle, middle, 0, middle, middle, PORTRAIT_SIZE * 0.7);
+  paper.addColorStop(0, '#faf5e9');
+  paper.addColorStop(1, '#f5ecd9');
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
+  // Slightly enlarged, so the edge of the canvas cuts the figure off, not the feathering along it.
+  if (figure.bust) ctx.drawImage(dyed(figure.bust, dyes), -2, -2, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4);
+  return canvas;
+}
 
-  // Load real hand-painted sepia-ink & watercolor dialogue portraits straight from your concept sheets!
-  const [
-    pTala,
-    pKaelen,
-    pAstrid,
-    pLucian,
-    pCorvus,
-    pElowen,
-    pAlaric,
-    // Hybrid mode: crisp 68px HD-2D pixel-quantized official cast
-    hybA,
-    hybB,
-    hybSold,
-    // Overlord mode: smooth high-res 256px living-painting official cast
-    uoA,
-    uoB,
-    uoSold,
-    // Classic HD-2D mode: chunkier 56px retro pixel official cast
-    pxA,
-    pxB,
-    pxSold,
-  ] = await Promise.all([
-    loadCroppedPortrait('./assets/art_tala.jpg', 0.57, 0.02, 0.94, 0.54),
-    loadCroppedPortrait('./assets/art_kaelen.jpg', 0.58, 0.03, 0.90, 0.57),
-    loadCroppedPortrait('./assets/art_astrid_lucian.jpg', 0.21, 0.06, 0.39, 0.38),
-    loadCroppedPortrait('./assets/art_astrid_lucian.jpg', 0.62, 0.04, 0.80, 0.36),
-    loadCroppedPortrait('./assets/art_corvus_elowen.jpg', 0.19, 0.02, 0.39, 0.36),
-    loadCroppedPortrait('./assets/art_corvus_elowen.jpg', 0.61, 0.08, 0.79, 0.40),
-    loadCroppedPortrait('./assets/art_alaric.jpg', 0.58, 0.01, 0.89, 0.54),
-    extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true, pixelizeTo: 68 }),
-    extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true, pixelizeTo: 68 }),
-    extractSheetEntries('./assets/spritesheet_hybrid.jpg', enemyHybridSpecs, { targetSize: 256, smooth: true, pixelizeTo: 62 }),
-    extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true }),
-    extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true }),
-    extractSheetEntries('./assets/spritesheet_hybrid.jpg', enemyHybridSpecs, { targetSize: 256, smooth: true }),
-    extractSheetEntries('./assets/party_sprites_a.jpg', sheetASpecs, { targetSize: 256, smooth: true, pixelizeTo: 54 }),
-    extractSheetEntries('./assets/party_sprites_b.jpg', sheetBSpecs, { targetSize: 256, smooth: true, pixelizeTo: 54 }),
-    extractSheetEntries('./assets/spritesheet.jpg', enemyPixelSpecs, { targetSize: 128, smooth: false }),
-  ]);
+/** The painted portrait, cover-fitted into the square. */
+function cropArt(art, { left, top, right, bottom }) {
+  const canvas = createCanvas(PORTRAIT_SIZE);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  const x = Math.round(left * art.width);
+  const y = Math.round(top * art.height);
+  const w = Math.round((right - left) * art.width);
+  const h = Math.round((bottom - top) * art.height);
+  const scale = Math.max(PORTRAIT_SIZE / w, PORTRAIT_SIZE / h);
+  const [dw, dh] = [w * scale, h * scale];
+  ctx.drawImage(art, x, y, w, h, (PORTRAIT_SIZE - dw) / 2, (PORTRAIT_SIZE - dh) / 2, dw, dh);
+  return canvas;
+}
 
-  const portraits = {
-    tala: pTala,
-    kaelen: pKaelen,
-    astrid: pAstrid,
-    lucian: pLucian,
-    corvus: pCorvus,
-    elowen: pElowen,
-    alaric: pAlaric,
-  };
-
-  function assemble(a, b, sold) {
-    const merged = { ...a, ...b, ...sold };
-    for (const [k, url] of Object.entries(portraits)) {
-      if (merged[k]) merged[k].portraitUrl = url;
-    }
-    for (const [key, source] of Object.entries(STAND_INS)) merged[key] = merged[source];
-    return merged;
+/** A portrait for HTML. `url` always works: until the best picture is there it leads to the best one so far. */
+class Portrait {
+  constructor(draw) {
+    this.draw = draw;
+    this.image = null; // holding on to the decoded image lets re-rendered HTML show it in the same frame
   }
 
-  onProgress(1);
-  return {
-    hybrid: assemble(hybA, hybB, hybSold),
-    uo: assemble(uoA, uoB, uoSold),
-    pixel: assemble(pxA, pxB, pxSold),
-  };
+  get url() {
+    if (!this.image) {
+      const png = atob(this.draw().toDataURL().split(',')[1]);
+      const bytes = Uint8Array.from(png, (char) => char.charCodeAt(0));
+      this.image = new Image();
+      this.image.src = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+    }
+    return this.image.src;
+  }
+
+  /** Draws the portrait again, better than before; images on the page that show the old one follow. */
+  improve(draw = this.draw) {
+    const outdated = this.image?.src;
+    this.draw = draw;
+    this.image = null;
+    if (!outdated) return;
+    for (const img of document.querySelectorAll(`img[src="${outdated}"]`)) img.src = this.url;
+  }
+}
+
+function createPortraits(figures) {
+  const portraits = {};
+  for (const [key, { figure, dyes }] of Object.entries(CAST)) {
+    const portrait = new Portrait(() => drawBust(figures[figure], dyes));
+    figures[figure].whenCut(() => portrait.improve());
+    portraits[key] = portrait;
+  }
+  return portraits;
+}
+
+// =========================================================================
+// LOADING
+// =========================================================================
+const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function loadImage(file) {
+  const image = new Image();
+  image.src = `./assets/${file}`;
+  await image.decode().catch(() => {
+    throw new Error(`Could not load assets/${file}`);
+  });
+  return image;
+}
+
+/** Cuts out all figures of one sheet, with a pause after each so the page stays responsive. */
+async function cutSheet(name, figures, onStep = () => {}) {
+  const sheet = await createImageBitmap(await loadImage(SHEETS[name])); // decoded once for all its figures
+  const cast = Object.values(figures).filter(({ spec }) => spec.sheet === name);
+  for (const [i, figure] of cast.entries()) {
+    figure.cut(sheet);
+    onStep((i + 1) / cast.length);
+    await pause();
+  }
+  sheet.close();
+}
+
+/** Replaces the busts of those who have a painted portrait in this file. */
+async function hangPortraits(file, portraits) {
+  const art = await loadImage(file);
+  for (const [key, crop] of Object.entries(PAINTED_PORTRAITS)) {
+    if (crop.art !== file) continue;
+    const canvas = cropArt(art, crop);
+    portraits[key].improve(() => canvas);
+  }
+}
+
+/** Makes a bank's textures and portraits ahead of their first use. */
+async function warmUp(bank) {
+  for (const entry of Object.values(bank)) {
+    void [entry.right.idle0, entry.left.idle0, entry.portraitUrl]; // reading them makes them
+    await pause();
+  }
+}
+
+/** Runs the jobs one by one. A job that fails, because the connection hiccuped, gets another turn later. */
+async function workOff(jobs) {
+  for (let failures = 0; jobs.length > 0; ) {
+    const job = jobs.shift();
+    try {
+      await job();
+    } catch (error) {
+      console.warn(error);
+      jobs.push(job);
+      failures++;
+      await pause(failures * 1000);
+    }
+  }
+}
+
+/**
+ * Loads the cast and returns art mode -> sprite key -> entry. Resolves when Tala is ready: the title shows her portrait
+ * and the screen after it her figure. The rest follows in the background, most needed first.
+ */
+export async function loadAllSpriteBanks(onProgress = () => {}) {
+  const figures = {};
+  for (const [name, spec] of Object.entries(FIGURES)) figures[name] = new Figure(spec);
+  const portraits = createPortraits(figures);
+  const banks = createBanks(figures, portraits);
+
+  const later = [
+    () => cutSheet('hybrid', figures),
+    () => cutSheet('partyB', figures),
+    () => cutSheet('classic', figures),
+    () => cutSheet('overlord', figures),
+    () => hangPortraits('art_kaelen.jpg', portraits),
+    () => hangPortraits('art_astrid_lucian.jpg', portraits),
+    () => hangPortraits('art_corvus_elowen.jpg', portraits),
+    () => hangPortraits('art_alaric.jpg', portraits),
+    () => warmUp(banks.hybrid), // the mode the game starts in
+  ];
+  const hangTala = () => hangPortraits('art_tala.jpg', portraits);
+  const talaHangs = hangTala().catch(() => later.push(hangTala)); // the game can start without it
+  await cutSheet('partyA', figures, onProgress);
+  await talaHangs;
+  workOff(later);
+  return banks;
 }
