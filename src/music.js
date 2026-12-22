@@ -1,5 +1,5 @@
-// Plays the score of src/data/score.js. Notes are scheduled well ahead on the audio clock, so neither a busy page
-// nor a slow timer can make the music stumble. Between two looks at the clock it costs the main thread nothing.
+// Plays the studio orchestral soundtrack in assets/music/*.mp3 with smooth crossfades, voice-ducking,
+// and automatic fallback to the procedural WebAudio score in src/data/score.js.
 
 import { arrange } from './audio/arranger.js';
 import { INSTRUMENTS, sampleKey, sampleSpeed } from './audio/instruments.js';
@@ -9,22 +9,55 @@ import { SAMPLE_RATE } from './audio/synth.js';
 import { TRACKS } from './data/score.js';
 import { settings } from './settings.js';
 
-const AHEAD = 2.5; // seconds of music that are always scheduled
+const AHEAD = 2.5; // seconds of procedural notes that are always scheduled
 const LOOK = 600; // milliseconds between two looks at the clock
 const LEAD_IN = 0.08; // seconds before the first note of a track
 const CROSS_FADE = 1.4; // seconds in which the last track leaves
 const AMBIENCE_FADE = 2;
+const OST_GAIN = 0.86; // balanced stereo gain so voice acting always shines clearly
 
 const CAN_PLAY = typeof Worker === 'function' && typeof AudioBuffer === 'function';
 
+// Maps every game track ID to its studio-mastered orchestral MP3 in assets/music/.
+export const OST_TRACKS = Object.freeze({
+  title: { file: 'title', title: 'Elegy of the Sunken Sky', loop: true, fadeIn: 0.35 },
+  map: { file: 'map', title: 'Winds Across the Broken Sky', loop: true, fadeIn: 0.7 },
+  'city:banaue_aerie': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
+  'city:port_solis': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
+  'city:watchtower_outpost': { file: 'besaid_haven', title: 'Sunlit Breeze Over Banaue', loop: true, fadeIn: 0.7 },
+  'city:observatory_quarter': { file: 'starlight_mystic', title: 'Starlight Observatory', loop: true, fadeIn: 0.8 },
+  'city:mist_hollow': { file: 'starlight_mystic', title: 'Starlight Observatory', loop: true, fadeIn: 0.8 },
+  battle: { file: 'battle', title: 'Blades of the Sky-Anchors', loop: true, fadeIn: 0.25 },
+  boss: { file: 'boss', title: 'Sovereign of the Sunken Crown', loop: true, fadeIn: 0.25 },
+  triad: { file: 'triad', title: 'Shuffle of the Sky-Taverns', loop: true, fadeIn: 0.3 },
+  triad_final: { file: 'triad', title: 'Shuffle of the Sky-Taverns', loop: true, fadeIn: 0.3 },
+  victory: { file: 'victory', title: 'Banner Raised in Sunlight', loop: true, fadeIn: 0.08 },
+  defeat: { file: 'title', title: 'Elegy of the Sunken Sky', loop: true, fadeIn: 0.8 },
+});
+
 // ==========================================
-// SAMPLES
+// STUDIO OST BUFFERS & PROCEDURAL SAMPLES
 // ==========================================
 
+const ostBuffers = new Map(); // file -> Promise<AudioBuffer | null>
 const samples = new Map(); // key -> promise of an AudioBuffer
 const waiting = new Map(); // key -> function that settles the promise
-const prepared = new Map(); // track id -> promise of { track, buffers }
+const prepared = new Map(); // track id -> promise of prepared payload
 let worker = null;
+
+function loadOstBuffer(file) {
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  if (!ostBuffers.has(file)) {
+    const fetched = fetch(`./assets/music/${file}.mp3`)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .catch(() => null);
+    const pending = Promise.all([fetched, mixer.ready])
+      .then(([arr]) => (arr && mixer.graph ? mixer.graph.context.decodeAudioData(arr) : null))
+      .catch(() => null);
+    ostBuffers.set(file, pending);
+  }
+  return ostBuffers.get(file);
+}
 
 function startWorker() {
   worker = new Worker(new URL('./audio/sampleWorker.js', import.meta.url), { type: 'module' });
@@ -45,14 +78,58 @@ function getSample(key) {
   return samples.get(key);
 }
 
-/** Arranges a track and computes its samples, once per session. */
+/** Loads the studio orchestral MP3 when available, falling back cleanly to the procedural score. */
 function prepare(id) {
   if (!prepared.has(id)) {
-    const track = arrange(TRACKS[id]);
-    const buffers = Promise.all(track.samples.map(async (key) => [key, await getSample(key)]));
-    prepared.set(id, buffers.then((entries) => ({ track, buffers: new Map(entries) })));
+    const ost = OST_TRACKS[id];
+    const pending = (async () => {
+      if (ost) {
+        const buffer = await loadOstBuffer(ost.file);
+        if (buffer) return { kind: 'ost', id, file: ost.file, ost, buffer };
+      }
+      const track = arrange(TRACKS[id]);
+      const entries = await Promise.all(track.samples.map(async (key) => [key, await getSample(key)]));
+      return { kind: 'score', id, track, buffers: new Map(entries) };
+    })();
+    prepared.set(id, pending);
   }
   return prepared.get(id);
+}
+
+// ==========================================
+// STUDIO ORCHESTRAL TRACK PLAYER
+// ==========================================
+
+class StudioTrackPlayer {
+  constructor({ context, music }, { file, ost, buffer }, start) {
+    this.context = context;
+    this.file = file;
+    this.ost = ost;
+    this.gain = context.createGain();
+    this.gain.gain.setValueAtTime(0.0001, start);
+    this.gain.gain.linearRampToValueAtTime(OST_GAIN, start + (ost.fadeIn ?? 0.5));
+    this.gain.connect(music.input);
+
+    this.source = context.createBufferSource();
+    this.source.buffer = buffer;
+    this.source.loop = ost.loop !== false;
+    this.source.connect(this.gain);
+    this.source.start(start);
+  }
+
+  schedule() {}
+
+  finish(seconds) {
+    const now = this.context.currentTime;
+    this.gain.gain.cancelScheduledValues(now);
+    this.gain.gain.setValueAtTime(Math.max(0.0001, this.gain.gain.value), now);
+    this.gain.gain.setTargetAtTime(0, now, seconds / 4);
+    try {
+      this.source.stop(now + seconds * 1.6);
+    } catch {
+      // Ignore already-stopped source errors.
+    }
+  }
 }
 
 // ==========================================
@@ -209,7 +286,9 @@ class MusicEngine {
   async changeTo(id) {
     const next = await prepare(id);
     await this.mixer.ready;
-    if (this.wanted !== id || this.player?.track === next.track) return;
+    if (this.wanted !== id) return;
+    if (next.kind === 'ost' && this.player?.file === next.file) return;
+    if (next.kind === 'score' && this.player?.track === next.track) return;
     this.crossFade(next);
     TRACKS[id].followedBy?.forEach(prepare);
   }
@@ -221,8 +300,12 @@ class MusicEngine {
     if (next) {
       const { graph } = this.mixer;
       const soon = graph.context.currentTime + LEAD_IN;
-      const inStep = last?.track.beat === next.track.beat;
-      this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
+      if (next.kind === 'ost') {
+        this.player = new StudioTrackPlayer(graph, next, soon);
+      } else {
+        const inStep = last?.track?.beat === next.track.beat;
+        this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
+      }
     }
     last?.finish(CROSS_FADE);
     this.look();
@@ -230,7 +313,7 @@ class MusicEngine {
 
   look() {
     clearTimeout(this.timer);
-    if (!this.player) return;
+    if (!this.player || this.player.file) return;
     this.player.schedule(this.mixer.graph.context.currentTime + AHEAD);
     this.timer = setTimeout(() => this.look(), LOOK);
   }

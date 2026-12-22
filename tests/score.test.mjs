@@ -1,5 +1,7 @@
 // The score: the four themes stay as they were composed, and every place has an arrangement that can be played.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import { installStorage } from './helpers/browserless.mjs';
@@ -9,7 +11,7 @@ const { arrange, STEPS } = await import('../src/audio/arranger.js');
 const { INSTRUMENTS, renderSample, sampleSpeed } = await import('../src/audio/instruments.js');
 const { readSteps } = await import('../src/audio/notes.js');
 const { TRACKS } = await import('../src/data/score.js');
-const { music } = await import('../src/music.js');
+const { OST_TRACKS, music } = await import('../src/music.js');
 
 const THEMES = {
   town: {
@@ -108,4 +110,15 @@ test('the game may ask for music where there is no audio', () => {
   assert.doesNotThrow(() => ['title', 'battle', 'no_such_track'].forEach((id) => music.play(id)));
   assert.equal(music.current, null);
   music.stop();
+});
+
+test('every game track maps to an existing studio orchestral MP3 in assets/music', () => {
+  const musicDir = path.resolve(import.meta.dirname, '..', 'assets', 'music');
+  for (const id of Object.keys(TRACKS)) {
+    const ost = OST_TRACKS[id];
+    assert.ok(ost?.file, `missing OST_TRACKS mapping for ${id}`);
+    const mp3 = path.join(musicDir, `${ost.file}.mp3`);
+    assert.ok(fs.existsSync(mp3), `missing assets/music/${ost.file}.mp3 for track ${id}`);
+    assert.ok(fs.statSync(mp3).size > 200_000, `assets/music/${ost.file}.mp3 is unexpectedly small`);
+  }
 });
