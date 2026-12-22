@@ -13,41 +13,49 @@ import {
   TRIAD_TOURNAMENTS,
   rollBoosterPack,
 } from './data/triad.js';
+import { getAllTownsfolk } from './data/townsfolk.js';
 import {
   WORLD_CITIES,
+  WORLD_SHOPS,
   QUESTS,
   WORLD_EVENTS,
   ACHIEVEMENTS,
   getReputationRank,
 } from './data/worldData.js';
 
+const SAVE_SLOTS = [1, 2, 3];
 const SLOT_PREFIX = 'sunken_crowns_save_slot_';
 const ACTIVE_SLOT_KEY = 'sunken_crowns_active_slot';
-const LEGACY_SAVE_KEY = 'sunken_crowns_poc_save_v1';
+const LEGACY_SAVE_KEY = 'sunken_crowns_poc_save_v1'; // read as slot 1 while that slot is empty
+const SAVE_VERSION = 2;
 
-function createFreshHeroProgress(heroId, startLevel = 1) {
-  const def = HERO_DEFS[heroId];
-  return {
-    id: heroId,
-    level: startLevel,
-    exp: 0,
-    equip: { ...def.defaultEquip },
-  };
+const LEVEL_CAP = 12;
+const EXP_PER_LEVEL = 100;
+const START_LEVELS = { lucian: 2, elowen: 2, corvus: 3 }; // everyone else starts at level 1
+const START_GOLD = 65;
+const EQUIP_SLOTS = ['weapon', 'armor', 'accessory'];
+const MAX_UPGRADE = 3;
+const DECK_SIZE = 5;
+const COUNT_LIMIT = 999_999_999;
+
+const emptyStats = () => ({ maxHp: 0, maxMp: 0, atk: 0, mag: 0, def: 0, res: 0, spd: 0, mov: 0, jmp: 0, crit: 0 });
+
+// =========================================================================
+// A FRESH CAMPAIGN: everything that is stored in a save slot
+// =========================================================================
+function createFreshHeroProgress(heroId) {
+  return { id: heroId, level: START_LEVELS[heroId] || 1, exp: 0, equip: { ...HERO_DEFS[heroId].defaultEquip } };
 }
 
 function createFreshTriadState() {
-  const ownedCards = {};
-  for (const id of STARTER_TRIAD_CARDS) {
-    ownedCards[id] = 1;
-  }
   return {
-    ownedCards,
+    ownedCards: Object.fromEntries(STARTER_TRIAD_CARDS.map((id) => [id, 1])),
     deck: [...DEFAULT_TRIAD_DECK],
     beatenChallengers: [],
     wins: 0,
     losses: 0,
     draws: 0,
-    heroStatBonuses: {},
+    heroStatBonuses: {}, // heroId -> { stat: amount } from elixirs and blessings
   };
 }
 
@@ -75,104 +83,304 @@ function createFreshWorldState() {
   };
 }
 
-function sanitizeTournamentRun(raw) {
-  const cup = TRIAD_TOURNAMENTS.find((t) => t.id === raw?.id);
-  return cup && Number.isInteger(raw.round) && cup.rounds[raw.round] ? { id: cup.id, round: raw.round } : null;
+function createFreshCampaign() {
+  return {
+    gold: START_GOLD,
+    unlockedHeroes: ['tala'],
+    completedChapters: [],
+    seenRecruitChapters: [],
+    currentChapterId: 1,
+    heroes: Object.fromEntries(HERO_ORDER.map((id) => [id, createFreshHeroProgress(id)])),
+    inventory: [],
+    triad: createFreshTriadState(),
+    world: createFreshWorldState(),
+  };
 }
 
-function countCleared(completedChapters, filter) {
-  return CHAPTERS.filter((c) => filter(c) && (completedChapters || []).includes(c.id)).length;
+// =========================================================================
+// SAVE REPAIR: a save can be old, edited by hand or damaged, so nothing in it is taken on trust
+// =========================================================================
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const asRecord = (v) => (isRecord(v) ? v : {});
+const asList = (v) => (Array.isArray(v) ? v : []);
+const isCount = (v) => Number.isFinite(v) && v >= 0;
+const asCount = (v, fallback = 0) => (isCount(v) ? Math.min(COUNT_LIMIT, Math.floor(v)) : fallback);
+const has = (catalog, id) => typeof id === 'string' && Object.hasOwn(catalog, id);
+const isIdIn = (list) => (id) => list.some((entry) => entry.id === id);
+const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
+
+const listSecrets = (city) => [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean);
+const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
+const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
+
+function isWearable(heroId, itemId) {
+  const item = ITEMS[itemId];
+  const def = HERO_DEFS[heroId];
+  if (!item || !def) return false;
+  if (item.slot === 'weapon') return def.weaponTypes.includes(item.itemType);
+  if (item.slot === 'armor') return def.armorTypes.includes(item.itemType);
+  return true;
 }
 
-function sanitizeContractRecords(raw) {
-  const count = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+/** Gear a hero may not wear goes back into the pack, and the hero gets the default for that slot. */
+function repairHero(heroId, raw, inventory) {
+  const fresh = createFreshHeroProgress(heroId);
+  const saved = asRecord(raw);
+  const level = Math.min(LEVEL_CAP, Math.max(1, asCount(saved.level, fresh.level)));
+  const exp = level < LEVEL_CAP ? Math.min(EXP_PER_LEVEL - 1, asCount(saved.exp)) : EXP_PER_LEVEL;
+  const equip = {};
+  for (const slot of EQUIP_SLOTS) {
+    const itemId = asRecord(saved.equip)[slot];
+    const isKnown = has(ITEMS, itemId);
+    if (isKnown && ITEMS[itemId].slot === slot && isWearable(heroId, itemId)) {
+      equip[slot] = itemId;
+      continue;
+    }
+    if (isKnown) inventory.push(itemId);
+    equip[slot] = itemId === null && slot !== 'weapon' ? null : fresh.equip[slot];
+  }
+  return { id: heroId, level, exp, equip };
+}
+
+const cardStrength = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum + rank, 0);
+
+/** Keeps every deck card the player still owns and fills the gaps with the strongest spare cards. */
+function repairDeck(deck, ownedCards) {
+  const spare = { ...ownedCards };
+  const take = (cardId) => {
+    if (!has(spare, cardId) || spare[cardId] < 1) return null;
+    spare[cardId] -= 1;
+    return cardId;
+  };
+  const takeStrongest = () => {
+    const free = Object.keys(spare).filter((id) => spare[id] > 0);
+    return take(free.sort((a, b) => cardStrength(b) - cardStrength(a))[0]);
+  };
+  const kept = Array.from({ length: DECK_SIZE }, (_, i) => take(asList(deck)[i]));
+  return kept.map((cardId) => cardId ?? takeStrongest());
+}
+
+function getMasteryTiers(ownedCards) {
+  const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
+  return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
+}
+
+function repairTriad(raw) {
+  const saved = asRecord(raw);
+  const ownedCards = {};
+  for (const [id, count] of Object.entries(asRecord(saved.ownedCards))) {
+    if (has(TRIAD_CARDS, id) && asCount(count) > 0) ownedCards[id] = asCount(count);
+  }
+  if (Object.values(ownedCards).reduce((sum, n) => sum + n, 0) < DECK_SIZE) {
+    for (const id of STARTER_TRIAD_CARDS) ownedCards[id] ??= 1;
+  }
+  const heroStatBonuses = {};
+  for (const heroId of HERO_ORDER) {
+    const stats = Object.entries(asRecord(asRecord(saved.heroStatBonuses)[heroId]));
+    const valid = stats.filter(([stat, amount]) => has(emptyStats(), stat) && asCount(amount) > 0);
+    if (valid.length > 0) heroStatBonuses[heroId] = Object.fromEntries(valid);
+  }
+  return {
+    ownedCards,
+    deck: repairDeck(saved.deck, ownedCards),
+    beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
+    wins: asCount(saved.wins),
+    losses: asCount(saved.losses),
+    draws: asCount(saved.draws),
+    heroStatBonuses,
+  };
+}
+
+function repairContracts(raw) {
   const records = {};
   for (const { id } of CONTRACTS) {
-    const r = raw?.[id];
-    if (!r) continue;
+    const saved = asRecord(raw)[id];
+    if (!isRecord(saved)) continue;
     records[id] = {
-      clears: count(r.clears),
-      veteranClears: count(r.veteranClears),
-      bestTurns: count(r.bestTurns) || null,
+      clears: asCount(saved.clears),
+      veteranClears: asCount(saved.veteranClears),
+      bestTurns: asCount(saved.bestTurns) || null,
     };
   }
   return records;
 }
 
+function repairTournamentRun(raw) {
+  const { id, round } = asRecord(raw);
+  const cup = TRIAD_TOURNAMENTS.find((t) => t.id === id);
+  return cup && Number.isInteger(round) && cup.rounds[round] ? { id, round } : null;
+}
+
+function repairWorld(raw, unlockedHeroes) {
+  const fresh = createFreshWorldState();
+  const saved = asRecord(raw);
+  const completedQuests = knownOnly(saved.completedQuests, (id) => has(QUESTS, id));
+  const activeQuests = Array.isArray(saved.activeQuests) ? saved.activeQuests : fresh.activeQuests;
+  const upgrades = Object.entries(asRecord(saved.itemUpgrades))
+    .filter(([id, level]) => has(ITEMS, id) && asCount(level) > 0)
+    .map(([id, level]) => [id, Math.min(MAX_UPGRADE, asCount(level))]);
+  return {
+    currentCityId: isIdIn(WORLD_CITIES)(saved.currentCityId) ? saved.currentCityId : fresh.currentCityId,
+    reputation: asCount(saved.reputation),
+    shards: asCount(saved.shards),
+    discoveredSecrets: knownOnly(saved.discoveredSecrets, isIdIn(ALL_SECRETS)),
+    keyItems: knownOnly(saved.keyItems, isIdIn(KEY_ITEMS)),
+    cardModUnlocked: saved.cardModUnlocked === true,
+    itemUpgrades: Object.fromEntries(upgrades),
+    activeQuests: knownOnly(activeQuests, (id) => has(QUESTS, id) && !completedQuests.includes(id)),
+    completedQuests,
+    achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
+    tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
+    packsOpened: asCount(saved.packsOpened),
+    cardsModded: asCount(saved.cardsModded),
+    activeEventId: isIdIn(WORLD_EVENTS)(saved.activeEventId) ? saved.activeEventId : fresh.activeEventId,
+    travelCount: asCount(saved.travelCount),
+    contracts: repairContracts(saved.contracts),
+    contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
+    townsfolkMet: knownOnly(saved.townsfolkMet, isIdIn(getAllTownsfolk())),
+    tournamentRun: repairTournamentRun(saved.tournamentRun),
+  };
+}
+
+/** Makes any parsed save playable: gaps get defaults, unknown ids go, broken numbers are repaired. */
+function repairCampaign(save) {
+  const isHero = (id) => has(HERO_DEFS, id);
+  const unlockedHeroes = [...new Set(['tala', ...knownOnly(save.unlockedHeroes, isHero)])];
+  const inventory = asList(save.inventory).filter((id) => has(ITEMS, id));
+  return {
+    gold: asCount(save.gold, START_GOLD),
+    unlockedHeroes,
+    completedChapters: knownOnly(save.completedChapters, isIdIn(CHAPTERS)),
+    seenRecruitChapters: knownOnly(save.seenRecruitChapters, isIdIn(CHAPTERS)),
+    currentChapterId: isIdIn(CHAPTERS)(save.currentChapterId) ? save.currentChapterId : 1,
+    heroes: Object.fromEntries(HERO_ORDER.map((id) => [id, repairHero(id, asRecord(save.heroes)[id], inventory)])),
+    inventory,
+    triad: repairTriad(save.triad),
+    world: repairWorld(save.world, unlockedHeroes),
+  };
+}
+
+const slotKey = (slot) => `${SLOT_PREFIX}${slot}`;
+
+/** null for an empty slot, { problem } for one that cannot be opened, else { campaign, savedAt }. */
+function readSlot(slot) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(slotKey(slot)) || (slot === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
+  } catch {}
+  if (!raw) return null;
+  try {
+    const save = JSON.parse(raw);
+    if (!isRecord(save)) return { problem: 'Unreadable save' };
+    if (save.version > SAVE_VERSION) return { problem: 'Save from a newer version' };
+    return { campaign: repairCampaign(save), savedAt: Number.isFinite(save.savedAt) ? save.savedAt : 0 };
+  } catch {
+    return { problem: 'Unreadable save' };
+  }
+}
+
+function readActiveSlot() {
+  try {
+    const slot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+    return SAVE_SLOTS.includes(slot) ? slot : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberActiveSlot(slot) {
+  try {
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+  } catch {}
+}
+
+function countCleared(completedChapters, filter) {
+  return CHAPTERS.filter((c) => filter(c) && completedChapters.includes(c.id)).length;
+}
+
+function summarizeSlot({ campaign, savedAt }) {
+  const { gold, unlockedHeroes, completedChapters, triad, world } = campaign;
+  return {
+    exists: true,
+    loadable: true,
+    savedAt,
+    cityName: WORLD_CITIES.find((c) => c.id === world.currentCityId).name,
+    gold,
+    rep: world.reputation,
+    repTitle: getReputationRank(world.reputation).current.title,
+    cardsCount: getMasteryTiers(triad.ownedCards).uniqueCount,
+    heroesCount: unlockedHeroes.length,
+    chaptersCleared: countCleared(completedChapters, (c) => !c.isBounty),
+    bountiesCleared: countCleared(completedChapters, (c) => c.isBounty),
+    contractsCleared: Object.values(world.contracts).filter((r) => r.clears > 0).length,
+  };
+}
+
+function summarizeUnreadableSlot({ problem }) {
+  return {
+    exists: true,
+    loadable: false,
+    savedAt: 0,
+    cityName: problem,
+    gold: 0,
+    rep: 0,
+    repTitle: 'Kept as it is',
+    cardsCount: 0,
+    heroesCount: 0,
+    chaptersCleared: 0,
+    bountiesCleared: 0,
+    contractsCleared: 0,
+  };
+}
+
 export class CampaignState {
   constructor() {
-    this.activeSlot = 1;
-    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
-    this.pendingNotifications = [];
+    this.autosaveFailed = false;
+    this.activeSlot = readActiveSlot() ?? 1;
     this.reset(false);
-    try {
-      const savedSlot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
-      if (savedSlot >= 1 && savedSlot <= 3) this.activeSlot = savedSlot;
-    } catch {}
   }
 
   // =========================================================================
   // 3-SLOT SAVE SYSTEM + AUTO-SAVE
   // =========================================================================
-  getSlotKey(slot = this.activeSlot) {
-    return `${SLOT_PREFIX}${slot}`;
-  }
-
   hasSave() {
-    return this.getSaveSlotsSummary().some((s) => s.exists);
+    return this.getSaveSlotsSummary().some((s) => s.loadable);
   }
 
+  /** The slot that Continue opens: the one played last, or the newest save when that one is gone. */
   getMostRecentSlot() {
-    const slots = this.getSaveSlotsSummary().filter((s) => s.exists);
-    if (slots.length === 0) return null;
-    slots.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-    return slots[0].slot;
+    const slots = this.getSaveSlotsSummary().filter((s) => s.loadable);
+    const playedLast = slots.find((s) => s.slot === readActiveSlot());
+    return (playedLast || slots.sort((a, b) => b.savedAt - a.savedAt)[0])?.slot ?? null;
   }
 
+  /**
+   * One entry per slot. A slot whose content cannot be opened (damaged, or written by a newer version) still
+   * `exists`, so it is never treated as free, but it is not `loadable`; `cityName` then says what is wrong.
+   */
   getSaveSlotsSummary() {
-    const summaries = [];
-    for (let slot = 1; slot <= 3; slot++) {
-      try {
-        let raw = localStorage.getItem(this.getSlotKey(slot));
-        if (!raw && slot === 1) raw = localStorage.getItem(LEGACY_SAVE_KEY);
-        if (!raw) {
-          summaries.push({ slot, exists: false });
-          continue;
-        }
-        const data = JSON.parse(raw);
-        const cityId = data.world?.currentCityId || 'banaue_aerie';
-        const city = WORLD_CITIES.find((c) => c.id === cityId);
-        const rep = data.world?.reputation || 0;
-        const ownedObj = data.triad?.ownedCards || {};
-        const cardsCount = Object.entries(ownedObj).filter(([id, n]) => TRIAD_CARDS[id] && n > 0).length;
-        summaries.push({
-          slot,
-          exists: true,
-          slotIsActive: slot === this.activeSlot,
-          savedAt: data.savedAt || 0,
-          cityName: city?.name || 'Banaue Aerie',
-          gold: data.gold ?? 65,
-          rep,
-          repTitle: getReputationRank(rep).current.title,
-          cardsCount,
-          heroesCount: (data.unlockedHeroes || ['tala']).length,
-          chaptersCleared: countCleared(data.completedChapters, (c) => !c.isBounty),
-          bountiesCleared: countCleared(data.completedChapters, (c) => c.isBounty),
-          contractsCleared: Object.values(sanitizeContractRecords(data.world?.contracts)).filter((r) => r.clears > 0).length,
-        });
-      } catch {
-        summaries.push({ slot, exists: false });
-      }
-    }
-    return summaries;
+    return SAVE_SLOTS.map((slot) => {
+      const stored = readSlot(slot);
+      const slotIsActive = slot === this.activeSlot;
+      if (!stored) return { slot, slotIsActive, exists: false, loadable: false };
+      const summary = stored.problem ? summarizeUnreadableSlot(stored) : summarizeSlot(stored);
+      return { slot, slotIsActive, ...summary };
+    });
   }
 
-  /** Without a slot this is an autosave, which preview sessions skip. Naming a slot always saves. */
+  /** Without a slot this is an autosave, which preview sessions skip. Naming a slot saves and moves play there. */
   save(slot = null) {
     if (slot === null && !this.persist) return false;
+    const target = slot ?? this.activeSlot;
+    if (!this.writeSlot(target)) {
+      if (slot === null) this.reportFailedAutosave();
+      return false;
+    }
+    this.autosaveFailed = false;
     this.persist = true;
-    if (slot !== null) this.activeSlot = slot;
-    return this.writeSlot(this.activeSlot) && this.rememberActiveSlot();
+    this.activeSlot = target;
+    rememberActiveSlot(target);
+    return true;
   }
 
   /** Writes a backup into another slot. Play carries on, and autosaves stay, in the active slot. */
@@ -180,118 +388,53 @@ export class CampaignState {
     return this.writeSlot(slot);
   }
 
-  rememberActiveSlot() {
-    try {
-      localStorage.setItem(ACTIVE_SLOT_KEY, String(this.activeSlot));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   writeSlot(slot) {
+    const { gold, unlockedHeroes, completedChapters, seenRecruitChapters, currentChapterId } = this;
+    const { heroes, inventory, triad, world } = this;
     try {
-      const payload = {
-        version: 2,
-        savedAt: Date.now(),
-        gold: this.gold,
-        unlockedHeroes: this.unlockedHeroes,
-        completedChapters: this.completedChapters,
-        seenRecruitChapters: this.seenRecruitChapters,
-        currentChapterId: this.currentChapterId,
-        heroes: this.heroes,
-        inventory: this.inventory,
-        triad: this.triad,
-        world: this.world,
-      };
-      localStorage.setItem(this.getSlotKey(slot), JSON.stringify(payload));
+      localStorage.setItem(
+        slotKey(slot),
+        JSON.stringify({
+          version: SAVE_VERSION,
+          savedAt: Date.now(),
+          gold,
+          unlockedHeroes,
+          completedChapters,
+          seenRecruitChapters,
+          currentChapterId,
+          heroes,
+          inventory,
+          triad,
+          world,
+        })
+      );
       return true;
     } catch {
       return false;
     }
   }
 
+  /** Says it once, not after every purchase, and again only if saving worked in between. */
+  reportFailedAutosave() {
+    if (this.autosaveFailed) return;
+    this.autosaveFailed = true;
+    this.pushNote('⚠ Your progress could not be saved. Allow site data or free some space, then save again.');
+  }
+
+  /** Opens a slot, or the one Continue points to. Returns false, and changes nothing, when it cannot be opened. */
   load(slot = null) {
-    const targetSlot = slot || this.getMostRecentSlot() || this.activeSlot;
-    try {
-      let raw = localStorage.getItem(this.getSlotKey(targetSlot));
-      if (!raw && targetSlot === 1) raw = localStorage.getItem(LEGACY_SAVE_KEY);
-      if (!raw) return false;
-      const data = JSON.parse(raw);
-      this.activeSlot = targetSlot;
-      this.persist = true;
-
-      this.gold = typeof data.gold === 'number' ? data.gold : 65;
-      this.unlockedHeroes = Array.isArray(data.unlockedHeroes) && data.unlockedHeroes.length > 0
-        ? data.unlockedHeroes
-        : ['tala'];
-      this.completedChapters = Array.isArray(data.completedChapters) ? data.completedChapters : [];
-      this.seenRecruitChapters = Array.isArray(data.seenRecruitChapters) ? data.seenRecruitChapters : [];
-      this.currentChapterId = data.currentChapterId || 1;
-      this.heroes = {};
-      for (const id of HERO_ORDER) {
-        const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
-        this.heroes[id] = data.heroes?.[id] || createFreshHeroProgress(id, startLvl);
-      }
-      this.inventory = Array.isArray(data.inventory) ? data.inventory : [];
-
-      const freshTriad = createFreshTriadState();
-      if (data.triad) {
-        const mergedOwned = { ...(data.triad.ownedCards || {}) };
-        // Ensure at least 5 cards exist even if migrating from v1 save
-        if (Object.values(mergedOwned).reduce((a, b) => a + b, 0) < 5) {
-          for (const cid of STARTER_TRIAD_CARDS) {
-            mergedOwned[cid] = Math.max(1, mergedOwned[cid] || 0);
-          }
-        }
-        const validDeck =
-          Array.isArray(data.triad.deck) &&
-          data.triad.deck.length === 5 &&
-          data.triad.deck.every((cid) => TRIAD_CARDS[cid] && (mergedOwned[cid] || 0) > 0)
-            ? [...data.triad.deck]
-            : Object.keys(mergedOwned).filter((k) => mergedOwned[k] > 0).slice(0, 5);
-        this.triad = {
-          ownedCards: mergedOwned,
-          deck: validDeck.length === 5 ? validDeck : [...freshTriad.deck],
-          beatenChallengers: Array.isArray(data.triad.beatenChallengers) ? [...data.triad.beatenChallengers] : [],
-          wins: data.triad.wins || 0,
-          losses: data.triad.losses || 0,
-          draws: data.triad.draws || 0,
-          heroStatBonuses: data.triad.heroStatBonuses || {},
-        };
-      } else {
-        this.triad = freshTriad;
-      }
-
-      const freshWorld = createFreshWorldState();
-      this.world = data.world
-        ? {
-            ...freshWorld,
-            ...data.world,
-            discoveredSecrets: Array.isArray(data.world.discoveredSecrets) ? [...data.world.discoveredSecrets] : [],
-            keyItems: Array.isArray(data.world.keyItems) ? [...data.world.keyItems] : [],
-            itemUpgrades: { ...(data.world.itemUpgrades || {}) },
-            activeQuests: Array.isArray(data.world.activeQuests) ? [...data.world.activeQuests] : ['mq_first_steps'],
-            completedQuests: Array.isArray(data.world.completedQuests) ? [...data.world.completedQuests] : [],
-            achievements: Array.isArray(data.world.achievements) ? [...data.world.achievements] : [],
-            tournamentsWon: Array.isArray(data.world.tournamentsWon) ? [...data.world.tournamentsWon] : [],
-            contracts: sanitizeContractRecords(data.world.contracts),
-            contractParty: Array.isArray(data.world.contractParty) ? data.world.contractParty.filter((id) => HERO_DEFS[id]) : [],
-            townsfolkMet: Array.isArray(data.world.townsfolkMet) ? [...data.world.townsfolkMet] : [],
-            tournamentRun: sanitizeTournamentRun(data.world.tournamentRun),
-          }
-        : freshWorld;
-
-      localStorage.setItem(ACTIVE_SLOT_KEY, String(targetSlot));
-      return true;
-    } catch {
-      return false;
-    }
+    const target = slot ?? this.getMostRecentSlot();
+    const stored = readSlot(target);
+    if (!stored?.campaign) return false;
+    this.reset(false, target);
+    Object.assign(this, stored.campaign);
+    rememberActiveSlot(target);
+    return true;
   }
 
   deleteSlot(slot) {
     try {
-      localStorage.removeItem(this.getSlotKey(slot));
+      localStorage.removeItem(slotKey(slot));
       if (slot === 1) localStorage.removeItem(LEGACY_SAVE_KEY);
       return true;
     } catch {
@@ -302,30 +445,16 @@ export class CampaignState {
   // Start with almost nothing — earn everything through exploration, quests & Triad!
   reset(clearStorage = true, slot = this.activeSlot) {
     this.activeSlot = slot;
-    this.persist = true;
-    this.gold = 65;
-    this.unlockedHeroes = ['tala'];
-    this.completedChapters = [];
-    this.seenRecruitChapters = [];
-    this.currentChapterId = 1;
-    this.heroes = {};
-    for (const id of HERO_ORDER) {
-      const startLvl = id === 'corvus' ? 3 : id === 'lucian' || id === 'elowen' ? 2 : 1;
-      this.heroes[id] = createFreshHeroProgress(id, startLvl);
-    }
-    this.inventory = [];
-    this.triad = createFreshTriadState();
-    this.world = createFreshWorldState();
+    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
     this.pendingNotifications = [];
-    if (clearStorage) {
-      this.deleteSlot(slot);
-    }
+    Object.assign(this, createFreshCampaign());
+    if (clearStorage) this.deleteSlot(slot);
   }
 
   /** Starts a fresh campaign in a slot, replacing whatever was saved there. */
   startNewGame(slot = this.activeSlot) {
-    this.reset(true, slot);
-    this.save();
+    this.reset(false, slot);
+    return this.save();
   }
 
   popNotifications() {
