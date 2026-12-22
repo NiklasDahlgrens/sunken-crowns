@@ -362,6 +362,17 @@ export const SOUNDS = {
       tone(300, 560, 0.08, 0.11, { at: 0.43 }),
     ],
   },
+  chapterCard: {
+    echo: 0.4,
+    layers: [
+      chime('string', 'D4 A4 D5 Fs5 A5', 0.065, 0.9, 0.05),
+      tone(146.8, 146.8, 0.9, 0.12, { attack: 0.12 }),
+    ],
+  },
+  // Syllables of someone speaking; SoundFX.speak() picks the voice and its pitch.
+  voiceClear: { echo: 0.04, drift: 1.1, layers: [tone(440, 424, 0.05, 0.06)] },
+  voiceWarm: { echo: 0.04, drift: 1.1, layers: [tone(440, 424, 0.05, 0.065, { wave: 'triangle' })] },
+  voiceRough: { echo: 0.04, drift: 1.1, layers: [tone(440, 424, 0.05, 0.03, { wave: 'sawtooth' })] },
   cutin: {
     echo: 0.3,
     layers: [

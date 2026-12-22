@@ -71,6 +71,7 @@ async function thrust({ fx, view, target, tiles, contact }) {
 
 /** Kampilan and gale: three crescents of wind, each from another side. */
 async function windSlash(cast) {
+  if (cast.skill.id === 'pilfer_strike') return phantomBlitz(cast);
   const { fx, view, target, contact } = cast;
   const chest = chestOf(target);
   fx.particles.emit('curl', view.getPoint(0.5), {
@@ -97,6 +98,31 @@ async function windSlash(cast) {
     size: [0.1, 0.18], life: [0.5, 0.95], spin: [3, 9], glow: 0.2,
   });
   await recover(fx, view, 0.24);
+}
+
+/** Vaan's blitz: he blinks around the target, cuts from every side and leaves with its gold. */
+async function phantomBlitz(cast) {
+  const { fx, view, target, contact } = cast;
+  const chest = chestOf(target);
+  const reach = reachTo(view, target);
+  await windUp(fx, view, 0.14);
+  const cuts = [[reach, 0.6, 0x6ef8e8], [reach + 1.24, -0.6, 0xffe478], [reach, 0.1, 0x6ef8e8]];
+  for (const [i, [advance, turn, color]] of cuts.entries()) {
+    const from = view.getPoint(CHEST);
+    sfx.wind();
+    await dash(fx, view, advance, 0.06);
+    fx.streak(from, view.getPoint(CHEST), color, { height: 0.7, light: 1.2, seconds: 0.3 });
+    cut(cast, turn, { color, core: 0xffffff, size: 2.4, thickness: 0.26, reverse: i === 1, seconds: 0.3 });
+    if (i === 1) {
+      sfx.slash();
+      fx.stage.flash(target, 0xffe066, 4);
+      contact();
+      fx.ring(target, 0xffe066, { size: 2.4 });
+      fx.spray('star', chest, [0xffe066, 0xffd038, 0xffffff], 16, { gravity: 1.6, lift: [0.8, 2.6] });
+    }
+    await fx.timeline.wait(0.05);
+  }
+  await recover(fx, view, 0.22);
 }
 
 /** Two golden cuts that cross, and a storm of rose petals. */

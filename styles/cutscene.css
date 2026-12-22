@@ -1,0 +1,461 @@
+/* Story theater, chapter title cards, the curtain between places and the story chronicle. */
+#cutscene-theater {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #070b14;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+#cutscene-theater.show {
+  display: flex;
+  animation: csFadeIn 0.42s ease-out forwards;
+}
+
+#cutscene-theater.fx-shake {
+  animation: csShake 0.36s ease-out;
+}
+
+#cutscene-theater.fx-flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 250, 224, 0.85) 0%, rgba(255, 224, 130, 0.35) 60%, transparent 100%);
+  animation: csFlashOut 0.42s ease-out forwards;
+  z-index: 6;
+}
+
+.cs-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+#cs-cg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.04);
+}
+
+#cs-cg-img.pan-anim {
+  animation: csKenBurns 22s ease-in-out infinite alternate;
+}
+
+.cs-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 10, 18, 0.72) 0%,
+    rgba(6, 10, 18, 0.08) 20%,
+    rgba(6, 10, 18, 0.12) 60%,
+    rgba(6, 10, 18, 0.92) 100%
+  );
+}
+
+#cs-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cs-mote {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 10px currentColor;
+  animation: csMoteFloat 5s ease-in-out infinite;
+}
+
+.cs-letterbox.top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.88) 0%, transparent 100%);
+  font-family: var(--font-serif);
+}
+
+#cs-header-kicker {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+
+.cs-hdr-sep {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+#cs-header-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff6e0;
+}
+
+.cs-stage-bottom {
+  position: relative;
+  z-index: 4;
+  width: min(940px, 94vw);
+  margin: 0 auto 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cs-portraits-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 28px;
+  margin-bottom: -14px;
+  pointer-events: none;
+  min-height: 152px;
+}
+
+.cs-portrait {
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  object-fit: cover;
+  background: radial-gradient(circle at 35% 30%, #fff7df 0%, #c6a870 78%, #634923 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7), 0 0 24px rgba(223, 179, 90, 0.45);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s, filter 0.25s;
+}
+
+.cs-portrait.hidden {
+  opacity: 0;
+  transform: translateY(20px) scale(0.85);
+}
+
+.cs-portrait.active {
+  opacity: 1;
+  transform: translateY(-6px) scale(1.06);
+  filter: brightness(1.04);
+  z-index: 2;
+}
+
+.cs-portrait.dimmed {
+  opacity: 0.62;
+  transform: translateY(8px) scale(0.92);
+  filter: brightness(0.65) saturate(0.75);
+}
+
+.cs-dialogue-box {
+  position: relative;
+  z-index: 3;
+  padding: 20px 26px 16px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, rgba(16, 24, 42, 0.94) 0%, rgba(10, 15, 28, 0.97) 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px rgba(255, 232, 168, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+.cs-dlg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+#cs-speaker {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+#cs-role {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--teal);
+  letter-spacing: 0.04em;
+}
+
+#cs-counter {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+#cs-text {
+  margin: 0;
+  min-height: 46px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: #f7f1e3;
+}
+
+.cs-dlg-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Chapter Opening Title Card */
+#chapter-title-card {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(12, 18, 32, 0.92) 0%, rgba(5, 8, 16, 0.97) 100%);
+  cursor: pointer;
+}
+
+#chapter-title-card.show {
+  display: flex;
+  animation: tcFadeLifecycle 1.65s ease-in-out forwards;
+}
+
+.tc-card-inner {
+  text-align: center;
+  padding: 30px 44px;
+}
+
+#tc-code {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.34em;
+  color: var(--gold);
+  text-transform: uppercase;
+  animation: tcSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tc-rule {
+  width: 240px;
+  height: 2px;
+  margin: 12px auto 14px;
+  background: linear-gradient(90deg, transparent, var(--gold-bright), transparent);
+  animation: tcRuleExpand 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+#tc-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 4vw, 44px);
+  color: #fff8e6;
+  letter-spacing: 0.05em;
+  text-shadow: 0 4px 24px rgba(223, 179, 90, 0.45);
+  animation: tcSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+#tc-sub {
+  margin-top: 8px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--text-muted);
+  animation: tcSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+/* Smooth Golden-Curtain Scene Transition Wipe */
+#scene-transition-wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, #141e34 0%, #070b14 100%);
+  transition: opacity 0.18s ease;
+}
+
+#scene-transition-wipe.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.wipe-crest {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+
+/* Chronicle Gallery Grid */
+.world-modal-box.kind-chronicle {
+  width: min(760px, 100%);
+}
+
+.chronicle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  margin-top: 12px;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.chronicle-card {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--gold-dim);
+  display: flex;
+  flex-direction: column;
+  height: auto;
+}
+
+.chronicle-card.locked {
+  opacity: 0.78;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.cc-thumb {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  flex-shrink: 0;
+  background: #0d1424;
+  overflow: hidden;
+}
+
+.cc-thumb img.cc-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  transition: transform 0.3s ease;
+}
+
+.cc-thumb img.cc-img.is-locked {
+  filter: blur(7px) brightness(0.32) saturate(0.4);
+  transform: scale(1.08);
+}
+
+.chronicle-card.unlocked:hover .cc-thumb img.cc-img {
+  transform: scale(1.06);
+}
+
+.cc-locked-ph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8e0cf;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.cc-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(10, 16, 28, 0.88);
+  border: 1px solid var(--gold);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--gold-bright);
+}
+
+.cc-body {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-body strong {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  color: #fff6e0;
+}
+
+.cc-body span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@keyframes csFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes csKenBurns {
+  0% { transform: scale(1.03) translate(0%, 0%); }
+  100% { transform: scale(1.11) translate(-1.8%, -1.2%); }
+}
+
+@keyframes csMoteFloat {
+  0% { opacity: 0; transform: translateY(16px) scale(0.7); }
+  25% { opacity: 0.85; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; transform: translateY(-48px) translateX(18px) scale(1.1); }
+}
+
+@keyframes csShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-8px, 4px); }
+  40% { transform: translate(8px, -5px); }
+  60% { transform: translate(-5px, -3px); }
+  80% { transform: translate(5px, 3px); }
+}
+
+@keyframes csFlashOut {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+
+@keyframes tcFadeLifecycle {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes tcSlideUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tcRuleExpand {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cutscene-theater,
+  #cutscene-theater::after,
+  #chapter-title-card.show,
+  #chapter-title-card *,
+  #cs-cg-img.pan-anim,
+  .cs-mote {
+    animation: none !important;
+  }
+}

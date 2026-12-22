@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./styles/city.css" />
   <link rel="stylesheet" href="./styles/triad.css" />
   <link rel="stylesheet" href="./styles/battle.css" />
+  <link rel="stylesheet" href="./styles/cutscene.css" />
   <script type="importmap">
     {
       "imports": {
@@ -63,6 +64,53 @@
         <div id="cutin-quote">“Haribon—take the sky!”</div>
       </div>
     </div>
+  </div>
+
+  <!-- Full-Screen Illustrated Story Cutscene Theater (16:9 Painted CGs + Dual Expression Portraits) -->
+  <section id="cutscene-theater" role="dialog" aria-label="Story Cutscene">
+    <div class="cs-backdrop">
+      <img id="cs-cg-img" alt="Story Cutscene Illustration" />
+      <div class="cs-vignette"></div>
+      <div id="cs-particles"></div>
+    </div>
+    <div class="cs-letterbox top">
+      <span id="cs-header-kicker">PROLOGUE</span>
+      <span class="cs-hdr-sep">·</span>
+      <span id="cs-header-title">Dawn Over Banaue Aerie</span>
+    </div>
+    <div class="cs-stage-bottom">
+      <div class="cs-portraits-row">
+        <img id="cs-port-left" class="cs-portrait left hidden" alt="" />
+        <img id="cs-port-right" class="cs-portrait right hidden" alt="" />
+      </div>
+      <div class="cs-dialogue-box">
+        <div class="cs-dlg-head">
+          <span id="cs-speaker">Tala</span>
+          <span id="cs-role">Sky-Falconer</span>
+          <span id="cs-counter">1 / 4</span>
+        </div>
+        <p id="cs-text"></p>
+        <div class="cs-dlg-actions">
+          <button id="btn-cs-skip" class="btn-ghost">Skip Scene</button>
+          <button id="btn-cs-next" class="btn-primary">Next ▸</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fire Emblem / FFT-Style Chapter Opening Title Card -->
+  <div id="chapter-title-card" aria-hidden="true">
+    <div class="tc-card-inner">
+      <div id="tc-code">CHAPTER I</div>
+      <div class="tc-rule"></div>
+      <h2 id="tc-title">Bridge of the Sunken Anchor</h2>
+      <div id="tc-sub">Banaue Aerie Borderlands</div>
+    </div>
+  </div>
+
+  <!-- Smooth Golden-Curtain Scene Transition Wipe -->
+  <div id="scene-transition-wipe" aria-hidden="true">
+    <div class="wipe-crest">✦ <span id="wipe-label"></span> ✦</div>
   </div>
 
   <!-- =====================================================================

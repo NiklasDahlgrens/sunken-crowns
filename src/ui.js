@@ -14,6 +14,7 @@ import {
   tileKey,
 } from './battle/rules.js';
 import { getCutInUrl } from './cutins.js';
+import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
@@ -261,6 +262,7 @@ export class GameUI {
     this.cacheEls();
     this.triad = new TriadController(this);
     this.worldUI = new WorldExplorerUI(this);
+    this.cutscene = new CutsceneEngine(this);
     this.bindStaticEvents();
   }
 
@@ -319,8 +321,9 @@ export class GameUI {
     this.elToast = document.getElementById('toast');
   }
 
-  getPortraitUrl(spriteKey) {
-    return this.game.spriteBank?.[spriteKey]?.portraitUrl || '';
+  /** Moods without a painting of their own show the usual face. */
+  getPortraitUrl(spriteKey, mood = 'neutral') {
+    return this.game.spriteBank?.[spriteKey]?.getPortraitUrl(mood) || '';
   }
 
   // =========================================================================
@@ -726,6 +729,7 @@ export class GameUI {
   // =========================================================================
   /** Closes whatever lies over the screens. A conversation that was running ends here without its follow-up. */
   hideAllModals() {
+    this.cutscene.cancel();
     this.stopTyping();
     this.dialogueCallback = null;
     this.recruitCallback = null;
@@ -1209,7 +1213,8 @@ export class GameUI {
     this.elDlgNext.textContent =
       this.dialogueIndex === this.dialogueLines.length - 1 ? 'Continue ⚔' : 'Next ▸';
 
-    const pUrl = this.getPortraitUrl(beat.spriteKey);
+    const mood = beat.mood || (beat.line.includes('!') ? 'fierce' : 'neutral');
+    const pUrl = this.getPortraitUrl(beat.spriteKey, mood);
     if (pUrl) this.elDlgPortrait.src = pUrl;
 
     this.typingFullText = beat.line;
@@ -1219,6 +1224,7 @@ export class GameUI {
     }
     this.elDlgText.textContent = '';
     let shown = 0;
+    let ticks = 0;
     let last = performance.now();
     this.typingTimer = setInterval(() => {
       const now = performance.now();
@@ -1226,6 +1232,7 @@ export class GameUI {
       last = now;
       this.elDlgText.textContent = beat.line.slice(0, shown);
       if (shown >= beat.line.length) this.stopTyping();
+      else if (ticks++ % 3 === 0) sfx.speak(beat.spriteKey, mood);
     }, 18);
   }
 
@@ -1244,6 +1251,13 @@ export class GameUI {
     } else {
       this.renderDialogueBeat();
     }
+  }
+
+  /** Ends whatever part of the story is being told. */
+  skipStory() {
+    if (this.cutscene.skip()) return;
+    if (this.elRecruitModal.classList.contains('show')) this.elRecruitContinue.click();
+    else this.skipDialogue();
   }
 
   skipDialogue(silent = false) {

@@ -277,3 +277,41 @@ export const CAST = {
     dyes: [dye([312, 14], { 22: 0x1a0f08, 45: 0x432714, 75: 0x744a27, 115: 0xab7a48, 175: 0xe6c593 })],
   },
 };
+
+/** Painted faces for the moods of a story: who -> mood -> the part of a painting, in shares of its size. */
+export const PAINTED_MOODS = {
+  tala: {
+    happy: { art: 'expr_tala.jpg', left: 0.04, top: 0.03, right: 0.48, bottom: 0.48 },
+    fierce: { art: 'expr_tala.jpg', left: 0.52, top: 0.03, right: 0.96, bottom: 0.48 },
+    surprised: { art: 'expr_tala.jpg', left: 0.04, top: 0.51, right: 0.48, bottom: 0.97 },
+    thoughtful: { art: 'expr_tala.jpg', left: 0.52, top: 0.51, right: 0.96, bottom: 0.97 },
+  },
+  kaelen: {
+    happy: { art: 'expr_kaelen.jpg', left: 0.04, top: 0.03, right: 0.48, bottom: 0.48 },
+    fierce: { art: 'expr_kaelen.jpg', left: 0.52, top: 0.03, right: 0.96, bottom: 0.48 },
+    surprised: { art: 'expr_kaelen.jpg', left: 0.04, top: 0.51, right: 0.48, bottom: 0.97 },
+    thoughtful: { art: 'expr_kaelen.jpg', left: 0.52, top: 0.51, right: 0.96, bottom: 0.97 },
+  },
+  astrid: {
+    fierce: { art: 'expr_astrid_lucian.jpg', left: 0.02, top: 0.03, right: 0.48, bottom: 0.49 },
+    happy: { art: 'expr_astrid_lucian.jpg', left: 0.52, top: 0.03, right: 0.98, bottom: 0.49 },
+  },
+  lucian: {
+    fierce: { art: 'expr_astrid_lucian.jpg', left: 0.02, top: 0.52, right: 0.48, bottom: 0.98 },
+    happy: { art: 'expr_astrid_lucian.jpg', left: 0.52, top: 0.52, right: 0.98, bottom: 0.98 },
+  },
+  vaan: {
+    happy: { art: 'expr_vaan_corvus.jpg', left: 0.03, top: 0.03, right: 0.48, bottom: 0.49 },
+    fierce: { art: 'expr_vaan_corvus.jpg', left: 0.52, top: 0.03, right: 0.97, bottom: 0.49 },
+  },
+  corvus: {
+    fierce: { art: 'expr_vaan_corvus.jpg', left: 0.03, top: 0.51, right: 0.48, bottom: 0.98 },
+    happy: { art: 'expr_vaan_corvus.jpg', left: 0.52, top: 0.51, right: 0.97, bottom: 0.98 },
+  },
+  elowen: {
+    fierce: { art: 'cutin_elowen.jpg', left: 0.48, top: 0.06, right: 0.78, bottom: 0.58 },
+  },
+  alaric: {
+    fierce: { art: 'cutin_alaric.jpg', left: 0.36, top: 0.02, right: 0.66, bottom: 0.58 },
+  },
+};

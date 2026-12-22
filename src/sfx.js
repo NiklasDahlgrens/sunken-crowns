@@ -92,6 +92,14 @@ class Voice {
   }
 }
 
+// [sound, semitones from A4]
+const VOICES = {
+  tala: ['voiceClear', 3], kaelen: ['voiceWarm', -7], astrid: ['voiceWarm', 0], lucian: ['voiceWarm', -9],
+  elowen: ['voiceClear', 5], corvus: ['voiceRough', -12], vaan: ['voiceWarm', 1], alaric: ['voiceWarm', -10],
+  soldier: ['voiceRough', -12], enemy_archer: ['voiceWarm', -4], enemy_mage: ['voiceRough', -11],
+};
+const MOOD_PITCH = { happy: 1.2, fierce: 2, surprised: 2.9, thoughtful: -1.4 };
+
 class SoundFX {
   constructor(audio) {
     this.mixer = audio;
@@ -138,6 +146,12 @@ class SoundFX {
 
   cardReveal(rarity = 'common') {
     this.play({ common: 'revealCommon', rare: 'revealRare' }[rarity] ?? 'revealEpic');
+  }
+
+  /** One syllable of a line being typed. */
+  speak(spriteKey, mood) {
+    const [voice, semitones] = VOICES[spriteKey] || ['voiceWarm', -8];
+    this.play(voice, semitones + (MOOD_PITCH[mood] || 0));
   }
 
   /** Every further link of a chain sounds a step higher. */

@@ -12,7 +12,7 @@ export default {
 
     await page.click('#btn-new-campaign');
     await page.waitFor(onScreen('camp'));
-    await page.eval(() => window.__tactics.ui.skipDialogue());
+    await page.eval(() => window.__tactics.ui.skipStory());
     await page.waitFor(`!window.__tactics.dialogueActive`);
     const state = () =>
       page.eval(() => {
@@ -183,7 +183,7 @@ export default {
       });
     await openPreview(page, url, 'ch2');
     const before = await stored();
-    await page.eval(() => window.__tactics.ui.skipDialogue());
+    await page.eval(() => window.__tactics.ui.skipStory());
     await page.waitFor(`!window.__tactics.dialogueActive`);
     for (const button of ['#btn-mute', '#btn-music', '#btn-speed']) await page.click(button);
     const changed = await stored();

@@ -14,6 +14,7 @@ import {
   isUniqueTriadCard,
   rollBoosterPack,
 } from './data/triad.js';
+import { STORY_CUTSCENES } from './data/cutscenes.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
 import {
   WORLD_CITIES,
@@ -85,6 +86,7 @@ function createFreshWorldState() {
     completedQuests: [],
     achievements: [],
     tournamentsWon: [],
+    seenCutscenes: [],
     packsOpened: 0,
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
@@ -246,6 +248,7 @@ function repairWorld(raw, unlockedHeroes) {
     completedQuests,
     achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
     tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
+    seenCutscenes: knownOnly(saved.seenCutscenes, isIdIn(Object.values(STORY_CUTSCENES))),
     packsOpened: asCount(saved.packsOpened),
     cardsModded: asCount(saved.cardsModded),
     activeEventId: isIdIn(WORLD_EVENTS)(saved.activeEventId) ? saved.activeEventId : fresh.activeEventId,

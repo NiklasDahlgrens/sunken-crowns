@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAST, FIGURES, PAINTED_PORTRAITS, SHEETS } from './data/spriteCast.js';
+import { CAST, FIGURES, PAINTED_MOODS, PAINTED_PORTRAITS, SHEETS } from './data/spriteCast.js';
 
 // The illustrated cast. Every figure is cut out of its magenta sheet once; art modes, palette variants and
 // portraits derive from that cut the first time something asks for them. Only Tala's two files are loaded before
@@ -346,6 +346,7 @@ function createEntry(figure, portrait, draw, smooth = false) {
     get portraitUrl() {
       return portrait.url;
     },
+    getPortraitUrl: (mood) => portrait.getUrl(mood),
   };
   let picture = null;
   for (const facing of ['right', 'left']) {
@@ -409,8 +410,10 @@ function cropArt(art, { left, top, right, bottom }) {
 
 /** A portrait for HTML. `url` always works: until the best picture is there it leads to the best one so far. */
 class Portrait {
-  constructor(draw) {
+  constructor(draw, moods = {}) {
     this.draw = draw;
+    this.moods = moods; // mood -> crop of its painting
+    this.faces = {}; // mood -> Portrait
     this.image = null; // holding on to the decoded image lets re-rendered HTML show it in the same frame
   }
 
@@ -422,6 +425,24 @@ class Portrait {
       this.image.src = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
     }
     return this.image.src;
+  }
+
+  /** The face for a mood. Its painting is fetched when a story first asks; until then the usual face stands in. */
+  getUrl(mood) {
+    const crop = this.moods[mood];
+    if (!crop) return this.url;
+    if (!this.faces[mood]) {
+      const face = new Portrait(this.draw);
+      this.faces[mood] = face;
+      loadImage(crop.art).then((art) => {
+        const canvas = cropArt(art, crop);
+        face.improve(() => canvas);
+      }, (error) => {
+        console.warn(error);
+        delete this.faces[mood]; // the next line in this mood tries again
+      });
+    }
+    return this.faces[mood].url;
   }
 
   /** Draws the portrait again, better than before; images on the page that show the old one follow. */
@@ -437,7 +458,7 @@ class Portrait {
 function createPortraits(figures) {
   const portraits = {};
   for (const [key, { figure, dyes }] of Object.entries(CAST)) {
-    const portrait = new Portrait(() => drawBust(figures[figure], dyes));
+    const portrait = new Portrait(() => drawBust(figures[figure], dyes), PAINTED_MOODS[key]);
     figures[figure].whenCut(() => portrait.improve());
     portraits[key] = portrait;
   }

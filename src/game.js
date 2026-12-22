@@ -36,6 +36,14 @@ const PREVIEW_ROUTES = {
     chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'], level: 5, keyItems: ['mist_hollow_chart'],
     open: (game) => game.startChapter(6),
   },
+  // ?preview=cutscene&scene=<cutsceneId>
+  cutscene: {
+    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'],
+    open: (game, params) => {
+      game.openCamp();
+      game.ui.cutscene.playCutscene(params.get('scene') || 'prologue_dawn');
+    },
+  },
   // ?preview=contract&id=<contractId>[&veteran=1]
   contract: {
     chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 6, reputation: 600, keyItems: ['mist_hollow_chart'],
@@ -50,6 +58,9 @@ const PREVIEW_ROUTES = {
     city: 'mist_hollow', heroes: FULL_COMPANY, chapters: [1, 2, 3], gold: 680, shards: 6, reputation: 360, keyItems: ['mist_hollow_chart'],
   },
 };
+
+// The painted scene that opens a chapter the first time it is played.
+const CHAPTER_CUTSCENES = { 1: 'ch1_bridge', 2: 'ch2_watchtower', 3: 'ch3_citadel' };
 
 // Keys that slide the battle camera, as [right, back].
 const PAN_KEYS = {
@@ -226,30 +237,9 @@ export class SunkenCrownsGame {
 
   startNewCampaign(slot = this.campaign.activeSlot) {
     this.campaign.startNewGame(slot);
+    this.campaign.world.seenCutscenes = ['prologue_dawn'];
     this.openCamp();
-    // Brief atmospheric opening story beat welcoming Tala to Banaue Aerie!
-    this.dialogueActive = true;
-    this.ui.playDialogue(
-      [
-        {
-          speaker: 'Tala',
-          title: 'Sky-Falconer · Banaue Aerie',
-          spriteKey: 'tala',
-          side: 'left',
-          line: 'Dawn over Banaue Aerie… Imperial banners were spotted near the South Bridge, and my pouch is nearly empty.',
-        },
-        {
-          speaker: 'Tala',
-          title: 'Sky-Falconer · Banaue Aerie',
-          spriteKey: 'tala',
-          side: 'left',
-          line: 'Let’s explore the village first—talk to Kaelen, challenge Old Tomas to Aerie Triad to earn better cards, and visit Mina’s Stall before we march!',
-        },
-      ],
-      () => {
-        this.dialogueActive = false;
-      }
-    );
+    this.ui.cutscene.playCutscene('prologue_dawn');
   }
 
   continueCampaign() {
@@ -280,6 +270,7 @@ export class SunkenCrownsGame {
     this.heldKeys.clear();
     this.pointer = null;
     this.busy = false;
+    this.ui.cutscene.cancel();
     this.dialogueActive = false;
     this.ui.hideForecast();
   }
@@ -288,7 +279,7 @@ export class SunkenCrownsGame {
     const def = this.campaign.getChapter(chapterId);
     if (!def.isBounty) this.campaign.currentChapterId = def.id;
     this.campaign.unlockChapterHeroes(def.id);
-    this.startEncounter({ kind: 'chapter', def });
+    this.startEncounter({ kind: 'chapter', def }, { isAnnounced: this.campaign.persist });
   }
 
   /**
@@ -312,7 +303,8 @@ export class SunkenCrownsGame {
     if (this.encounter) this.startEncounter(this.encounter);
   }
 
-  startEncounter(encounter) {
+  /** `isAnnounced`: with the title card and, the first time, the painted scene of a chapter. */
+  startEncounter(encounter, { isAnnounced = false } = {}) {
     this.leaveBattle();
     const session = this.battleSessionId;
     const { def } = encounter;
@@ -350,12 +342,26 @@ export class SunkenCrownsGame {
         ? def.newlyRecruited || []
         : [];
     const celebrateRecruits = ifCurrent(() => {
+      this.dialogueActive = true;
       this.campaign.seenRecruitChapters.push(def.id);
       this.campaign.save();
       this.ui.showRecruitBanner(recruits, startGameplay);
     });
-    this.dialogueActive = true;
-    this.ui.playDialogue(def.introDialogue, recruits.length > 0 ? celebrateRecruits : startGameplay);
+    const finishIntro = recruits.length > 0 ? celebrateRecruits : startGameplay;
+    const tellStory = ifCurrent(() => {
+      const { completedChapters, world } = this.campaign;
+      const scene = isAnnounced && CHAPTER_CUTSCENES[def.id];
+      if (scene && !completedChapters.includes(def.id) && !world.seenCutscenes.includes(scene)) {
+        world.seenCutscenes.push(scene);
+        this.campaign.save();
+        this.ui.cutscene.playCutscene(scene).then(finishIntro);
+      } else {
+        this.dialogueActive = true;
+        this.ui.playDialogue(def.introDialogue, finishIntro);
+      }
+    });
+    if (isAnnounced) this.ui.cutscene.playChapterTitleCard(def).then(tellStory);
+    else tellStory();
   }
 
   spawnUnits({ def, party, veteran }) {
@@ -1032,6 +1038,7 @@ export class SunkenCrownsGame {
     if (e.key === ' ') e.preventDefault(); // or it would press the button that was clicked last
     if (e.repeat) return;
     if (this.dialogueActive) {
+      if (this.ui.cutscene.handleKey(e)) return;
       if (e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();
       if (document.getElementById('recruit-modal')?.classList.contains('show')) {

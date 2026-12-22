@@ -38,6 +38,9 @@ const TRAIL_SPACING = 0.4;
 const FIGURE_SIZE = 6.2;
 const STRIDE_PER_STEP = 6.6;
 const TURN_SECONDS = 0.16;
+const GREETING_SECONDS = 0.38;
+const GHOST_SECONDS = 0.28; // the images a sprinter leaves behind
+const GHOST_GAP = 0.065;
 const PAINTING_ASPECT = 16 / 9;
 const MAX_PIXEL_RATIO = 2;
 const MAX_PIXELS = 3_600_000;
@@ -692,6 +695,7 @@ class Figure {
     this.facing = facing;
     this.shownFacing = facing; // which side of the sprite is drawn; follows `facing` halfway through a turn
     this.turnLeft = 0;
+    this.greetingLeft = 0;
     this.stride = 0;
     this.hop = 0;
     this.lean = 0;
@@ -724,6 +728,7 @@ class Figure {
     if (this.turnLeft < TURN_SECONDS / 2) this.shownFacing = this.facing;
     this.lean += ((this.moving ? clamp(dx / dt / SPRINT_SPEED, -1, 1) * 0.09 : 0) - this.lean) * Math.min(1, dt * 12);
     this.breath += dt * 3.2;
+    this.greetingLeft = Math.max(0, this.greetingLeft - dt);
     if (this.speech && (this.speech.age += dt) > this.speech.seconds) this.speech = null;
     if (!this.moving) {
       this.stride = 0;
@@ -952,6 +957,7 @@ export class CityWalkEngine {
     };
 
     const place = this.memory.places[city.id] || { facing: 'right', ...this.layout.spawn };
+    this.ghosts = [];
     this.player = new Figure('tala', place.x, place.y, { name: 'Tala', facing: place.facing, scale: 1.04 });
     this.player.ring = '#5ef0e0';
     this.trail = Trail.leadingTo(this.layout, this.player, place.facing);
@@ -1347,6 +1353,9 @@ export class CityWalkEngine {
         target.update(dt, this.player, this.walk?.target === target);
       } else if (target.kind === 'npc') {
         if (Math.abs(target.x - this.player.x) < 20) target.lookAt(this.player.x);
+        const isClose = this.distanceTo(target) < REACH;
+        if (isClose && !target.wasClose && !isHeld) target.greetingLeft = GREETING_SECONDS; // a hop of joy
+        target.wasClose = isClose;
         target.animate(dt, 0, 0);
       }
     }
@@ -1388,6 +1397,14 @@ export class CityWalkEngine {
       this.raiseDust(player);
     }
     this.trail.extend(player.x, player.y);
+    this.updateGhosts(dt, isSprinting && player.moving && !prefersReducedMotion());
+  }
+
+  updateGhosts(dt, isRunning) {
+    for (const ghost of this.ghosts) ghost.age += dt;
+    this.ghosts = this.ghosts.filter((ghost) => ghost.age < GHOST_SECONDS);
+    const youngest = this.ghosts.at(-1);
+    if (isRunning && !(youngest?.age < GHOST_GAP)) this.ghosts.push({ ...this.player, ring: null, age: 0 });
   }
 
   followPath(distance) {
@@ -1513,7 +1530,10 @@ export class CityWalkEngine {
     for (const actor of this.actors) {
       if (actor.kind === 'beacon') this.drawBeacon(actor);
       else if (actor.kind === 'secret') this.drawSecret(actor);
-      else this.drawFigure(actor);
+      else {
+        if (actor === this.player) for (const ghost of this.ghosts) this.drawGhost(ghost);
+        this.drawFigure(actor);
+      }
     }
     this.ambience.drawFront(ctx, this.unitX, this.unitY);
     this.drawSigns(left, top);
@@ -1630,11 +1650,27 @@ export class CityWalkEngine {
 
     const turn = figure.turnLeft > 0 ? Math.max(0.12, Math.abs(1 - (2 * figure.turnLeft) / TURN_SECONDS)) : 1;
     const stretch = figure.moving ? 0.965 + figure.hop * 0.06 : 1 + Math.sin(figure.breath) * 0.012;
-    ctx.translate(x, y - figure.hop * size * 0.07);
+    const greeting = Math.sin((figure.greetingLeft / GREETING_SECONDS) * Math.PI) * 0.12;
+    ctx.translate(x, y - (figure.hop * 0.07 + greeting) * size);
     ctx.rotate(figure.lean);
     ctx.scale(turn / stretch, stretch);
     const middle = (sprite.left + sprite.right) / 2;
     ctx.drawImage(this.getSpriteCopy(sprite, size), -size * middle, -size * sprite.bottom, size, size);
+    ctx.restore();
+  }
+
+  drawGhost(ghost) {
+    const sprite = this.getSprite(ghost);
+    if (!sprite) return;
+    const { ctx } = this;
+    const x = ghost.x * this.unitX;
+    const y = ghost.y * this.unitY;
+    const size = this.getFigureSize(ghost);
+    ctx.save();
+    this.hideBehindCovers(ghost, x, y, size);
+    ctx.globalAlpha = 0.34 * (1 - ghost.age / GHOST_SECONDS);
+    ctx.translate(x, y - ghost.hop * size * 0.07);
+    ctx.drawImage(this.getSpriteCopy(sprite, size), -size * ((sprite.left + sprite.right) / 2), -size * sprite.bottom, size, size);
     ctx.restore();
   }
 

@@ -19,14 +19,14 @@ export async function closeWorldModal(page) {
 export async function openTitle(page, url, { withSave = false } = {}) {
   await page.goto(`${url}/`);
   const button = withSave ? '#btn-continue-campaign' : '#btn-new-campaign';
-  await page.waitFor(`${onScreen('title')} && !document.querySelector('${button}').disabled`);
+  await page.waitFor(`${onScreen('title')} && window.__tactics.lastFrameAt > 0 && !document.querySelector('${button}').disabled`);
 }
 
 /** Skips the talking and waits until the player may give orders. */
 export async function reachPlayerTurn(page) {
   await page.waitFor(`(() => {
     const game = window.__tactics;
-    if (game.dialogueActive) game.ui.skipDialogue();
+    if (game.dialogueActive) game.ui.skipStory();
     return !!game.getCommandableUnit();
   })()`);
 }
@@ -50,7 +50,7 @@ export async function playBattle(page) {
     game.timeline.speed = 8;
     clearInterval(window.__autoplay);
     window.__autoplay = setInterval(() => {
-      if (game.dialogueActive) return game.ui.skipDialogue();
+      if (game.dialogueActive) return game.ui.skipStory();
       const unit = game.getCommandableUnit();
       if (!unit) return undefined;
       const planned = unit.moved ? { ...unit, stats: { ...unit.stats, mov: 0 } } : unit;

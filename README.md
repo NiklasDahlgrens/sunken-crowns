@@ -41,6 +41,7 @@ The browser walkthrough uses the Chrome, Edge, or Chromium on your computer, or 
 |---|---|
 | `ch2`, `ch3`, `ch4` | Story chapters II, III, and IV |
 | `bounty1`, `trial` | The Corsair's Cove bounty and the Trial of the First Falconer |
+| `cutscene&scene=<scene>` | A painted story scene from `src/data/cutscenes.js` |
 | `contract&id=<contract>` | A contract from `src/data/contracts.js`; add `&veteran=1` for veteran terms |
 | `world_banaue`, `world_solis`, `world_watchtower`, `world_observatory`, `world_mist` | A city, with the party and purse of that point in the story |
 

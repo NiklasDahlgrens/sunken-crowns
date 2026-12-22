@@ -23,6 +23,7 @@ import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
+import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
@@ -156,6 +157,7 @@ function swapHTML(host, html) {
 const CLICKS = {
   'btn-open-quests': (ui) => ui.openModal('quests', { tab: 'quests' }),
   'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
+  'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
@@ -165,6 +167,7 @@ const CLICKS = {
   'btn-secret-ok': (ui) => ui.closeModal(),
   'btn-pack-ok': (ui) => ui.closeModal(),
   closeModal: (ui) => ui.closeModal(),
+  watchScene: (ui, sceneId) => ui.watchScene(sceneId),
   mapCity: (ui, cityId) => ui.selectIsland(cityId),
   travelTo: (ui, cityId) => ui.travelTo(cityId),
   showIsland: (ui, cityId) => ui.openMap(cityId),
@@ -214,8 +217,8 @@ export class WorldExplorerUI {
     this.walkEngine = null;
   }
 
-  getPortrait(spriteKey) {
-    return this.ui.getPortraitUrl(spriteKey);
+  getPortrait(spriteKey, mood) {
+    return this.ui.getPortraitUrl(spriteKey, mood);
   }
 
   // Launch directly into Open-World City Exploration!
@@ -344,6 +347,7 @@ export class WorldExplorerUI {
                </button>`
             : ''
         }
+        <button class="hud-pill-btn" id="btn-open-chronicle" title="Watch the story's painted scenes again">🎬 Story</button>
         <button class="hud-pill-btn" id="btn-open-quests">📜 Quests (${activeQuests.length})</button>
         <button class="hud-pill-btn" id="btn-open-feats">🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})</button>
         <button class="hud-pill-btn" id="btn-open-saves">💾 Save (Slot ${camp.activeSlot})</button>
@@ -419,7 +423,8 @@ export class WorldExplorerUI {
 
   startBattle(chapterId) {
     sfx.select();
-    this.game.startChapter(chapterId);
+    const { title } = this.game.campaign.getChapter(chapterId);
+    this.ui.cutscene.playScreenTransition(`Marching to ${title}`, () => this.game.startChapter(chapterId));
   }
 
   handleSecretDiscovery(secret) {
@@ -568,9 +573,18 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     if (!camp.travelToCity(cityId)) return;
     sfx.hawk();
-    this.ui.showToast(`⛵ Arrived at ${camp.getCurrentCity().name}!`);
-    this.mode = 'city';
-    this.render();
+    const { name } = camp.getCurrentCity();
+    this.ui.cutscene.playScreenTransition(`Sailing to ${name}`, () => {
+      this.ui.showToast(`⛵ Arrived at ${name}!`);
+      this.mode = 'city';
+      this.render();
+    });
+  }
+
+  async watchScene(sceneId) {
+    this.closeModal();
+    await this.ui.cutscene.playCutscene(sceneId);
+    if (this.game.screen === 'camp') this.openModal('chronicle');
   }
 
   // =========================================================================
@@ -634,6 +648,7 @@ export class WorldExplorerUI {
       tournament: () => this.buildTournamentHTML(TRIAD_TOURNAMENTS.find((t) => t.id === data.tournamentId), data.news),
       quests: () => this.buildLogHTML(data.tab || 'quests', data.filter || 'all'),
       saves: () => this.buildSavesHTML(),
+      chronicle: () => this.buildChronicleHTML(),
     };
     return `
       <div class="world-modal-backdrop" id="world-modal-backdrop">
@@ -755,9 +770,11 @@ export class WorldExplorerUI {
     const canRecruit = isRecruit && (!spot.recruitRequires || spot.recruitRequires(camp));
     const challenger = getChallenger(spot.challengerId);
     const canDuel = challenger && (!spot.challengerRequires || spot.challengerRequires(camp));
+    const isBeaten = challenger && camp.triad.beatenChallengers.includes(challenger.id);
+    const mood = isBeaten || canRecruit ? 'happy' : 'neutral';
     return `
       <div class="npc-dialog-head">
-        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey)}" alt="" />
+        <img class="npc-dialog-portrait" src="${this.getPortrait(spot.spriteKey, mood)}" alt="" />
         <div>
           <div class="modal-kicker">${esc(spot.role)}</div>
           <h2 class="npc-dialog-name" id="world-modal-title">${esc(spot.name)}</h2>
@@ -1548,6 +1565,33 @@ export class WorldExplorerUI {
   // =========================================================================
   // SAVE MANAGER
   // =========================================================================
+  buildChronicleHTML() {
+    const cards = CUTSCENE_ORDER.map((id) => {
+      const { title, subtitle, chapterCode, cgUrl, unlockCheck } = STORY_CUTSCENES[id];
+      const isOpen = unlockCheck(this.game.campaign);
+      return `
+        <div class="chronicle-card ${isOpen ? 'unlocked' : 'locked'}">
+          <div class="cc-thumb">
+            <img class="cc-img ${isOpen ? '' : 'is-locked'}" src="${cgUrl}" alt="" />
+            ${isOpen ? '' : '<div class="cc-locked-ph">🔒 Advance the story to unlock</div>'}
+            <span class="cc-badge">${esc(chapterCode)}</span>
+          </div>
+          <div class="cc-body">
+            <div class="cc-meta"><strong>${esc(title)}</strong><span>${esc(subtitle)}</span></div>
+            <button class="btn-primary btn-sm" data-watch-scene="${id}" ${isOpen ? '' : 'disabled'}>
+              ${isOpen ? '▶ Watch' : 'Locked'}
+            </button>
+          </div>
+        </div>
+      `;
+    });
+    return `
+      <div class="modal-kicker">STORY CHRONICLE</div>
+      <h2 class="npc-dialog-name" id="world-modal-title">Illustrated Story Scenes</h2>
+      <div class="modal-scroll"><div class="chronicle-grid">${cards.join('')}</div></div>
+    `;
+  }
+
   buildSavesHTML() {
     const slots = this.game.campaign.getSaveSlotsSummary();
     return `
