@@ -12,10 +12,53 @@
   border-color: var(--gold-bright);
 }
 
+/* The event's text gives way before the header breaks into two rows. */
+@media (min-width: 1041px) {
+  .city-header-overlay,
+  .city-header-right {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .city-title-pill,
+  .city-header-right .btn-primary {
+    flex-shrink: 0;
+  }
+
+  .event-pill {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 1040px) {
-  .city-header-overlay .event-name {
+  .event-pill span {
     display: none;
   }
+}
+
+.event-note {
+  margin: 0 0 12px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(45, 76, 52, 0.55);
+  border: 1px solid rgba(109, 240, 168, 0.42);
+  color: #baffd8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.event-note b {
+  display: block;
+}
+
+.world-modal-box > .event-note {
+  flex-shrink: 0;
+}
+
+.npc-duel-box .event-note {
+  margin: 8px 0 0;
 }
 
 .cup-pill {
@@ -42,6 +85,29 @@
 .island-caption .island-left {
   display: flex;
   gap: 8px;
+}
+
+/* In a low window the panel scrolls by itself instead of pushing the map off the page. */
+@media (min-width: 981px) {
+  .overworld-layout {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .map-detail-panel {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gold-dim) transparent;
+  }
+}
+
+.map-detail-panel {
+  gap: 8px;
+  padding: 16px 18px;
+}
+
+.map-detail-panel > .panel-heading,
+.map-detail-panel > .event-note {
+  margin: 0;
 }
 
 .md-stats span {

@@ -114,6 +114,13 @@ function getContractPay(camp, contract, veteran) {
   };
 }
 
+/** Why duels, or contracts, pay more in this city right now. Empty when the world event is about something else. */
+function buildEventNote(camp, subject) {
+  const { cityId, bonusType, desc } = camp.getActiveWorldEvent();
+  const isAbout = bonusType === 'contract_boost' ? 'contracts' : 'duels';
+  return cityId === camp.world.currentCityId && isAbout === subject ? `<p class="event-note">✦ ${esc(desc)}</p>` : '';
+}
+
 const isVisibleSpot = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(camp);
 
 /** Battles, duels and secrets of a city as { done, total }. What the player cannot know about yet is not counted. */
@@ -383,7 +390,7 @@ export class WorldExplorerUI {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'Every Secret Found' : plural(total - done, 'Hidden Secret');
-    const eventName = `<span class="event-name">: ${esc(evt.title)}</span>`;
+    const news = esc(`${evt.title}: ${evt.desc}`);
     return `
       <div class="city-title-pill">
         <div class="ct-name">${esc(city.name)} <span class="ct-sub">· ${esc(city.subtitle)}</span></div>
@@ -392,8 +399,8 @@ export class WorldExplorerUI {
       <div class="city-header-right">
         ${
           evt.cityId === city.id
-            ? `<div class="event-pill active-here" title="${esc(evt.desc)}">✦ EVENT HERE${eventName}</div>`
-            : `<button class="event-pill" id="btn-event-map" title="${esc(evt.desc)}">✦ Event${eventName} ▸</button>`
+            ? `<div class="event-pill active-here" title="${news}">✦ EVENT HERE<span>: ${esc(evt.desc)}</span></div>`
+            : `<button class="event-pill" id="btn-event-map" title="${news}">✦ Event<span>: ${esc(evt.title)}</span> ▸</button>`
         }
         <button class="btn-primary btn-sm" id="btn-goto-map">🗺 Sky World Map (M)</button>
       </div>
@@ -497,6 +504,7 @@ export class WorldExplorerUI {
   }
 
   buildIslandDetailHTML(camp, city) {
+    const evt = camp.getActiveWorldEvent();
     const { battles, duels, secrets } = getCityProgress(camp, city.id);
     const cups = TRIAD_TOURNAMENTS.filter((t) => t.cityId === city.id && (!t.isUnlocked || t.isUnlocked(camp)));
     const cupsWon = cups.filter((t) => camp.world.tournamentsWon.includes(t.id)).length;
@@ -511,6 +519,7 @@ export class WorldExplorerUI {
       <h2 class="md-title">${esc(city.name)}</h2>
       <div class="md-sub">${esc(city.subtitle)}</div>
       <p class="md-desc">${esc(city.description)}</p>
+      ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
       <div class="md-stats">
         <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
         ${rows
@@ -784,7 +793,12 @@ export class WorldExplorerUI {
     const isBeaten = camp.triad.beatenChallengers.includes(challenger.id);
     const pay = isBeaten
       ? { gold: challenger.repeatWinGold }
-      : { gold: challenger.firstWinGold, rep: challenger.firstWinRep, item: challenger.firstWinItem };
+      : {
+          gold: challenger.firstWinGold,
+          shards: challenger.firstWinShards,
+          rep: challenger.firstWinRep,
+          item: challenger.firstWinItem,
+        };
     const deck = challenger.deck
       .map((cardId) => {
         const isOwned = camp.triad.ownedCards[cardId] > 0;
@@ -798,6 +812,7 @@ export class WorldExplorerUI {
           <span class="ndb-rules">${esc(challenger.rulesLabel)}</span>
         </div>
         <div class="ndb-rewards">${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
+        ${buildEventNote(camp, 'duels')}
         <div class="chip-row">${deck}</div>
       </div>
     `;
@@ -1051,6 +1066,7 @@ export class WorldExplorerUI {
         <h2 class="npc-dialog-name" id="world-modal-title">Bounty Board</h2>
         <p class="muted">Pick a notice, choose who marches, and bring the reward home. Cleared contracts can be fought again.</p>
       </div>
+      ${buildEventNote(camp, 'contracts')}
       <div class="board-wood modal-scroll">
         ${bounties.map((bounty) => this.buildBountyHTML(camp, city, bounty)).join('')}
         <div class="board-notices">${contracts.map((contract) => this.buildNoticeHTML(camp, contract)).join('')}</div>
