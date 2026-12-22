@@ -30,6 +30,7 @@ export const TURN_MP_REGEN = 6;
 export const SHRINE_HEAL = 8;
 export const BURN_DAMAGE = 10;
 export const CHILL_SLOW = 2;
+export const STATUS_TURNS = 2;
 export const CRIT_MULT = 1.4;
 export const MAX_ACTION_EXP = 75;
 export const LANTERN_MP = 4;
@@ -39,7 +40,6 @@ const MAX_WAIT_CT = 40;
 const HIT_EXP = 24;
 const KILL_EXP = 48;
 const SUPPORT_EXP = 26;
-const STATUS_TURNS = 2;
 const AILMENTS = ['marked', 'burn', 'chill'];
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -50,11 +50,10 @@ export const parseTileKey = (key) => key.split(',').map(Number);
 export const getDistance = (a, b) => Math.abs(a.gx - b.gx) + Math.abs(a.gz - b.gz);
 
 export function createGrid(mapDef) {
-  const getCell = (gx, gz) => {
-    const cell = mapDef.cells[gz]?.[gx];
-    if (!cell || cell.t === 'void') return null;
-    return { gx, gz, ...cell };
-  };
+  const cells = mapDef.cells.map((row, gz) =>
+    row.map((cell, gx) => (cell.t === 'void' ? null : { gx, gz, ...cell }))
+  );
+  const getCell = (gx, gz) => cells[gz]?.[gx] || null;
   return {
     w: mapDef.w,
     d: mapDef.d,
@@ -292,6 +291,11 @@ export function getUsableSkills(unit) {
   return [...unit.skills, unit.basicSkill].map((id) => SKILLS[id]).filter((s) => s && unit.mp >= s.mpCost);
 }
 
+/** Skills the unit can pay for once its next turn has restored some MP. */
+export function getNextTurnSkills(unit) {
+  return getUsableSkills({ ...unit, mp: Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN) });
+}
+
 /** Whether a skill used from the tile `from` could be aimed at (gx, gz), as far as distance is concerned. */
 export function isInRange(from, skill, gx, gz) {
   const dx = Math.abs(gx - from.gx);
@@ -328,18 +332,18 @@ export function computeTeamThreat(grid, units, team) {
 
 function addThreat(grid, units, unit, threat) {
   const stops = [unit, ...Array.from(computeReachable(grid, units, unit).values(), (path) => path.at(-1))];
-  const mp = Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN);
-  const skills = getUsableSkills({ ...unit, mp }).filter((skill) => skill.target === 'enemy');
-  const canAimAt = (skill, gx, gz) =>
-    grid.isWalkable(gx, gz) && stops.some((stop) => isInRange(stop, skill, gx, gz));
-  const canHit = (skill, gx, gz) =>
-    canAimAt(skill, gx, gz) || (skill.aoe && ORTHOGONAL.some(([dx, dz]) => canAimAt(skill, gx + dx, gz + dz)));
+  const skills = getNextTurnSkills(unit).filter((skill) => skill.target === 'enemy');
+  const reach = getMoveRange(unit) + Math.max(0, ...skills.map((skill) => skill.maxRange + (skill.aoe ? 1 : 0)));
+  const canAimAt = (skill, gx, gz) => stops.some((stop) => isInRange(stop, skill, gx, gz));
 
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
-      const key = tileKey(gx, gz);
-      if (threat.has(key) || !grid.isWalkable(gx, gz)) continue;
-      if (skills.some((skill) => canHit(skill, gx, gz))) threat.add(key);
+      if (getDistance(unit, { gx, gz }) > reach || !grid.isWalkable(gx, gz)) continue;
+      const splashes = (skill) =>
+        ORTHOGONAL.some(([dx, dz]) => grid.isWalkable(gx + dx, gz + dz) && canAimAt(skill, gx + dx, gz + dz));
+      if (skills.some((skill) => canAimAt(skill, gx, gz) || (skill.aoe && splashes(skill)))) {
+        threat.add(tileKey(gx, gz));
+      }
     }
   }
 }
