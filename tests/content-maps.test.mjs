@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeReachable, createGrid, createHeroUnit, tileKey } from '../src/battle/rules.js';
 import { BATTLE_MAPS } from '../src/data/battleMaps.js';
+import { CHAPTERS } from '../src/data/chapters.js';
+import { CONTRACTS } from '../src/data/contracts.js';
 
 const TERRAIN = ['grass', 'stone', 'bridge', 'wood', 'water', 'void', 'shrine'];
 const THEMES = ['highland', 'harbor', 'canyon', 'observatory', 'mist', 'drowned'];
@@ -30,6 +32,12 @@ function standingProps(map) {
     .filter(([kind]) => !['walls', 'waterfalls', 'skiff'].includes(kind))
     .flatMap(([kind, value]) => [value].flat().map((prop) => ({ kind, ...prop })));
 }
+
+/** Where heroes and enemies stand when a battle on this map begins. */
+const startTiles = (map) =>
+  [...CHAPTERS, ...CONTRACTS]
+    .filter((battle) => battle.map === map)
+    .flatMap((battle) => [...(battle.deploySpots || battle.heroSpawns), ...battle.enemies]);
 
 /** The tiles a prop stands on: one, or two when it is centered between them. */
 function footTiles({ gx, gz }) {
@@ -84,6 +92,18 @@ for (const [key, map] of Object.entries(BATTLE_MAPS)) {
     const grid = createGrid(map);
     for (const { kind, gx, gz, ox = 0, oz = 0 } of standingProps(map)) {
       if (grid.isWalkable(gx, gz)) assert.ok(ox + oz < 0.1, `${kind} at ${gx},${gz}`);
+    }
+  });
+
+  test(`${key}: nobody starts right behind scenery`, () => {
+    for (const { kind, gx, gz, h, ox = 0, oz = 0 } of standingProps(map)) {
+      const [x, z] = [gx + ox, gz + oz];
+      for (const start of startTiles(map).filter((tile) => map.cells[tile.gz][tile.gx].h <= h)) {
+        const aside = Math.abs(x - z - (start.gx - start.gz));
+        const inFront = x + z - (start.gx + start.gz);
+        const covers = aside < 0.5 && inFront > 0.1 && inFront <= 2;
+        assert.ok(!covers, `${kind} at ${gx},${gz} covers ${start.gx},${start.gz}`);
+      }
     }
   });
 
