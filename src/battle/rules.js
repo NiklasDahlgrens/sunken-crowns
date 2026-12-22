@@ -6,10 +6,13 @@
 //
 // resolveSkill() and startTurn() change the units and return what happened as an ordered list of events, which the
 // presentation plays back:
-//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine', buff? }
+//   { type: 'heal',      unit, amount, hp, source: 'skill' | 'splash' | 'shrine' | 'drain', buff? }
 //   { type: 'buff',      unit, status: 'aegis' }
 //   { type: 'damage',    unit, amount, hp, crit, tags, killed, source: 'skill' | 'burn' }
+//   { type: 'status',    unit, status: 'marked' | 'burn' | 'chill', turns }
 //   { type: 'knockback', unit, from: { gx, gz }, to: { gx, gz } }
+//   { type: 'phase',     unit, phase }   a boss enters its next phase
+//   { type: 'summon',    unit }          a new unit joined `units`
 // `hp` is the unit's HP right after that event.
 
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS } from '../data/roster.js';

@@ -134,7 +134,7 @@ export class BattleEffects {
     });
     const slash = new THREE.Mesh(planeGeometry, material);
     slash.position.copy(above(position, 0.72));
-    slash.rotation.set(-0.2, this.stage.yaw, -0.6);
+    slash.rotation.set(-0.2, this.stage.rig.yaw, -0.6);
     this.group.add(slash);
     await this.timeline.tween(0.21, (k) => {
       slash.rotation.z = -0.8 + k * 2.1;
@@ -148,7 +148,7 @@ export class BattleEffects {
   // Text
   // -------------------------------------------------------------------------
   addFloat(className, position, lifetimeMs) {
-    const { x, y } = this.stage.toScreen(position);
+    const { x, y } = this.stage.rig.toScreen(position);
     const el = document.createElement('div');
     el.className = className;
     el.style.left = `${x}px`;
@@ -195,7 +195,7 @@ export class BattleEffects {
         const rune = this.groundRune(to, fire ? textures.fireRuneTex : textures.runeCircleTex);
         await timeline.wait(0.2);
         stage.flash(to, fire ? 0xff5a2e : 0x5ef8ff, 7.4);
-        stage.shake(0.14, 0.18);
+        stage.rig.shake(0.14, 0.18);
         this.burst(above(to, 0.72), fire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff], 28, 1.05);
         await rune;
         break;
@@ -215,7 +215,7 @@ export class BattleEffects {
         sfx.hawk();
         await this.projectile(above(from, 1), above(to, 0.72), { color: 0xffe48a, arc: 1.55, thickness: 0.16 });
         stage.flash(to, 0xffe28a, 4.8);
-        stage.shake(0.1, 0.14);
+        stage.rig.shake(0.1, 0.14);
         this.burst(above(to, 0.68), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
         break;
       case 'dragoon_jump': {
@@ -228,7 +228,7 @@ export class BattleEffects {
         });
         this.slash(to);
         stage.flash(to, 0x6ec6ff, 5.8);
-        stage.shake(0.16, 0.2);
+        stage.rig.shake(0.16, 0.2);
         this.burst(above(to, 0.65), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
         await timeline.wait(0.13);
         body.position.copy(home);
@@ -239,7 +239,7 @@ export class BattleEffects {
         this.slash(to);
         await this.projectile(above(from, 0.74), above(to, 0.66), { color: 0xff8848, arc: 0.55, thickness: 0.09 });
         stage.flash(to, 0xff6247, 5.5);
-        stage.shake(0.12, 0.14);
+        stage.rig.shake(0.12, 0.14);
         this.burst(above(to, 0.65), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
         break;
       case 'arrow':
@@ -257,7 +257,7 @@ export class BattleEffects {
         body.position.lerp(to, 0.28);
         this.slash(to);
         stage.flash(to, { solar_slash: 0xffe066, wind_slash: 0x6ef8e8 }[skill.vfx] || 0xffe494, 5);
-        stage.shake(0.11, 0.15);
+        stage.rig.shake(0.11, 0.15);
         this.burst(above(to, 0.68), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
         await timeline.wait(0.16);
         body.position.copy(home);

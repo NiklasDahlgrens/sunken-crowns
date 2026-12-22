@@ -975,6 +975,9 @@ export class GameUI {
     this.renderCommandDock();
   }
 
+  /** Called for every HP change while a hit or heal plays out; `hp` is what the bars should show now. */
+  showHpChange() {}
+
   renderTurnTimeline() {
     const queue = this.game.getUpcomingTurnQueue(8);
     this.elTurnStrip.innerHTML =

@@ -93,6 +93,40 @@ class SoundFX {
     this.tone(440, 0.12, 'sine', 0.06, 392);
     this.tone(392, 0.18, 'sine', 0.06, 349, 0.1);
   }
+
+  // Final names of the richer sound set. They fall back to the classic sounds until each one is synthesized.
+  bow() { this.select(); }
+  bolt() { this.select(); }
+  fire() { this.spell(); }
+  frost() { this.spell(); }
+  holy() { this.heal(); }
+  wind() { this.hawk(); }
+  thunder() { this.spell(); }
+  tide() { this.spell(); }
+  charge() { this.rotate(); }
+  impact(heavy = false) { if (heavy) this.crit(); else this.hit(); }
+  guard() { this.cardPlace(); }
+  burn() { this.hit(); }
+  land() { this.step(); }
+  knockOut() { this.crit(); }
+  bossPhase() { this.levelUp(); }
+  turnStart() { this.rotate(); }
+  defeat() { this.cardDraw(); }
+  hover() {}
+  open() { this.select(); }
+  close() { this.undo(); }
+  error() { this.undo(); }
+  coin() { this.buy(); }
+  equip() { this.cardPlace(); }
+  anvil() { this.crit(); }
+  packOpen() { this.cardCombo(); }
+  cardReveal(rarity = 'common') { if (rarity === 'common') this.cardFlip(); else this.cardCombo(); }
+  cardWin() { this.victory(); }
+  cardLose() { this.cardDraw(); }
+  footstep() {}
+  quest() { this.buy(); }
+  achievement() { this.levelUp(); }
+  secret() { this.heal(); }
 }
 
 export const sfx = new SoundFX();

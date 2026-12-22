@@ -2,18 +2,12 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CameraRig } from './cameraRig.js';
 import { InkOutlinePass } from './inkPass.js';
 import { LIGHTING_PRESETS, getSkyTexture } from './lighting.js';
-import { settings } from './settings.js';
 
-// The 3D view: renderer, isometric camera, lights and post-processing. Knows nothing about battle rules.
+// The 3D view: renderer, lights and post-processing. The camera lives in `rig` (cameraRig.js).
 
-const VIEW_HEIGHT = 10.4; // world units visible vertically at zoom 1
-const DEFAULT_YAW = Math.PI / 4;
-const DEFAULT_ZOOM = 1.02;
-const CAMERA_DISTANCE = 22;
-const CAMERA_PITCH = 0.58;
-const FOCUS_HEIGHT = 0.95;
 const SHADOW_BOUNDS = 8.8;
 const MAX_PIXEL_RATIO = 2;
 
@@ -28,22 +22,12 @@ export class Stage {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    this.pitch = CAMERA_PITCH;
-    this.yaw = DEFAULT_YAW;
-    this.targetYaw = DEFAULT_YAW;
-    this.zoom = DEFAULT_ZOOM;
-    this.targetZoom = DEFAULT_ZOOM;
-    this.focus = new THREE.Vector3(0, FOCUS_HEIGHT, 0);
-    this.targetFocus = this.focus.clone();
-    this.shakeTime = 0;
-    this.shakeIntensity = 0;
-    this.needsRender = true;
+    this.rig = new CameraRig();
+    this.needsRender = true; // set when the picture is stale while nothing animates (see game.animate)
 
     this.createLights();
     this.createComposer();
     this.resize();
-    this.updateCamera();
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -70,7 +54,7 @@ export class Stage {
 
   createComposer() {
     this.composer = new EffectComposer(this.renderer);
-    this.inkPass = new InkOutlinePass(this.scene, this.camera, [], 1, 1);
+    this.inkPass = new InkOutlinePass(this.scene, this.rig.camera, [], 1, 1);
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.44, 0.92);
     this.composer.addPass(this.inkPass);
     this.composer.addPass(this.bloomPass);
@@ -85,10 +69,7 @@ export class Stage {
   resize() {
     const { innerWidth: width, innerHeight: height } = window;
     const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
-    const halfHeight = VIEW_HEIGHT / 2;
-    const halfWidth = halfHeight * (width / height);
-    Object.assign(this.camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
-    this.camera.updateProjectionMatrix();
+    this.rig.resize(width, height);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
     this.composer.setPixelRatio(pixelRatio);
@@ -111,41 +92,6 @@ export class Stage {
     this.needsRender = true;
   }
 
-  // -------------------------------------------------------------------------
-  // Camera
-  // -------------------------------------------------------------------------
-  /** Back to the standard isometric angle, centred on the island. */
-  resetCamera() {
-    this.yaw = this.targetYaw = DEFAULT_YAW;
-    this.targetZoom = DEFAULT_ZOOM;
-    this.targetFocus.set(0, FOCUS_HEIGHT, 0);
-    this.focus.copy(this.targetFocus);
-    this.shakeTime = 0;
-  }
-
-  /** Leans toward a point while the whole diorama stays in frame. */
-  focusOn(point) {
-    this.targetFocus.set(
-      THREE.MathUtils.clamp(point.x * 0.32, -1.8, 1.8),
-      FOCUS_HEIGHT + Math.max(0, (point.y - 0.8) * 0.25),
-      THREE.MathUtils.clamp(point.z * 0.32, -1.5, 1.5)
-    );
-  }
-
-  rotate(quarterTurns) {
-    this.targetYaw += quarterTurns * (Math.PI / 2);
-  }
-
-  zoomBy(amount) {
-    this.targetZoom = THREE.MathUtils.clamp(this.targetZoom + amount, 0.75, 1.6);
-  }
-
-  shake(intensity, duration) {
-    if (!settings.get('screenShake')) return;
-    this.shakeIntensity = intensity;
-    this.shakeTime = duration;
-  }
-
   /** A short flash of coloured light above a tile. */
   flash(position, color, intensity) {
     this.spellLight.position.set(position.x, position.y + 0.85, position.z);
@@ -153,37 +99,9 @@ export class Stage {
     this.spellLight.intensity = intensity;
   }
 
-  /** How far a world-space offset points to the right on screen. */
-  screenRightness(offset) {
-    return offset.x * Math.cos(this.yaw) - offset.z * Math.sin(this.yaw);
-  }
-
-  toScreen(position) {
-    const { x, y } = position.clone().project(this.camera);
-    return { x: (x * 0.5 + 0.5) * window.innerWidth, y: (-y * 0.5 + 0.5) * window.innerHeight };
-  }
-
-  updateCamera() {
-    const horizontal = Math.cos(this.pitch) * CAMERA_DISTANCE;
-    const shaking = this.shakeTime > 0;
-    const jitter = () => (shaking ? (Math.random() - 0.5) * this.shakeIntensity : 0);
-    this.camera.position.set(
-      this.focus.x + Math.sin(this.yaw) * horizontal + jitter(),
-      this.focus.y + Math.sin(this.pitch) * CAMERA_DISTANCE + jitter(),
-      this.focus.z + Math.cos(this.yaw) * horizontal
-    );
-    this.camera.lookAt(this.focus);
-    this.camera.zoom = this.zoom;
-    this.camera.updateProjectionMatrix();
-  }
-
   update(dt) {
-    this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
-    this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 10);
-    this.focus.lerp(this.targetFocus, Math.min(1, dt * 4.5));
     this.spellLight.intensity = Math.max(0, this.spellLight.intensity - dt * 11);
-    this.shakeTime = Math.max(0, this.shakeTime - dt);
-    this.updateCamera();
+    this.rig.update(dt);
   }
 
   render() {

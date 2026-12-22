@@ -176,7 +176,7 @@ export class SunkenCrownsGame {
     this.world.sunbeams.visible = atmosphere;
     this.world.dustGroup.visible = atmosphere;
     this.applyLighting(this.getDefaultLighting());
-    this.stage.resetCamera();
+    this.stage.rig.reset();
   }
 
   startNewCampaign() {
@@ -216,7 +216,7 @@ export class SunkenCrownsGame {
   openCamp(initialMode = 'city') {
     this.leaveBattle();
     this.screen = 'camp';
-    this.stage.resetCamera();
+    this.stage.rig.reset();
     this.stage.needsRender = true;
     this.ui.showCamp(initialMode);
   }
@@ -327,7 +327,7 @@ export class SunkenCrownsGame {
       textures: this.textures,
       tint: LIGHTING_PRESETS[this.styleConfig.lighting].spriteTint,
       scale: this.styleConfig.spriteScale,
-      cameraPitch: this.stage.pitch,
+      cameraPitch: this.stage.rig.pitch,
     });
     this.unitsGroup.add(unit.view.group);
     this.units.push(unit);
@@ -404,7 +404,7 @@ export class SunkenCrownsGame {
   }
 
   focusCameraOnUnit(unit) {
-    if (unit) this.stage.focusOn(unit.view.group.position);
+    if (unit) this.stage.rig.focusOn(unit.view.group.position);
   }
 
   checkBattleOutcome() {
@@ -550,7 +550,7 @@ export class SunkenCrownsGame {
     rules.faceToward(unit, gx, gz);
     unit.view.updateChevron();
     const offset = this.world.gridToWorld(gx, gz).sub(this.world.gridToWorld(unit.gx, unit.gz));
-    unit.view.faceScreen(this.stage.screenRightness(offset));
+    unit.view.faceScreen(this.stage.rig.screenRightness(offset));
   }
 
   async moveUnitAlongPath(unit, path) {
@@ -619,13 +619,13 @@ export class SunkenCrownsGame {
       head.y += 1.45;
       if (event.type === 'heal') {
         const label = { shrine: 'SHRINE', splash: 'ROSE OATH' }[event.source];
-        unit.view.showHp(event.hp);
+        this.showHp(unit, event.hp);
         this.effects.floatText(head, `+${event.amount}`, label || (event.buff ? 'AEGIS WARD' : 'SANCTUARY'), 'heal');
       } else if (event.type === 'buff') {
         this.effects.floatText(head, 'AEGIS', 'GUARD UP', 'buff');
       } else if (event.type === 'damage') {
         const tag = event.source === 'burn' ? 'BURN' : event.crit ? '★ CRITICAL!' : event.tags[0];
-        unit.view.showHp(event.hp);
+        this.showHp(unit, event.hp);
         unit.view.setPose('hit');
         this.effects.floatText(head, `-${event.amount}`, tag, event.crit ? 'crit' : 'dmg');
         if (event.crit) sfx.crit();
@@ -642,6 +642,11 @@ export class SunkenCrownsGame {
     }
   }
 
+  showHp(unit, hp) {
+    unit.view.showHp(hp);
+    this.ui.showHpChange(unit, hp);
+  }
+
   async grantExp(hero, exp) {
     const { leveledUp, newLevel } = this.campaign.grantExp(hero.heroId, exp);
     if (!leveledUp) return;
@@ -652,7 +657,7 @@ export class SunkenCrownsGame {
     hero.stats = { ...total };
     hero.hp = Math.min(total.maxHp, hero.hp + hpGain);
     hero.mp = total.maxMp;
-    hero.view.showHp(hero.hp);
+    this.showHp(hero, hero.hp);
     const chest = hero.view.group.position.clone();
     chest.y += 0.85;
     this.effects.burst(chest, [0xffe478, 0xffffff, 0x78f5ff], 26, 0.9);
@@ -671,7 +676,7 @@ export class SunkenCrownsGame {
       ((clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((clientY - rect.top) / rect.height) * 2
     );
-    this.raycaster.setFromCamera(this.pointer, this.stage.camera);
+    this.raycaster.setFromCamera(this.pointer, this.stage.rig.camera);
     return this.world.pickTile(this.raycaster);
   }
 
@@ -747,7 +752,7 @@ export class SunkenCrownsGame {
       (e) => {
         if (this.screen === 'camp') return;
         e.preventDefault();
-        this.stage.zoomBy(-e.deltaY * 0.0008);
+        this.stage.rig.zoomBy(-e.deltaY * 0.0008);
       },
       { passive: false }
     );
@@ -812,7 +817,7 @@ export class SunkenCrownsGame {
   // =========================================================================
   rotateCamera(quarterTurns) {
     sfx.rotate();
-    this.stage.rotate(quarterTurns);
+    this.stage.rig.rotate(quarterTurns);
   }
 
   getDefaultLighting() {
@@ -876,14 +881,14 @@ export class SunkenCrownsGame {
     if (this.screen === 'camp' && !this.stage.needsRender) return;
     this.elapsed += dt;
 
-    if (this.screen === 'title') this.stage.targetYaw += dt * 0.1; // slow orbit behind the logo
+    if (this.screen === 'title') this.stage.rig.targetYaw += dt * 0.1; // slow orbit behind the logo
     this.effects.update(this.timeline.update(dt));
     this.stage.update(dt);
-    this.world.update(this.elapsed, dt, this.stage.yaw);
+    this.world.update(this.elapsed, dt, this.stage.rig.yaw);
     this.overlays.update(this.elapsed);
     this.units.forEach((u) =>
       u.view.update(this.elapsed, {
-        yaw: this.stage.yaw,
+        yaw: this.stage.rig.yaw,
         isActive: u === this.activeUnit,
         isIdle: !this.busy,
       })
