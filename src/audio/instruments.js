@@ -88,29 +88,40 @@ const harmonics = (...levels) => (n) => levels[n - 1] ?? 0;
 const sung = (...formants) => (n, hertz) =>
   formants.reduce((sum, [at, width, level]) => sum + level / (1 + ((hertz - at) / width) ** 2), 0.05) / n ** 0.8;
 
-/** Notes that last as long as they are held. `attack` and `release` are seconds. */
+/**
+ * Notes that last as long as they are held. `attack` and `release` are seconds. With `opens` a note begins dull and
+ * grows bright: harmonics above the first number are held back at its start, above the second one at its brightest.
+ */
 const SUSTAINED = {
   flute: {
     spectrum: harmonics(1, 0.45, 0.2, 0.1, 0.05, 0.03),
-    breath: 0.5,
+    breath: 0.13,
     vibrato: 0.005,
     attack: 0.05,
     release: 0.12,
   },
   ocarina: {
     spectrum: harmonics(1, 0.12, 0.08, 0.03, 0.02),
-    breath: 0.4,
+    breath: 0.1,
     vibrato: 0.004,
     attack: 0.07,
     release: 0.16,
   },
-  horn: { spectrum: (n) => Math.exp(-(n - 1) / 2.4), breath: 0.04, vibrato: 0.0015, attack: 0.06, release: 0.16 },
+  horn: {
+    spectrum: (n) => Math.exp(-(n - 1) / 2.6),
+    breath: 0.03,
+    vibrato: 0.0015,
+    attack: 0.06,
+    release: 0.16,
+    opens: [1.5, 8],
+  },
   brass: {
     spectrum: (n, hertz) => n ** -0.55 / (1 + (hertz / 3000) ** 2),
     breath: 0.03,
     vibrato: 0.002,
     attack: 0.04,
     release: 0.12,
+    opens: [2, 14],
   },
   strings: {
     spectrum: (n, hertz) => n ** -1.05 / (1 + (hertz / 4200) ** 2),
@@ -127,11 +138,11 @@ const SUSTAINED = {
   voices: {
     spectrum: sung([560, 170, 1], [1000, 200, 0.5], [2600, 400, 0.2]),
     spread: 18,
-    breath: 0.2,
+    breath: 0.16,
     attack: 0.25,
     release: 0.5,
   },
-  mist: { spectrum: harmonics(1, 0.3, 0.14, 0.05, 0.02), spread: 22, breath: 1.2, attack: 0.7, release: 1.1 },
+  mist: { spectrum: harmonics(1, 0.3, 0.14, 0.05, 0.02), spread: 22, breath: 0.4, attack: 0.7, release: 1.1 },
 };
 
 const DRUMS = {

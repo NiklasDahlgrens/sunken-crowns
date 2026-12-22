@@ -4,6 +4,7 @@
 import { arrange } from './audio/arranger.js';
 import { INSTRUMENTS, sampleKey, sampleSpeed } from './audio/instruments.js';
 import { mixer } from './audio/mixer.js';
+import { frequencyOf } from './audio/notes.js';
 import { SAMPLE_RATE } from './audio/synth.js';
 import { TRACKS } from './data/score.js';
 import { settings } from './settings.js';
@@ -119,12 +120,13 @@ class Performance {
 
   play({ part, midi, level, length }, time) {
     const { instrument } = this.track.parts[part];
-    const { attack, release, damp } = INSTRUMENTS[instrument] ?? {};
+    const { attack, release, damp, opens } = INSTRUMENTS[instrument] ?? {};
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = this.buffers.get(sampleKey(instrument, midi));
     source.playbackRate.value = sampleSpeed(instrument, midi);
-    source.connect(gain).connect(this.channels[part]);
+    const voice = opens ? source.connect(this.createOpening(frequencyOf(midi), opens, time)) : source;
+    voice.connect(gain).connect(this.channels[part]);
     let end = time + source.buffer.duration / source.playbackRate.value;
     if (release) {
       const held = Math.max(attack, length);
@@ -141,6 +143,16 @@ class Performance {
       source.start(time);
     }
     this.sources.push({ source, end });
+  }
+
+  /** The lowpass of a player who leans into a note, then relaxes. */
+  createOpening(pitch, [from, to], time) {
+    const filter = this.context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(pitch * from, time);
+    filter.frequency.exponentialRampToValueAtTime(pitch * to, time + 0.09);
+    filter.frequency.setTargetAtTime(pitch * to * 0.6, time + 0.12, 0.3);
+    return filter;
   }
 
   /** The first beat after `time`, so that a track of the same tempo can take over in step. */

@@ -156,15 +156,17 @@ export const loopPitch = (freq) => Math.round(freq / LOOP_HERTZ) * LOOP_HERTZ;
 /**
  * A sustained note as a seamless loop. `spectrum(n, hertz)` is the level of the n-th harmonic. With a `spread` in
  * cents every harmonic becomes a narrow band with random phases, which sounds like many players at once. `breath`
- * is the level of air around the tone, `vibrato` its depth as a share of the pitch.
+ * is the level of the air around the tone, relative to it; `vibrato` is the share of the pitch by which it wavers.
  */
 export function renderSustained(freq, { spectrum, spread = 0, breath = 0, vibrato = 0 }, random) {
   const re = new Float64Array(LOOP_SIZE);
   const im = new Float64Array(LOOP_SIZE);
+  let power = 0;
   const addBin = (k, level) => {
     const phase = random() * 2 * Math.PI;
     re[k] += level * Math.cos(phase);
     im[k] += level * Math.sin(phase);
+    power += level * level;
   };
   const root = loopPitch(freq);
   for (let n = 1; n * root < SAMPLE_RATE * 0.42; n++) {
@@ -179,8 +181,14 @@ export function renderSustained(freq, { spectrum, spread = 0, breath = 0, vibrat
       }
     }
   }
-  for (let k = Math.round((root * 0.8) / LOOP_HERTZ); breath > 0 && k * LOOP_HERTZ < 7000; k++) {
-    addBin(k, (breath * 0.05) / (1 + ((k * LOOP_HERTZ) / (root * 3)) ** 2));
+  if (breath) {
+    const from = Math.round((root * 0.8) / LOOP_HERTZ);
+    const air = Array.from({ length: Math.round(7000 / LOOP_HERTZ) - from }, (_, i) => {
+      const harmonic = ((from + i) * LOOP_HERTZ) / root;
+      return 1 / (1 + (harmonic / 3) ** 2);
+    });
+    const level = breath * Math.sqrt(power / air.reduce((sum, v) => sum + v * v, 0));
+    air.forEach((v, i) => addBin(from + i, level * v));
   }
   inverseTransform(re, im);
   return scaleToPower(vibrato ? waver(re, vibrato) : Float32Array.from(re), 0.22);
