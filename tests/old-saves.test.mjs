@@ -1,6 +1,7 @@
 // The files in fixtures/saves were written by the game's own code at commit b43715a, the version that players
 // already have saves from. Whatever changes later, those saves must open with everything the player owned.
 
+import { isUniqueTriadCard } from '../src/data/triad.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +28,14 @@ function assertSameProgress(campaign, saved) {
     assert.deepEqual(campaign.heroes[id].equip, hero.equip, `${id} equipment`);
   }
   for (const field of ['ownedCards', 'deck', 'beatenChallengers', 'wins', 'losses', 'draws', 'heroStatBonuses']) {
-    if (saved.triad) assert.deepEqual(campaign.triad[field], saved.triad[field], `triad ${field}`);
+    if (!saved.triad) continue;
+    let expected = saved.triad[field];
+    // Character cards are one of a kind since version 1ac1d85; older saves may hold several
+    if (field === 'ownedCards') {
+      const cap = ([id, count]) => [id, isUniqueTriadCard(id) ? 1 : count];
+      expected = Object.fromEntries(Object.entries(expected).map(cap));
+    }
+    assert.deepEqual(campaign.triad[field], expected, `triad ${field}`);
   }
   const world = [
     'currentCityId', 'reputation', 'shards', 'discoveredSecrets', 'keyItems', 'cardModUnlocked', 'itemUpgrades',

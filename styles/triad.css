@@ -1829,3 +1829,9 @@ button.triad-card.selected:hover {
   from { opacity: 1; }
   to { opacity: 0; }
 }
+
+/* A unique card that is in the album already */
+.tt-spoil.blocked {
+  opacity: 0.45;
+  filter: grayscale(0.45);
+}

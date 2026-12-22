@@ -181,6 +181,7 @@ export const WORLD_SHOPS = {
       { id: 'shadow_broker_cloak', minRep: 0 },
       { id: 'sky_scout_boots', minRep: 0 },
       { id: 'tempest_gunblade', minRep: 0 },
+      { id: 'rabanastre_vest', minRep: 0 },
     ],
     cards: [
       { id: 'smuggler_compass', minRep: 0 },
@@ -560,6 +561,16 @@ export const QUESTS = {
       CHAPTERS.every((c) => !c.isBounty || camp.completedChapters.includes(c.id)) &&
       CONTRACTS.every((c) => camp.isContractCleared(c.id)),
   },
+  sq_secret_sky_pirate: {
+    id: 'sq_secret_sky_pirate',
+    kind: 'side',
+    title: 'Stowaway from Rabanastre',
+    cityId: 'port_solis',
+    summary: 'A mysterious blonde sky-pirate named Vaan was spotted near Port Solis’s piers after the Corsair commotion! Defeat him in Aerie Triad to recruit him as a hidden playable hero.',
+    objectiveText: 'Defeat Vaan in Port Solis Triad & invite him to join your company',
+    rewards: { gold: 240, rep: 85, shards: 3, card: 'vaan_card' },
+    checkComplete: (camp) => camp.unlockedHeroes.includes('vaan'),
+  },
 };
 
 // =========================================================================
@@ -898,6 +909,33 @@ export const WORLD_CITIES = [
             return '“There she is, the falconer who sank my ship! Sit, sit. I kept you a chair, a drink and a very unfair house rule.”';
           }
           return '“Beaten at sea and at the table. If I didn’t like you so much, I would have to be furious. Another hand?”';
+        },
+      },
+      {
+        id: 'spot_vaan_secret',
+        kind: 'npc',
+        name: 'Vaan',
+        role: 'Secret Sky-Pirate',
+        spriteKey: 'vaan',
+        x: 18,
+        y: 74,
+        challengerId: 'vaan_sky_pirate',
+        questId: 'sq_secret_sky_pirate',
+        recruitHeroId: 'vaan',
+        recruitRequires: (camp) => camp.triad.beatenChallengers.includes('vaan_sky_pirate'),
+        recruitLockText: 'Beat Vaan in Aerie Triad to recruit him!',
+        isHiddenUntil: (camp) =>
+          camp.completedChapters.includes(4) ||
+          camp.world.discoveredSecrets.includes('secret_dock_crate') ||
+          camp.unlockedHeroes.includes('vaan'),
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('vaan_sky_pirate')) {
+            return '“Hey—you’re Tala, right? Saw you sweep those privateers! I’m Vaan—got tossed through a sky-rift all the way from Rabanastre. Beat me in Triad and I’ll join your crew!”';
+          }
+          if (!camp.unlockedHeroes.includes('vaan')) {
+            return '“Fair and square—you beat my Ivalice deck! Invite me aboard and I’ll bring my Mythril Blade and Red Spiral to your next battle!”';
+          }
+          return '“These floating islands beat Rabanastre’s sewers any day! Ready to sail—or deal another round of cards?”';
         },
       },
     ],
@@ -1500,7 +1538,7 @@ export const ACHIEVEMENTS = [
   {
     id: 'ach_full_party',
     name: 'Fellowship of the Sky',
-    desc: 'Recruit all 6 playable heroes into Tala’s company.',
+    desc: 'Recruit all 6 main story heroes into Tala’s company.',
     rewardText: '+250 G · +70 Rep · +2 Shards',
     rewards: { gold: 250, rep: 70, shards: 2 },
     check: (camp) => (camp.unlockedHeroes || []).length >= 6,
@@ -1594,5 +1632,13 @@ export const ACHIEVEMENTS = [
     rewardText: '+400 G · +120 Rep · +4 Shards',
     rewards: { gold: 400, rep: 120, shards: 4 },
     check: (camp) => camp.completedChapters.includes(7),
+  },
+  {
+    id: 'ach_secret_sky_pirate',
+    name: 'Sky-Pirate of Ivalice',
+    desc: 'Discover and recruit the hidden sky-pirate Vaan in Port Solis!',
+    rewardText: '+300 G · +90 Rep · +3 Shards',
+    rewards: { gold: 300, rep: 90, shards: 3 },
+    check: (camp) => (camp.unlockedHeroes || []).includes('vaan'),
   },
 ];

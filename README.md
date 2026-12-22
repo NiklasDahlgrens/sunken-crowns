@@ -7,8 +7,8 @@ An original **Final Fantasy Tactics × Unicorn Overlord × Final Fantasy VIII** 
 ## Highlights
 - **Open-World Story Mode across 5 Floating Sky-Islands:** Start in **Banaue Aerie** with Tala alone, 65 Gold, humble gear, and 5 starter cards — explore hand-painted cities (**Banaue Aerie**, **Port Solis**, **Weeping Watchtower**, **Observatory Quarter**, and hidden **Mist-Hollow Shrine**), discover secrets, complete **25 Quests** & **29 Achievements**, rank up Reputation, and save across **3 Save Slots**.
 - **60 FPS Walkable HD-2D Cities:** Run around living painted towns with `WASD` / Arrow Keys (`Shift` to sprint) or Click-to-Walk, with recruited companions trailing behind you, strolling townsfolk, warm lantern glows, soaring Haribon, and `[E]` proximity interactions.
-- **Aerie Triad (FF8 Triple Triad Minigame):** **42 collectible cards**, `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 15 world challengers, **4 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
-- **Deep 3D HD-2D Tactical Battles:** **17 battles on 12 handcrafted 3D dioramas** (4 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 10 repeatable Contracts with veteran terms), **6 Hero Passive Traits**, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
+- **Aerie Triad (FF8 Triple Triad Minigame):** **43 collectible cards** (character cards are one of a kind), `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 16 world challengers, **4 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
+- **Deep 3D HD-2D Tactical Battles:** **17 battles on 12 handcrafted 3D dioramas** (4 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 10 repeatable Contracts with veteran terms), **7 playable heroes** (one of them hidden in Port Solis) with a passive trait each, painted ability cut-ins, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
 - **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack: 4 original themes in 13 arrangements, one for every place.
 
 ## Running Locally
@@ -54,7 +54,7 @@ The title screen counts islands, battles, and cards from the same files.
 | Heroes / kinds of enemies (11 of them bosses) | 6 / 22 | `roster.js` |
 | Weapons / armors / accessories | 21 / 17 / 13 | `items.js` |
 | Cities / shops / quests / achievements | 5 / 9 / 25 / 29 | `worldData.js`, `cityLayouts.js`, `townsfolk.js` |
-| Triad cards / challengers / tournaments | 42 / 15 / 4 | `triad.js` |
+| Triad cards / challengers / tournaments | 43 / 16 / 4 | `triad.js` |
 | Songs / arrangements | 4 / 13 | `score.js` |
 
 ## Project Map

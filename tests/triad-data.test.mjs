@@ -41,8 +41,8 @@ test('the album keeps every card older saves know, with its ranks', () => {
   assert.deepEqual(DEFAULT_TRIAD_DECK, STARTER_TRIAD_CARDS);
 });
 
-test('the album has 42 cards in level order', () => {
-  assert.equal(TRIAD_CARD_ORDER.length, 42);
+test('the album has 43 cards in level order', () => {
+  assert.equal(TRIAD_CARD_ORDER.length, 43);
   const levels = TRIAD_CARD_ORDER.map((id) => TRIAD_CARDS[id].level);
   assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
 });
@@ -77,7 +77,7 @@ test('every card can be found: in a pack, at a table or as a prize', () => {
   for (const ch of TRIAD_CHALLENGERS) ch.deck.forEach((id) => found.add(id));
   for (const cup of TRIAD_TOURNAMENTS) found.add(cup.prizeCard);
   const missing = TRIAD_CARD_ORDER.filter((id) => !found.has(id));
-  assert.deepEqual(missing, ['corsair_flagship'], 'only a bounty trophy is missing');
+  assert.deepEqual(missing, []);
   const feast = TRIAD_TOURNAMENTS.at(-1).rounds.flatMap((round) => round.deck ?? []);
   assert.ok(feast.includes('corsair_flagship'), 'and even that one turns up at the feast');
 });
@@ -111,7 +111,7 @@ test('opening a pack draws its number of cards by weight', () => {
   const { pool, count } = BOOSTER_PACKS.aerie_pack;
   const drawn = {};
   for (let i = 0; i < 4000; i++) {
-    const pulls = rollBoosterPack('aerie_pack', random);
+    const pulls = rollBoosterPack('aerie_pack', {}, random);
     assert.equal(pulls.length, count);
     for (const id of pulls) drawn[id] = (drawn[id] || 0) + 1;
   }

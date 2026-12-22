@@ -19,6 +19,7 @@
 //   { type: 'status',    unit, status: 'marked' | 'burn' | 'chill', turns }
 //   { type: 'knockback', unit, from: { gx, gz }, to: { gx, gz } }
 //   { type: 'passive',   unit, tag, text }  a passive trait paid off
+//   { type: 'steal',     unit, amount }     gold taken from the unit
 //   { type: 'phase',     unit, phase }      a boss enters its next phase
 //   { type: 'summon',    unit }             a new unit joined `units`
 // `hp` is the unit's HP right after that event. A heal of 0 HP cleansed the unit or restored MP.
@@ -445,6 +446,12 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     tags.push('🛡 ROSE BULWARK -15%');
   }
 
+  if (hasPassive(attacker, 'sky_pirate_fortune')) {
+    critChance += 12;
+    tags.push('✦ SKY-PIRATE +12% CRIT');
+  }
+  if (skill.stealGold) tags.push(`🪙 PILFER +${skill.stealGold}G`);
+
   // Facing matters for single-target physical attacks: 1 is head-on, -1 is straight from behind.
   if (!isMagic && !skill.aoe) {
     const toAttackerX = attacker.gx - target.gx;
@@ -580,6 +587,13 @@ function supportAllies(attacker, skill, hits, events) {
   return helped ? SUPPORT_EXP : 0;
 }
 
+/** Gold a hero's hit takes from the foe. Enemies never rob the company. */
+function getStolenGold(attacker, skill, killed) {
+  if (attacker.team !== 'player') return 0;
+  const fortune = hasPassive(attacker, 'sky_pirate_fortune') ? (killed ? 35 : 15) : 0;
+  return fortune + (skill.stealGold || 0);
+}
+
 /** Rolls and applies every hit, then what follows from the whole attack. Returns the EXP. */
 function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
   let exp = 0;
@@ -594,6 +608,8 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     events.push(hit);
     dealt += before - target.hp;
     exp += hit.killed ? KILL_EXP : HIT_EXP;
+    const loot = getStolenGold(attacker, skill, hit.killed);
+    if (loot > 0) events.push({ type: 'steal', unit: target, amount: loot });
     target.statuses.marked = 0; // spent by this hit
     if (skill.inflict && target.alive) events.push(inflict(target, skill.inflict));
     if (skill.delayCt) target.ct = Math.max(0, target.ct - skill.delayCt);

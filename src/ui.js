@@ -13,6 +13,8 @@ import {
   resolveSkill,
   tileKey,
 } from './battle/rules.js';
+import { getCutInUrl } from './cutins.js';
+import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
 import { LIGHTING_PRESETS } from './lighting.js';
@@ -281,6 +283,7 @@ export class GameUI {
     this.elTurnCount = document.getElementById('hud-turn-count');
     this.elBossBars = document.getElementById('boss-bars');
     this.elPhaseBanner = document.getElementById('phase-banner');
+    this.elCutIn = document.getElementById('cutin-stage');
     this.elTurnStrip = document.getElementById('turn-strip');
     this.elTerrainBadge = document.getElementById('terrain-badge');
     this.elUnitCard = document.getElementById('unit-card');
@@ -501,6 +504,7 @@ export class GameUI {
 
   bindStaticEvents() {
     this.bindAudioButtons();
+    bindFullscreen(() => this.showToast('Fullscreen was blocked by the browser.'));
     document.querySelectorAll('[data-open-settings]').forEach((btn) => {
       btn.addEventListener('click', () => this.openSettings());
     });
@@ -732,6 +736,7 @@ export class GameUI {
     this.toggleLab(false);
     this.hideForecast();
     this.hidePhaseBanner();
+    this.hideCutIn();
   }
 
   showTitle() {
@@ -987,12 +992,13 @@ export class GameUI {
     const progress = camp.heroes[heroId];
     if (!camp.unlockedHeroes.includes(heroId)) {
       const city = WORLD_CITIES.find((c) => c.spots.some((spot) => spot.recruitHeroId === heroId));
-      const where = city ? `Meet in ${city.name}` : `Joins in Chapter ${def.unlockChapter}`;
+      const { isSecretHero } = def;
+      const where = isSecretHero ? `Hidden Encounter · ${city.name}` : city ? `Meet in ${city.name}` : `Joins in Chapter ${def.unlockChapter}`;
       return `
         <div class="roster-card locked">
           <div class="roster-avatar locked-avatar">?</div>
           <div class="roster-info">
-            <div class="roster-name">Unrecruited Ally</div>
+            <div class="roster-name">${isSecretHero ? 'Secret Sky-Pirate' : 'Unrecruited Ally'}</div>
             <div class="roster-sub">${esc(where)}</div>
           </div>
         </div>`;
@@ -1486,6 +1492,27 @@ export class GameUI {
 
   hidePhaseBanner() {
     this.elPhaseBanner.classList.remove('show');
+  }
+
+  /** The painted banner of a special ability. A click or tap sets `skipped`; the battle decides when it ends. */
+  showCutIn(unit, skill) {
+    const isEnemy = unit.team === 'enemy';
+    const quote = skill.cutinQuote || unit.barks?.[0];
+    document.getElementById('cutin-art').src = getCutInUrl(unit.spriteKey);
+    document.getElementById('cutin-kicker').textContent = `${isEnemy ? 'SOVEREIGN ART' : 'COMBAT ART'} · ${unit.name}`;
+    document.getElementById('cutin-skill-name').textContent = skill.name.toUpperCase();
+    document.getElementById('cutin-quote').textContent = quote ? `“${quote}”` : '';
+    this.elCutIn.style.setProperty('--cutin-accent', skill.cutinColor || (isEnemy ? '#ff6257' : '#ffe066'));
+    this.elCutIn.classList.toggle('enemy', isEnemy);
+    this.elCutIn.classList.add('show');
+    sfx.cutin();
+    const cutIn = { skipped: false };
+    this.elCutIn.onpointerdown = () => (cutIn.skipped = true);
+    return cutIn;
+  }
+
+  hideCutIn() {
+    this.elCutIn.classList.remove('show');
   }
 
   updateTerrainBadge(tile) {

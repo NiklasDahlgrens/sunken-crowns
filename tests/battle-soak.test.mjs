@@ -119,7 +119,7 @@ function checkEvents(before, { units, events, exp }) {
       assert.ok(units.includes(unit) && !hp.has(unit.id), 'the summoned unit is not new');
       hp.set(unit.id, unit.hp);
     }
-    assert.ok(hp.get(unit.id) > 0, `${type} on the fallen ${unit.id}`);
+    assert.ok(hp.get(unit.id) > 0 || type === 'steal', `${type} on the fallen ${unit.id}`);
     if (type === 'heal') assert.equal(event.hp, hp.get(unit.id) + event.amount);
     if (type === 'damage') {
       assert.ok(event.amount >= 4 && event.hp >= Math.max(0, hp.get(unit.id) - event.amount));

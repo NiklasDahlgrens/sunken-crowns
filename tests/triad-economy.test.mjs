@@ -13,6 +13,7 @@ const averageRefund = ({ pool, count }) => {
 
 test('a card always refines for less than it costs', () => {
   for (const card of Object.values(TRIAD_CARDS)) {
+    if (card.unique) continue; // never refined: the album holds one copy
     assert.ok(card.modGold > 0 && card.modGold <= card.price / 3, `${card.id}: ${card.modGold} of ${card.price}`);
   }
 });

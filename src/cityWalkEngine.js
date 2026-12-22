@@ -873,7 +873,8 @@ const SHOP_LOOKS = {
 };
 
 function getNpcTag(spot, camp) {
-  if (spot.recruitHeroId && !camp.unlockedHeroes.includes(spot.recruitHeroId)) return TAGS.join;
+  const canJoin = !spot.recruitRequires || spot.recruitRequires(camp);
+  if (spot.recruitHeroId && canJoin && !camp.unlockedHeroes.includes(spot.recruitHeroId)) return TAGS.join;
   const { activeQuests, completedQuests } = camp.world;
   if (spot.questId && !activeQuests.includes(spot.questId) && !completedQuests.includes(spot.questId)) return TAGS.quest;
   if (!spot.challengerId) return null;

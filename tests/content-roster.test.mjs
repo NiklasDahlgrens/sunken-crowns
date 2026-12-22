@@ -10,7 +10,7 @@ const SPRITES = [
 ];
 const EFFECTS = [
   'slash', 'arrow', 'bolt', 'hawk', 'wind_slash', 'gunblade', 'holy_slash', 'sanctuary', 'dragoon_jump', 'flare',
-  'frost', 'holy_ray', 'solar_slash', 'tide', 'chill', 'drain', 'thunder', 'shadow_slash',
+  'frost', 'holy_ray', 'solar_slash', 'tide', 'chill', 'drain', 'thunder', 'shadow_slash', 'red_spiral',
 ];
 const PASSIVES = Object.values(HERO_DEFS).map((hero) => hero.passive.id);
 

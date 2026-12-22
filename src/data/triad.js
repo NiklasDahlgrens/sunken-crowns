@@ -267,6 +267,7 @@ export const TRIAD_CARDS = {
     id: 'tala_card',
     name: 'Tala, Star-Blade',
     level: 3,
+    unique: true,
     element: 'wind',
     ranks: [7, 6, 5, 6],
     artType: 'portrait',
@@ -280,6 +281,7 @@ export const TRIAD_CARDS = {
     id: 'kaelen_card',
     name: 'Kaelen Vance',
     level: 3,
+    unique: true,
     element: 'fire',
     ranks: [6, 8, 4, 6],
     artType: 'portrait',
@@ -293,6 +295,7 @@ export const TRIAD_CARDS = {
     id: 'astrid_card',
     name: 'Astrid',
     level: 3,
+    unique: true,
     element: 'light',
     ranks: [7, 5, 7, 6],
     artType: 'portrait',
@@ -306,6 +309,7 @@ export const TRIAD_CARDS = {
     id: 'captain_varo',
     name: 'Captain Varo',
     level: 3,
+    unique: true,
     element: 'earth',
     ranks: [6, 6, 7, 5],
     artType: 'emblem',
@@ -374,6 +378,7 @@ export const TRIAD_CARDS = {
     id: 'captain_reyna',
     name: 'Captain Reyna',
     level: 3,
+    unique: true,
     element: 'fire',
     ranks: [8, 6, 4, 7],
     artType: 'portrait',
@@ -389,6 +394,7 @@ export const TRIAD_CARDS = {
     id: 'lucian_card',
     name: 'Lucian, Dragoon',
     level: 4,
+    unique: true,
     element: 'wind',
     ranks: [8, 7, 5, 7],
     artType: 'portrait',
@@ -402,6 +408,7 @@ export const TRIAD_CARDS = {
     id: 'elowen_card',
     name: 'Elowen',
     level: 4,
+    unique: true,
     element: 'light',
     ranks: [6, 7, 8, 6],
     artType: 'portrait',
@@ -415,6 +422,7 @@ export const TRIAD_CARDS = {
     id: 'warden_malrik',
     name: 'Warden Malrik',
     level: 4,
+    unique: true,
     element: 'earth',
     ranks: [7, 8, 6, 6],
     artType: 'emblem',
@@ -429,6 +437,7 @@ export const TRIAD_CARDS = {
     id: 'corvus_card',
     name: 'Corvus',
     level: 4,
+    unique: true,
     element: 'fire',
     ranks: [8, 6, 7, 8],
     artType: 'portrait',
@@ -442,6 +451,7 @@ export const TRIAD_CARDS = {
     id: 'dorian_ace',
     name: 'Dorian’s Silver Jack',
     level: 4,
+    unique: true,
     element: 'fire',
     ranks: [7, 9, 6, 6],
     artType: 'emblem',
@@ -470,6 +480,7 @@ export const TRIAD_CARDS = {
     id: 'warlord_hadrik',
     name: 'Warlord Hadrik',
     level: 4,
+    unique: true,
     element: 'earth',
     ranks: [9, 6, 5, 8],
     artType: 'portrait',
@@ -483,6 +494,7 @@ export const TRIAD_CARDS = {
     id: 'sir_aldric_card',
     name: 'Sir Aldric, Last Lion',
     level: 4,
+    unique: true,
     element: 'light',
     ranks: [7, 8, 9, 5],
     artType: 'portrait',
@@ -526,6 +538,7 @@ export const TRIAD_CARDS = {
     id: 'prince_alaric_card',
     name: 'Prince Alaric',
     level: 5,
+    unique: true,
     element: 'light',
     ranks: [10, 8, 7, 8],
     artType: 'portrait',
@@ -539,6 +552,7 @@ export const TRIAD_CARDS = {
     id: 'sky_queen_card',
     name: 'The Sky-Queen',
     level: 5,
+    unique: true,
     element: 'light',
     ranks: [10, 9, 8, 9],
     artType: 'emblem',
@@ -553,6 +567,7 @@ export const TRIAD_CARDS = {
     id: 'first_falconer_card',
     name: 'First Falconer',
     level: 5,
+    unique: true,
     element: 'wind',
     ranks: [9, 10, 8, 9],
     artType: 'emblem',
@@ -567,6 +582,7 @@ export const TRIAD_CARDS = {
     id: 'drowned_queen_card',
     name: 'Ysolde, the Drowned Queen',
     level: 5,
+    unique: true,
     element: 'water',
     ranks: [8, 9, 10, 7],
     artType: 'portrait',
@@ -590,9 +606,28 @@ export const TRIAD_CARDS = {
     modElixir: 'vital_tonic',
     flavor: 'Raised from the mist by a steady hand of cards.',
   },
+  vaan_card: {
+    id: 'vaan_card',
+    name: 'Vaan (Sky-Pirate)',
+    level: 5,
+    unique: true,
+    element: 'fire',
+    ranks: [9, 8, 9, 8],
+    artType: 'portrait',
+    spriteKey: 'vaan',
+    price: 820,
+    modGold: 320,
+    modElixir: 'swift_tonic',
+    flavor: 'Hidden Sky-Pirate from Rabanastre—wins over Port Solis with speed and Red Spiral!',
+  },
 };
 
 export const TRIAD_CARD_ORDER = Object.keys(TRIAD_CARDS);
+
+// FF8 Triple Triad Rule: Special Character / Boss / Legend cards are strictly 1-of-a-kind (no duplicates!)
+export function isUniqueTriadCard(cardId) {
+  return !!TRIAD_CARDS[cardId]?.unique;
+}
 
 // Start with almost nothing — 5 humble Lv.1 starter cards!
 export const STARTER_TRIAD_CARDS = [
@@ -681,22 +716,15 @@ export const BOOSTER_PACKS = {
   },
 };
 
-export function rollBoosterPack(packId, random = Math.random) {
+/** Draws the cards of a pack. A unique card that is owned, or already in this pack, is never drawn again. */
+export function rollBoosterPack(packId, ownedCards = {}, random = Math.random) {
   const pack = BOOSTER_PACKS[packId];
   if (!pack) return [];
-  const totalW = pack.pool.reduce((s, p) => s + p.w, 0);
   const pulls = [];
   for (let i = 0; i < pack.count; i++) {
-    let r = random() * totalW;
-    let picked = pack.pool[0].id;
-    for (const entry of pack.pool) {
-      r -= entry.w;
-      if (r <= 0) {
-        picked = entry.id;
-        break;
-      }
-    }
-    pulls.push(picked);
+    const pool = pack.pool.filter(({ id }) => !isUniqueTriadCard(id) || !(ownedCards[id] > 0 || pulls.includes(id)));
+    let r = random() * pool.reduce((sum, entry) => sum + entry.w, 0);
+    pulls.push((pool.find((entry) => (r -= entry.w) <= 0) ?? pool[0]).id);
   }
   return pulls;
 }
@@ -916,6 +944,26 @@ export const TRIAD_CHALLENGERS = [
     firstWinRep: 55,
     firstWinShards: 2,
     firstWinItem: null,
+  },
+  {
+    id: 'vaan_sky_pirate',
+    cityId: 'port_solis',
+    name: 'Vaan',
+    title: 'Rabanastre Sky-Pirate',
+    spriteKey: 'vaan',
+    difficulty: 3,
+    rules: { same: true, plus: true, elemental: true },
+    rulesLabel: 'Secret Pier · Same · Plus · Elemental',
+    quote: '“Looking for a real sky-pirate? Beat my Ivalice deck under full Port Solis rules and I’ll sign onto your crew!”',
+    winQuote: '“Whoa—now THAT was a combo! Alright, Tala, count me in. Point me at the biggest airship you’ve got!”',
+    loseQuote: '“Haha, gotta be quicker than that! Watch the Elemental tiles and run it back anytime!”',
+    drawQuote: '“A tie? No way. Shuffle up—nobody leaves until somebody wins!”',
+    deck: ['vaan_card', 'corsair_flagship', 'smuggler_compass', 'solis_skiff', 'haribon'],
+    firstWinGold: 340,
+    repeatWinGold: 110,
+    firstWinRep: 85,
+    firstWinShards: 3,
+    firstWinItem: 'mythril_blade',
   },
 
   // --- WEEPING WATCHTOWER ---

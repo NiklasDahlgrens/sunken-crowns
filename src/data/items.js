@@ -155,6 +155,16 @@ export const ITEMS = {
     stats: { atk: 17, def: 5, maxHp: 20 },
     desc: 'Sir Aldric’s oath-blade. It grows warm when a promise is kept.',
   },
+  mythril_blade: {
+    id: 'mythril_blade',
+    name: 'Rabanastre Mythril Blade',
+    slot: 'weapon',
+    itemType: 'sword',
+    rarity: 'rare',
+    price: 270,
+    stats: { atk: 12, spd: 2, crit: 12 },
+    desc: 'Vaan’s sleek Ivalice short sword—feather-light and lethal on rapid sky-pirate strikes.',
+  },
 
   steel_dragon_lance: {
     id: 'steel_dragon_lance',
@@ -325,6 +335,16 @@ export const ITEMS = {
     price: 135,
     stats: { def: 4, res: 3, maxHp: 10, spd: 1, crit: 5 },
     desc: 'Waxed heavy leather lined with crimson wool against high winds.',
+  },
+  rabanastre_vest: {
+    id: 'rabanastre_vest',
+    name: 'Rabanastre Filigree Vest',
+    slot: 'armor',
+    itemType: 'leather',
+    rarity: 'rare',
+    price: 230,
+    stats: { def: 5, res: 4, maxHp: 12, spd: 2, crit: 8 },
+    desc: 'Cropped gunmetal-and-gold bolero worn with a crimson desert sash for peak agility.',
   },
   gale_ranger_jerkin: {
     id: 'gale_ranger_jerkin',

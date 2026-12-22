@@ -409,6 +409,39 @@ async function flare({ fx, view, target, tiles, contact }) {
   await recover(fx, view, 0.3);
 }
 
+/** Vaan's Quickening: embers climb a widening spiral, then the whole cyclone bursts. */
+async function redSpiral({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0xff3224, 0xffcc48]);
+  sfx.redSpiral();
+  fx.rune(target, fx.textures.fireRuneTex, { size: 3.1, seconds: 0.95 });
+  release(fx, view, 0.18);
+  const steps = 14;
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 5;
+    const radius = 0.35 + (i / steps) * 0.85;
+    const ember = above(target, 0.15 + (i / steps) * 2);
+    ember.x += Math.cos(angle) * radius;
+    ember.z += Math.sin(angle) * radius;
+    fx.spray('flame', ember, [0xff3224, 0xff8838, 0xffe478], 3, {
+      gravity: -1, lift: [0.4, 1.2], speed: [0.1, 0.5], size: [0.16, 0.3], life: [0.35, 0.6],
+    });
+    await fx.timeline.wait(0.026);
+  }
+  fx.stage.flash(target, 0xff4228, 6.4);
+  fx.rig.shake(0.2);
+  contact();
+  fx.eachTile(tiles, (ground) => {
+    fx.show(fx.art.fireColumn, ground, 0.6, { width: 1.1, light: 1.05, glow: 0.7, bias: 1.2 }, (quad, k) => {
+      quad.height = 2.5 * EASE.outCubic(Math.min(1, k * 3.2));
+      quad.up = quad.height * 0.48;
+      quad.erode = Math.max(0, (k - 0.3) / 0.7);
+      quad.drift = k;
+    });
+    fx.ring(ground, 0xff4838, { size: 2.2, seconds: 0.36 });
+  });
+  await recover(fx, view, 0.3);
+}
+
 /** Ice breaks out of the ground around the target and bursts. */
 async function frost({ fx, view, target, tiles, contact }) {
   await chant(fx, view, [0x7fe6ff, 0xffffff], 'flake');
@@ -611,6 +644,7 @@ const STAGINGS = {
   gunblade: { stage: gunblade, mark: mark('spark', 0xfff0c0, 0xffa040, 0xff6a2a) },
   dragoon_jump: { stage: skyJump, mark: mark('spark', 0xffffff, 0x9fdcff) },
   flare: { stage: flare, mark: mark('flame', 0xffe28a, 0xff8a36) },
+  red_spiral: { stage: redSpiral, mark: mark('flame', 0xffe478, 0xff3b2e) },
   frost: { stage: frost, mark: mark('shard', 0xffffff, 0x9fe8ff) },
   chill: { stage: chill, mark: mark('flake', 0xffffff, 0xbfeaff) },
   holy_ray: { stage: holyRay, mark: mark('star', 0xffffff, 0xffe28a) },

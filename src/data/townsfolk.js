@@ -815,6 +815,32 @@ export const COMPANION_BANTER = [
     speakerId: 'corvus',
     text: 'Fire is a tool, a lesson, and an excellent way to end a discussion.',
   },
+
+  // === VAAN (he waits in Port Solis himself) ===
+  {
+    id: 'bt_vaan_banaue',
+    speakerId: 'vaan',
+    cityId: 'banaue_aerie',
+    text: 'All these terraces and not one rooftop to run on? Fine. I will race the goats.',
+  },
+  {
+    id: 'bt_vaan_watchtower',
+    speakerId: 'vaan',
+    cityId: 'watchtower_outpost',
+    text: 'Big ruin, no guards on the roof. Back home we would call that an invitation.',
+  },
+  {
+    id: 'bt_vaan_observatory',
+    speakerId: 'vaan',
+    cityId: 'observatory_quarter',
+    text: 'So you can see every ship in the sky from up there? How much for a ticket?',
+  },
+  {
+    id: 'bt_vaan_mist',
+    speakerId: 'vaan',
+    cityId: 'mist_hollow',
+    text: 'I am not scared. I just think we should all walk a bit closer together.',
+  },
 ];
 
 /** Every line a townsperson can say right now. */

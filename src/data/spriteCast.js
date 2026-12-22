@@ -7,6 +7,7 @@
 export const SHEETS = {
   partyA: 'party_sprites_a.jpg',
   partyB: 'party_sprites_b.jpg',
+  vaan: 'party_sprite_vaan.jpg',
   hybrid: 'spritesheet_hybrid.jpg',
   overlord: 'spritesheet_uo.jpg',
   classic: 'spritesheet.jpg',
@@ -23,6 +24,7 @@ export const FIGURES = {
   lucian: { sheet: 'partyA', x0: 1001, x1: 1344, faces: 'right', head: [1100, 200, 150] },
   corvus: { sheet: 'partyB', x0: 0, x1: 457, faces: 'right', head: [112, 130, 220] },
   elowen: { sheet: 'partyB', x0: 457, x1: 887, faces: 'right', head: [570, 170, 180] },
+  vaan: { sheet: 'vaan', x0: 336, x1: 1008, faces: 'right', head: [584, 98, 180] },
   alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
 
   soldier: {
@@ -86,6 +88,7 @@ export const PAINTED_PORTRAITS = {
   lucian: { art: 'art_astrid_lucian.jpg', left: 0.62, top: 0.04, right: 0.8, bottom: 0.36 },
   corvus: { art: 'art_corvus_elowen.jpg', left: 0.19, top: 0.02, right: 0.39, bottom: 0.36 },
   elowen: { art: 'art_corvus_elowen.jpg', left: 0.61, top: 0.08, right: 0.79, bottom: 0.4 },
+  vaan: { art: 'art_vaan.jpg', left: 0.58, top: 0.03, right: 0.87, bottom: 0.54 },
   alaric: { art: 'art_alaric.jpg', left: 0.58, top: 0.01, right: 0.89, bottom: 0.54 },
 };
 
@@ -173,6 +176,7 @@ export const CAST = {
   lucian: { figure: 'lucian' },
   corvus: { figure: 'corvus' },
   elowen: { figure: 'elowen' },
+  vaan: { figure: 'vaan' },
   alaric: { figure: 'alaric' },
   soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
   enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },

@@ -61,8 +61,8 @@ async function battleSources() {
 const mentions = (text, id) => new RegExp(`(['"\`])${id}\\1|\\b${id}\\s*:`).test(text);
 
 test('every sprite the content asks for is cut from the art', async () => {
-  const sprites = await source('src/sprites.js');
-  assertAllKnown(valuesOf('spriteKey'), (id) => mentions(sprites, id));
+  const { CAST } = await import('../src/data/spriteCast.js');
+  assertAllKnown(valuesOf('spriteKey'), (id) => Object.hasOwn(CAST, id));
 });
 
 test('every skill effect has a picture', async () => {

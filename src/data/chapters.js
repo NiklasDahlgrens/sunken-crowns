@@ -556,6 +556,7 @@ export const CHAPTERS = [
       { id: 'tala', gx: 3, gz: 5 },
       { id: 'kaelen', gx: 4, gz: 6 },
       { id: 'astrid', gx: 4, gz: 4 },
+      { id: 'vaan', gx: 2, gz: 5 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 5, gz: 2, level: 1 },
@@ -638,6 +639,7 @@ export const CHAPTERS = [
       { id: 'astrid', gx: 6, gz: 5 },
       { id: 'lucian', gx: 2, gz: 5 },
       { id: 'elowen', gx: 4, gz: 6 },
+      { id: 'vaan', gx: 5, gz: 6 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 2, gz: 3, level: 2 },
@@ -721,6 +723,7 @@ export const CHAPTERS = [
       { id: 'lucian', gx: 2, gz: 6 },
       { id: 'elowen', gx: 3, gz: 6 },
       { id: 'corvus', gx: 5, gz: 6 },
+      { id: 'vaan', gx: 4, gz: 5 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
@@ -814,6 +817,7 @@ export const CHAPTERS = [
       { id: 'lucian', gx: 2, gz: 5 },
       { id: 'elowen', gx: 4, gz: 6 },
       { id: 'corvus', gx: 6, gz: 5 },
+      { id: 'vaan', gx: 3, gz: 5 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 2, gz: 2, level: 2 },
@@ -876,6 +880,7 @@ export const CHAPTERS = [
       { id: 'lucian', gx: 2, gz: 5 },
       { id: 'elowen', gx: 3, gz: 6 },
       { id: 'corvus', gx: 6, gz: 5 },
+      { id: 'vaan', gx: 6, gz: 6 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 3 },
@@ -938,6 +943,7 @@ export const CHAPTERS = [
       { id: 'lucian', gx: 2, gz: 5 },
       { id: 'elowen', gx: 3, gz: 6 },
       { id: 'corvus', gx: 6, gz: 5 },
+      { id: 'vaan', gx: 6, gz: 6 },
     ],
     enemies: [
       { archetype: 'crimson_lancer', gx: 3, gz: 2, level: 4 },
@@ -1002,6 +1008,7 @@ export const CHAPTERS = [
       { id: 'lucian', gx: 4, gz: 8 },
       { id: 'elowen', gx: 4, gz: 9 },
       { id: 'corvus', gx: 3, gz: 9 },
+      { id: 'vaan', gx: 8, gz: 8 },
     ],
     enemies: [
       { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 10 },

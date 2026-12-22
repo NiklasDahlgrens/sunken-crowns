@@ -11,6 +11,7 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  isUniqueTriadCard,
   rollBoosterPack,
 } from './data/triad.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
@@ -32,7 +33,7 @@ const SAVE_VERSION = 2;
 
 const LEVEL_CAP = 12;
 const EXP_PER_LEVEL = 100;
-const START_LEVELS = { lucian: 2, elowen: 2, corvus: 3 }; // everyone else starts at level 1
+const START_LEVELS = { lucian: 2, elowen: 2, corvus: 3, vaan: 3 }; // everyone else starts at level 1
 const START_GOLD = 65;
 const EQUIP_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_UPGRADE = 3;
@@ -182,7 +183,7 @@ function repairTriad(raw) {
   const saved = asRecord(raw);
   const ownedCards = {};
   for (const [id, count] of Object.entries(asRecord(saved.ownedCards))) {
-    if (has(TRIAD_CARDS, id) && asCount(count) > 0) ownedCards[id] = asCount(count);
+    if (has(TRIAD_CARDS, id) && asCount(count) > 0) ownedCards[id] = isUniqueTriadCard(id) ? 1 : asCount(count);
   }
   if (Object.keys(ownedCards).length < DECK_SIZE) {
     for (const id of STARTER_TRIAD_CARDS) ownedCards[id] ??= 1;
@@ -518,8 +519,19 @@ export class CampaignState {
   }
 
   /** Adds a copy of a card and announces the Deck Mastery it completes. Returns true for a new card. */
+  /** Whether another copy may join the album: character cards are one of a kind. */
+  canGainCard(cardId) {
+    return !isUniqueTriadCard(cardId) || !(this.triad.ownedCards[cardId] > 0);
+  }
+
   gainCard(cardId) {
     const { ownedCards } = this.triad;
+    if (isUniqueTriadCard(cardId) && ownedCards[cardId] > 0) {
+      const { name, modGold } = TRIAD_CARDS[cardId];
+      this.gold += modGold;
+      this.pushNote(`★ You already own the unique ${name}: +${modGold} G instead!`);
+      return false;
+    }
     const tiersBefore = getMasteryTiers(ownedCards).unlockedTiers.length;
     const isNew = !ownedCards[cardId];
     ownedCards[cardId] = (ownedCards[cardId] || 0) + 1;
@@ -934,7 +946,7 @@ export class CampaignState {
 
   buyCard(cardId) {
     const card = TRIAD_CARDS[cardId];
-    if (!card || !card.price || this.gold < card.price) return false;
+    if (!card || !card.price || this.gold < card.price || !this.canGainCard(cardId)) return false;
     this.gold -= card.price;
     const isNew = this.gainCard(cardId);
     this.commit();
@@ -945,7 +957,7 @@ export class CampaignState {
     const pack = BOOSTER_PACKS[packId];
     if (!pack || this.gold < pack.price) return null;
     this.gold -= pack.price;
-    const results = rollBoosterPack(packId).map((cardId) => ({ cardId, isNew: this.gainCard(cardId) }));
+    const results = rollBoosterPack(packId, this.triad.ownedCards).map((cardId) => ({ cardId, isNew: this.gainCard(cardId) }));
     this.world.packsOpened += 1;
     this.commit();
     return { pack, results };
@@ -1061,7 +1073,7 @@ export class CampaignState {
     const { id, prizeGold, prizeShards, prizeRep, prizeCard, prizePack } = tournament;
     const ownedBefore = { ...this.triad.ownedCards };
     if (!this.world.tournamentsWon.includes(id)) this.world.tournamentsWon.push(id);
-    const packPulls = prizePack ? rollBoosterPack(prizePack) : [];
+    const packPulls = prizePack ? rollBoosterPack(prizePack, { ...ownedBefore, [prizeCard]: 1 }) : [];
     this.grantRewards({ gold: prizeGold, shards: prizeShards, rep: prizeRep, card: prizeCard });
     for (const cardId of packPulls) this.gainCard(cardId);
     this.commit();

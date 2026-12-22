@@ -516,11 +516,13 @@ export async function loadAllSpriteBanks(onProgress = () => {}) {
   const later = [
     () => cutSheet('hybrid', figures),
     () => cutSheet('partyB', figures),
+    () => cutSheet('vaan', figures),
     () => cutSheet('classic', figures),
     () => cutSheet('overlord', figures),
     () => hangPortraits('art_kaelen.jpg', portraits),
     () => hangPortraits('art_astrid_lucian.jpg', portraits),
     () => hangPortraits('art_corvus_elowen.jpg', portraits),
+    () => hangPortraits('art_vaan.jpg', portraits),
     () => hangPortraits('art_alaric.jpg', portraits),
     () => warmUp(banks.hybrid), // the mode the game starts in
   ];

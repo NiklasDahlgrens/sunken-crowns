@@ -751,7 +751,8 @@ export class WorldExplorerUI {
     const quest = QUESTS[spot.questId];
     const isQuestActive = quest && activeQuests.includes(quest.id);
     const isQuestNew = quest && !isQuestActive && !completedQuests.includes(quest.id);
-    const canRecruit = spot.recruitHeroId && !camp.unlockedHeroes.includes(spot.recruitHeroId);
+    const isRecruit = spot.recruitHeroId && !camp.unlockedHeroes.includes(spot.recruitHeroId);
+    const canRecruit = isRecruit && (!spot.recruitRequires || spot.recruitRequires(camp));
     const challenger = getChallenger(spot.challengerId);
     const canDuel = challenger && (!spot.challengerRequires || spot.challengerRequires(camp));
     return `
@@ -771,7 +772,9 @@ export class WorldExplorerUI {
             ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">
                  ⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId].name)} to Company
                </button>`
-            : ''
+            : isRecruit
+              ? `<button class="btn-ghost" disabled>🔒 ${esc(spot.recruitLockText)}</button>`
+              : ''
         }
         ${
           isQuestNew
@@ -909,18 +912,19 @@ export class WorldExplorerUI {
   buildCardRow(camp, { id, minRep }) {
     const card = TRIAD_CARDS[id];
     const isOpen = camp.world.reputation >= minRep;
+    const isTaken = !camp.canGainCard(id);
     const ranks = card.ranks.map((rank) => (rank >= 10 ? 'A' : rank)).join('/');
     const desc = isOpen
-      ? `${esc(card.flavor)} · Owned: ${camp.triad.ownedCards[id] || 0}`
+      ? `${esc(card.flavor)} · ${isTaken ? '1 of 1 owned' : `Owned: ${camp.triad.ownedCards[id] || 0}`}`
       : `🔒 Requires ${minRep} Reputation`;
     return `
       <div class="shop-row-card ${isOpen ? '' : 'locked-row'}">
         <div class="sr-main">
-          <div class="sr-title">🃏 ${esc(card.name)} <span class="muted">Lv.${card.level} · [${ranks}]</span></div>
+          <div class="sr-title">🃏 ${esc(card.name)} ${card.unique ? '<span class="badge badge-open">★ UNIQUE</span>' : ''} <span class="muted">Lv.${card.level} · [${ranks}]</span></div>
           <div class="sr-desc">${desc}</div>
         </div>
-        <button class="btn-buy" data-buy-card="${id}" ${isOpen && camp.gold >= card.price ? '' : 'disabled'}>
-          🪙 ${card.price} G · Buy
+        <button class="btn-buy" data-buy-card="${id}" ${isOpen && !isTaken && camp.gold >= card.price ? '' : 'disabled'}>
+          ${isTaken ? '✓ Unique Owned' : `🪙 ${card.price} G · Buy`}
         </button>
       </div>
     `;

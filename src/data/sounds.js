@@ -290,6 +290,15 @@ export const SOUNDS = {
       ...crackle([0.13, 0.2, 0.28, 0.37, 0.49], 0.23),
     ],
   },
+  redSpiral: {
+    echo: 0.35,
+    layers: [
+      chime('string', 'A3 D4 Fs4 A4 D5 Fs5 A5', 0.038, 0.3, 0.05),
+      noise(300, 2600, 0.5, 0.36, { kind: 'lowpass', attack: 0.22 }),
+      tone(140, 58, 0.5, 0.26, { at: 0.3 }),
+      ...crackle([0.16, 0.24, 0.33, 0.42, 0.52], 0.2),
+    ],
+  },
   burn: {
     drift: 1,
     layers: [
@@ -351,6 +360,14 @@ export const SOUNDS = {
       tone(380, 640, 0.07, 0.13, { at: 0.24 }),
       tone(520, 880, 0.06, 0.11, { at: 0.33 }),
       tone(300, 560, 0.08, 0.11, { at: 0.43 }),
+    ],
+  },
+  cutin: {
+    echo: 0.3,
+    layers: [
+      tone(980, 1960, 0.14, 0.05, { wave: 'triangle' }),
+      noise(4200, 7600, 0.22, 0.1, { at: 0.02 }),
+      chime('string', 'D4+A4+D5+A5', 0, 0.4, 0.035, { at: 0.04 }),
     ],
   },
   bossPhase: {

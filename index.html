@@ -32,6 +32,9 @@
       <path d="M4 9.5v5h3.5L12.5 18.5v-13L7.5 9.5Z" />
       <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.5a7.8 7.8 0 0 1 0 11" />
     </symbol>
+    <symbol id="icon-fullscreen" viewBox="0 0 24 24">
+      <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+    </symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24">
       <path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9" />
       <circle cx="15.2" cy="7" r="2.3" />
@@ -46,6 +49,22 @@
   <div id="crit-flash"></div>
   <div id="phase-banner" role="status"></div>
 
+  <!-- Fire Emblem-Inspired Special Ability Cut-In Banner -->
+  <div id="cutin-stage" aria-hidden="true">
+    <div class="cutin-dim"></div>
+    <div class="cutin-speedlines"></div>
+    <div class="cutin-band">
+      <img id="cutin-art" alt="" />
+      <div class="cutin-art-vignette"></div>
+      <div class="cutin-slash-glint"></div>
+      <div class="cutin-caption">
+        <div id="cutin-kicker">COMBAT ART · TALA</div>
+        <div id="cutin-skill-name">HARIBON DIVE</div>
+        <div id="cutin-quote">“Haribon—take the sky!”</div>
+      </div>
+    </div>
+  </div>
+
   <!-- =====================================================================
        TITLE SCREEN
        ===================================================================== -->
@@ -56,6 +75,9 @@
       </button>
       <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
         <svg><use href="#icon-sound" /></svg>
+      </button>
+      <button class="icon-btn" data-fs-toggle>
+        <svg><use href="#icon-fullscreen" /></svg>
       </button>
       <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
         <svg><use href="#icon-settings" /></svg>
@@ -139,6 +161,9 @@
           <button class="icon-btn" data-audio-toggle="mute" aria-label="Sound">
             <svg><use href="#icon-sound" /></svg>
           </button>
+          <button class="icon-btn" data-fs-toggle>
+            <svg><use href="#icon-fullscreen" /></svg>
+          </button>
           <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
             <svg><use href="#icon-settings" /></svg>
           </button>
@@ -197,6 +222,9 @@
         <button id="btn-style-quick" class="hud-pill-btn" title="Cycle Art Style"></button>
         <button id="btn-lab-toggle" class="hud-pill-btn" title="Open Art Style Lab">✦ Style Lab</button>
         <button id="btn-reset" class="hud-pill-btn" title="Start this battle over">↺ Restart</button>
+        <button class="icon-btn" data-fs-toggle>
+          <svg><use href="#icon-fullscreen" /></svg>
+        </button>
         <button class="icon-btn" data-open-settings aria-label="Settings" title="Settings and keys">
           <svg><use href="#icon-settings" /></svg>
         </button>

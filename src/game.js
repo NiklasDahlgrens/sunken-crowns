@@ -11,6 +11,7 @@ import * as rules from './battle/rules.js';
 import { Timeline } from './battle/timeline.js';
 import { cheer, dropIn, hop, knockBack, land, rise } from './battle/unitMotion.js';
 import { UnitView } from './battle/unitView.js';
+import { hasCutIn, preloadCutIns } from './cutins.js';
 import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
@@ -29,9 +30,10 @@ const PREVIEW_ROUTES = {
   ch2: { chapters: [1], heroes: FULL_COMPANY.slice(0, 5), open: (game) => game.startChapter(2) },
   ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
   ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(7) },
+  vaan: { chapters: [1], heroes: [...FULL_COMPANY, 'vaan'], level: 4, open: (game) => game.startChapter(4) },
   bounty1: { chapters: [1], heroes: FULL_COMPANY, level: 3, open: (game) => game.startChapter(4) },
   trial: {
-    chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 5, keyItems: ['mist_hollow_chart'],
+    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'], level: 5, keyItems: ['mist_hollow_chart'],
     open: (game) => game.startChapter(6),
   },
   // ?preview=contract&id=<contractId>[&veteran=1]
@@ -41,7 +43,7 @@ const PREVIEW_ROUTES = {
       game.startContract(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
   },
   world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
-  world_solis: { city: 'port_solis', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
+  world_solis: { city: 'port_solis', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1, 4], gold: 340, shards: 3, reputation: 120 },
   world_watchtower: { city: 'watchtower_outpost', heroes: FULL_COMPANY.slice(0, 5), chapters: [1, 2], gold: 460, shards: 4, reputation: 210 },
   world_observatory: { city: 'observatory_quarter', heroes: FULL_COMPANY, chapters: [1, 2, 3], gold: 560, shards: 5, reputation: 320 },
   world_mist: {
@@ -63,6 +65,7 @@ const VICTORY_ORBIT = 0.07;
 const TELEGRAPH_TIME = 0.42; // how long an enemy's target tiles show before it strikes, in battle seconds
 const FALL_PAUSE = 0.7; // between the last knock-out and the end of the battle
 const PHASE_PAUSE = 0.9; // for the banner of a boss phase
+const CUTIN_TIME = 0.94; // the painted banner of a special ability; a click ends it early
 const STORY_GRACE = 350; // milliseconds after a story in which Space does not end the turn yet
 
 const WATER_THEMES = new Set(['mist', 'drowned']); // reinforcements rise from the water here and drop in elsewhere
@@ -367,6 +370,7 @@ export class SunkenCrownsGame {
     const enemies = def.enemies.map((spawn, i) => rules.createEnemyUnit(spawn, i, veteran ? VETERAN_LEVELS : 0));
     this.units = [...heroes, ...enemies];
     this.units.forEach((unit) => this.createView(unit));
+    preloadCutIns(this.units);
   }
 
   createView(unit) {
@@ -709,7 +713,8 @@ export class SunkenCrownsGame {
       .filter(([x, z]) => this.world.isWalkable(x, z));
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
-    this.effects.bark(attacker);
+    if (hasCutIn(attacker, skill)) await this.playCutIn(attacker, skill);
+    else this.effects.bark(attacker);
     if (attacker.team === 'enemy') await this.telegraph(tiles);
 
     // The rules speak when the blow lands and not before, so the HUD never gives a result away.
@@ -742,6 +747,12 @@ export class SunkenCrownsGame {
       this.busy = false;
       this.setCommandMode('move');
     }
+  }
+
+  async playCutIn(attacker, skill) {
+    const cutIn = this.ui.showCutIn(attacker, skill);
+    for (let shown = 0; shown < CUTIN_TIME && !cutIn.skipped; shown += 0.05) await this.timeline.wait(0.05);
+    this.ui.hideCutIn();
   }
 
   /** Shows the player which tiles an enemy is about to strike. */
@@ -806,6 +817,12 @@ export class SunkenCrownsGame {
         break;
       case 'passive':
         effects.say(view, event.text, { tag: event.tag, kind: 'buff' });
+        break;
+      case 'steal':
+        this.campaign.gold += event.amount;
+        this.campaign.save();
+        sfx.coin();
+        effects.say(view, `+${event.amount} G`, { tag: '🪙 PILFERED!', kind: 'levelup' });
         break;
       case 'knockback':
         return knockBack(effects, view, this.getFooting(event.to.gx, event.to.gz));

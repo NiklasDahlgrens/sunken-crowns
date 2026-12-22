@@ -37,7 +37,7 @@ function gainExperience(camp) {
 const VISIT = {
   npc(camp, spot, city) {
     if (spot.questId) camp.acceptQuest(spot.questId);
-    if (spot.recruitHeroId) camp.recruitHero(spot.recruitHeroId);
+    if (spot.recruitHeroId && (!spot.recruitRequires || spot.recruitRequires(camp))) camp.recruitHero(spot.recruitHeroId);
     if (!spot.challengerId || (spot.challengerRequires && !spot.challengerRequires(camp))) return;
     const { deck } = TRIAD_CHALLENGERS.find((c) => c.id === spot.challengerId);
     camp.recordTriadMatch(spot.challengerId, 'win', { cityId: city.id });
@@ -83,6 +83,15 @@ const VISIT = {
   },
 };
 
+/** Dresses Tala in the best epic of each slot she can wear. */
+function dressUp(camp) {
+  for (const slot of ['weapon', 'armor', 'accessory']) {
+    const isWanted = (id) => ITEMS[id].slot === slot && ITEMS[id].rarity === 'epic' && camp.canEquip('tala', id);
+    const index = camp.inventory.findIndex(isWanted);
+    if (index >= 0 && ITEMS[camp.heroes.tala.equip[slot]]?.rarity !== 'epic') camp.equipItem('tala', index);
+  }
+}
+
 function visitCity(camp, city, afterEachStep) {
   if (!camp.travelToCity(city.id)) return;
   for (const secret of camp.getCitySecrets(city.id)) {
@@ -95,6 +104,7 @@ function visitCity(camp, city, afterEachStep) {
     VISIT[spot.kind](camp, spot, city);
     afterEachStep(spot);
   }
+  dressUp(camp);
   if (camp.world.cardModUnlocked) {
     const spare = TRIAD_CARD_ORDER.find((id) => camp.triad.ownedCards[id] > 2);
     if (spare) camp.modCardToElixir(spare, camp.unlockedHeroes[camp.world.cardsModded % camp.unlockedHeroes.length]);

@@ -1020,11 +1020,17 @@ export class TriadController {
     this.camp.addTriadCard(cardId);
   }
 
+  /** Unique cards join the album only once. If that rules out the whole hand, any card may be taken for its gold. */
+  getClaimable(m) {
+    const free = m.opponentOriginalDeck.filter((cardId) => this.camp.canGainCard(cardId));
+    return free.length > 0 ? free : [...m.opponentOriginalDeck];
+  }
+
   /** Picks for a player who leaves without choosing: a card the album misses if there is one, then the strongest. */
   takeBestSpoil(m) {
     if (m.rewardClaimed) return;
     const isOwned = (cardId) => this.camp.triad.ownedCards[cardId] > 0;
-    const [best] = [...m.opponentOriginalDeck].sort((a, b) => isOwned(a) - isOwned(b) || byStrength(a, b));
+    const [best] = this.getClaimable(m).sort((a, b) => isOwned(a) - isOwned(b) || byStrength(a, b));
     this.takeSpoil(m, best);
     this.ui.showToast(`You take ${cardName(best)} along as your prize.`);
   }
@@ -1635,12 +1641,17 @@ export class TriadController {
   buildSpoilsHTML() {
     const { challenger, opponentOriginalDeck, scores } = this.match;
     const { ownedCards } = this.camp.triad;
+    const claimable = this.getClaimable(this.match);
     const spoils = opponentOriginalDeck.map((cardId) => {
       const owned = ownedCards[cardId] || 0;
+      const isBlocked = !claimable.includes(cardId);
+      const note = !this.camp.canGainCard(cardId)
+        ? `★ Unique${isBlocked ? '' : ` · 🪙 ${TRIAD_CARDS[cardId].modGold} G`}`
+        : owned > 0 ? `Owned ×${owned}` : '✦ New!';
       return `
-        <div class="tt-spoil">
-          ${this.renderCardHTML(cardId, { owner: 'opponent', clickableAttr: `data-claim-card="${cardId}"` })}
-          <span class="${owned > 0 ? '' : 'new'}">${owned > 0 ? `Owned ×${owned}` : '✦ New!'}</span>
+        <div class="tt-spoil ${isBlocked ? 'blocked' : ''}">
+          ${this.renderCardHTML(cardId, { owner: 'opponent', clickableAttr: isBlocked ? '' : `data-claim-card="${cardId}"` })}
+          <span class="${owned > 0 ? '' : 'new'}">${note}</span>
         </div>
       `;
     });
