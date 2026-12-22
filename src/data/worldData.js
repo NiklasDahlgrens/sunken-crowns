@@ -349,6 +349,17 @@ export const QUESTS = {
     startsWhen: (camp) => camp.isChapterUnlocked(7),
     checkComplete: (camp) => camp.completedChapters.includes(7),
   },
+  mq_lantern_feast: {
+    id: 'mq_lantern_feast',
+    kind: 'main',
+    title: 'The Feast of Lanterns',
+    cityId: 'banaue_aerie',
+    summary: 'Banaue has lit every lantern it owns, and the whole archipelago is coming to supper. Take your seat under the wind-bells and win the Sunken Crown Championship!',
+    objectiveText: 'Win the Sunken Crown Championship in Banaue Aerie',
+    rewards: { gold: 600, rep: 180, shards: 4 },
+    startsWhen: (camp) => camp.completedChapters.includes(7),
+    checkComplete: (camp) => camp.world.tournamentsWon.includes('sunken_crown_championship'),
+  },
 
   // === SIDE QUESTS (Exploration, Rivals, Secret Merchants & Collectibles!) ===
   sq_wind_bell: {
@@ -535,17 +546,6 @@ export const QUESTS = {
     rewards: { gold: 420, rep: 130, shards: 3 },
     startsWhen: (camp) => TRIAD_CHALLENGERS.some((c) => CAPTAINS.includes(c.id) && c.isUnlocked(camp)),
     checkComplete: (camp) => CAPTAINS.every((id) => camp.triad.beatenChallengers.includes(id)),
-  },
-  sq_lantern_feast: {
-    id: 'sq_lantern_feast',
-    kind: 'side',
-    title: 'The Feast of Lanterns',
-    cityId: 'banaue_aerie',
-    summary: 'Banaue has lit every lantern it owns, and the whole archipelago is coming to supper. Take your seat under the wind-bells and win the Sunken Crown Championship!',
-    objectiveText: 'Win the Sunken Crown Championship in Banaue Aerie',
-    rewards: { gold: 600, rep: 180, shards: 4 },
-    startsWhen: (camp) => camp.completedChapters.includes(7),
-    checkComplete: (camp) => camp.world.tournamentsWon.includes('sunken_crown_championship'),
   },
   sq_every_notice: {
     id: 'sq_every_notice',

@@ -52,7 +52,7 @@ function settle() {
 describe('the main quests', () => {
   const activeMain = () => camp.world.activeQuests.filter((id) => QUESTS[id].kind === 'main');
 
-  test('follow each other in story order', () => {
+  test('follow each other in story order, up to the feast', () => {
     assert.deepEqual(activeMain(), ['mq_first_steps']);
     camp.recruitHero('kaelen');
     assert.deepEqual(activeMain(), ['mq_first_steps']);
@@ -66,10 +66,12 @@ describe('the main quests', () => {
     camp.completeChapter(2);
     assert.deepEqual(activeMain(), ['mq_observatory_summit']);
     camp.completeChapter(3);
-    assert.deepEqual(
-      camp.world.completedQuests.filter((id) => QUESTS[id].kind === 'main').slice(0, 5),
-      ['mq_first_steps', 'mq_bridge_liberation', 'mq_solis_leads', 'mq_watchtower_siege', 'mq_observatory_summit']
-    );
+    assert.deepEqual(activeMain(), ['mq_drowned_crown']);
+    camp.completeChapter(7);
+    assert.deepEqual(activeMain(), ['mq_lantern_feast']);
+    camp.recordTournamentWin(TRIAD_TOURNAMENTS.find((cup) => cup.id === 'sunken_crown_championship'));
+    const mainQuests = Object.keys(QUESTS).filter((id) => QUESTS[id].kind === 'main');
+    assert.deepEqual(camp.world.completedQuests.filter((id) => mainQuests.includes(id)), mainQuests);
   });
 
   test('the next one is announced after the reward of the last', () => {
