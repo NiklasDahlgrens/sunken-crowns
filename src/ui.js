@@ -22,6 +22,7 @@ import { LIGHTING_PRESETS } from './lighting.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
+import { voice } from './voice.js';
 
 const STAT_META = [
   ['maxHp', 'HP'],
@@ -1520,6 +1521,7 @@ export class GameUI {
     this.elCutIn.classList.toggle('enemy', isEnemy);
     this.elCutIn.classList.add('show');
     sfx.cutin();
+    if (skill?.id) voice.play(`cutin_${skill.id}`);
     const cutIn = { skipped: false };
     this.elCutIn.onpointerdown = () => (cutIn.skipped = true);
     return cutIn;

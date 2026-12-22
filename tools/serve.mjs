@@ -15,6 +15,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
 };
 
 /** Serves the project on 127.0.0.1. Port 0 picks a free port. */

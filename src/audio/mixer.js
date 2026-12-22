@@ -66,6 +66,7 @@ class Mixer {
     this.graph = null; // see createGraph; null until the first gesture
     this.ready = new Promise((resolve) => (this.announce = resolve)); // settles when the graph exists
     this.unlocked = false;
+    this.ducked = false;
     this.sleepTimer = null;
     this.listeners = [];
     if (typeof window === 'undefined') return;
@@ -90,6 +91,14 @@ class Mixer {
     if (this.graph?.context.state !== 'running') this.update();
   }
 
+  /** Ducks music gently while a voiced line is playing. */
+  setDuck(ducked) {
+    const next = Boolean(ducked);
+    if (this.ducked === next) return;
+    this.ducked = next;
+    this.update();
+  }
+
   update() {
     if (!this.graph && this.unlocked && !settings.get('muted')) this.open();
     if (!this.graph) return;
@@ -97,7 +106,7 @@ class Mixer {
     const fadeTo = (param, value) => param.setTargetAtTime(value, context.currentTime, FADE);
     fadeTo(output.gain, this.audible ? FULL : 0);
     fadeTo(effects.input.gain, volumeOf('sfxVolume'));
-    fadeTo(music.input.gain, volumeOf('musicVolume'));
+    fadeTo(music.input.gain, volumeOf('musicVolume') * (this.ducked ? 0.34 : 1));
     clearTimeout(this.sleepTimer);
     if (this.audible) context.resume().catch(() => {});
     else this.sleepTimer = setTimeout(() => context.suspend().catch(() => {}), FADE * 6000);

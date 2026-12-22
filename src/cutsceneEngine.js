@@ -2,6 +2,7 @@ import { STORY_CUTSCENES } from './data/cutscenes.js';
 import { music } from './music.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
+import { voice } from './voice.js';
 
 // The story theater: painted scenes with two speakers, the title card of a chapter and the curtain between places.
 
@@ -70,9 +71,10 @@ export class CutsceneEngine {
     this.scatterMotes(MOTE_COLORS[particleTheme] || MOTE_COLORS.dawn);
     const trackBefore = music.current;
     if (SCENE_TRACKS[musicTheme]) music.play(SCENE_TRACKS[musicTheme]);
+    voice.preload(beats.map((_, i) => `cs_${id}_${i}`));
     this.theater.classList.add('show');
     return new Promise((resolve) => {
-      this.scene = { beats, index: 0, onStage: {}, trackBefore, resolve };
+      this.scene = { id, beats, index: 0, onStage: {}, trackBefore, resolve };
       this.renderBeat();
     });
   }
@@ -103,10 +105,11 @@ export class CutsceneEngine {
     byId('btn-cs-next').textContent = index === beats.length - 1 ? 'Continue ⚔' : 'Next ▸';
     if (beat.fx) replay(this.theater, `fx-${beat.fx}`);
     if (beat.fx === 'flash') sfx.cutin();
-    this.type(beat, mood);
+    const voiced = voice.play(`cs_${this.scene.id}_${index}`);
+    this.type(beat, mood, voiced);
   }
 
-  type({ line, spriteKey }, mood) {
+  type({ line, spriteKey }, mood, voiced = false) {
     this.stopTyping();
     if (prefersReducedMotion()) {
       this.text.textContent = line;
@@ -120,7 +123,7 @@ export class CutsceneEngine {
       this.text.textContent = line.slice(0, shown);
       if (shown >= line.length) {
         this.stopTyping();
-      } else if (shown > blips * LETTERS_PER_BLIP) {
+      } else if (!voiced && shown > blips * LETTERS_PER_BLIP) {
         blips = Math.ceil(shown / LETTERS_PER_BLIP);
         sfx.speak(spriteKey, mood);
       }
@@ -210,6 +213,7 @@ export class CutsceneEngine {
     if (!scene) return;
     this.scene = null;
     this.stopTyping();
+    voice.stop();
     this.theater.classList.remove('show', 'fx-shake', 'fx-flash');
     this.game.dialogueActive = false;
     scene.resolve();
