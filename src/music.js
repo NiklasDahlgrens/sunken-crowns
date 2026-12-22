@@ -120,28 +120,30 @@ class Performance {
 
   play({ part, midi, level, length }, time) {
     const { instrument } = this.track.parts[part];
-    const { attack, release, damp, opens } = INSTRUMENTS[instrument] ?? {};
+    const { attack, release, opens } = INSTRUMENTS[instrument] ?? {};
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = this.buffers.get(sampleKey(instrument, midi));
     source.playbackRate.value = sampleSpeed(instrument, midi);
     const voice = opens ? source.connect(this.createOpening(frequencyOf(midi), opens, time)) : source;
     voice.connect(gain).connect(this.channels[part]);
+
     let end = time + source.buffer.duration / source.playbackRate.value;
-    if (release) {
-      const held = Math.max(attack, length);
-      end = time + held + release * 2;
-      gain.gain.setValueAtTime(0, time);
+    let offset = 0;
+    gain.gain.setValueAtTime(attack ? 0 : level, time);
+    if (attack) {
       gain.gain.linearRampToValueAtTime(level, time + attack);
-      gain.gain.setTargetAtTime(0, time + held, release / 3);
       source.loop = true;
-      source.start(time, Math.random() * source.buffer.duration);
-      source.stop(end);
-    } else {
-      gain.gain.setValueAtTime(level, time);
-      if (damp) gain.gain.setTargetAtTime(0, time + length, damp / 3);
-      source.start(time);
+      offset = Math.random() * source.buffer.duration;
+      end = Infinity;
     }
+    if (release) {
+      const over = time + Math.max(attack ?? 0, length);
+      gain.gain.setTargetAtTime(0, over, release / 3);
+      end = Math.min(end, over + release * 2);
+    }
+    source.start(time, offset);
+    source.stop(end);
     this.sources.push({ source, end });
   }
 

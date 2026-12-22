@@ -13,22 +13,22 @@ const plucked = (count, { position, soft, seconds, dull }) =>
     return [n, level, seconds / (1 + dull * (n - 1))];
   });
 
-/** Notes that fade by themselves. With `damp` they stop within that many seconds once their time is over. */
+/** Notes that fade by themselves, or within `release` seconds once their time is over. */
 const STRUCK = {
   harp: {
     partials: plucked(20, { position: 0.31, soft: 1.1, seconds: 2.6, dull: 0.28 }),
     knock: { low: 300, high: 2500, level: 0.05, seconds: 0.03 },
-    damp: 0.5,
+    release: 0.5,
   },
   guitar: {
     partials: plucked(26, { position: 0.17, soft: 0.95, seconds: 1.7, dull: 0.2 }),
     knock: { low: 700, high: 4500, level: 0.1, seconds: 0.02 },
-    damp: 0.25,
+    release: 0.25,
   },
   bandurria: {
     partials: plucked(26, { position: 0.12, soft: 0.8, seconds: 0.9, dull: 0.15 }),
     knock: { low: 1500, high: 7000, level: 0.12, seconds: 0.012 },
-    damp: 0.12,
+    release: 0.12,
   },
   pizzicato: {
     partials: plucked(16, { position: 0.23, soft: 1.05, seconds: 0.55, dull: 0.22 }),
@@ -37,12 +37,12 @@ const STRUCK = {
   bass: {
     partials: plucked(14, { position: 0.4, soft: 0.95, seconds: 1.5, dull: 0.2 }),
     knock: { low: 90, high: 1400, level: 0.12, seconds: 0.025 },
-    damp: 0.09,
+    release: 0.09,
   },
   marimba: {
     partials: [[1, 1, 0.8], [3.93, 0.25, 0.25], [9.2, 0.07, 0.08]],
     knock: { low: 250, high: 2200, level: 0.15, seconds: 0.015 },
-    damp: 0.35,
+    release: 0.35,
   },
   kulintang: {
     partials: [
@@ -50,7 +50,7 @@ const STRUCK = {
       [2.93, 0.3, 0.5], [4.1, 0.16, 0.3], [5.4, 0.1, 0.2],
     ],
     knock: { low: 500, high: 4000, level: 0.2, seconds: 0.02 },
-    damp: 0.5,
+    release: 0.5,
   },
   agung: {
     partials: [
@@ -58,16 +58,16 @@ const STRUCK = {
       [2.02, 0.4, 1.2], [2.74, 0.18, 0.8], [3.6, 0.1, 0.5],
     ],
     knock: { low: 80, high: 700, level: 0.2, seconds: 0.04 },
-    damp: 0.7,
+    release: 0.7,
   },
   celesta: {
     partials: [[1, 1, 1.5], [2, 0.1, 1], [4, 0.22, 0.6], [6.3, 0.07, 0.3]],
     knock: { low: 1500, high: 6000, level: 0.05, seconds: 0.01 },
-    damp: 0.5,
+    release: 0.5,
   },
   glass: {
     partials: [[1, 1, 2.6], [1.003, 0.6, 2.4], [2.32, 0.22, 1.4], [4.25, 0.12, 0.7], [6.63, 0.05, 0.3]],
-    damp: 0.8,
+    release: 0.8,
   },
   toll: {
     partials: [
@@ -79,7 +79,7 @@ const STRUCK = {
   timpani: {
     partials: [[1, 1, 1.1], [1.5, 0.6, 0.8], [1.99, 0.4, 0.6], [2.44, 0.22, 0.45], [2.9, 0.12, 0.3]],
     knock: { low: 60, high: 900, level: 0.35, seconds: 0.04 },
-    damp: 0.3,
+    release: 0.3,
   },
 };
 
@@ -90,7 +90,7 @@ const sung = (...formants) => (n, hertz) =>
 
 /**
  * Notes that last as long as they are held. `attack` and `release` are seconds. With `opens` a note begins dull and
- * grows bright: harmonics above the first number are held back at its start, above the second one at its brightest.
+ * grows bright: the number of harmonics that are heard at its start, and at its brightest.
  */
 const SUSTAINED = {
   flute: {
