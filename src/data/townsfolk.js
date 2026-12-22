@@ -36,7 +36,7 @@ export const TOWNSFOLK = {
       role: 'Bell Keeper',
       spriteKey: 'archivist',
       speed: 4.5,
-      route: [{ x: 30, y: 73.5, wait: 3 }, { x: 39, y: 78.5 }, { x: 46.5, y: 74.5, wait: 2 }],
+      route: [{ x: 6.5, y: 50.2, wait: 4 }, { x: 12.2, y: 56 }, { x: 21.5, y: 60.8, wait: 3 }, { x: 12.2, y: 56 }],
       lines: [
         {
           text: 'Festival week! Win a match today, and the whole valley will hear about it.',
@@ -180,10 +180,7 @@ export const TOWNSFOLK = {
       role: 'Harbor Watch',
       spriteKey: 'storm_halberdier',
       speed: 4.4,
-      route: [
-        { x: 58, y: 66, wait: 2 }, { x: 63.5, y: 69.5 }, { x: 70.5, y: 77 }, { x: 76, y: 72, wait: 4 },
-        { x: 70.5, y: 77 }, { x: 63.5, y: 69.5 },
-      ],
+      route: [{ x: 62, y: 67.6, wait: 3 }, { x: 70.5, y: 77 }, { x: 76, y: 72, wait: 4 }, { x: 70.5, y: 77 }],
       lines: [
         {
           text: 'Guild payday! Every contract on our board pays half again as much today.',
@@ -404,7 +401,7 @@ export const TOWNSFOLK = {
       role: 'Star-Scholar',
       spriteKey: 'arcanist',
       speed: 4,
-      route: [{ x: 32, y: 75, wait: 3 }, { x: 38, y: 76 }, { x: 42, y: 74.4, wait: 3 }],
+      route: [{ x: 42.6, y: 75, wait: 3 }, { x: 41, y: 66, wait: 4 }],
       lines: [
         {
           text: 'The stars are in line! On a night like this, even the salon pays better.',
@@ -513,8 +510,7 @@ export const TOWNSFOLK = {
       spriteKey: 'mist_arcanist',
       speed: 4,
       route: [
-        { x: 40, y: 83, wait: 3 }, { x: 47, y: 80.5 }, { x: 54, y: 73, wait: 3 }, { x: 69.5, y: 73.8, wait: 3 },
-        { x: 54, y: 73 }, { x: 47, y: 80.5 },
+        { x: 69.5, y: 73.8, wait: 3 }, { x: 55, y: 72.5, wait: 3 }, { x: 40, y: 83, wait: 3 }, { x: 55, y: 72.5 },
       ],
       lines: [
         {
