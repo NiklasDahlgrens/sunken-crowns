@@ -1,137 +1,158 @@
-// Crisp Synthesized Retro-Tactical SFX via Web Audio API
+// Sound effects, synthesised live from the layers in src/data/sounds.js: sfx.slash(), sfx.coin(), sfx.cardFlip().
+// A sound that nobody can hear is skipped: muted, in a hidden tab, before the first gesture, without audio device.
 
+import { mixer } from './audio/mixer.js';
+import { frequencyOf, readSteps } from './audio/notes.js';
+import { RINGS, SOUNDS } from './data/sounds.js';
 import { settings } from './settings.js';
 
+const MAX_SOUNDS = 12; // at the same time; the oldest one makes room
+const REPEAT_GAP = 0.03; // seconds: a skill that hits five units at once sounds like one hit
+const COMBO_GAP = 1.6; // seconds in which the next card combo still belongs to the same chain
+const SILENCE = 6.9; // time constants until a fading sound is 60 dB down
+
+let noiseBuffer = null;
+
+function getNoise(context) {
+  if (noiseBuffer) return noiseBuffer;
+  noiseBuffer = context.createBuffer(1, 2 * context.sampleRate, context.sampleRate);
+  const samples = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  return noiseBuffer;
+}
+
+/** Turns the layers of one sound into audio nodes. Every kind of layer returns the time at which it has faded. */
+class Voice {
+  constructor(context, out, start, pitch) {
+    Object.assign(this, { context, out, start, pitch });
+  }
+
+  /** Plays `source`, heard through `node`, with a short attack and a natural fade. */
+  shape(source, node, { at = 0, attack = 0.004, fade, level }) {
+    const begin = this.start + at;
+    const end = begin + attack + fade;
+    const gain = this.context.createGain();
+    gain.gain.setValueAtTime(0, begin);
+    gain.gain.linearRampToValueAtTime(level, begin + attack);
+    gain.gain.setTargetAtTime(0, begin + attack, fade / SILENCE);
+    node.connect(gain).connect(this.out);
+    source.start(begin, Math.random()); // an oscillator ignores the offset; noise is never the same twice
+    source.stop(end);
+    return end;
+  }
+
+  sweep(param, { from, to = from, at = 0, attack = 0.004, fade }) {
+    param.setValueAtTime(from * this.pitch, this.start + at);
+    param.exponentialRampToValueAtTime(to * this.pitch, this.start + at + attack + fade * 0.6);
+  }
+
+  tone(layer) {
+    const osc = this.context.createOscillator();
+    osc.type = layer.wave ?? 'sine';
+    this.sweep(osc.frequency, layer);
+    const end = this.shape(osc, osc, layer);
+    if (layer.vibrato) this.vibrate(osc.frequency, layer.vibrato, end);
+    return end;
+  }
+
+  vibrate(param, [rate, depth], end) {
+    const lfo = this.context.createOscillator();
+    const amount = this.context.createGain();
+    lfo.frequency.value = rate;
+    amount.gain.value = depth;
+    lfo.connect(amount).connect(param);
+    lfo.start(this.start);
+    lfo.stop(end);
+  }
+
+  noise(layer) {
+    const source = this.context.createBufferSource();
+    source.buffer = getNoise(this.context);
+    source.loop = true;
+    const filter = this.context.createBiquadFilter();
+    filter.type = layer.kind ?? 'bandpass';
+    filter.Q.value = layer.q ?? 1;
+    this.sweep(filter.frequency, layer);
+    source.connect(filter);
+    return this.shape(source, filter, layer);
+  }
+
+  ring({ body, pitch, fade, level, ...rest }) {
+    const ends = RINGS[body].map(([ratio, share, time]) =>
+      this.tone({ ...rest, from: pitch * ratio, fade: fade * time, level: level * share })
+    );
+    return Math.max(...ends);
+  }
+
+  chime({ notes, every, at = 0, ...rest }) {
+    const ends = readSteps(notes).flatMap(({ step, notes: chord }) =>
+      chord.map((midi) => this.ring({ ...rest, pitch: frequencyOf(midi), at: at + step * every }))
+    );
+    return Math.max(...ends);
+  }
+}
+
 class SoundFX {
-  constructor() {
-    this.ctx = null;
+  constructor(audio) {
+    this.mixer = audio;
+    this.playing = []; // { out, end }, oldest first
+    this.startedAt = {}; // by name
+    this.combo = { link: 0, at: -Infinity };
   }
 
   get muted() {
     return settings.get('muted');
   }
 
-  ensure() {
-    if (this.muted) return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
+  set muted(value) {
+    settings.set('muted', value);
   }
 
-  tone(freq, dur, type = 'triangle', vol = 0.075, slideTo = null, delay = 0) {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
+  play(name, semitones = 0) {
+    if (!this.mixer.audible) return;
+    const { context, effects } = this.mixer.graph;
+    const now = context.currentTime;
+    if (now - this.startedAt[name] < REPEAT_GAP) return;
+    this.startedAt[name] = now;
+    this.makeRoom(now);
+
+    const { layers, echo = 0.12, drift = 0 } = SOUNDS[name];
+    const out = context.createGain();
+    const send = context.createGain();
+    send.gain.value = echo;
+    out.connect(effects.input);
+    out.connect(send).connect(effects.echo);
+    const pitch = 2 ** ((semitones + (Math.random() * 2 - 1) * drift) / 12);
+    const voice = new Voice(context, out, now + 0.005, pitch);
+    this.playing.push({ out, end: Math.max(...layers.map((layer) => voice[layer.type](layer))) });
   }
 
-  select() { this.tone(540, 0.065, 'triangle', 0.065, 760); }
-  undo() { this.tone(480, 0.08, 'sine', 0.06, 310); }
-  step() { this.tone(240, 0.055, 'sine', 0.055, 340); }
-  rotate() { this.tone(360, 0.055, 'sine', 0.04, 470); }
-  buy() {
-    this.tone(660, 0.07, 'triangle', 0.07, 880, 0);
-    this.tone(990, 0.12, 'triangle', 0.07, 1180, 0.06);
+  makeRoom(now) {
+    this.playing = this.playing.filter(({ end }) => end > now);
+    if (this.playing.length >= MAX_SOUNDS) this.playing.shift().out.gain.setTargetAtTime(0, now, 0.01);
   }
-  slash() {
-    this.tone(330, 0.11, 'sawtooth', 0.055, 110);
-    this.tone(700, 0.08, 'square', 0.035, 250, 0.025);
+
+  impact(heavy = false) {
+    this.play(heavy ? 'heavyImpact' : 'impact');
   }
-  gunblade() {
-    this.tone(280, 0.09, 'sawtooth', 0.07, 90);
-    this.tone(180, 0.16, 'square', 0.07, 55, 0.06);
-    this.tone(920, 0.07, 'triangle', 0.05, 320, 0.06);
+
+  cardReveal(rarity = 'common') {
+    this.play({ common: 'revealCommon', rare: 'revealRare' }[rarity] ?? 'revealEpic');
   }
-  hawk() {
-    this.tone(1240, 0.14, 'triangle', 0.06, 780);
-    this.tone(860, 0.12, 'sine', 0.05, 1340, 0.07);
-  }
-  jump() {
-    this.tone(240, 0.16, 'triangle', 0.065, 680);
-    this.tone(520, 0.18, 'sawtooth', 0.06, 110, 0.22);
-  }
-  spell() {
-    [523, 659, 784, 1046].forEach((n, i) => this.tone(n, 0.18, 'triangle', 0.06, n * 1.08, i * 0.045));
-  }
-  heal() {
-    [587, 740, 880, 1175].forEach((n, i) => this.tone(n, 0.22, 'sine', 0.065, n * 1.03, i * 0.055));
-  }
-  hit() { this.tone(165, 0.13, 'square', 0.055, 72); }
-  crit() {
-    this.tone(210, 0.14, 'square', 0.07, 80);
-    this.tone(880, 0.14, 'triangle', 0.06, 1320, 0.03);
-  }
-  levelUp() {
-    [523, 659, 784, 1046, 1318].forEach((n, i) => this.tone(n, 0.22, 'triangle', 0.075, null, i * 0.075));
-  }
-  victory() {
-    [523, 659, 784, 1046, 987, 1046].forEach((n, i) => this.tone(n, 0.26, 'triangle', 0.08, null, i * 0.1));
-  }
-  cardPick() { this.tone(620, 0.05, 'triangle', 0.055, 820); }
-  cardPlace() {
-    this.tone(190, 0.06, 'sine', 0.08, 120);
-    this.tone(420, 0.05, 'triangle', 0.04, 520, 0.015);
-  }
-  cardFlip() {
-    this.tone(540, 0.075, 'triangle', 0.065, 920);
-  }
+
+  /** Every further link of a chain sounds a step higher. */
   cardCombo() {
-    [587, 784, 987, 1175].forEach((n, i) => this.tone(n, 0.14, 'triangle', 0.07, n * 1.04, i * 0.05));
+    const now = performance.now() / 1000;
+    const link = now - this.combo.at < COMBO_GAP ? Math.min(this.combo.link + 1, 5) : 0;
+    this.combo = { link, at: now };
+    this.play('cardCombo', link * 2);
   }
-  cardDraw() {
-    this.tone(440, 0.12, 'sine', 0.06, 392);
-    this.tone(392, 0.18, 'sine', 0.06, 349, 0.1);
-  }
-
-  // Final names of the richer sound set. They fall back to the classic sounds until each one is synthesized.
-  bow() { this.select(); }
-  bolt() { this.select(); }
-  fire() { this.spell(); }
-  frost() { this.spell(); }
-  holy() { this.heal(); }
-  wind() { this.hawk(); }
-  thunder() { this.spell(); }
-  tide() { this.spell(); }
-  charge() { this.rotate(); }
-  impact(heavy = false) { if (heavy) this.crit(); else this.hit(); }
-  guard() { this.cardPlace(); }
-  burn() { this.hit(); }
-  land() { this.step(); }
-  knockOut() { this.crit(); }
-  bossPhase() { this.levelUp(); }
-  turnStart() { this.rotate(); }
-  defeat() { this.cardDraw(); }
-  hover() {}
-  open() { this.select(); }
-  close() { this.undo(); }
-  error() { this.undo(); }
-  coin() { this.buy(); }
-  equip() { this.cardPlace(); }
-  anvil() { this.crit(); }
-  packOpen() { this.cardCombo(); }
-  cardReveal(rarity = 'common') { if (rarity === 'common') this.cardFlip(); else this.cardCombo(); }
-  cardWin() { this.victory(); }
-  cardLose() { this.cardDraw(); }
-  footstep() {}
-  quest() { this.buy(); }
-  achievement() { this.levelUp(); }
-  secret() { this.heal(); }
 }
 
-export const sfx = new SoundFX();
+for (const name of Object.keys(SOUNDS)) {
+  SoundFX.prototype[name] ??= function playSound() {
+    this.play(name);
+  };
+}
+
+export const sfx = new SoundFX(mixer);
