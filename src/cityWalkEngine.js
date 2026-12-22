@@ -9,30 +9,75 @@ const CITY_CONFIGS = {
     spawn: { x: 34, y: 72 },
     bounds: { minX: 7, maxX: 90, minY: 32, maxY: 88 },
     ambient: 'morning',
+    hasEagle: true,
+    glows: [
+      { x: 42, y: 34, r: 90, color: 'rgba(255, 224, 130, 0.22)' },
+      { x: 58, y: 46, r: 85, color: 'rgba(255, 168, 72, 0.24)' },
+      { x: 14, y: 45, r: 72, color: 'rgba(130, 245, 232, 0.18)' },
+    ],
+    strollers: [
+      { spriteKey: 'elowen', x1: 18, y1: 68, x2: 46, y2: 76, speed: 4.5, lines: ['Quiet morning above the clouds!', 'Mina has fresh Triad cards today.', 'Haribon is soaring high!'] },
+      { spriteKey: 'soldier', x1: 52, y1: 64, x2: 74, y2: 68, speed: 5.2, lines: ['Keeping watch on the South Arch.', 'Stay sharp near the bridge!', 'The Aerie stands with you, Tala!'] },
+    ],
   },
   port_solis: {
     bgUrl: './assets/city_solis.jpg',
     spawn: { x: 40, y: 74 },
     bounds: { minX: 8, maxX: 92, minY: 40, maxY: 89 },
     ambient: 'golden',
+    hasEagle: false,
+    glows: [
+      { x: 18, y: 46, r: 105, color: 'rgba(255, 214, 108, 0.26)' },
+      { x: 68, y: 44, r: 95, color: 'rgba(255, 138, 62, 0.26)' },
+      { x: 50, y: 40, r: 88, color: 'rgba(110, 238, 224, 0.18)' },
+    ],
+    strollers: [
+      { spriteKey: 'enemy_archer', x1: 22, y1: 64, x2: 48, y2: 68, speed: 5.0, lines: ['Gilded Lantern Cup is heating up!', 'Ever played Same + Combo?', 'Watch out for Dorian’s deck!'] },
+      { spriteKey: 'soldier', x1: 58, y1: 72, x2: 78, y2: 74, speed: 4.4, lines: ['Corsair Brass is taxing the piers!', 'Master Ren’s +3 anvil works wonders.', 'Airships inbound from Aurelia!'] },
+    ],
   },
   watchtower_outpost: {
     bgUrl: './assets/city_watchtower.jpg',
     spawn: { x: 26, y: 72 },
     bounds: { minX: 8, maxX: 92, minY: 25, maxY: 88 },
     ambient: 'dusk',
+    hasEagle: false,
+    glows: [
+      { x: 64, y: 24, r: 115, color: 'rgba(104, 244, 255, 0.30)' },
+      { x: 48, y: 58, r: 85, color: 'rgba(255, 158, 72, 0.24)' },
+      { x: 82, y: 60, r: 80, color: 'rgba(255, 198, 96, 0.20)' },
+    ],
+    strollers: [
+      { spriteKey: 'soldier', x1: 24, y1: 76, x2: 62, y2: 74, speed: 4.8, lines: ['The Sky-Anchor hums louder at dusk.', 'Arch-Mage Ignis sighted on Ashen Ridge!', 'Lucian’s lance saved half the ridge.'] },
+    ],
   },
   observatory_quarter: {
     bgUrl: './assets/city_observatory.jpg',
     spawn: { x: 34, y: 72 },
     bounds: { minX: 10, maxX: 90, minY: 40, maxY: 88 },
     ambient: 'dawn',
+    hasEagle: false,
+    glows: [
+      { x: 56, y: 66, r: 100, color: 'rgba(255, 224, 128, 0.26)' },
+      { x: 40, y: 50, r: 95, color: 'rgba(128, 196, 255, 0.24)' },
+      { x: 76, y: 42, r: 105, color: 'rgba(255, 232, 160, 0.22)' },
+    ],
+    strollers: [
+      { spriteKey: 'enemy_mage', x1: 22, y1: 74, x2: 52, y2: 78, speed: 4.0, lines: ['The brass astrolabe predicts dawn.', 'Circle of Four meets tonight!', 'Corvus knows every flaw in the Citadel.'] },
+    ],
   },
   mist_hollow: {
     bgUrl: './assets/city_mist_hollow.jpg',
     spawn: { x: 42, y: 70 },
     bounds: { minX: 10, maxX: 92, minY: 42, maxY: 86 },
     ambient: 'mist',
+    hasEagle: true,
+    glows: [
+      { x: 16, y: 52, r: 100, color: 'rgba(255, 236, 152, 0.28)' },
+      { x: 67, y: 45, r: 110, color: 'rgba(130, 248, 232, 0.26)' },
+      { x: 36, y: 46, r: 96, color: 'rgba(255, 224, 130, 0.24)' },
+    ],
+    strollers: [],
   },
 };
 
@@ -83,6 +128,20 @@ export class CityWalkEngine {
     this.clickRipples = [];
     this.dustPuffs = [];
     this.ambientMotes = this.createAmbientMotes(this.cfg.ambient);
+    this.hoverPos = null;
+    this.strollers = (this.cfg.strollers || []).map((st, idx) => ({
+      ...st,
+      x: st.x1 + (st.x2 - st.x1) * (0.3 + idx * 0.25),
+      y: st.y1 + (st.y2 - st.y1) * (0.3 + idx * 0.25),
+      dir: idx % 2 === 0 ? 1 : -1,
+      walkPhase: idx * 2.1,
+      chatTimer: 3.5 + idx * 4.0,
+      chatLine: '',
+      chatVis: 0,
+    }));
+    this.eagle = this.cfg.hasEagle
+      ? { x: -12, y: 15, speed: 9.5, cooldown: 2.0, active: false }
+      : null;
 
     this.keys = new Set();
     this.nearestTarget = null; // { kind: 'spot'|'secret', data, dist, x, y, label }
@@ -222,6 +281,7 @@ export class CityWalkEngine {
   handlePointerMove(e) {
     if (this.isPaused()) return;
     const { x, y } = this.pointerToStage(e);
+    this.hoverPos = { x, y };
     this.hoveredTarget = this.pickInteractableAt(x, y);
     this.canvas.style.cursor = this.hoveredTarget ? 'pointer' : 'crosshair';
   }
@@ -311,6 +371,47 @@ export class CityWalkEngine {
       if (m.x > 102) m.x = -2;
       if (m.y < -2) m.y = 94;
       if (m.y > 95) m.y = -2;
+    }
+
+    // Animate soaring Haribon eagle across upper sunlit skies
+    if (this.eagle) {
+      if (this.eagle.active) {
+        this.eagle.x += this.eagle.speed * dt;
+        this.eagle.y = 14 + Math.sin(this.elapsed * 1.1) * 3.2;
+        if (this.eagle.x > 112) {
+          this.eagle.active = false;
+          this.eagle.cooldown = 7 + Math.random() * 6;
+        }
+      } else {
+        this.eagle.cooldown -= dt;
+        if (this.eagle.cooldown <= 0) {
+          this.eagle.active = true;
+          this.eagle.x = -10;
+        }
+      }
+    }
+
+    // Animate living strolling townsfolk with occasional cozy chatter bubbles
+    for (const st of this.strollers) {
+      const tx = st.dir > 0 ? st.x2 : st.x1;
+      const ty = st.dir > 0 ? st.y2 : st.y1;
+      const ddx = tx - st.x;
+      const ddy = ty - st.y;
+      const dist = Math.hypot(ddx, ddy);
+      if (dist < 1.2) {
+        st.dir *= -1;
+      } else {
+        st.x += (ddx / dist) * st.speed * dt;
+        st.y += (ddy / dist) * st.speed * 0.7 * dt;
+      }
+      st.walkPhase += dt * 7.5;
+      st.chatTimer -= dt;
+      if (st.chatVis > 0) st.chatVis = Math.max(0, st.chatVis - dt);
+      if (st.chatTimer <= 0 && st.lines.length > 0) {
+        st.chatLine = st.lines[Math.floor(Math.random() * st.lines.length)];
+        st.chatVis = 3.8;
+        st.chatTimer = 9 + Math.random() * 6;
+      }
     }
 
     for (let i = this.clickRipples.length - 1; i >= 0; i--) {
@@ -688,6 +789,59 @@ export class CityWalkEngine {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, this.w, this.h);
 
+    // 1b. Warm additive lantern, hearth & Sky-Anchor crystal glow halos
+    if (this.cfg.glows?.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < this.cfg.glows.length; i++) {
+        const g = this.cfg.glows[i];
+        const pulse = 0.85 + Math.sin(this.elapsed * 2.4 + i * 1.7) * 0.15;
+        const gx = (g.x / 100) * this.w;
+        const gy = (g.y / 100) * this.h;
+        const rad = g.r * pulse;
+        const grad = ctx.createRadialGradient(gx, gy, 4, gx, gy, rad);
+        grad.addColorStop(0, g.color);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 1c. Periodic soaring Haribon eagle silhouette across the sunlit sky!
+    if (this.eagle?.active) {
+      const ex = (this.eagle.x / 100) * this.w;
+      const ey = (this.eagle.y / 100) * this.h;
+      const flap = Math.sin(this.elapsed * 7.5) * 6;
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.strokeStyle = 'rgba(26, 34, 48, 0.72)';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-16, flap);
+      ctx.quadraticCurveTo(-7, -7, 0, 0);
+      ctx.quadraticCurveTo(7, -7, 16, flap);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 1d. Subtle hover waypoint ring on walkable ground
+    if (this.hoverPos && !this.hoveredTarget && !this.isPaused()) {
+      const hx = Math.max(this.cfg.bounds.minX, Math.min(this.cfg.bounds.maxX, this.hoverPos.x));
+      const hy = Math.max(this.cfg.bounds.minY, Math.min(this.cfg.bounds.maxY, this.hoverPos.y));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(94, 240, 224, 0.42)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.ellipse((hx / 100) * this.w, (hy / 100) * this.h, 13, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 2. Click-to-walk ripples on ground
     for (const rp of this.clickRipples) {
       const t = rp.life / 0.55;
@@ -742,6 +896,28 @@ export class CityWalkEngine {
       } else {
         drawables.push({ y: it.y, draw: () => this.drawWorldBeacon(it) });
       }
+    }
+
+    // Strolling ambient townsfolk (adds rich living-world energy!)
+    for (const st of this.strollers) {
+      const bounce = Math.abs(Math.sin(st.walkPhase)) * 3.5;
+      drawables.push({
+        y: st.y,
+        draw: () => {
+          this.drawSpriteCharacter(st.spriteKey, st.x, st.y, st.dir >= 0 ? 'right' : 'left', {
+            bounce,
+            scaleMult: 0.84,
+          });
+          if (st.chatVis > 0 && st.chatLine) {
+            const sx = (st.x / 100) * this.w;
+            const sy = (st.y / 100) * this.h - 68 * this.depthScaleAt(st.y);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, st.chatVis * 1.4) * 0.92;
+            this.drawPill(sx, sy, `“${st.chatLine}”`, 'rgba(14, 22, 38, 0.82)', '#e8eef8', 'rgba(223, 179, 90, 0.45)');
+            ctx.restore();
+          }
+        },
+      });
     }
 
     // Companion followers (up to 2 recruited allies walking behind Tala!)

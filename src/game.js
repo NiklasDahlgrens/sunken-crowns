@@ -7,6 +7,7 @@ import { loadAllSpriteBanks } from './sprites.js';
 import { InkOutlinePass } from './inkPass.js';
 import { DioramaWorld } from './world.js';
 import { sfx } from './sfx.js';
+import { music } from './music.js';
 import { HERO_DEFS, ENEMY_ARCHETYPES, SKILLS } from './data/roster.js';
 import { CHAPTERS } from './data/chapters.js';
 import { CampaignState } from './state.js';
@@ -168,6 +169,13 @@ export class SunkenCrownsGame {
     this.scene.add(this.overlayGroup);
     this.tileOverlays = [];
 
+    this.dangerGroup = new THREE.Group();
+    this.scene.add(this.dangerGroup);
+    this.dangerOverlays = [];
+    this.showDangerZone = false;
+    this.speedMult = 1;
+    this.hitStopTimer = 0;
+
     this.cursorMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.96, 0.96),
       new THREE.MeshBasicMaterial({
@@ -205,7 +213,7 @@ export class SunkenCrownsGame {
     this.inkPass = new InkOutlinePass(
       this.scene,
       this.camera,
-      [this.unitsGroup, this.overlayGroup, this.cursorMesh, this.vfxGroup],
+      [this.unitsGroup, this.overlayGroup, this.dangerGroup, this.cursorMesh, this.vfxGroup],
       Math.floor(window.innerWidth * dpr),
       Math.floor(window.innerHeight * dpr)
     );
@@ -253,15 +261,22 @@ export class SunkenCrownsGame {
     this.applyArtMode(this.styleConfig.artMode, true);
     const params = new URLSearchParams(window.location.search);
     const preview = params.get('preview');
-    if (preview === 'ch2' || preview === 'ch3') {
+    if (preview === 'ch2' || preview === 'ch3' || preview === 'bounty1' || preview === 'trial') {
       this.campaign.reset(false);
-      this.campaign.completedChapters = preview === 'ch3' ? [1, 2] : [1];
+      this.campaign.completedChapters = preview === 'trial' ? [1, 2, 3] : preview === 'ch3' ? [1, 2] : [1];
       this.campaign.unlockedHeroes =
-        preview === 'ch3'
-          ? ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus']
-          : ['tala', 'kaelen', 'astrid', 'lucian', 'elowen'];
-      this.campaign.seenRecruitChapters = [1, 2, 3];
-      this.startChapter(preview === 'ch3' ? 3 : 2);
+        preview === 'ch2'
+          ? ['tala', 'kaelen', 'astrid', 'lucian', 'elowen']
+          : ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+      this.campaign.seenRecruitChapters = [1, 2, 3, 4, 5, 6];
+      if (preview === 'trial') {
+        Object.values(this.campaign.heroes).forEach((h) => (h.level = 5));
+        this.campaign.world.keyItems = ['mist_hollow_chart'];
+      } else if (preview === 'bounty1') {
+        Object.values(this.campaign.heroes).forEach((h) => (h.level = 3));
+      }
+      const chId = preview === 'trial' ? 6 : preview === 'bounty1' ? 4 : preview === 'ch3' ? 3 : 2;
+      this.startChapter(chId);
     } else if (preview === 'world_solis') {
       this.campaign.reset(false);
       this.campaign.gold = 340;
@@ -305,6 +320,7 @@ export class SunkenCrownsGame {
     this.inkPass.nonTerrainGroups = [
       this.unitsGroup,
       this.overlayGroup,
+      this.dangerGroup,
       this.cursorMesh,
       this.vfxGroup,
       ...this.world.getNonTerrainGroups(),
@@ -355,7 +371,9 @@ export class SunkenCrownsGame {
     this.busy = false;
     this.dialogueActive = false;
     this.screen = 'camp';
+    this.showDangerZone = false;
     this.clearOverlays();
+    this.clearDangerOverlays();
     this.ui.hideForecast();
     this.ui.showCamp(initialMode);
   }
@@ -363,7 +381,9 @@ export class SunkenCrownsGame {
   startChapter(chapterId) {
     const ch = this.campaign.getChapter(chapterId);
     this.activeChapter = ch;
-    this.campaign.currentChapterId = chapterId;
+    if (!ch.isBounty) {
+      this.campaign.currentChapterId = chapterId;
+    }
     const newlyUnlocked = this.campaign.unlockChapterHeroes(chapterId);
 
     this.battleSessionId++;
@@ -374,6 +394,8 @@ export class SunkenCrownsGame {
     this.activeUnit = null;
     this.inspectedUnit = null;
     this.moveSnapshot = null;
+    this.showDangerZone = false;
+    music.playTheme('battle');
 
     this.clearBattleEntities();
     this.loadMap(ch.map);
@@ -413,14 +435,27 @@ export class SunkenCrownsGame {
     }
   }
 
-  clearBattleEntities() {
-    while (this.unitsGroup.children.length > 0) {
-      this.unitsGroup.remove(this.unitsGroup.children[0]);
+  disposeGroupChildren(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      child.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m && m.dispose());
+        }
+      });
+      group.remove(child);
     }
+  }
+
+  clearBattleEntities() {
+    this.disposeGroupChildren(this.unitsGroup);
     this.units = [];
-    this.vfxList.forEach((v) => this.vfxGroup.remove(v.mesh));
+    this.disposeGroupChildren(this.vfxGroup);
     this.vfxList = [];
     this.clearOverlays();
+    this.clearDangerOverlays();
     this.ui.hideForecast();
   }
 
@@ -445,6 +480,7 @@ export class SunkenCrownsGame {
         stats: { ...total },
         basicSkill: def.basicSkill,
         skills: [...def.skills],
+        passive: def.passive || null,
         barks: def.barks,
         isBoss: false,
         ct: 0, // Pure speed-based CT initiative (identical start for heroes & enemies)
@@ -611,6 +647,7 @@ export class SunkenCrownsGame {
       alive: true,
       moved: false,
       acted: false,
+      tilesMovedThisTurn: 0,
       facing: facingSide,
       statuses: { marked: 0, aegis: 0, burn: 0 },
       animState: 'idle',
@@ -706,7 +743,9 @@ export class SunkenCrownsGame {
     this.inspectedUnit = unit;
     unit.moved = false;
     unit.acted = false;
+    unit.tilesMovedThisTurn = 0;
     this.moveSnapshot = null;
+    if (this.showDangerZone) this.renderDangerOverlays();
 
     // Gentle camera pan to focus on the acting unit!
     this.focusCameraOnUnit(unit);
@@ -797,6 +836,7 @@ export class SunkenCrownsGame {
     u.group.position.copy(this.moveSnapshot.pos);
     this.updateFacingChevron(u);
     u.moved = false;
+    u.tilesMovedThisTurn = 0;
     this.moveSnapshot = null;
     this.setCommandMode('move');
   }
@@ -906,11 +946,15 @@ export class SunkenCrownsGame {
   computeCombatOutcome(attacker, skill, target, { isSplash = false } = {}) {
     if (skill.target === 'ally') {
       const heal = Math.round(attacker.stats.mag * skill.power + 10);
+      const tags = [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'];
+      if (attacker.passive?.id === 'lantern_grace') {
+        tags.push('✦ LANTERN +4 MP');
+      }
       return {
         isHeal: true,
         amount: heal,
         critChance: 0,
-        tags: [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'],
+        tags,
       };
     }
 
@@ -941,6 +985,44 @@ export class SunkenCrownsGame {
     } else if (elevDiff < 0 && !isMagic && !skill.ignoreLowGround) {
       raw *= 0.85;
       tags.push('▼ LOW GROUND -15%');
+    }
+
+    // === HERO PASSIVE TRAITS ===
+    // 1. Tala — Highland Gale (+15% DMG, +10% CRIT from high ground or Elev 3+)
+    if (attacker.passive?.id === 'highland_gale' && (elevDiff > 0 || (aCell?.h || 0) >= 3)) {
+      raw *= 1.15;
+      critChance += 10;
+      tags.push('✦ HIGHLAND GALE +15%');
+    }
+
+    // 2. Lucian — Skyward Momentum (+20% DMG after moving 3+ tiles this turn)
+    if (attacker.passive?.id === 'skyward_momentum' && (attacker.tilesMovedThisTurn || 0) >= 3) {
+      raw *= 1.2;
+      tags.push('✦ MOMENTUM +20%');
+    }
+
+    // 3. Corvus — Forbidden Resonance (+25% spell DMG vs Marked or Burning targets)
+    if (
+      attacker.passive?.id === 'forbidden_resonance' &&
+      isMagic &&
+      (target.statuses.marked > 0 || target.statuses.burn > 0)
+    ) {
+      raw *= 1.25;
+      tags.push('✦ RESONANCE +25%');
+    }
+
+    // 4. Astrid — Bulwark of the Rose (-15% DMG to orthogonally adjacent allies)
+    const hasRoseBulwark = this.units.some(
+      (ally) =>
+        ally.alive &&
+        ally.team === target.team &&
+        ally.id !== target.id &&
+        ally.passive?.id === 'rose_bulwark' &&
+        Math.abs(ally.gx - target.gx) + Math.abs(ally.gz - target.gz) === 1
+    );
+    if (hasRoseBulwark) {
+      raw *= 0.85;
+      tags.push('🛡 ROSE BULWARK -15%');
     }
 
     // Flanking / Backstab facing bonus (physical & melee/close-range attacks!)
@@ -984,13 +1066,93 @@ export class SunkenCrownsGame {
   }
 
   // =========================================================================
-  // TILE OVERLAYS
+  // TILE OVERLAYS & ENEMY DANGER ZONE
   // =========================================================================
   clearOverlays() {
-    while (this.overlayGroup.children.length > 0) {
-      this.overlayGroup.remove(this.overlayGroup.children[0]);
-    }
+    this.disposeGroupChildren(this.overlayGroup);
     this.tileOverlays = [];
+  }
+
+  clearDangerOverlays() {
+    this.disposeGroupChildren(this.dangerGroup);
+    this.dangerOverlays = [];
+  }
+
+  computeDangerTiles() {
+    const dangerSet = new Set();
+    if (!this.world) return dangerSet;
+    const enemies = this.units.filter((u) => u.alive && u.team === 'enemy');
+    for (const enemy of enemies) {
+      const usableSkills = [
+        ...enemy.skills.map((id) => SKILLS[id]).filter((s) => s && s.target === 'enemy' && enemy.mp >= s.mpCost),
+        SKILLS[enemy.basicSkill],
+      ].filter(Boolean);
+      const reach = this.computeReachable(enemy);
+      const positions = [
+        { gx: enemy.gx, gz: enemy.gz },
+        ...Array.from(reach.keys()).map((k) => {
+          const [gx, gz] = k.split(',').map(Number);
+          return { gx, gz };
+        }),
+      ];
+      const origGx = enemy.gx, origGz = enemy.gz;
+      for (const pos of positions) {
+        enemy.gx = pos.gx;
+        enemy.gz = pos.gz;
+        for (const sk of usableSkills) {
+          const tiles = this.computeSkillTiles(enemy, sk);
+          for (const key of tiles) dangerSet.add(key);
+        }
+      }
+      enemy.gx = origGx;
+      enemy.gz = origGz;
+    }
+    return dangerSet;
+  }
+
+  renderDangerOverlays() {
+    this.clearDangerOverlays();
+    if (!this.showDangerZone || !this.world || this.screen !== 'battle') return;
+    const dangerSet = this.computeDangerTiles();
+    for (const key of dangerSet) {
+      const [gx, gz] = key.split(',').map(Number);
+      const cell = this.world.getCell(gx, gz);
+      if (!cell) continue;
+      const p = this.world.gridToWorld(gx, gz, cell.h);
+      const stairBoost = cell.stair ? 0.22 : 0;
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.textures.dangerTile,
+        transparent: true,
+        opacity: 0.78,
+        toneMapped: false,
+        depthWrite: false,
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(p.x, p.y + 0.018 + stairBoost, p.z);
+      this.dangerGroup.add(m);
+      this.dangerOverlays.push(m);
+    }
+  }
+
+  toggleDangerZone() {
+    if (this.screen !== 'battle') return false;
+    this.showDangerZone = !this.showDangerZone;
+    sfx.select();
+    this.renderDangerOverlays();
+    this.ui.updateBattleHUD();
+    return this.showDangerZone;
+  }
+
+  toggleBattleSpeed() {
+    this.speedMult = this.speedMult === 1 ? 2 : 1;
+    sfx.select();
+    this.ui.updateBattleHUD();
+    return this.speedMult;
+  }
+
+  scaledMs(ms) {
+    return Math.max(35, Math.round(ms / this.speedMult));
   }
 
   addTileOverlay(gx, gz, tex, opacity = 0.9, yOff = 0.025) {
@@ -1107,7 +1269,7 @@ export class SunkenCrownsGame {
       this.faceUnitToward(unit, to.gx, to.gz);
       sfx.step();
 
-      const dur = 165;
+      const dur = this.scaledMs(165);
       const start = performance.now();
       await new Promise((resolve) => {
         const anim = (now) => {
@@ -1132,6 +1294,8 @@ export class SunkenCrownsGame {
     }
 
     unit.moved = true;
+    unit.tilesMovedThisTurn = Math.max(0, path.length - 1);
+    if (this.showDangerZone) this.renderDangerOverlays();
     this.focusCameraOnUnit(unit);
     this.busy = false;
   }
@@ -1144,7 +1308,7 @@ export class SunkenCrownsGame {
     unit.gx = gx;
     unit.gz = gz;
     const start = performance.now();
-    const dur = 210;
+    const dur = this.scaledMs(210);
     await new Promise((resolve) => {
       const anim = (now) => {
         const t = Math.min(1, (now - start) / dur);
@@ -1216,11 +1380,16 @@ export class SunkenCrownsGame {
           uHere.statuses.marked = 0;
         }
         if (skill.grantBuff === 'aegis') uHere.statuses.aegis = 2;
+        let healSub = skill.grantBuff === 'aegis' ? 'AEGIS WARD' : 'SANCTUARY';
+        if (attacker.passive?.id === 'lantern_grace') {
+          uHere.mp = Math.min(uHere.stats.maxMp, uHere.mp + 4);
+          healSub = 'LANTERN +4 MP';
+        }
         this.updateUnitHpBar(uHere);
         this.spawnFloatingText(
           uHere.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)),
           `+${preview.amount}`,
-          skill.grantBuff === 'aegis' ? 'AEGIS WARD' : 'SANCTUARY',
+          healSub,
           'heal'
         );
         expEarned = Math.max(expEarned, 26);
@@ -1254,8 +1423,26 @@ export class SunkenCrownsGame {
         isCrit ? 'crit' : 'dmg'
       );
 
-      if (isCrit) sfx.crit();
-      else sfx.hit();
+      if (isCrit) {
+        sfx.crit();
+        this.hitStopTimer = 0.055;
+        this.triggerCritFlash();
+        this.triggerShake(0.18, 0.22);
+        this.spawnShockwaveRing(uHere.group.position, 0xffe478, 1.65);
+        // Kaelen Passive — Corsair's Gambit (+8 MP & +20 CT on Critical Hit!)
+        if (attacker.passive?.id === 'corsair_gambit') {
+          attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + 8);
+          attacker.ct = Math.min(95, attacker.ct + 20);
+          this.spawnFloatingText(
+            attacker.group.position.clone().add(new THREE.Vector3(0, 1.75, 0)),
+            '+8 MP · +20 CT',
+            '✦ CORSAIR GAMBIT',
+            'buff'
+          );
+        }
+      } else {
+        sfx.hit();
+      }
 
       // Smooth knockback slide if applicable and tile behind is open!
       if (uHere.hp > 0 && skill.knockback) {
@@ -1327,7 +1514,9 @@ export class SunkenCrownsGame {
     v.alive = false;
     v.group.visible = false;
     const vp = v.group.position.clone().add(new THREE.Vector3(0, 0.6, 0));
-    this.spawnPixelBurst(vp, [0xffdf85, 0xffffff, v.team === 'enemy' ? 0xe65045 : 0x5ef0e4], 22, 0.9);
+    this.spawnPixelBurst(vp, [0xffdf85, 0xffffff, v.team === 'enemy' ? 0xe65045 : 0x5ef0e4], 24, 0.95);
+    this.spawnShockwaveRing(v.group.position, v.team === 'enemy' ? 0xff7060 : 0x5ef0e4, 1.5);
+    if (this.showDangerZone) this.renderDangerOverlays();
   }
 
   async playSkillVFX(attacker, skill, startPos, tgtPos) {
@@ -1340,6 +1529,7 @@ export class SunkenCrownsGame {
       await this.sleep(200);
       this.flashSpellLight(tgtPos, isFire ? 0xff5a2e : 0x5ef8ff, 7.4);
       this.triggerShake(0.14, 0.18);
+      this.spawnShockwaveRing(tgtPos, isFire ? 0xff7038 : 0x6ef8ff, 2.2);
       this.spawnPixelBurst(
         tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)),
         isFire ? [0xff4d2e, 0xffb838, 0xfff2a6] : [0x6ef8ff, 0xffffff, 0x9bc8ff],
@@ -1351,8 +1541,12 @@ export class SunkenCrownsGame {
       sfx.heal();
       this.flashSpellLight(startPos, 0xffe999, 4.0);
       const runeDone = this.spawnGroundRune(tgtPos, this.textures.sanctuaryRuneTex);
+      if (vfx === 'holy_ray') {
+        this.spawnLightPillar(tgtPos, 0xffe88c);
+      }
       await this.sleep(180);
       this.flashSpellLight(tgtPos, 0xffe88c, 6.2);
+      this.spawnShockwaveRing(tgtPos, vfx === 'holy_ray' ? 0xffe88c : 0x7ef5d8, 1.75);
       this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.72, 0)), [0xfff4b0, 0x7ef5d8, 0xffffff], 24, 0.88);
       await runeDone;
     } else if (vfx === 'hawk') {
@@ -1366,13 +1560,14 @@ export class SunkenCrownsGame {
       );
       this.flashSpellLight(tgtPos, 0xffe28a, 4.8);
       this.triggerShake(0.1, 0.14);
+      this.spawnShockwaveRing(tgtPos, 0xffe48a, 1.35);
       this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffe48a, 0x5ef0e0, 0xffffff], 18, 0.68);
     } else if (vfx === 'dragoon_jump') {
       sfx.jump();
       const origPos = attacker.group.position.clone();
       const peak = startPos.clone().lerp(tgtPos, 0.5).add(new THREE.Vector3(0, 2.8, 0));
       const t0 = performance.now();
-      const dur = 330;
+      const dur = this.scaledMs(330);
       await new Promise((resolve) => {
         const anim = (now) => {
           const k = Math.min(1, (now - t0) / dur);
@@ -1384,6 +1579,7 @@ export class SunkenCrownsGame {
         requestAnimationFrame(anim);
       });
       this.spawnSlashArc(tgtPos);
+      this.spawnShockwaveRing(tgtPos, 0x78d4ff, 1.9);
       this.flashSpellLight(tgtPos, 0x6ec6ff, 5.8);
       this.triggerShake(0.16, 0.2);
       this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0x78d4ff, 0xffffff, 0xffe48a], 24, 0.86);
@@ -1391,6 +1587,7 @@ export class SunkenCrownsGame {
       attacker.group.position.copy(origPos);
     } else if (vfx === 'gunblade') {
       sfx.gunblade();
+      await this.lungeUnit(attacker, tgtPos, 0.18, 95);
       this.spawnSlashArc(tgtPos);
       await this.launchProjectile(
         startPos.clone().add(new THREE.Vector3(0, 0.74, 0)),
@@ -1401,6 +1598,7 @@ export class SunkenCrownsGame {
       );
       this.flashSpellLight(tgtPos, 0xff6247, 5.5);
       this.triggerShake(0.12, 0.14);
+      this.spawnShockwaveRing(tgtPos, 0xff7848, 1.45);
       this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xff6b4a, 0xffe478, 0xffffff], 20, 0.75);
     } else if (vfx === 'arrow' || vfx === 'bolt') {
       sfx.select();
@@ -1414,15 +1612,118 @@ export class SunkenCrownsGame {
       this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.65, 0)), [0xfff2a6, 0xffffff], 12, 0.55);
     } else {
       sfx.slash();
-      const orig = attacker.group.position.clone();
-      attacker.group.position.lerp(tgtPos, 0.28);
-      this.spawnSlashArc(tgtPos);
-      this.flashSpellLight(tgtPos, vfx === 'solar_slash' ? 0xffe066 : vfx === 'wind_slash' ? 0x6ef8e8 : 0xffe494, 5.0);
-      this.triggerShake(0.11, 0.15);
-      this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
-      await this.sleep(160);
-      attacker.group.position.copy(orig);
+      await this.lungeUnit(attacker, tgtPos, 0.32, 130, () => {
+        this.spawnSlashArc(tgtPos);
+        const accent = vfx === 'solar_slash' ? 0xffe066 : vfx === 'wind_slash' ? 0x6ef8e8 : 0xffe494;
+        this.flashSpellLight(tgtPos, accent, 5.0);
+        if (vfx === 'solar_slash' || vfx === 'wind_slash' || vfx === 'holy_slash') {
+          this.spawnShockwaveRing(tgtPos, accent, 1.6);
+        }
+        this.triggerShake(0.11, 0.15);
+        this.spawnPixelBurst(tgtPos.clone().add(new THREE.Vector3(0, 0.68, 0)), [0xffffff, 0xffe48a, 0x78e8ff], 18, 0.72);
+      });
     }
+  }
+
+  async lungeUnit(attacker, tgtPos, fraction = 0.3, totalMs = 140, onPeak = null) {
+    const orig = attacker.group.position.clone();
+    const peak = orig.clone().lerp(tgtPos, fraction);
+    peak.y = orig.y + 0.06;
+    const dur = this.scaledMs(totalMs);
+    const t0 = performance.now();
+    let firedPeak = false;
+    await new Promise((resolve) => {
+      const anim = (now) => {
+        const k = Math.min(1, (now - t0) / dur);
+        if (k < 0.45) {
+          const easeOut = 1 - Math.pow(1 - k / 0.45, 3);
+          attacker.group.position.lerpVectors(orig, peak, easeOut);
+        } else {
+          if (!firedPeak) {
+            firedPeak = true;
+            if (onPeak) onPeak();
+          }
+          const back = (k - 0.45) / 0.55;
+          attacker.group.position.lerpVectors(peak, orig, back * back);
+        }
+        if (k < 1) requestAnimationFrame(anim);
+        else resolve();
+      };
+      requestAnimationFrame(anim);
+    });
+    attacker.group.position.copy(orig);
+  }
+
+  triggerCritFlash() {
+    const el = document.getElementById('crit-flash');
+    if (!el) return;
+    el.classList.remove('active');
+    void el.offsetWidth;
+    el.classList.add('active');
+  }
+
+  spawnShockwaveRing(pos, colorHex = 0xffe478, maxScale = 1.7) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.34, 28),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, pos.y + 0.07, pos.z);
+    this.vfxGroup.add(ring);
+    const start = performance.now();
+    const dur = this.scaledMs(320);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      ring.scale.setScalar(0.5 + ease * maxScale);
+      ring.material.opacity = (1 - t) * 0.88;
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        this.vfxGroup.remove(ring);
+        ring.geometry.dispose();
+        ring.material.dispose();
+      }
+    };
+    requestAnimationFrame(anim);
+  }
+
+  spawnLightPillar(pos, colorHex = 0xffe88c) {
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.44, 5.2, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.82,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    pillar.position.set(pos.x, pos.y + 2.6, pos.z);
+    this.vfxGroup.add(pillar);
+    const start = performance.now();
+    const dur = this.scaledMs(420);
+    const anim = (now) => {
+      const t = Math.min(1, (now - start) / dur);
+      pillar.scale.set(1 - t * 0.55, 1, 1 - t * 0.55);
+      pillar.material.opacity = t < 0.3 ? (t / 0.3) * 0.85 : (1 - (t - 0.3) / 0.7) * 0.85;
+      if (t < 1) requestAnimationFrame(anim);
+      else {
+        this.vfxGroup.remove(pillar);
+        pillar.geometry.dispose();
+        pillar.material.dispose();
+      }
+    };
+    requestAnimationFrame(anim);
   }
 
   // =========================================================================
@@ -1532,7 +1833,9 @@ export class SunkenCrownsGame {
     const heroesLeft = this.units.some((u) => u.alive && u.team === 'player');
     if (!enemiesLeft) {
       this.battleEnded = true;
+      this.showDangerZone = false;
       this.clearOverlays();
+      this.clearDangerOverlays();
       this.ui.hideForecast();
       sfx.victory();
       const ch = this.activeChapter;
@@ -1609,7 +1912,7 @@ export class SunkenCrownsGame {
       new THREE.MeshBasicMaterial({ color: colorHex, toneMapped: false })
     );
     this.vfxGroup.add(mesh);
-    const dur = 260;
+    const dur = this.scaledMs(260);
     const start = performance.now();
     await new Promise((resolve) => {
       const step = (now) => {
@@ -1646,7 +1949,7 @@ export class SunkenCrownsGame {
     rune.rotation.x = -Math.PI / 2;
     rune.position.set(pos.x, pos.y + 0.055, pos.z);
     this.vfxGroup.add(rune);
-    const dur = 400;
+    const dur = this.scaledMs(400);
     const start = performance.now();
     await new Promise((resolve) => {
       const step = (now) => {
@@ -1871,6 +2174,13 @@ export class SunkenCrownsGame {
       if (this.screen !== 'battle') return;
       if (e.key === 'q' || e.key === 'Q') this.rotateCamera(-1);
       if (e.key === 'e' || e.key === 'E') this.rotateCamera(1);
+      if (e.key === 't' || e.key === 'T') this.toggleDangerZone();
+      if (e.key === 'f' || e.key === 'F') this.toggleBattleSpeed();
+      if (e.key === 'c' || e.key === 'C') {
+        sfx.select();
+        if (this.activeUnit) this.focusCameraOnUnit(this.activeUnit);
+        else this.targetFocus.set(0, 0.95, 0);
+      }
       if (e.key === '1') this.setCommandMode('move');
       if (e.key === '2' && this.activeUnit) this.setCommandMode('skill', this.activeUnit.basicSkill);
       if (e.key === '3' && this.activeUnit?.skills[0]) this.setCommandMode('skill', this.activeUnit.skills[0]);
@@ -1995,7 +2305,7 @@ export class SunkenCrownsGame {
   }
 
   sleep(ms) {
-    return new Promise((r) => setTimeout(r, ms));
+    return new Promise((r) => setTimeout(r, this.scaledMs(ms)));
   }
 
   // =========================================================================
@@ -2004,11 +2314,44 @@ export class SunkenCrownsGame {
   animate() {
     requestAnimationFrame(() => this.animate());
     const dt = Math.min(0.05, this.clock.getDelta());
+
+    // Pause heavy 3D WebGL & Post-Processing passes while in 2D Walkable Cities / Triad (saves ~80% GPU!)
+    if (this.screen === 'camp') {
+      return;
+    }
+
+    // Crisp impact hit-stop freeze on Critical Hits (keeps camera shake live!)
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      this.updateCameraTransform();
+      this.composer.render();
+      return;
+    }
+
     this.elapsed += dt;
 
     // Gentle idle orbit on Title Screen so the floating diorama looks magical behind the logo!
     if (this.screen === 'title') {
       this.targetYaw += dt * 0.1;
+    }
+
+    // Free WASD / Arrow camera pan during 3D Tactical Battles!
+    if (this.screen === 'battle' && !this.dialogueActive) {
+      let panX = 0, panZ = 0;
+      if (this.keys.has('w') || this.keys.has('arrowup')) panZ -= 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) panZ += 1;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) panX -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) panX += 1;
+      if (panX !== 0 || panZ !== 0) {
+        const speed = 5.4 * dt;
+        const cosY = Math.cos(this.cameraYaw);
+        const sinY = Math.sin(this.cameraYaw);
+        const worldDx = (panX * cosY + panZ * sinY) * speed;
+        const worldDz = (-panX * sinY + panZ * cosY) * speed;
+        this.targetFocus.x = THREE.MathUtils.clamp(this.targetFocus.x + worldDx, -4.4, 4.4);
+        this.targetFocus.z = THREE.MathUtils.clamp(this.targetFocus.z + worldDz, -3.8, 3.8);
+      }
     }
 
     // Smooth camera yaw, zoom & target focus interpolation
