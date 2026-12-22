@@ -714,6 +714,10 @@ export class WorldExplorerUI {
     this.showNextNotice();
   }
 
+  warn(text) {
+    this.notify([{ kind: 'info', text: `⚠ ${text}` }]);
+  }
+
   showNextNotice() {
     clearTimeout(this.noticeTimer);
     if (this.waitingNotices.length === 0 || !this.ui.elCamp.classList.contains('show')) return;
@@ -1535,14 +1539,14 @@ export class WorldExplorerUI {
       sfx.buy();
       this.ui.showToast(isActive ? `💾 Saved to slot ${slot}!` : `📋 Backup written to slot ${slot}!`);
     } else {
-      this.notify([{ kind: 'info', text: `⚠ Slot ${slot} could not be written. Allow site data or free some space, then try again.` }]);
+      this.warn(`Slot ${slot} could not be written. Allow site data or free some space, then try again.`);
     }
     this.render();
   }
 
   loadSlot(slot) {
     if (!this.game.campaign.load(slot)) {
-      this.notify([{ kind: 'info', text: `⚠ Slot ${slot} could not be opened.` }]);
+      this.warn(`Slot ${slot} could not be opened.`);
       return;
     }
     sfx.select();
@@ -1558,9 +1562,12 @@ export class WorldExplorerUI {
       cancelLabel: 'Keep it',
     });
     if (!isSure) return;
-    this.game.campaign.deleteSlot(slot);
-    sfx.undo();
-    this.ui.showToast(`Deleted save slot ${slot}.`);
+    if (this.game.campaign.deleteSlot(slot)) {
+      sfx.undo();
+      this.ui.showToast(`Deleted save slot ${slot}.`);
+    } else {
+      this.warn(`Slot ${slot} could not be deleted. Allow site data, then try again.`);
+    }
     this.render();
   }
 }
