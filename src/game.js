@@ -63,7 +63,7 @@ const VICTORY_ORBIT = 0.07;
 const TELEGRAPH_TIME = 0.42; // how long an enemy's target tiles show before it strikes, in battle seconds
 const FALL_PAUSE = 0.7; // between the last knock-out and the end of the battle
 const PHASE_PAUSE = 0.9; // for the banner of a boss phase
-const STORY_GRACE = 0.35; // seconds after a story in which Space does not end the turn yet
+const STORY_GRACE = 350; // milliseconds after a story in which Space does not end the turn yet
 
 const WATER_THEMES = new Set(['mist', 'drowned']); // reinforcements rise from the water here and drop in elsewhere
 const AILMENTS = {
@@ -141,7 +141,7 @@ export class SunkenCrownsGame {
     this.hoveredTile = null;
     this.forecastKey = '';
     this.heldKeys = new Set(); // camera pan keys currently down
-    this.storyEndedAt = 0;
+    this.storyEndedAt = 0; // on the clock of performance.now()
     this.elapsed = 0;
     this.lastFrameAt = 0;
 
@@ -334,7 +334,7 @@ export class SunkenCrownsGame {
     };
     const startGameplay = ifCurrent(() => {
       this.dialogueActive = false;
-      this.storyEndedAt = this.elapsed;
+      this.storyEndedAt = performance.now();
       this.advanceTurn();
     });
 
@@ -709,7 +709,7 @@ export class SunkenCrownsGame {
 
     // The rules speak when the blow lands and not before, so the HUD never gives a result away.
     let earned = 0;
-    const land = () => {
+    const strike = () => {
       this.targetOverlays.clear();
       const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
       const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
@@ -717,7 +717,7 @@ export class SunkenCrownsGame {
       return this.playEvents(events, { attacker, skill, beats });
     };
     let playback = null;
-    const contact = () => (playback ??= land());
+    const contact = () => (playback ??= strike());
     await this.effects.playSkill(attacker, skill, {
       target,
       tiles: tiles.map(([x, z]) => this.world.standPosition(x, z)),
@@ -1050,7 +1050,7 @@ export class SunkenCrownsGame {
         break;
       case ' ':
         // Whoever taps through the story does not mean to skip the first turn with the last tap.
-        if (this.elapsed - this.storyEndedAt > STORY_GRACE) this.endActiveUnitTurn();
+        if (performance.now() - this.storyEndedAt > STORY_GRACE) this.endActiveUnitTurn();
         break;
       case 'escape': {
         const lab = document.getElementById('lab-drawer');
