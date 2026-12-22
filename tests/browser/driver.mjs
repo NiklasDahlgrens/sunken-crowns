@@ -1,0 +1,221 @@
+// Zero-dependency Chrome DevTools Protocol driver for the optional browser checks.
+// Needs Node 22+ (global WebSocket) and an installed Chrome, Edge or Chromium. Set BROWSER_BIN to use another binary.
+// It always starts a separate headless browser with a throwaway profile, so it never touches your own browser.
+
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const CANDIDATES = [
+  process.env.BROWSER_BIN,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/microsoft-edge',
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function findBrowser() {
+  return CANDIDATES.find((bin) => bin && existsSync(bin)) || null;
+}
+
+export async function launchBrowser({ width = 1366, height = 820, args = [] } = {}) {
+  const bin = findBrowser();
+  if (!bin) throw new Error('No Chrome, Edge or Chromium found. Set BROWSER_BIN to its path.');
+  const profile = await mkdtemp(path.join(tmpdir(), 'sunken-crowns-'));
+  const child = spawn(
+    bin,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      `--window-size=${width},${height}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-sync',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required',
+      '--enable-precise-memory-info',
+      '--js-flags=--expose-gc',
+      ...args,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] }
+  );
+  const killChild = () => child.kill();
+  process.once('exit', killChild);
+
+  const endpoint = await new Promise((resolve, reject) => {
+    let output = '';
+    const timer = setTimeout(() => reject(new Error(`Browser did not start: ${output.slice(-400)}`)), 30000);
+    child.stderr.on('data', (chunk) => {
+      output += chunk;
+      const match = output.match(/DevTools listening on (ws:\/\/\S+)/);
+      if (match) {
+        clearTimeout(timer);
+        resolve(match[1]);
+      }
+    });
+    child.once('exit', (code) => reject(new Error(`Browser exited early (${code}): ${output.slice(-400)}`)));
+  });
+
+  const socket = new WebSocket(endpoint);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => reject(new Error('Could not connect to the browser'));
+  });
+  let nextId = 0;
+  const pending = new Map();
+  const listeners = [];
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    const waiter = pending.get(message.id);
+    if (waiter) {
+      pending.delete(message.id);
+      if (message.error) waiter.reject(new Error(message.error.message));
+      else waiter.resolve(message.result);
+    } else {
+      listeners.forEach((fn) => fn(message));
+    }
+  };
+  const send = (method, params = {}, sessionId = undefined) =>
+    new Promise((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+
+  return {
+    bin,
+    newPage: () => openPage({ send, listeners, width, height }),
+    async close() {
+      const exited = new Promise((resolve) => child.once('exit', resolve));
+      await send('Browser.close').catch(() => {});
+      await Promise.race([exited, sleep(4000).then(killChild)]);
+      process.removeListener('exit', killChild);
+      await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {});
+    },
+  };
+}
+
+async function openPage({ send, listeners, width, height }) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const call = (method, params) => send(method, params, sessionId);
+
+  /** Everything that went wrong on the page: `errors` (console.error, exceptions) and `failed` (HTTP 4xx/5xx, network). */
+  const log = { console: [], errors: [], failed: [], requests: 0 };
+  listeners.push(({ sessionId: from, method, params }) => {
+    if (from !== sessionId) return;
+    if (method === 'Runtime.consoleAPICalled') {
+      const text = params.args.map((a) => a.value ?? a.description ?? a.type).join(' ');
+      log.console.push({ type: params.type, text });
+      if (params.type === 'error' || params.type === 'assert') log.errors.push(`console.${params.type}: ${text}`);
+    } else if (method === 'Runtime.exceptionThrown') {
+      const details = params.exceptionDetails;
+      log.errors.push(`exception: ${details.exception?.description || details.text}`);
+    } else if (method === 'Network.responseReceived') {
+      log.requests += 1;
+      if (params.response.status >= 400) log.failed.push(`${params.response.status} ${params.response.url}`);
+    } else if (method === 'Network.loadingFailed' && !params.canceled) {
+      log.failed.push(`network: ${params.errorText}`);
+    } else if (method === 'Page.javascriptDialogOpening') {
+      call('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+    }
+  });
+  await Promise.all([call('Page.enable'), call('Runtime.enable'), call('Network.enable')]);
+  await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+
+  const page = {
+    log,
+    call,
+    sleep,
+    async goto(url) {
+      await call('Page.navigate', { url });
+    },
+    /** Runs a function (with JSON-serialisable arguments) or an expression in the page and returns its value. */
+    async eval(fnOrExpression, ...args) {
+      const expression =
+        typeof fnOrExpression === 'function'
+          ? `(${fnOrExpression})(...${JSON.stringify(args)})`
+          : fnOrExpression;
+      const { result, exceptionDetails } = await call('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      });
+      if (exceptionDetails) {
+        throw new Error(`In page: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
+      }
+      return result.value;
+    },
+    /** Polls an expression until it is truthy. */
+    async waitFor(expression, { timeout = 20000, every = 50 } = {}) {
+      const started = Date.now();
+      while (Date.now() - started < timeout) {
+        const value = await page.eval(expression).catch(() => null);
+        if (value) return value;
+        await sleep(every);
+      }
+      throw new Error(`Timed out waiting for: ${expression}`);
+    },
+    async screenshot(file) {
+      const png = file.endsWith('.png');
+      const { data } = await call('Page.captureScreenshot', png ? { format: 'png' } : { format: 'jpeg', quality: 86 });
+      await writeFile(file, Buffer.from(data, 'base64'));
+      return file;
+    },
+    async moveMouse(x, y) {
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    },
+    async clickAt(x, y, { button = 'left' } = {}) {
+      await page.moveMouse(x, y);
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1 });
+    },
+    /** Clicks the centre of the first element matching a selector, as a real mouse click. */
+    async click(selector) {
+      const point = await page.eval((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, selector);
+      if (!point) throw new Error(`Nothing to click for selector: ${selector}`);
+      await page.clickAt(point.x, point.y);
+    },
+    async keyDown(key) {
+      await call('Input.dispatchKeyEvent', { type: 'keyDown', key, code: keyCode(key) });
+    },
+    async keyUp(key) {
+      await call('Input.dispatchKeyEvent', { type: 'keyUp', key, code: keyCode(key) });
+    },
+    async press(key) {
+      await page.keyDown(key);
+      await page.keyUp(key);
+    },
+  };
+  return page;
+}
+
+function keyCode(key) {
+  if (key === ' ') return 'Space';
+  if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^\d$/.test(key)) return `Digit${key}`;
+  return key;
+}
