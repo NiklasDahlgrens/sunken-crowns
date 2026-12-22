@@ -36,7 +36,7 @@ export const TOWNSFOLK = {
       role: 'Bell Keeper',
       spriteKey: 'archivist',
       speed: 4.5,
-      route: [{ x: 6.5, y: 50.2, wait: 4 }, { x: 12.2, y: 56 }, { x: 21.5, y: 60.8, wait: 3 }, { x: 12.2, y: 56 }],
+      route: [{ x: 12.8, y: 58.2, wait: 4 }, { x: 25.9, y: 50.8, wait: 3 }],
       lines: [
         {
           text: 'Festival week! Win a match today, and the whole valley will hear about it.',
@@ -61,7 +61,7 @@ export const TOWNSFOLK = {
       role: 'Bridge Watch',
       spriteKey: 'ranger',
       speed: 5.2,
-      route: [{ x: 54.5, y: 66 }, { x: 58.5, y: 58, wait: 2 }, { x: 62.3, y: 55.5, wait: 4 }],
+      route: [{ x: 60, y: 66.5 }, { x: 58.5, y: 58, wait: 2 }, { x: 62.3, y: 55.5, wait: 4 }],
       lines: [
         { text: 'Lancers on the South Arch! Take a friend along before you march, Tala.', when: not(cleared(1)) },
         {
@@ -107,7 +107,9 @@ export const TOWNSFOLK = {
       role: 'Terrace Farmer',
       spriteKey: 'merchant',
       speed: 4,
-      route: [{ x: 22.5, y: 50, wait: 4 }, { x: 29, y: 45 }, { x: 30.5, y: 37.8, wait: 3 }, { x: 29, y: 45 }],
+      route: [
+        { x: 29.5, y: 45.5, wait: 4 }, { x: 30.5, y: 37.8 }, { x: 37, y: 38, wait: 4 }, { x: 30.5, y: 37.8 },
+      ],
       lines: [
         {
           text: 'No ferry, no market. My rice is ripe, and the Empire is sitting on my bridge!',
@@ -153,7 +155,7 @@ export const TOWNSFOLK = {
       spriteKey: 'fisher',
       speed: 5,
       route: [
-        { x: 23.5, y: 60.6, wait: 3 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8 }, { x: 43, y: 51.4, wait: 3 },
+        { x: 23.5, y: 60.6 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8, wait: 3 }, { x: 43, y: 51.4, wait: 3 },
         { x: 35, y: 48.8 }, { x: 31.3, y: 53.4 },
       ],
       lines: [
@@ -180,7 +182,7 @@ export const TOWNSFOLK = {
       role: 'Harbor Watch',
       spriteKey: 'storm_halberdier',
       speed: 4.4,
-      route: [{ x: 62, y: 67.6, wait: 3 }, { x: 70.5, y: 77 }, { x: 76, y: 72, wait: 4 }, { x: 70.5, y: 77 }],
+      route: [{ x: 62, y: 67.6, wait: 3 }, { x: 70.5, y: 77 }, { x: 72.8, y: 73.5, wait: 4 }, { x: 70.5, y: 77 }],
       lines: [
         {
           text: 'Guild payday! Every contract on our board pays half again as much today.',
@@ -202,7 +204,7 @@ export const TOWNSFOLK = {
       role: 'Line Archer',
       spriteKey: 'huntress',
       speed: 5.6,
-      route: [{ x: 65.5, y: 95, wait: 3 }, { x: 71, y: 85.5 }, { x: 73, y: 78.5, wait: 2 }],
+      route: [{ x: 70.6, y: 87, wait: 3 }, { x: 73, y: 78.5 }, { x: 75.8, y: 81.8, wait: 4 }],
       lines: [
         { text: 'New islands on the chart, green ones! I’m going to need longer arrows.', when: cleared(7) },
         {
@@ -227,7 +229,7 @@ export const TOWNSFOLK = {
       role: 'Fruit Seller',
       spriteKey: 'merchant',
       speed: 4.2,
-      route: [{ x: 38, y: 84, wait: 3 }, { x: 41.5, y: 78 }, { x: 48, y: 69.5, wait: 3 }, { x: 41.5, y: 78 }],
+      route: [{ x: 36.5, y: 84.5, wait: 3 }, { x: 41.5, y: 78 }, { x: 48, y: 69.5, wait: 3 }, { x: 41.5, y: 78 }],
       lines: [
         {
           text: 'No more crown tax! So I lowered my prices. Then I raised them a little. Old habits.',
@@ -311,7 +313,7 @@ export const TOWNSFOLK = {
       role: 'Canyon Scout',
       spriteKey: 'ranger',
       speed: 6,
-      route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 22, y: 54.6, wait: 2 }, { x: 17, y: 50 }],
+      route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
       lines: [
         {
           text: 'Reavers have put a toll gate in the Red Gorge. I paid with a button.',
@@ -363,7 +365,7 @@ export const TOWNSFOLK = {
       role: 'Anchor Warden',
       spriteKey: 'mist_arcanist',
       speed: 4,
-      route: [{ x: 56, y: 31.8, wait: 5 }, { x: 71, y: 32, wait: 5 }],
+      route: [{ x: 56, y: 31.8, wait: 5 }, { x: 68, y: 31.7, wait: 5 }],
       lines: [
         {
           text: 'Crystal surge! Win a match up here today, and the Anchor itself will pay you.',
@@ -401,7 +403,7 @@ export const TOWNSFOLK = {
       role: 'Star-Scholar',
       spriteKey: 'arcanist',
       speed: 4,
-      route: [{ x: 42.6, y: 75, wait: 3 }, { x: 41, y: 66, wait: 4 }],
+      route: [{ x: 41, y: 66, wait: 4 }, { x: 41.4, y: 75, wait: 3 }],
       lines: [
         {
           text: 'The stars are in line! On a night like this, even the salon pays better.',
@@ -426,7 +428,7 @@ export const TOWNSFOLK = {
       role: 'Orrery Apprentice',
       spriteKey: 'fisher',
       speed: 5,
-      route: [{ x: 52, y: 71.9, wait: 4 }, { x: 60.2, y: 70.4, wait: 4 }],
+      route: [{ x: 52.6, y: 72.2, wait: 4 }, { x: 60.2, y: 70.4, wait: 4 }],
       lines: [
         {
           text: 'One ring of the great orrery is out of line. I’m not allowed to touch it. Are you?',
@@ -510,7 +512,7 @@ export const TOWNSFOLK = {
       spriteKey: 'mist_arcanist',
       speed: 4,
       route: [
-        { x: 69.5, y: 73.8, wait: 3 }, { x: 55, y: 72.5, wait: 3 }, { x: 40, y: 83, wait: 3 }, { x: 55, y: 72.5 },
+        { x: 69.5, y: 73.8, wait: 3 }, { x: 55, y: 70.4, wait: 3 }, { x: 40, y: 83, wait: 3 }, { x: 55, y: 70.4 },
       ],
       lines: [
         {
