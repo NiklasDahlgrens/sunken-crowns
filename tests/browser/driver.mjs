@@ -36,6 +36,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
     [
       '--headless=new',
       '--remote-debugging-port=0',
+      '--remote-debugging-pipe', // not used, but the browser quits when it breaks: none is left behind if this process dies
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
       '--no-first-run',
@@ -53,7 +54,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
       ...args,
       'about:blank',
     ],
-    { stdio: ['ignore', 'ignore', 'pipe'] }
+    { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] }
   );
   const killChild = () => child.kill();
   process.once('exit', killChild);
@@ -103,7 +104,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
     newPage: () => openPage({ send, listeners, width, height }),
     async close() {
       const exited = new Promise((resolve) => child.once('exit', resolve));
-      await send('Browser.close').catch(() => {});
+      send('Browser.close').catch(() => {}); // it may be gone before it answers
       await Promise.race([exited, sleep(4000).then(killChild)]);
       process.removeListener('exit', killChild);
       await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {});
