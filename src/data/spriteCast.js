@@ -16,9 +16,10 @@ export const SHEETS = {
 };
 
 // Where each figure stands, in sheet pixels: its columns, the way it looks and `head`, the square its portrait
-// shows, as [x, y, size]. Optional: `feet`, the middle of the stance, for figures whose weapon or cape would push
-// them off their tile; `isNeighbour(x, y)` marks what reaches in from next door; `maxMagenta(x, y)` drains paint
-// that caught the colour of the sheet; `seams` join cloth across a gap, each from a point above to one below it.
+// shows, as [x, y, size]. Optional: `rows`, for figures taller than the others; `feet`, the middle of the stance, for
+// figures whose weapon or cape would push them off their tile; `isNeighbour(x, y)` marks what reaches in from next
+// door; `maxMagenta(x, y)` drains paint that caught the colour of the sheet; `seams` join cloth across a gap, each
+// from a point above to one below it.
 export const FIGURES = {
   tala: { sheet: 'partyA', x0: 0, x1: 363, faces: 'right', head: [90, 210, 170] },
   kaelen: { sheet: 'partyA', x0: 363, x1: 659, faces: 'right', head: [440, 196, 150] },
@@ -26,7 +27,7 @@ export const FIGURES = {
   lucian: { sheet: 'partyA', x0: 1001, x1: 1344, faces: 'right', head: [1100, 200, 150] },
   corvus: { sheet: 'partyB', x0: 0, x1: 457, faces: 'right', head: [112, 130, 220] },
   elowen: { sheet: 'partyB', x0: 457, x1: 887, faces: 'right', head: [570, 170, 180] },
-  vaan: { sheet: 'vaan', x0: 336, x1: 1008, faces: 'right', head: [584, 98, 180] },
+  vaan: { sheet: 'vaan', x0: 336, x1: 1008, rows: [90, 706], faces: 'right', head: [584, 98, 180] },
   dorian: { sheet: 'dorian', x0: 440, x1: 904, faces: 'right', head: [580, 146, 180], feet: 664 },
   old_tomas: { sheet: 'old_tomas', x0: 490, x1: 850, faces: 'right', head: [610, 180, 150], feet: 688 },
   alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
@@ -174,6 +175,15 @@ function isMantle(x, y) {
   return y < (x < 530 ? 354 : 372 - (x - 533) * 0.85);
 }
 
+/** Dorian's hair and face; dark tones there are hair, light ones skin. */
+const isHead = (x, y) => x > 576 && x < 768 && y > 140 && y < 314;
+
+/** Dorian's scarf: around the neck, but not the throat, and its loose end behind the shoulder. */
+function isScarf(x, y) {
+  if (x > 604) return x < 730 && y > 296 && y < 358 && !(x > 658 && x < 714 && y < 314);
+  return y > 330 && y < (x < 560 ? 442 : 390);
+}
+
 // =========================================================================
 // THE CAST
 // =========================================================================
@@ -259,6 +269,44 @@ export const CAST = {
   child_gold: {
     figure: 'ranger', classic: 'bowman',
     dyes: [dye([48, 170], { 28: 0x2c1c06, 55: 0x7a5312, 90: 0xc48f24, 130: 0xeac157, 165: 0xfaeab0 })],
+  },
+  // Villagers without a weapon (see SPRITE_RIGS in figureRigs.js): grown-ups, or children at a smaller scale.
+  villager_blue: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x0e1730, 55: 0x27386e, 90: 0x4a63a8, 130: 0x8ea3d8, 165: 0xd5def6 })],
+  },
+  villager_russet: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x2b1208, 55: 0x74381a, 90: 0xb8662f, 130: 0xe09c62, 165: 0xf6d6ac })],
+  },
+  villager_slate: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x15181c, 55: 0x3a434c, 90: 0x69757f, 130: 0xa3aeb5, 165: 0xdde3e6 })],
+  },
+  villager_plum: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x1c0c1e, 55: 0x4a2450, 90: 0x7e4585, 130: 0xb681b8, 165: 0xe6c8e4 })],
+  },
+  // Dorian's painting in other clothes and with other hair, and without his cards.
+  townsman_green: {
+    figure: 'dorian',
+    dyes: [
+      dye([330, 32], { 25: 0x2e2408, 60: 0x7a5a1c, 100: 0xc2963a, 150: 0xead08a }, { where: isScarf }),
+      dye([195, 262], { 20: 0x10160f, 45: 0x27331f, 75: 0x4a5f35, 110: 0x7d9458, 160: 0xc6d2a0 }),
+      dye([340, 38], { 20: 0x0d0b0c, 60: 0x2a2524, 100: 0x51453f, 122: 0x6a5a50, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
+        where: isHead,
+      }),
+    ],
+  },
+  townsman_wine: {
+    figure: 'dorian',
+    dyes: [
+      dye([330, 32], { 25: 0x15261f, 60: 0x38564a, 100: 0x6f9280, 150: 0xc0d8c6 }, { where: isScarf }),
+      dye([195, 262], { 20: 0x190b0e, 45: 0x41191f, 75: 0x6f2f35, 110: 0xa55f5c, 160: 0xe0b3a4 }),
+      dye([340, 38], { 20: 0x35312e, 60: 0x77706a, 100: 0xb3aaa0, 122: 0xc8c0b6, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
+        where: isHead,
+      }),
+    ],
   },
   first_falconer: {
     figure: 'ranger',

@@ -74,7 +74,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const expBlend = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 /** Critically damped spring step: smooth C1 motion with zero overshoot at any frame rate. */
-function dampSpring(value, velocity, target, omega, dt) {
+export function dampSpring(value, velocity, target, omega, dt) {
   const diff = value - target;
   const temp = (velocity + omega * diff) * dt;
   const exp = Math.exp(-omega * dt);
@@ -886,7 +886,7 @@ class Townsperson extends Figure {
 }
 
 /** The way Tala came: companions stand on it a few steps behind her. */
-class Trail {
+export class Trail {
   constructor(points) {
     this.points = points;
   }

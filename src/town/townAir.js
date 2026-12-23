@@ -1,131 +1,152 @@
 import { prefersReducedMotion } from '../settings.js';
+import { Flyers, Fog, Glitter, Motes, Sparkles } from './drift.js';
 import { CELL } from './particles.js';
-import { groundPoint, uprightPoint } from './perspective.js';
+import { groundPoint } from './perspective.js';
+import { FirePlume, Plume, Spray } from './plumes.js';
+import { FarBirds, Lightning, ShootingStar, Stars } from './skyLife.js';
+import { addFlames, addWindows } from './townGlow.js';
 
-// What floats in the air of a town: chimney smoke, sparks, dust under running feet, petals, spray and glints.
+// The air of a town. Dust under running feet, sparks from an anvil and the glints of hidden things belong to every town;
+// everything else comes from `air` in its scene, and from `chimneys: [{ x, y, base, size, color }]`.
+//
+// All of it is optional. Places are percent of the painting, `area` is [left, top, right, bottom] in percent, `size` is
+// a factor (1), `amount` a number of particles, colours are [r, g, b] from 0 to 1. Except for `wind`, `dust` and
+// `lightning`, every field takes one object or a list of them. What needs `base` belongs to the thing with that base.
+//   wind       1: how hard it blows; negative to the left. Smoke, petals, flames and trees feel the same gusts
+//   dust       colour of the ground's dust
+//   fires      { x, y, base, size, w, pool, glow } a living flame with glow, embers, smoke and a pool of light. x, y is
+//              the foot of the painted flame (where it leaves the bowl), `size` its height, `w` its width (size * 0.42)
+//   steam      { x, y, base, size, color, aim } sighs out of a vent; `aim: [right, up]` in units, [0, 5.5]
+//   spray      { x, y, w, base, size, amount, color } the cloud at the foot of a waterfall; `base` where the fall begins
+//   glitter    { shape, amount, color, size } light on the water inside an outline
+//   petals     { kind, area, amount, colors, size } kind: 'petal', 'leaf', 'blossom', 'snow', or 'ember', which rises
+//   motes      { kind, area, amount, colors, size } points of light in the air; kind: 'mote' or 'firefly'
+//   fog        { area, amount, size (in units, 20), alpha, color, up, base } wisps that glide over the ground
+//   sparkles   { x, y, w, h, base, amount, color, size } rise around a crystal
+//   stars      { area, amount, colors, size, shooting: [from, to] } twinkle; seconds between two shooting stars
+//   lightning  { places: [[x, y, radius], ...], every: [from, to], color } glows softly inside distant clouds
+//   birds      { count, eagle, x, y: [from, to], color, size } gulls that circle far away around x; `eagle: true`
+// Players who asked for less motion get no lightning, shooting stars, birds, petals, embers, spray or steam.
 
-const SMOKE = 11; // puffs per chimney
 const DUST = 24;
+const DUST_COLOR = [0.96, 0.84, 0.66];
 const SPARKS = 26;
-const PETALS = 26;
-const MOTES = 34;
-const SPRAY = 26;
+const SPARKS_PER_BLOW = 9;
 const GLINTS = 4;
-
-const PETAL_COLORS = [[1, 0.8, 0.86], [1, 0.95, 0.96], [0.82, 0.9, 0.6]];
+const FIRE_WIDTH = 0.42; // a painted flame's usual width, compared to its height, both in percent
 const random = (from, to) => from + Math.random() * (to - from);
+const toList = (value = []) => [value].flat(); // of nothing, one object or a list
+
+/** Every fire has a flame that moves, a glow around it and light on the ground. */
+function lightFires(stage, fires) {
+  const all = fires.map((fire) => ({ w: fire.size * FIRE_WIDTH, pool: fire.size * 1.9, ...fire }));
+  const glows = all.map(({ x, y, w, size, base, pool, glow, color }) => ({
+    x, y: y - size * 0.35, w: w * 0.9, h: size * 0.6, base, pool, glow, color, reach: size * 0.62, kind: 'hearth',
+  }));
+  stage.disposables.push(...addFlames(stage.scene, all, stage.light), ...addWindows(stage.scene, glows, stage.light));
+}
 
 export class TownAir {
   constructor(stage) {
     const { plan, particles, scene } = stage;
-    this.calm = prefersReducedMotion();
-    this.time = 40;
-    this.smoke = plan.chimneys.map(({ x, y, base }) => ({
-      at: uprightPoint(x, y, base),
-      group: particles.createGroup(scene, SMOKE, base + 0.2),
-    }));
+    const { dust = DUST_COLOR, ...air } = plan.air ?? {};
+    const fires = toList(air.fires);
+    const isCalm = prefersReducedMotion();
+    this.light = stage.light;
+    this.effects = [];
+    const add = (list, create) => this.effects.push(...toList(list).map(create));
+    const addLively = (list, create) => !isCalm && add(list, create);
+
+    lightFires(stage, fires);
+    add(plan.chimneys, (spec) => new Plume(stage, 'smoke', spec));
+    add(air.motes, (spec) => new Motes(stage, spec));
+    add(air.fog, (spec) => new Fog(stage, spec));
+    add(air.glitter, (spec) => new Glitter(stage, spec));
+    add(air.sparkles, (spec) => new Sparkles(stage, spec));
+    add(air.stars, (spec) => new Stars(stage, spec));
+    addLively(fires, (spec) => new FirePlume(stage, spec));
+    addLively(air.steam, (spec) => new Plume(stage, 'steam', spec));
+    addLively(air.spray, (spec) => new Spray(stage, spec));
+    addLively(air.petals, (spec) => new Flyers(stage, spec));
+    addLively(toList(air.stars).filter(({ shooting }) => shooting), (spec) => new ShootingStar(stage, spec));
+    addLively(air.lightning, (spec) => new Lightning(stage, spec));
+    addLively(air.birds, (spec) => new FarBirds(stage, spec));
+
     this.low = particles.createGroup(scene, DUST, 5);
-    this.dust = Array.from({ length: DUST }, () => ({ age: 1, at: [0, 0, 0], drift: 0 }));
-    this.high = particles.createGroup(scene, SPARKS + PETALS + MOTES + SPRAY + GLINTS, 150);
-    this.sparks = Array.from({ length: SPARKS }, () => ({ age: 1, at: [0, 0, 0], speed: [0, 0, 0] }));
-    this.petals = Array.from({ length: PETALS }, (_, i) => ({
-      x: random(0, 66), y: random(30, 96), up: random(0, 16), spin: random(0, 6), color: PETAL_COLORS[i % 3],
-    }));
-    this.motes = Array.from({ length: MOTES }, () => ({ x: random(2, 92), y: random(38, 96), up: random(1, 9), seed: random(0, 9) }));
-    this.fall = plan.waters.at(-1).shape;
-    this.glints = [];
+    this.dust = Array.from({ length: DUST }, (_, i) => {
+      this.low.dress(i, CELL.puff, dust);
+      return { age: 1, x: 0, z: 0, drift: 0 };
+    });
+    this.high = particles.createGroup(scene, SPARKS + GLINTS, 150);
+    this.sparks = Array.from({ length: SPARKS }, (_, i) => {
+      this.high.dress(i, CELL.spark, [1, 0.66, 0.24], 1);
+      return { age: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+    });
+    for (let i = 0; i < GLINTS; i++) this.high.dress(SPARKS + i, CELL.star, [1, 0.84, 0.4], 1);
+    this.glints = []; // hidden things that catch the light, set by townEngine.js
   }
 
   raiseDust(x, y, facing) {
     const puff = this.dust.reduce((oldest, p) => (p.age > oldest.age ? p : oldest));
     puff.age = 0;
-    puff.at = groundPoint(x, y);
+    [puff.x, , puff.z] = groundPoint(x, y);
     puff.drift = facing === 'right' ? -1 : 1;
   }
 
   /** A shower of sparks from a painted spot on the ground, `up` units above it. */
   strike(x, y, up) {
     const [px, , pz] = groundPoint(x, y);
-    let left = 9;
+    let left = SPARKS_PER_BLOW;
     for (const spark of this.sparks) {
       if (left === 0) break;
       if (spark.age < 1) continue;
-      spark.age = 0;
-      spark.at = [px, up, pz];
-      spark.speed = [random(-5, 5), random(3, 9), random(-2, 3)];
+      Object.assign(spark, { age: 0, x: px, y: up, z: pz, vx: random(-5, 5), vy: random(3, 9), vz: random(-2, 3) });
       left -= 1;
     }
   }
 
   update(dt) {
-    this.time += dt;
-    const { time } = this;
-    for (const { at, group } of this.smoke) {
-      for (let i = 0; i < SMOKE; i++) {
-        const age = (time * 0.1 + i / SMOKE) % 1;
-        const curl = Math.sin(age * 7 + i * 2.1 + time * 0.3) * age * 1.4;
-        const alpha = Math.min(1, age * 7) * (1 - age) ** 1.4 * 0.55;
-        group.put(i, [at[0] + age * age * 9 + curl, at[1] + age * 12, at[2]], [1, 0.9, 0.82], alpha, 1.3 + age * 6, CELL.puff, i + age);
-      }
-      group.commit();
-    }
+    const time = this.light.uTime.value;
+    const wind = this.light.uWind.value;
+    for (const effect of this.effects) effect.update(time, dt, wind);
+    this.updateDust(dt);
+    this.updateSparks(dt);
+    this.updateGlints(time);
+    this.high.commit();
+  }
 
+  updateDust(dt) {
     this.dust.forEach((puff, i) => {
       if (puff.age >= 1) return this.low.hide(i);
       puff.age += dt / 0.6;
-      const [x, , z] = puff.at;
-      const place = [x + puff.drift * puff.age * 1.6, 0.3 + puff.age * 0.8, z + 0.1];
-      return this.low.put(i, place, [0.96, 0.84, 0.66], Math.max(0, 1 - puff.age) * 0.55, 1 + puff.age * 2.2, CELL.puff, i);
+      const { x, z, drift, age } = puff;
+      return this.low.move(i, x + drift * age * 1.6, 0.3 + age * 0.8, z + 0.1, Math.max(0, 1 - age) * 0.55, 1 + age * 2.2, i);
     });
     this.low.commit();
-    this.updateHigh(dt);
   }
 
-  updateHigh(dt) {
-    const { high, time, calm } = this;
-    let k = 0;
-    for (const spark of this.sparks) {
-      if (spark.age < 1) {
-        spark.age += dt / 0.55;
-        spark.speed[1] -= 26 * dt;
-        for (let c = 0; c < 3; c++) spark.at[c] += spark.speed[c] * dt;
-        high.put(k, spark.at, [1, 0.66, 0.24], Math.max(0, 1 - spark.age), 0.7, CELL.spark, 0, 1);
-      } else {
-        high.hide(k);
-      }
-      k += 1;
-    }
-    for (const petal of this.petals) {
-      if (!calm) {
-        petal.x += (3.2 + Math.sin(time * 0.7 + petal.spin) * 1.6) * dt;
-        petal.up -= (1 + Math.sin(time * 1.9 + petal.spin) * 0.7) * dt;
-      }
-      if (petal.up < 0 || petal.x > 74) Object.assign(petal, { x: random(-6, 60), y: random(30, 96), up: random(10, 18) });
-      const [x, , z] = groundPoint(petal.x, petal.y);
-      high.put(k++, [x, petal.up, z], petal.color, Math.min(0.9, petal.up * 0.8), 0.5, CELL.petal, petal.spin + time * 1.7);
-    }
-    for (const { x, y, up, seed } of this.motes) {
-      const [px, , pz] = groundPoint(x + Math.sin(time * 0.17 + seed) * 2.4, y);
-      const alpha = (0.5 + 0.5 * Math.sin(time * 1.1 + seed * 4)) ** 3 * 0.75;
-      high.put(k++, [px, up + Math.sin(time * 0.4 + seed) * 1.2, pz], [1, 0.84, 0.46], alpha, 0.62, CELL.spark, 0, 1);
-    }
-    const [[left, top], , , [right]] = this.fall;
-    for (let i = 0; i < SPRAY; i++) {
-      const age = (time * 0.32 + i * 0.618) % 1;
-      const x = left + (right - left) * ((i * 0.381) % 1) + Math.sin(i * 9 + age * 2) * 1.4;
-      const place = uprightPoint(x, top + 24 - Math.sin(age * 3.1) * (4 + (i % 4)), top);
-      high.put(k++, place, [1, 0.96, 0.92], Math.sin(age * 3.14) * 0.34, 3 + (i % 3) + age * 3, CELL.puff, i);
-    }
+  updateSparks(dt) {
+    this.sparks.forEach((spark, i) => {
+      if (spark.age >= 1) return this.high.hide(i);
+      spark.age += dt / 0.55;
+      spark.vy -= 26 * dt;
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.z += spark.vz * dt;
+      return this.high.move(i, spark.x, spark.y, spark.z, Math.max(0, 1 - spark.age), 0.7);
+    });
+  }
+
+  updateGlints(time) {
     for (let i = 0; i < GLINTS; i++) {
       const spot = this.glints[i];
       if (!spot) {
-        high.hide(k++);
+        this.high.hide(SPARKS + i);
         continue;
       }
       const beat = 0.5 + 0.5 * Math.sin(time * 2.4 + i);
       const [x, , z] = groundPoint(spot.x, spot.y);
-      high.put(k++, [x, 0.8, z], [1, 0.82, 0.34], 0.55 + beat * 0.45, 2.2 + beat * 1.6, CELL.spark, 0, 1);
+      this.high.move(SPARKS + i, x, 0.8, z, 0.55 + beat * 0.45, 2.6 + beat * 1.9);
     }
-    high.commit();
   }
 }

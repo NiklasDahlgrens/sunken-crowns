@@ -1,12 +1,17 @@
-import { CityWalkEngine, Figure } from '../cityWalkEngine.js';
-import { groundDistance, nearestGround } from '../data/cityLayouts.js';
+import { CityWalkEngine, Figure, Trail } from '../cityWalkEngine.js';
+import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
 import { CAST } from '../data/spriteCast.js';
 import { TOWN_SCENES } from '../data/townScenes.js';
+import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
-import { FigureModel, Puppet } from './figureModel.js';
-import { UP, groundPoint } from './perspective.js';
+import { DepthOrder } from './depthOrder.js';
+import { FigureModel, Puppet, getPeopleFactor } from './figureModel.js';
+import { Glimpse } from './glimpse.js';
+import { loadCut } from './layers.js';
+import { UP, groundPoint, toPainting } from './perspective.js';
 import { TownAir } from './townAir.js';
+import { TownCamera, fitView, frameOf } from './townCamera.js';
 import { TownLife } from './townLife.js';
 import { TownOverlay } from './townOverlay.js';
 import { TownStage } from './townStage.js';
@@ -16,12 +21,13 @@ import { TownStage } from './townStage.js';
 
 const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
 const PACE = { walk: 14.5, click: 16, sprint: 22.5 };
-const STEP_LENGTH = 2.8;
 const LABEL_REACH = 13; // names appear from this close
 const DOOR_REACH = 20;
-const TALK_DISTANCE = 6;
+const TALK_DISTANCE = 6.4;
+const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
-const RUNNING = 19; // percent per second
+const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
+const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
 const GOLD = [1, 0.85, 0.45];
 const TEAL = [0.45, 0.95, 0.88];
@@ -55,24 +61,52 @@ export class TownEngine extends CityWalkEngine {
   openContext(canvas) {
     this.plan = TOWN_SCENES[canvas.dataset.city];
     this.overlay = new TownOverlay(canvas.parentElement);
-    this.plate = new Image();
-    this.plate.src = this.plan.plate;
-    this.plate.decode().then(() => this.resize(), () => {});
+    loadCut(canvas.dataset.city).then((cut) => {
+      this.cut = cut;
+      this.resize();
+    }, () => {});
     this.models = new Map(); // sprite image -> FigureModel
     this.puppets = new Map(); // Figure -> Puppet
     this.scripted = null; // { kind: 'talk' | 'door', target, ... } while the camera has something to show
-    this.shot = null;
+    this.camera = new TownCamera(this.plan.camera);
+    this.depth = new DepthOrder(this.plan.things);
     canvas.classList.add('living-town');
     return null;
   }
 
   get life() {
-    this.townLife ??= new TownLife(this.plan.life, this.layout);
+    this.townLife ??= new TownLife(this.plan.life, this.layout, this.plan.people);
     return this.townLife;
+  }
+
+  bindEvents() {
+    super.bindEvents();
+    const { signal } = this.listeners;
+    // Whatever the player does ends the wide view, also a click on a button.
+    for (const input of ['keydown', 'pointerdown', 'wheel']) {
+      window.addEventListener(input, () => this.camera.wake(), { capture: true, passive: true, signal });
+    }
+    window.addEventListener('pointermove', () => (this.pointerRest = 0), { passive: true, signal });
+    this.enterTown();
+  }
+
+  /** The first sight of a town is the whole of it, with its name. Coming back from a menu or a battle is no arrival. */
+  enterTown() {
+    const { memory, camera, overlay } = this;
+    const { travelCount } = this.game.campaign.world;
+    if (memory.journey !== travelCount) camera.arrive();
+    memory.journey = travelCount;
+    this.pointerRest = Infinity;
+    const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
+    camera.view = fitView(Math.max(1, width), Math.max(1, height));
+    this.moveCamera(1);
+    overlay.showPainting(this.layout.image, frameOf(camera.shot, camera.view));
+    overlay.setSilent(camera.isWide);
   }
 
   destroy() {
     super.destroy();
+    this.glimpse?.dispose();
     this.overlay.remove();
     for (const puppet of this.puppets.values()) puppet.dispose();
     for (const model of this.models.values()) model.dispose();
@@ -81,6 +115,9 @@ export class TownEngine extends CityWalkEngine {
 
   pause() {
     super.pause();
+    this.camera.wake();
+    this.overlay.hideTitle();
+    this.overlay.setSilent(false);
     this.overlay.clear();
   }
 
@@ -93,6 +130,11 @@ export class TownEngine extends CityWalkEngine {
       this.stage.indoors = 0;
       sfx.footstep();
     }
+    this.endScene();
+  }
+
+  endScene() {
+    if (this.scripted?.kind === 'talk') this.trail = this.scripted.trail; // companions go on from where they stand
     this.scripted = null;
   }
 
@@ -102,11 +144,10 @@ export class TownEngine extends CityWalkEngine {
   }
 
   refresh() {
-    for (const person of this.people) person.spriteKey = this.plan.life.dress[person.id] ?? person.data.spriteKey;
+    for (const person of this.people) person.spriteKey = this.plan.life?.dress?.[person.id] ?? person.data.spriteKey;
     super.refresh();
     this.pace = PACE;
     this.actors.push(...this.life.figures);
-    for (const actor of this.actors) if (actor instanceof Figure && actor.stepLength > STEP_LENGTH) actor.stepLength = STEP_LENGTH;
     for (const [figure, puppet] of this.puppets) {
       if (this.actors.includes(figure)) continue;
       puppet.dispose();
@@ -120,19 +161,21 @@ export class TownEngine extends CityWalkEngine {
   resize() {
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
     if (this.isDestroyed || width < 10 || height < 10) return;
-    if (!this.painting.naturalWidth || !this.plate.naturalWidth) return;
+    if (!this.cut) return;
     if (!this.stage) this.openStage();
     const view = `${width}x${height}@${window.devicePixelRatio}`;
     if (view === this.view) return;
     this.view = view;
     this.stage.resize(width, height);
-    this.overlay.resize(width);
+    this.overlay.resize(width, height);
+    this.arrangeSigns();
     this.moveCamera(1);
     this.render();
   }
 
   openStage() {
-    this.stage = new TownStage(this.canvas, this.painting, this.plate, this.plan);
+    this.stage = new TownStage(this.canvas, this.cut, this.plan);
+    this.stage.shot = this.camera.shot;
     this.air = new TownAir(this.stage);
     this.life.settle(this.stage);
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
@@ -140,8 +183,13 @@ export class TownEngine extends CityWalkEngine {
     this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal: this.listeners.signal });
   }
 
+  /** Nothing hangs in the air here: townOverlay.js writes what is close, and has to know where the buttons are. */
   arrangeSigns() {
-    // Nothing hangs in the air here: townOverlay.js writes what is close.
+    const stage = this.canvas.getBoundingClientRect();
+    const lids = [...this.header.querySelectorAll('button, .event-pill, .city-sub-meta')];
+    const bar = this.canvas.parentElement.querySelector('.city-controls-bar');
+    this.overlay.keepClearOf([...lids, bar].map((element) => element.getBoundingClientRect()).filter(({ width }) => width > 0)
+      .map(({ left, top, width, height }) => ({ left: left - stage.left, top: top - stage.top, width, height })));
   }
 
   raiseDust(figure) {
@@ -155,32 +203,56 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   // CAMERA
   // =========================================================================
-  /** What the camera should frame at this moment: { x, y, zoom }. */
-  getWantedShot() {
+  /** The shot that a conversation, a door or a chat asks for, or null while the camera simply follows. */
+  getCloseShot() {
     const { player, scripted } = this;
-    if (scripted?.kind === 'talk') {
-      const { target } = scripted;
-      return { x: (player.x + target.x) / 2, y: (player.y + target.y) / 2 + 3, zoom: 1.62 };
-    }
-    if (scripted?.kind === 'door') return { x: scripted.target.x, y: scripted.target.y - 1, zoom: 2.5 };
-    const listener = this.people.find((person) => person.talkLeft > 0 && person.speech);
-    if (listener && groundDistance(listener.x, listener.y, player.x, player.y) < 14) {
-      return { x: (player.x + listener.x) / 2, y: (player.y + listener.y) / 2, zoom: 1.28 };
-    }
-    // The camera looks a little ahead of whoever walks.
-    const ahead = player.moving ? (player.facing === 'right' ? 3.4 : -3.4) : 0;
-    this.ahead = approach(this.ahead ?? 0, ahead, 0.025);
-    return { x: player.x + this.ahead, y: player.y, zoom: 1 };
+    if (scripted?.kind === 'talk') return scripted.shot;
+    if (scripted?.kind === 'door') return { x: scripted.target.x, y: scripted.target.y - 1, zoom: 2.5, line: 0.6, pace: 4.6 };
+    const { partner } = this;
+    if (!partner || player.moving) return null;
+    return { x: (player.x + partner.x) / 2, y: (player.y + partner.y) / 2, zoom: 1.28, line: 0.6, pace: 3 };
+  }
+
+  /** Who is chatting with Tala right now, as long as she stays close. */
+  get partner() {
+    const { x, y } = this.player;
+    return this.people.find((person) => person.talkLeft > 0 && person.speech && groundDistance(person.x, person.y, x, y) < 14);
   }
 
   moveCamera(dt) {
-    if (!this.stage) return;
-    const ease = Math.min(1, dt * 5);
-    const { shot } = this.stage;
-    const wanted = this.getWantedShot();
-    const rate = this.scripted ? ease * 0.8 : ease;
-    for (const key of ['x', 'y']) shot[key] = approach(shot[key], wanted[key], rate);
-    shot.zoom = approach(shot.zoom, wanted.zoom, rate * 0.72);
+    const { player, camera } = this;
+    if (this.stage) camera.view = this.stage.view;
+    const isIdle = !this.isHeld() && !this.walk && !player.moving && this.keys.size === 0 && !document.querySelector('dialog[open]');
+    camera.update(dt, player, {
+      close: this.getCloseShot(),
+      isIdle,
+      isQuiet: !this.actors.some((actor) => actor.speech),
+      isReady: this.isInSight(),
+      isCalm: prefersReducedMotion(),
+    });
+  }
+
+  /** True as soon as the player can see the town: everybody is there and no curtain or cutscene covers it. */
+  isInSight() {
+    const { cutscene } = this.game.ui;
+    return !!this.isComplete && !cutscene.isCurtainMoving && !cutscene.active;
+  }
+
+  /** The painting that covers the stage goes once everybody stands on it, and the name of the town comes and goes. */
+  updateArrival(dt) {
+    const { camera, overlay, city } = this;
+    if (!this.isComplete) {
+      this.waited = (this.waited ?? 0) + dt;
+      const isEverybodyThere = this.actors.every((actor) => !(actor instanceof Figure) || this.puppets.has(actor));
+      if (!isEverybodyThere && this.waited < LAST_FIGURE) return;
+      this.isComplete = true;
+      overlay.fadePainting();
+    }
+    const isArriving = camera.mode === 'arrive';
+    if (isArriving && !overlay.title && this.isInSight()) overlay.showTitle({ name: city.name, line: city.subtitle, ...this.plan.title });
+    if (!isArriving) overlay.hideTitle();
+    this.pointerRest += dt;
+    overlay.setSilent(camera.isWide && this.pointerRest > POINTER_REST && !prefersReducedMotion());
   }
 
   // =========================================================================
@@ -202,7 +274,8 @@ export class TownEngine extends CityWalkEngine {
       const foot = this.stage.toScreen(groundPoint(target.x, target.y), (this.foot ??= {}));
       const unit = this.stage.scaleAt(target.x, target.y);
       const isFigure = target instanceof Figure;
-      const [half, height] = isFigure ? [PEOPLE_SIZE * 0.3 * unit, PEOPLE_SIZE * 0.95 * unit] : [2.6 * unit, 4.4 * unit];
+      const size = isFigure ? this.sizeOf(target) : 0;
+      const [half, height] = isFigure ? [size * 0.3 * unit, size * 0.95 * unit] : [2.6 * unit, 4.4 * unit];
       if (Math.abs(px - foot.x) > half || py > foot.y + unit || py < foot.y - height) continue;
       const rank = target.y + (isFigure ? 100 : 0);
       if (rank > bestRank) [best, bestRank] = [target, rank];
@@ -213,11 +286,40 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   // CONVERSATIONS AND DOORS
   // =========================================================================
+  /** Nobody speaks up while the whole town is in view. */
+  updateVoices(dt) {
+    if (!this.camera.isWide) super.updateVoices(dt);
+  }
+
   interact(target) {
     if (this.scripted) return;
     if (target.kind === 'npc') this.converse(target);
     else if (target.kind === 'beacon' && target.data.kind === 'shop' && !target.locked) this.enterDoor(target);
     else super.interact(target);
+  }
+
+  /** A chat in passing. If Tala stands too close she takes a step back, and companions do not stand in between. */
+  talkTo(person) {
+    super.talkTo(person);
+    const { player, layout } = this;
+    if (!this.partner) return;
+    const isTooClose = Math.abs(player.x - person.x) < TALK_DISTANCE * 0.55;
+    const spot = isTooClose ? this.getTalkSpot(person) : { x: player.x, y: player.y };
+    this.walk = isTooClose ? { path: findPath(layout, player, spot), target: null } : null;
+    const facing = person.x > spot.x ? 'right' : 'left';
+    this.chat = { target: person, facing, trail: Trail.leadingTo(layout, spot, facing), ways: new Map(), walk: this.walk };
+  }
+
+  /** The chat is over as soon as nobody speaks any more or Tala goes her own way. */
+  updateChat() {
+    if (!this.chat) return;
+    const { player, partner } = this;
+    if (partner && this.keys.size === 0 && (!this.walk || this.walk === this.chat.walk)) {
+      if (!player.moving) player.lookAt(partner.x);
+      return;
+    }
+    this.trail = this.chat.trail; // companions go on from where they stand
+    this.chat = null;
   }
 
   /** The camera moves in, both turn to each other, and the face changes with every line. */
@@ -226,9 +328,6 @@ export class TownEngine extends CityWalkEngine {
     this.keys.clear();
     this.walk = null;
     this.hush();
-    this.player.lookAt(target.x);
-    target.lookAt(this.player.x);
-    this.scripted = { kind: 'talk', target, spot: this.getTalkSpot(target) };
     sfx.select();
     const { name, role, spriteKey } = target.data;
     const lines = splitLine(target.data.getDialogue(campaign)).map((line) => ({
@@ -239,36 +338,117 @@ export class TownEngine extends CityWalkEngine {
       this.game.dialogueActive = false;
       if (this.isDestroyed) return;
       this.onInteractSpot(target.data, { fromConverse: true });
-      if (!this.paused) this.scripted = null; // nothing opened
+      if (!this.paused) this.endScene(); // nothing opened
     });
+    this.scripted = this.stageTalk(target);
   }
 
-  /** Where Tala stands to talk: an arm's length to the side, so that neither hides the other. */
+  /** Gives everybody a place for a conversation: Tala beside the other, her companions behind her back. */
+  stageTalk(target) {
+    const { layout, player } = this;
+    const spot = this.getTalkSpot(target);
+    const facing = target.x > spot.x ? 'right' : 'left';
+    const trail = Trail.leadingTo(layout, spot, facing);
+    const ways = new Map([[player, this.goAround(target, spot)]]);
+    target.look(facing === 'right' ? 'left' : 'right');
+    return { kind: 'talk', target, facing, trail, ways, shot: this.getTalkShot(spot, target) };
+  }
+
+  /**
+   * Where Tala stands to talk: an arm's length to the side, where neither hides the other and nothing hides her.
+   * The side she comes from is best, and a little in front or behind does no harm.
+   */
   getTalkSpot({ x, y }) {
-    const { player } = this;
-    const sides = player.x < x ? [-1, 1] : [1, -1];
-    for (const side of sides) {
-      const spot = nearestGround(this.layout, x + side * TALK_DISTANCE, y + 0.6);
-      if (Math.abs(spot.x - x) > TALK_DISTANCE * 0.7 && Math.abs(spot.y - y) < 4) return spot;
+    const { player, layout, depth } = this;
+    const ownSide = player.x < x ? -1 : 1;
+    const others = this.actors.filter((actor) => actor.kind === 'npc' || actor.kind === 'person');
+    let best = null;
+    let lowest = Infinity;
+    for (const side of [ownSide, -ownSide]) {
+      for (const [away, down] of [[1, 0.6], [1, -1.6], [1, 2.6], [1.3, 0.6], [1.3, -2.6], [1.3, 3.6], [0.8, 4.4], [0.8, -4]]) {
+        const spot = nearestGround(layout, x + side * TALK_DISTANCE * away, y + down);
+        const across = (spot.x - x) * side;
+        if (across < TALK_DISTANCE * 0.62) continue;
+        const crowd = others.filter((actor) => groundDistance(actor.x, actor.y, spot.x, spot.y) < 3.4).length;
+        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(across - TALK_DISTANCE) + crowd * 4 + (side === ownSide ? 0 : 5)
+          + depth.coverAt(spot.x, spot.y, this.headOf(spot)) * 9;
+        if (cost < lowest) [best, lowest] = [spot, cost];
+      }
     }
-    return { x: player.x, y: player.y };
+    return best ?? { x: player.x, y: player.y };
   }
 
-  /** Takes the last steps to the talking spot while the camera moves in. */
-  updateTalk(dt) {
-    const { scripted, player } = this;
-    if (scripted?.kind !== 'talk') return;
-    const { spot, target } = scripted;
-    const distance = groundDistance(player.x, player.y, spot.x, spot.y);
-    if (distance < 0.05) {
-      player.lookAt(target.x);
-      return;
+  /** The y of the top of the head of somebody who stands at a spot. */
+  headOf({ x, y }) {
+    const [px, , pz] = groundPoint(x, y);
+    const size = this.sizeOf({ y });
+    return toPainting([px, UP[1] * size, pz + UP[2] * size])[1];
+  }
+
+  /** The way to the other side of somebody leads past the front, not through the middle. */
+  goAround({ x, y }, spot) {
+    const { player, layout } = this;
+    const isOtherSide = (player.x - x) * (spot.x - x) < 0;
+    const front = isOtherSide ? nearestGround(layout, x, y + 5) : null;
+    return front ? [...findPath(layout, player, front), ...findPath(layout, front, spot)] : findPath(layout, player, spot);
+  }
+
+  /** Both of them, as large as fits between the header and the text of the conversation. */
+  getTalkShot(spot, target) {
+    const { view } = this.stage;
+    const stage = this.canvas.getBoundingClientRect();
+    const text = this.game.ui.elDialogue.getBoundingClientRect();
+    const top = 0.1;
+    const bottom = text.height > 0 ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
+    const feet = Math.max(spot.y, target.y);
+    const tall = feet - Math.min(this.headOf(spot), this.headOf(target));
+    const wide = Math.abs(spot.x - target.x) + 12;
+    const zoom = Math.min(((bottom - top) * 0.62 * view.high * 100) / tall, (0.8 * view.wide * 100) / wide);
+    const near = clamp(zoom, ...TALK_ZOOM);
+    const share = (tall / 100 / view.high) * near; // of the stage's height
+    const line = Math.min(bottom - 0.03, (top + bottom) / 2 + share / 2);
+    const covered = text.width > stage.width * 0.85 ? 1 - bottom : 0; // on a phone the text hides the whole lower part
+    return { x: (spot.x + target.x) / 2, y: feet, zoom: near, line, covered, pace: 3.1 };
+  }
+
+  /** The last steps to the place of the conversation, while the camera moves in. */
+  walkInTalk(figure, dt) {
+    const { target, facing, ways } = this.gathering;
+    const way = ways.get(figure);
+    const [fromX, fromY] = [figure.x, figure.y];
+    let left = PACE.walk * dt;
+    while (way.length > 0 && left > 0) {
+      const [goal] = way;
+      const length = groundDistance(figure.x, figure.y, goal.x, goal.y);
+      const share = Math.min(1, left / Math.max(length, 0.001));
+      figure.x += (goal.x - figure.x) * share;
+      figure.y += (goal.y - figure.y) * share;
+      left -= length;
+      if (share === 1) way.shift();
     }
-    const share = Math.min(1, (PACE.walk * dt) / distance);
-    const [dx, dy] = [(spot.x - player.x) * share, (spot.y - player.y) * share];
-    player.x += dx;
-    player.y += dy;
-    player.animate(dt, dx, dy);
+    figure.animate(dt, figure.x - fromX, figure.y - fromY);
+    if (way.length > 0) return;
+    if (figure === this.player) figure.lookAt(target.x);
+    else figure.look(facing);
+  }
+
+  updateTalk(dt) {
+    if (this.scripted?.kind === 'talk') this.walkInTalk(this.player, dt);
+  }
+
+  /** The conversation or chat that is going on. */
+  get gathering() {
+    return this.scripted?.kind === 'talk' ? this.scripted : this.chat;
+  }
+
+  /** While somebody talks with Tala, companions wait behind her, out of the picture's middle. */
+  moveCompanion(companion, gap, dt) {
+    const { gathering } = this;
+    if (!gathering) return super.moveCompanion(companion, gap, dt);
+    const { trail, ways } = gathering;
+    if (!ways.has(companion)) ways.set(companion, findPath(this.layout, companion, trail.sample(trail.points[0], gap)));
+    Object.assign(companion, { vx: 0, vy: 0 });
+    return this.walkInTalk(companion, dt);
   }
 
   /** Tala walks in, the view closes in on the door, and the shop opens behind the curtain. */
@@ -302,7 +482,7 @@ export class TownEngine extends CityWalkEngine {
       if (this.paused) return;
       this.stage.indoors = 0;
       player.shownAs = 1;
-      this.scripted = null;
+      this.endScene();
     };
     const { cutscene } = this.game.ui;
     if (cutscene.isCurtainMoving) open();
@@ -317,11 +497,14 @@ export class TownEngine extends CityWalkEngine {
     if (!this.stage) return;
     this.updateDoor(dt);
     this.updateTalk(dt);
-    const isQuiet = !this.isHeld() && !this.actors.some((actor) => actor.speech);
+    this.updateChat();
+    // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
+    const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
     this.life.update(dt, this.player, this.companions, this.air, isQuiet);
     this.air.glints = this.targets.filter((t) => t.kind === 'secret');
     this.air.update(dt);
     this.player.shownAs = Math.min(1, (this.player.shownAs ?? 1) + (this.scripted ? 0 : dt * 2.4));
+    this.updateArrival(dt);
     this.frameSeconds = dt;
   }
 
@@ -331,7 +514,9 @@ export class TownEngine extends CityWalkEngine {
     const frameTime = this.paused ? 0 : now - (this.renderedAt ?? now);
     this.renderedAt = now;
     const dt = this.paused ? 0 : (this.frameSeconds ?? 0);
-    for (const actor of this.actors) if (actor instanceof Figure) this.poseFigure(actor, dt);
+    this.hasBuiltModel = false;
+    this.poseFigure(this.player, dt); // she is there before anybody else
+    for (const actor of this.actors) if (actor instanceof Figure && actor !== this.player) this.poseFigure(actor, dt);
     this.placeMarks();
     this.stage.render(dt, frameTime);
     this.writeLabels();
@@ -341,17 +526,25 @@ export class TownEngine extends CityWalkEngine {
   getPuppet(figure) {
     const image = this.game.spriteBank[figure.spriteKey]?.right.idle0.image;
     let puppet = this.puppets.get(figure);
-    if (puppet?.image === image) return puppet;
+    if (puppet?.image === image && puppet.load === figure.load) return puppet;
     if (!image || image.width < 2) return null;
-    puppet?.dispose();
-    let model = this.models.get(image);
+    const { load } = figure; // a worker with a basket has a sheet of their own
+    let model = this.models.get(load ?? image);
     if (!model) {
-      model = new FigureModel(image, getRig(figure.spriteKey, CAST[figure.spriteKey].figure), this.stage.anisotropy);
-      this.models.set(image, model);
+      if (this.hasBuiltModel) return puppet ?? null; // one per frame, or a town would open with a long pause
+      this.hasBuiltModel = true;
+      model = new FigureModel(image, getRig(figure.spriteKey, CAST[figure.spriteKey].figure), this.stage.anisotropy, load);
+      this.models.set(load ?? image, model);
     }
-    puppet = new Puppet(model, PEOPLE_SIZE * figure.scale, this.stage.light);
-    Object.assign(puppet, { image, turn: figure.facing === 'right' ? 1 : -1, stride: 0 });
+    puppet?.dispose();
+    puppet = new Puppet(model, this.sizeOf(figure), this.stage.light);
+    Object.assign(puppet, { image, load });
     puppet.shadow.renderOrder = 3.5;
+    Glimpse.keepOut(puppet);
+    if (figure === this.player) {
+      this.glimpse?.dispose();
+      this.glimpse = new Glimpse(puppet, this.stage.scene);
+    }
     this.stage.scene.add(puppet.shadow, puppet.body);
     this.puppets.set(figure, puppet);
     return puppet;
@@ -360,33 +553,16 @@ export class TownEngine extends CityWalkEngine {
   poseFigure(figure, dt) {
     const puppet = this.getPuppet(figure);
     if (!puppet) return;
-    const { uniforms: u, body, shadow } = puppet;
-    const speed = figure === this.player ? this.getSpeed(dt) : 0;
-    const pace = figure.moving ? (speed > RUNNING ? 1.32 : 1) : 0;
-    u.uWalk.value = approach(u.uWalk.value, pace, Math.min(1, dt * 9));
-    if (figure.stride > puppet.stride) u.uPhase.value += (figure.stride - puppet.stride) * Math.PI;
-    puppet.stride = figure.stride;
-    puppet.turn = approach(puppet.turn, figure.facing === 'right' ? 1 : -1, Math.min(1, dt * 15));
-    u.uTurn.value = Math.abs(puppet.turn) < 0.08 ? 0.08 : puppet.turn;
-    u.uLean.value = approach(u.uLean.value, u.uWalk.value > 1.1 ? 0.13 : 0.035 * u.uWalk.value, Math.min(1, dt * 8));
-    u.uHop.value = Math.sin((figure.greetingLeft / 0.38) * Math.PI) * 0.1;
-    u.uNod.value = (figure.nod ?? 0) + Math.sin(u.uPhase.value * 2 - 0.6) * 0.012 * u.uWalk.value;
-    u.uArm.value = approach(u.uArm.value, figure.arm ?? 0, Math.min(1, dt * 26));
-    u.uGlow.value = approach(u.uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
-    u.uFade.value = figure.shownAs ?? 1;
-    body.position.set(...groundPoint(figure.x, figure.y));
-    shadow.position.copy(body.position);
-    body.renderOrder = figure.isInFront ? figure.y + 20 : figure.y;
+    puppet.follow(figure, dt, this.sizeOf(figure));
+    const { uGlow } = puppet.uniforms;
+    uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
+    puppet.body.renderOrder = this.depth.of(figure.x, figure.y, figure.isInFront);
+    if (figure === this.player) this.glimpse.follow();
   }
 
-  /** How fast Tala walks, in percent of the painting per second. */
-  getSpeed(dt) {
-    const { x, y } = this.player;
-    const last = this.lastPlace ?? { x, y };
-    this.lastPlace = { x, y };
-    const speed = dt > 0 ? groundDistance(x, y, last.x, last.y) / dt : 0;
-    this.speed = approach(this.speed ?? 0, speed, 0.2);
-    return this.speed;
+  /** The height of a figure's picture in units of space. */
+  sizeOf(figure) {
+    return PEOPLE_SIZE * (figure.scale ?? 1) * getPeopleFactor(this.plan.people, figure.y);
   }
 
   // =========================================================================
@@ -394,7 +570,8 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   placeMarks() {
     const { hover, near, door } = this.marks;
-    if (this.hover && !this.hovered && !this.isHeld()) hover.set(this.hover.x, this.hover.y, 1.1, TEAL, 0.42);
+    const isPointing = this.hover && !this.hovered && !this.isHeld() && this.pointerRest < POINTER_REST;
+    if (isPointing) hover.set(this.hover.x, this.hover.y, 1.1, TEAL, 0.42);
     else hover.hide();
     const target = this.isHeld() ? null : this.near;
     if (target instanceof Figure) near.set(target.x, target.y, 2.1, GOLD, 0.6, 0.35);
@@ -433,17 +610,17 @@ export class TownEngine extends CityWalkEngine {
     return near && this.distanceTo(near) < LABEL_REACH ? near : null;
   }
 
-  aboveHead(figure, result) {
+  aboveHead(figure) {
     const [x, , z] = groundPoint(figure.x, figure.y);
-    const height = figure instanceof Figure ? PEOPLE_SIZE * figure.scale * 0.98 : 4.6;
-    return this.stage.toScreen([x, UP[1] * height, z + UP[2] * height], result);
+    const height = figure instanceof Figure ? this.sizeOf(figure) * 0.98 : 4.6;
+    return this.stage.toScreen([x, UP[1] * height, z + UP[2] * height]);
   }
 
   writeLabels() {
     const target = this.paused ? null : this.findLabelled();
     let label = null;
     if (target && !target.speech) {
-      const { x, y } = this.aboveHead(target, {});
+      const { x, y } = this.aboveHead(target);
       const { name, role } = target.data;
       const line = role || target.data.hint;
       const isRepeated = target.tag?.text?.toLowerCase() === line?.toLowerCase();
@@ -452,24 +629,23 @@ export class TownEngine extends CityWalkEngine {
     }
     let prompt = null;
     if (this.near && !this.paused && !this.isHeld()) {
-      const { x, y } = this.stage.toScreen(groundPoint(this.player.x, this.player.y), {});
-      prompt = { text: this.getPromptFor(this.near), x, y: y + 16 };
+      const { x, y } = this.stage.toScreen(groundPoint(this.player.x, this.player.y));
+      prompt = { button: 'E', text: this.getPromptFor(this.near), x, y: y + 14 };
     }
     const voices = [];
     if (!this.paused) {
       for (const actor of this.actors) {
         if (!actor.speech) continue;
-        const { x, y } = this.aboveHead(actor, {});
-        voices.push({ name: actor.name, speech: actor.speech, x, y: y - 6 });
+        const { x, y } = this.aboveHead(actor);
+        voices.push({ name: actor.name, speech: actor.speech, x, y: y - 10 });
       }
     }
-    const isTalkedOver = label && voices.some((v) => Math.abs(v.x - label.x) < 230 && Math.abs(v.y - label.y) < 100);
-    this.overlay.update(isTalkedOver ? null : label, prompt, voices);
+    this.overlay.update(label, prompt, voices, this.frameSeconds ?? 0);
   }
 
   getPromptFor({ kind, data }) {
-    if (kind === 'secret') return 'E  Look closer';
-    if (kind === 'person' || kind === 'npc') return 'E  Talk';
-    return { shop: 'E  Enter', battle: 'E  March', board: 'E  Read' }[data.kind] || 'E  Join';
+    if (kind === 'secret') return 'Look closer';
+    if (kind === 'person' || kind === 'npc') return 'Talk';
+    return { shop: 'Enter', battle: 'March', board: 'Read' }[data.kind] || 'Join';
   }
 }

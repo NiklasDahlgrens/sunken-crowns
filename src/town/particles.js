@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { MAYA, WHITE, drawBird, drawEagle } from './birds.js';
 import { createCanvas } from './fill.js';
 import { PAINTED } from './layers.js';
 
-// Small loose things: smoke, dust, sparks, petals, spray, and the birds. One draw call per group.
+// Small loose things: smoke, dust, sparks, petals, leaves, stars, fog, and the birds. One draw call per group.
 
-export const CELL = { puff: 0, spark: 1, petal: 2, birdSit: 4, birdUp: 5, birdDown: 6, bank: 3 };
+export const CELL = {
+  puff: 0, spark: 1, petal: 2, wisp: 3, birdSit: 4, birdUp: 5, birdDown: 6, leaf: 7, blossom: 8, star: 9, streak: 10,
+  gull: 11, eagle: 12, whiteSit: 13, whiteUp: 14, whiteDown: 15,
+};
 const CELLS = 4; // per side of the sheet
 const SIZE = 128;
+const INK = '#2b1a12';
 
 function drawPuff(ctx, cx, cy, radius, alpha) {
   const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
@@ -17,60 +22,110 @@ function drawPuff(ctx, cx, cy, radius, alpha) {
   ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 }
 
-/** A little brown maya, the rice bird of the terraces, in the ink and wash of the painting. */
-function drawBird(ctx, wing) {
-  ctx.lineWidth = 4;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#2b1a12';
-  const shape = (color, draw) => {
+/** A bird that soars far away, seen from the front, in one or two soft washes: at that size ink lines would be all. */
+function drawSoaring(ctx, { back, belly, tips, fingers }) {
+  const wash = (color, draw) => {
     ctx.fillStyle = color;
     ctx.beginPath();
     draw();
     ctx.fill();
-    ctx.stroke();
   };
-  if (wing !== 0) {
-    shape('#6b3f22', () => {
-      ctx.moveTo(70, 66);
-      ctx.quadraticCurveTo(52, 66 - wing * 34, 26, 66 - wing * 52);
-      ctx.quadraticCurveTo(34, 66 - wing * 14, 48, 72);
+  for (const side of [-1, 1]) {
+    const at = (x) => 64 + side * x;
+    wash(back, () => {
+      ctx.moveTo(at(0), 58);
+      ctx.quadraticCurveTo(at(20), 34, at(38), 42);
+      ctx.quadraticCurveTo(at(52), 46, at(61), 58);
+      for (let i = 1; i <= fingers; i++) {
+        ctx.lineTo(at(61 - i * 5), 57 + i);
+        ctx.lineTo(at(60 - i * 6), 62 + i * 2);
+      }
+      ctx.quadraticCurveTo(at(30), 60, at(0), 78);
+    });
+    wash(tips, () => {
+      ctx.moveTo(at(48), 46);
+      ctx.quadraticCurveTo(at(56), 49, at(61), 58);
+      ctx.lineTo(at(50), 60);
     });
   }
-  shape('#7d4b28', () => {
-    ctx.moveTo(38, 74);
-    ctx.lineTo(12, 80);
-    ctx.lineTo(16, 88);
-    ctx.lineTo(44, 86);
+  wash(back, () => {
+    ctx.moveTo(58, 74);
+    ctx.lineTo(53, 96);
+    ctx.quadraticCurveTo(64, 101, 75, 96);
+    ctx.lineTo(70, 74);
   });
-  shape('#a5683a', () => ctx.ellipse(62, 76, 27, 18, -0.16, 0, 7));
-  shape('#5a3018', () => ctx.arc(87, 60, 13, 0, 7));
-  shape('#d9a441', () => {
-    ctx.moveTo(98, 56);
-    ctx.lineTo(111, 62);
-    ctx.lineTo(98, 66);
-  });
-  ctx.fillStyle = '#f0ddbb';
+  wash(back, () => ctx.ellipse(64, 66, 9, 16, 0, 0, 7));
+  wash(belly, () => ctx.ellipse(64, 69, 6.5, 12, 0, 0, 7));
+}
+
+function drawLeaf(ctx) {
+  ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.ellipse(66, 84, 17, 7, -0.1, 0, 7);
+  ctx.moveTo(16, 84);
+  ctx.quadraticCurveTo(28, 34, 112, 40);
+  ctx.quadraticCurveTo(84, 104, 16, 84);
   ctx.fill();
-  ctx.fillStyle = '#120b08';
+  ctx.strokeStyle = 'rgba(70, 35, 20, 0.5)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(90, 57, 2.6, 0, 7);
-  ctx.fill();
-  if (wing === 0) {
-    shape('#7d4b28', () => ctx.ellipse(54, 73, 18, 9, 0.12, 0, 7));
+  ctx.moveTo(8, 92);
+  ctx.quadraticCurveTo(50, 72, 100, 46);
+  ctx.stroke();
+}
+
+function drawBlossom(ctx) {
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.translate(64, 64);
+    ctx.rotate((i / 5) * Math.PI * 2);
+    ctx.fillStyle = i % 2 ? '#f4f0f4' : '#fff';
     ctx.beginPath();
-    ctx.moveTo(60, 93);
-    ctx.lineTo(58, 104);
-    ctx.moveTo(69, 93);
-    ctx.lineTo(70, 104);
-    ctx.stroke();
-  } else {
-    shape('#8b5530', () => {
-      ctx.moveTo(74, 70);
-      ctx.quadraticCurveTo(72, 70 - wing * 40, 48, 68 - wing * 58);
-      ctx.quadraticCurveTo(46, 68 - wing * 18, 52, 78);
-    });
+    ctx.ellipse(0, -30, 19, 25, 0, 0, 7);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#e8b84a';
+  ctx.beginPath();
+  ctx.arc(64, 64, 9, 0, 7);
+  ctx.fill();
+}
+
+/** A soft point of light with four faint rays, like the stars in the paintings. */
+function drawStar(ctx) {
+  drawPuff(ctx, 64, 64, 34, 0.35);
+  drawPuff(ctx, 64, 64, 13, 1);
+  for (const [wide, high] of [[1, 0.075], [0.075, 1]]) {
+    ctx.save();
+    ctx.translate(64, 64);
+    ctx.scale(wide, high);
+    drawPuff(ctx, 0, 0, 60, 0.8);
+    ctx.restore();
+  }
+}
+
+function drawStreak(ctx) {
+  const tail = ctx.createLinearGradient(4, 0, 118, 0);
+  tail.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  tail.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
+  ctx.fillStyle = tail;
+  ctx.beginPath();
+  ctx.moveTo(4, 64);
+  ctx.lineTo(114, 62);
+  ctx.arc(114, 64, 2, -1.6, 1.6);
+  ctx.fill();
+  drawPuff(ctx, 113, 64, 9, 0.9);
+}
+
+/** A flat bank of fog that thins out to both sides. */
+function drawWisp(ctx) {
+  for (let i = 0; i < 30; i++) {
+    const angle = i * 2.4;
+    const reach = Math.sqrt(i / 30);
+    ctx.save();
+    ctx.translate(64 + Math.cos(angle) * reach * 38, 64 + Math.sin(angle) * reach * 30);
+    ctx.scale(1, 1.25);
+    drawPuff(ctx, 0, 0, 25 - reach * 5, 0.17);
+    ctx.restore();
   }
 }
 
@@ -99,16 +154,21 @@ function paintSheet() {
     ctx.ellipse(64, 64, 46, 22, 0.5, 0, 7);
     ctx.fill();
   });
-  paint(CELL.bank, () => {
-    for (let i = 0; i < 26; i++) {
-      const angle = i * 2.4;
-      const reach = Math.sqrt(i / 26) * 34;
-      drawPuff(ctx, 64 + Math.cos(angle) * reach, 68 + Math.sin(angle) * reach * 0.55, 26 - i * 0.3, 0.3);
-    }
-  });
-  paint(CELL.birdSit, () => drawBird(ctx, 0));
-  paint(CELL.birdUp, () => drawBird(ctx, 1));
-  paint(CELL.birdDown, () => drawBird(ctx, -0.62));
+  paint(CELL.wisp, () => drawWisp(ctx));
+  paint(CELL.leaf, () => drawLeaf(ctx));
+  paint(CELL.blossom, () => drawBlossom(ctx));
+  paint(CELL.star, () => drawStar(ctx));
+  paint(CELL.streak, () => drawStreak(ctx));
+  paint(CELL.gull, () => drawSoaring(ctx, { back: '#cfd0d6', belly: '#fbf8f2', tips: '#6a6672', fingers: 0 }));
+  paint(CELL.eagle, () => drawEagle(ctx));
+  for (const [colors, sit, up, down] of [
+    [MAYA, CELL.birdSit, CELL.birdUp, CELL.birdDown],
+    [WHITE, CELL.whiteSit, CELL.whiteUp, CELL.whiteDown],
+  ]) {
+    paint(sit, () => drawBird(ctx, 0, colors));
+    paint(up, () => drawBird(ctx, 1, colors));
+    paint(down, () => drawBird(ctx, -0.62, colors));
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.premultiplyAlpha = true;
   texture.flipY = false;
@@ -117,33 +177,41 @@ function paintSheet() {
 }
 
 const VERTEX = /* glsl */ `
-  attribute vec4 tint;
-  attribute vec4 look;    // size (negative: mirrored), cell, spin, share of light instead of paint
+  attribute vec4 place;   // where in space, opacity
+  attribute vec4 shape;   // size (negative: mirrored), spin, height compared to width (negative: upside down), cell
+  attribute vec4 tint;    // colour, share of light instead of paint
   uniform float uPixels;  // pixels per unit, one unit before the eye
+  varying vec2 vSheet;
   varying vec4 vTint;
-  varying vec4 vLook;
+  varying float vAlpha;
+  varying float vDetail;
   void main() {
     vTint = tint;
-    vLook = look;
-    vec4 view = viewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * view;
-    gl_PointSize = tint.a <= 0.0 ? 0.0 : max(1.5, abs(look.x) * uPixels / -view.z);
+    vAlpha = place.w;
+    vec4 view = viewMatrix * vec4(place.xyz, 1.0);
+    float pixels = uPixels / -view.z;
+    float size = max(abs(shape.x), 1.5 / pixels);
+    // Small pictures come from smaller copies of the sheet, but never so small that neighbours run into each other.
+    vDetail = clamp(log2(${SIZE}.0 / (size * pixels)), 0.0, 3.5);
+    vec2 cell = vec2(mod(shape.w, ${CELLS}.0), floor(shape.w / ${CELLS}.0));
+    vSheet = (cell + vec2(position.x, -position.y) * 0.984 + 0.5) / ${CELLS}.0;
+    vec2 arm = position.xy * vec2(1.0, shape.z) * size;
+    float s = sin(shape.y), c = cos(shape.y);
+    arm = vec2(c * arm.x - s * arm.y, s * arm.x + c * arm.y);
+    view.xy += arm * vec2(shape.x < 0.0 ? -1.0 : 1.0, 1.0);
+    gl_Position = place.w > 0.0 ? projectionMatrix * view : vec4(0.0, 0.0, 2.0, 1.0);
   }
 `;
 
 const FRAGMENT = /* glsl */ `
   uniform sampler2D uSheet;
+  varying vec2 vSheet;
   varying vec4 vTint;
-  varying vec4 vLook;
+  varying float vAlpha;
+  varying float vDetail;
   void main() {
-    vec2 p = gl_PointCoord - 0.5;
-    if (vLook.x < 0.0) p.x = -p.x;
-    float s = sin(vLook.z), c = cos(vLook.z);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-    if (max(abs(p.x), abs(p.y)) > 0.492) discard;
-    vec2 cell = vec2(mod(vLook.y, 4.0), floor(vLook.y / 4.0));
-    vec4 paint = texture2D(uSheet, (cell + p + 0.5) / 4.0) * vTint.a;
-    gl_FragColor = vec4(paint.rgb * vTint.rgb, paint.a * (1.0 - vLook.w));
+    vec4 paint = textureLod(uSheet, vSheet, vDetail) * vAlpha;
+    gl_FragColor = vec4(paint.rgb * vTint.rgb, paint.a * (1.0 - vTint.a));
   }
 `;
 
@@ -151,6 +219,7 @@ export class ParticleKit {
   constructor() {
     this.sheet = paintSheet();
     this.pixels = { value: 1 };
+    this.card = new THREE.PlaneGeometry(1, 1);
     this.material = new THREE.ShaderMaterial({
       ...PAINTED,
       uniforms: { uSheet: { value: this.sheet }, uPixels: this.pixels },
@@ -161,7 +230,7 @@ export class ParticleKit {
   }
 
   createGroup(scene, count, order) {
-    const group = new ParticleGroup(this.material, count);
+    const group = new ParticleGroup(this.card, this.material, count);
     group.points.renderOrder = order;
     scene.add(group.points);
     this.groups.push(group);
@@ -170,40 +239,53 @@ export class ParticleKit {
 
   dispose() {
     this.sheet.dispose();
+    this.card.dispose();
     this.material.dispose();
     for (const group of this.groups) group.points.geometry.dispose();
   }
 }
 
+/** A fixed number of small pictures that always face the viewer. All of them are hidden at first. */
 class ParticleGroup {
-  constructor(material, count) {
+  constructor(card, material, count) {
     this.count = count;
-    this.position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
-    this.tint = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
-    this.look = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
-    const geometry = new THREE.BufferGeometry();
-    for (const name of ['position', 'tint', 'look']) {
-      this[name].setUsage(THREE.DynamicDrawUsage);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = card.index;
+    geometry.setAttribute('position', card.attributes.position);
+    geometry.instanceCount = count;
+    for (const name of ['place', 'shape', 'tint']) {
+      this[name] = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute(name, this[name]);
     }
-    this.points = new THREE.Points(geometry, material);
+    this.points = new THREE.Mesh(geometry, material);
     this.points.frustumCulled = false;
   }
 
-  /** Shows particle `i` at a point in space. `light` 1 adds its colour like a flame, 0 paints it. */
-  put(i, [x, y, z], [r, g, b], alpha, size, cell, spin = 0, light = 0) {
-    this.position.setXYZ(i, x, y, z);
-    this.tint.setXYZW(i, r, g, b, alpha);
-    this.look.setXYZW(i, size, cell, spin, light);
+  /** What particle `i` looks like. `light` 1 adds its colour like a flame, 0 paints it. */
+  dress(i, cell, [r, g, b], light = 0) {
+    this.shape.setW(i, cell);
+    this.tint.setXYZW(i, r, g, b, light);
+    this.tint.needsUpdate = true;
+  }
+
+  /** Where it is right now. `stretch`: its height compared to its width. */
+  move(i, x, y, z, alpha, size, spin = 0, stretch = 1) {
+    this.place.setXYZW(i, x, y, z, alpha);
+    this.shape.setXYZ(i, size, spin, stretch);
+  }
+
+  /** Both at once, for particles that change their picture all the time. */
+  put(i, [x, y, z], color, alpha, size, cell, spin = 0, light = 0) {
+    this.dress(i, cell, color, light);
+    this.move(i, x, y, z, alpha, size, spin);
   }
 
   hide(i) {
-    this.tint.setW(i, 0);
+    this.place.setW(i, 0);
   }
 
   commit() {
-    this.position.needsUpdate = true;
-    this.tint.needsUpdate = true;
-    this.look.needsUpdate = true;
+    this.place.needsUpdate = true;
+    this.shape.needsUpdate = true;
   }
 }

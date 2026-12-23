@@ -1,81 +1,232 @@
-// Words over a living town. Nothing is written on the stage until Tala comes close (or the mouse points at it): one
-// name, one hint, and what people say.
+// Everything written over a living town, on small slips of paper: the name of whoever is close, what [E] would do, what
+// people say, and the name of the town on arrival. Until the town stands, its painting covers the stage.
 
 const BUBBLES = 3;
+const GAP = 6; // pixels between two slips
+const MARGIN = 8; // and between a slip and the edge of the stage
+const TAIL_ROOM = 18; // the tail of a bubble stays this far from its corners
 
-function createElement(className, parent) {
-  const element = document.createElement('div');
+// A fine line that ends in two scrolls, drawn from the middle outward.
+const FLOURISH = `
+  <svg class="town-title-line" viewBox="0 0 400 24" aria-hidden="true">
+    <g><path pathLength="1" d="M188 12 C150 12 140 4 112 4 C92 4 88 19 101 19 C111 19 111 9 102 10"/>
+    <path pathLength="1" d="M128 5.4 C96 10 60 12 4 12"/></g>
+    <g transform="translate(400 0) scale(-1 1)"><path pathLength="1" d="M188 12 C150 12 140 4 112 4 C92 4 88 19 101 19 C111 19 111 9 102 10"/>
+    <path pathLength="1" d="M128 5.4 C96 10 60 12 4 12"/></g>
+    <path class="town-title-gem" d="M200 6 L206 12 L200 18 L194 12 Z"/>
+  </svg>`;
+
+const touches = (a, b) =>
+  a.left < b.left + b.width + GAP && b.left < a.left + a.width + GAP &&
+  a.top < b.top + b.height + GAP && b.top < a.top + a.height + GAP;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+/** The place closest to `box` that lies on the stage and touches none of the boxes in `taken`. */
+export function findRoom(box, taken, stage) {
+  const { width, height } = box;
+  const moveTo = (left, top) => ({
+    left: clamp(left, MARGIN, Math.max(MARGIN, stage.width - width - MARGIN)),
+    top: clamp(top, MARGIN, Math.max(MARGIN, stage.height - height - MARGIN)),
+    width,
+    height,
+  });
+  const wanted = moveTo(box.left, box.top);
+  if (!taken.some((other) => touches(wanted, other))) return wanted;
+  const lefts = [box.left, ...taken.flatMap((other) => [other.left - width - GAP, other.left + other.width + GAP])];
+  const tops = [box.top, ...taken.flatMap((other) => [other.top - height - GAP, other.top + other.height + GAP])];
+  let best = wanted;
+  let shortest = Infinity;
+  for (const left of lefts) {
+    for (const top of tops) {
+      const place = moveTo(left, top);
+      const way = Math.hypot(place.left - box.left, place.top - box.top);
+      if (way >= shortest || taken.some((other) => touches(place, other))) continue;
+      [best, shortest] = [place, way];
+    }
+  }
+  return best;
+}
+
+function createElement(className, parent, tag = 'div') {
+  const element = document.createElement(tag);
   element.className = className;
   parent.append(element);
   return element;
 }
 
-function move(element, x, y) {
-  element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+/** Takes an element away as soon as its CSS transition or animation has ended. */
+function removeWhenDone(element) {
+  Promise.allSettled(element.getAnimations().map((animation) => animation.finished)).then(() => element.remove());
+}
+
+/** One slip of paper that hangs above a point, or below it, and gives way to the others. */
+class Slip {
+  constructor(className, parent, isBelow = false) {
+    this.root = createElement(`town-slip ${className}`, parent);
+    this.isBelow = isBelow;
+    this.key = null;
+    this.shift = null; // how far it had to give way, in pixels
+  }
+
+  /** `fill` writes the slip; it runs only when `key` changes. */
+  write(key, fill) {
+    if (key === this.key) return;
+    this.key = key;
+    fill();
+    this.width = this.root.offsetWidth;
+    this.height = this.root.offsetHeight;
+  }
+
+  hide() {
+    this.root.classList.remove('show');
+    this.shift = null;
+  }
+
+  place(x, y, taken, stage, share) {
+    const { width, height } = this;
+    const wanted = { left: x - width / 2, top: this.isBelow ? y : y - height, width, height };
+    const room = findRoom(wanted, taken, stage);
+    const goal = { x: room.left - wanted.left, y: room.top - wanted.top };
+    // It slides aside instead of jumping, except when it has only just appeared.
+    this.shift = this.shift
+      ? { x: this.shift.x + (goal.x - this.shift.x) * share, y: this.shift.y + (goal.y - this.shift.y) * share }
+      : goal;
+    const [left, top] = [wanted.left + this.shift.x, wanted.top + this.shift.y];
+    this.root.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+    this.root.style.setProperty('--tail', `${clamp(x - left, TAIL_ROOM, width - TAIL_ROOM).toFixed(1)}px`);
+    this.root.classList.toggle('astray', Math.abs(this.shift.y) > height * 0.6);
+    this.root.classList.add('show');
+    taken.push(room);
+  }
 }
 
 export class TownOverlay {
   constructor(stage) {
+    this.stage = stage;
     this.root = createElement('town-overlay', stage);
-    this.plate = createElement('town-plate', this.root);
-    this.name = createElement('town-plate-name', this.plate);
-    this.role = createElement('town-plate-role', this.plate);
-    this.tag = createElement('town-plate-tag', this.plate);
-    this.prompt = createElement('town-prompt', this.root);
+    this.words = createElement('town-words', this.root);
+    this.plate = new Slip('town-plate', this.words);
+    this.name = createElement('town-plate-name', this.plate.root);
+    this.role = createElement('town-plate-role', this.plate.root);
+    this.tag = createElement('town-plate-tag', this.plate.root);
+    this.prompt = new Slip('town-prompt', this.words, true);
+    this.promptKey = createElement('town-key', this.prompt.root, 'kbd');
+    this.promptText = createElement('town-prompt-text', this.prompt.root, 'span');
     this.bubbles = Array.from({ length: BUBBLES }, () => {
-      const root = createElement('town-bubble', this.root);
-      return { root, name: createElement('town-bubble-name', root), text: createElement('town-bubble-text', root), speech: null };
+      const slip = new Slip('town-bubble', this.words);
+      slip.name = createElement('town-bubble-name', slip.root);
+      slip.text = createElement('town-bubble-text', slip.root);
+      return slip;
     });
-    this.width = 1000;
+    this.size = { width: 1000, height: 600 };
+    this.fixed = []; // boxes of the header and other things that lie over the stage anyway
   }
 
-  resize(width) {
-    this.width = width;
+  resize(width, height) {
+    this.size = { width, height };
+    for (const slip of [this.plate, this.prompt, ...this.bubbles]) slip.key = null; // their sizes depend on the window
   }
 
-  /** `label` is { name, role, tag, x, y } or null; `prompt` is { text, x, y } or null. */
-  update(label, prompt, voices) {
-    this.plate.classList.toggle('show', !!label);
-    if (label) {
-      if (this.shown !== label.key) {
-        this.shown = label.key;
-        this.name.textContent = label.name;
-        this.role.textContent = label.role || '';
-        this.tag.textContent = label.tag?.text || '';
-        this.tag.style.background = label.tag?.bg || '';
-        this.tag.style.color = label.tag?.fg || '';
-        this.half = this.plate.offsetWidth / 2;
-      }
-      move(this.plate, this.keepInside(label.x, this.half), Math.max(120, label.y));
-    }
-    this.prompt.classList.toggle('show', !!prompt);
-    if (prompt) {
-      if (this.prompt.textContent !== prompt.text) this.prompt.textContent = prompt.text;
-      move(this.prompt, prompt.x, prompt.y);
-    }
+  /** `boxes` are { left, top, width, height } in stage pixels: no slip covers them. */
+  keepClearOf(boxes) {
+    this.fixed = boxes;
+  }
+
+  /**
+   * `label` is { key, name, role, tag, x, y } or null; `prompt` is { button, text, x, y } or null; `voices` is a list
+   * of { name, speech, x, y }. Each x, y is the point a slip belongs to, in stage pixels.
+   */
+  update(label, prompt, voices, dt) {
+    const share = 1 - Math.exp(-14 * dt);
+    const taken = [...this.fixed];
     this.bubbles.forEach((bubble, i) => {
       const voice = voices[i];
-      bubble.root.classList.toggle('show', !!voice && voice.speech.age < voice.speech.seconds - 0.25);
-      if (!voice) return;
-      if (bubble.speech !== voice.speech) {
-        bubble.speech = voice.speech;
+      if (!voice || voice.speech.age > voice.speech.seconds - 0.25) return bubble.hide();
+      bubble.write(voice.speech, () => {
         bubble.name.textContent = voice.name;
         bubble.text.textContent = voice.speech.text;
-        bubble.half = bubble.root.offsetWidth / 2;
-      }
-      move(bubble.root, this.keepInside(voice.x, bubble.half), Math.max(130, voice.y));
+      });
+      return bubble.place(voice.x, voice.y, taken, this.size, share);
     });
+    if (label) {
+      this.plate.write(label.key, () => this.writeLabel(label));
+      this.plate.place(label.x, label.y, taken, this.size, share);
+    } else {
+      this.plate.hide();
+    }
+    if (prompt) {
+      this.prompt.write(prompt.text, () => {
+        this.promptKey.textContent = prompt.button;
+        this.promptText.textContent = prompt.text;
+      });
+      this.prompt.place(prompt.x, prompt.y, taken, this.size, share);
+    } else {
+      this.prompt.hide();
+    }
   }
 
-  keepInside(x, half) {
-    return Math.min(this.width - half - 10, Math.max(half + 10, x));
+  writeLabel({ name, role, tag }) {
+    this.name.textContent = name;
+    this.role.textContent = role || '';
+    this.tag.textContent = tag?.text || '';
+    this.tag.style.background = tag?.bg || '';
+    this.tag.style.color = tag?.fg || '';
+  }
+
+  /** In the wide view nothing covers the town: words, header and controls fade away. */
+  setSilent(isSilent) {
+    this.stage.classList.toggle('town-silent', isSilent);
   }
 
   clear() {
-    this.update(null, null, []);
+    this.update(null, null, [], 1);
+  }
+
+  // =========================================================================
+  // ARRIVAL
+  // =========================================================================
+  /** Covers the stage with the painting itself, exactly where `frame` shows it (see frameOf in townCamera.js). */
+  showPainting(url, { x, y, wide, high }) {
+    this.cover ??= createElement('town-cover', this.root);
+    Object.assign(this.cover.style, {
+      backgroundImage: `url("${url}")`,
+      width: `${100 / wide}%`,
+      height: `${100 / high}%`,
+      left: `${(50 - x / wide)}%`,
+      top: `${(50 - y / high)}%`,
+    });
+  }
+
+  fadePainting() {
+    const { cover } = this;
+    if (!cover) return;
+    this.cover = null;
+    cover.classList.add('fading');
+    removeWhenDone(cover);
+  }
+
+  /** `top`: how far down the stage the name stands; `x`: where its middle is. Both in percent of the stage. */
+  showTitle({ name, line, top = 11, x = 50 }) {
+    const title = createElement('town-title', this.root);
+    title.style.top = `${top}%`;
+    title.style.left = `${Math.max(0, 2 * x - 100)}%`;
+    title.style.right = `${Math.max(0, 100 - 2 * x)}%`;
+    title.innerHTML = FLOURISH;
+    createElement('town-title-name', title).textContent = name;
+    createElement('town-title-sub', title).textContent = line;
+    this.title = title;
+  }
+
+  hideTitle() {
+    const { title } = this;
+    if (!title) return;
+    this.title = null;
+    title.classList.add('leaving');
+    removeWhenDone(title);
   }
 
   remove() {
+    this.setSilent(false);
     this.root.remove();
   }
 }

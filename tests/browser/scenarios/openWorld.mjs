@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { closeWorldModal, onScreen, openPreview, openTitle, worldModal } from '../steps.mjs';
 
-const CITY_ROUTES = ['world_banaue', 'world_solis', 'world_watchtower', 'world_observatory', 'world_mist'];
+const CITY_ROUTES = ['world_banaue', 'world_solis', 'world_watchtower', 'world_observatory', 'world_mist', 'world_stormwall'];
 
 export default {
   async title({ page, url, shot }) {
@@ -11,7 +11,10 @@ export default {
     assert.equal(await page.eval(`document.querySelector('#btn-continue-campaign').disabled`), true);
 
     await page.click('#btn-new-campaign');
-    await page.waitFor(onScreen('camp'));
+    await page.waitFor(`(() => {
+      if (window.__tactics.screen === 'prologue') window.__tactics.ui.skipStory();
+      return ${onScreen('camp')};
+    })()`);
     await page.eval(() => window.__tactics.ui.skipStory());
     await page.waitFor(`!window.__tactics.dialogueActive`);
     const state = () =>
@@ -59,7 +62,7 @@ export default {
   async cities({ page, url, shot }) {
     for (const route of CITY_ROUTES) {
       await openPreview(page, url, route);
-      await page.waitFor(`!!document.querySelector('#city-walk-canvas')`);
+      await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.player`); // a living town arrives a little later
       const position = () => page.eval(() => ({ ...window.__tactics.ui.worldUI.walkEngine.player }));
       const before = await position();
       for (const key of ['d', 'a', 'w', 's']) {
@@ -106,6 +109,7 @@ export default {
       await page.waitFor(
         `window.__tactics.campaign.world.currentCityId === '${id}' && !!document.querySelector('#city-walk-canvas')`
       );
+      await page.waitFor(`!document.querySelector('#scene-transition-wipe.active')`); // it takes the clicks while it plays
     }
   },
 

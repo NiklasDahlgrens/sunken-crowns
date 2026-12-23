@@ -1,0 +1,304 @@
+import * as THREE from 'three';
+import { prefersReducedMotion } from '../settings.js';
+import { LAND } from './layers.js';
+import { UP, groundPoint, uprightPoint } from './perspective.js';
+import { WIND } from './wind.js';
+
+// What shines in a town: lit windows, lanterns, hearths, crystals, and flames that move over painted fires.
+//
+// `windows` in the town's scene: [{
+//   x, y, w, h  the middle and the size of the painted pane or lamp, in percent; lamps may leave out `w` and `h`
+//   base        the `base` of the house or post it belongs to
+//   kind        'window' (default) a warm room, now and then somebody walks past the lamp
+//               'lantern' round, breathes slowly     'hearth' round, flickers     'crystal' cool, a gleam climbs in it
+//   color       [r, g, b]
+//   glow        strength, 1
+//   reach       how far it shines around itself, in units (somebody is 5.4 units tall)
+//   pool        radius of the light it throws on the ground below, in units; none if left out. A street lamp has 8
+// }]
+// Fires with real flames are not windows: see `air.fires` in townAir.js, which bring their glow and pool along.
+//
+// Whatever shines also takes away from the picture's alpha, which nothing else uses: that is how lens.js knows where
+// the light is, and lets only that bloom.
+
+const KINDS = {
+  window: { id: 0, color: [1, 0.66, 0.26], reach: 1.6 },
+  lantern: { id: 1, color: [1, 0.72, 0.34], reach: 3.4 },
+  hearth: { id: 2, color: [1, 0.5, 0.18], reach: 3.6 },
+  crystal: { id: 3, color: [0.42, 0.9, 1], reach: 6 },
+};
+const DEFAULT_SIZE = 1.2; // of a lantern, percent of the painting
+const POOL_STRENGTH = 0.24; // how much brighter the ground is in the middle of a pool
+
+const SHINING = {
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.CustomBlending,
+  blendSrcAlpha: THREE.ZeroFactor,
+  blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+};
+
+// How bright a light is at this moment. `kind` as in KINDS; uUnrest is small for players who asked for less motion.
+const BEAT = /* glsl */ `
+  uniform float uUnrest;
+  float beatOf(float kind, float seed, float time) {
+    if (kind > 2.5) return 0.82 + 0.18 * sin(time * 0.8 + seed);
+    if (kind > 1.5) {
+      float flicker = sin(time * 5.3 + seed) * 0.4 + sin(time * 8.9 + seed * 2.3) * 0.35 + sin(time * 13.7 + seed * 4.1) * 0.25;
+      return 0.86 + uUnrest * flicker * 0.14;
+    }
+    if (kind > 0.5) return 0.9 + 0.1 * sin(time * 1.1 + seed) * (0.7 + 0.3 * sin(time * 0.43 + seed * 3.0));
+    return 0.95 + 0.05 * sin(time * 0.7 + seed);
+  }
+`;
+
+const GLOW_VERTEX = /* glsl */ `
+  attribute vec4 lamp; // place on the card, seed, kind
+  attribute vec4 pane; // half its size, how far it shines, strength
+  attribute vec3 tint;
+  uniform float uTime;
+  varying vec4 vLamp;
+  varying vec4 vPane;
+  varying vec3 vTint;
+  ${BEAT}
+  void main() {
+    vLamp = lamp;
+    vPane = pane;
+    vTint = tint * beatOf(lamp.w, lamp.z, uTime) * pane.w;
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const GLOW_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  varying vec4 vLamp;
+  varying vec4 vPane;
+  varying vec3 vTint;
+  void main() {
+    vec2 p = vLamp.xy;
+    float kind = vLamp.w;
+    float small = min(vPane.x, vPane.y);
+    // Windows are panes with soft corners; the other lights are round.
+    float corner = small * (kind < 0.5 ? 0.25 : 1.0);
+    vec2 q = abs(p) - vPane.xy + corner;
+    float away = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+    float inside = smoothstep(small * 0.35, -small * 0.45, away);
+    float halo = pow(max(0.0, 1.0 - max(away, 0.0) / vPane.z), 3.0);
+    float glass;
+    if (kind < 0.5) {
+      // The lamp in the room stands low, and now and then somebody walks past it.
+      vec2 room = p / vPane.xy;
+      float person = fract(uTime * 0.045 + vLamp.z * 0.37) * 14.0 - 3.0;
+      glass = (0.42 - 0.16 * room.y - 0.1 * room.x * room.x) * (1.0 - 0.45 * exp(-pow(room.x - person, 2.0) * 3.0));
+      halo *= 0.3;
+    } else if (kind < 1.5) {
+      glass = 0.36;
+      halo *= 0.42;
+    } else if (kind < 2.5) {
+      glass = 0.42;
+      halo *= 0.48;
+    } else {
+      // A gleam climbs through the crystal.
+      float gleam = fract(uTime * 0.11 + vLamp.z) * 3.6 - 1.8;
+      glass = 0.07 + 0.26 * exp(-pow((p.y + p.x * 0.5) / vPane.y - gleam, 2.0) * 9.0);
+      halo *= 0.3;
+    }
+    vec3 light = vTint * max(inside * glass, 0.0) + vTint * halo;
+    gl_FragColor = vec4(light, inside * glass * 1.3 + halo * 0.25);
+  }
+`;
+
+const POOL_VERTEX = /* glsl */ `
+  attribute vec4 lamp; // place on the ground, seed, kind
+  attribute vec3 tint;
+  uniform float uTime;
+  varying vec2 vAway;
+  varying vec2 vGround;
+  varying vec3 vTint;
+  ${BEAT}
+  void main() {
+    vAway = lamp.xy;
+    vGround = position.xz;
+    vTint = tint * beatOf(lamp.w, lamp.z, uTime);
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const POOL_FRAGMENT = /* glsl */ `
+  ${LAND}
+  varying vec2 vAway;
+  varying vec2 vGround;
+  varying vec3 vTint;
+  void main() {
+    float fade = max(0.0, 1.0 - length(vAway));
+    gl_FragColor = vec4(vTint * fade * fade * (3.0 - 2.0 * fade) * landAt(vGround), 0.0);
+  }
+`;
+
+/** Cards in space that share one draw call. `cards`: [{ corners: [[x, y, z], ...], [attribute]: (cx, cy) => [...] }] */
+function buildCards(cards, attributes) {
+  const geometry = new THREE.BufferGeometry();
+  const index = cards.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => k + i * 4));
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [name, size] of Object.entries(attributes)) {
+    const values = cards.flatMap((card) => corners.flatMap(([cx, cy]) => card[name](cx, cy)));
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+  }
+  geometry.setIndex(index);
+  return geometry;
+}
+
+function addCards(scene, geometry, material, order) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = order;
+  scene.add(mesh);
+  return geometry;
+}
+
+/** Groups things by their base, so that everything at one depth is drawn at once and hidden by whoever stands before it. */
+function groupByBase(things) {
+  const groups = new Map();
+  for (const thing of things) groups.set(thing.base, [...(groups.get(thing.base) ?? []), thing]);
+  return groups;
+}
+
+/** Half the size of a painted box in units of space, as it looks from the front. */
+function measure(x, y, w, h, base) {
+  const [left] = uprightPoint(x - w / 2, y, base);
+  const [right] = uprightPoint(x + w / 2, y, base);
+  const high = uprightPoint(x, y - h / 2, base)[1] - uprightPoint(x, y + h / 2, base)[1];
+  return [(right - left) / 2, (high * UP[1]) / 2];
+}
+
+/** Lights of a scene (`windows` in data/townScenes.js). Returns what has to be disposed of. */
+export function addWindows(scene, windows = [], light) {
+  const uniforms = { ...light, uUnrest: { value: prefersReducedMotion() ? 0.15 : 1 } };
+  // Light over paint like on a photograph exposed twice: it never burns out.
+  const material = new THREE.ShaderMaterial({
+    ...SHINING, uniforms, vertexShader: GLOW_VERTEX, fragmentShader: GLOW_FRAGMENT,
+    blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor,
+  });
+  const disposables = [material];
+  for (const [base, group] of groupByBase(windows)) {
+    const cards = group.map((lamp, i) => {
+      const { x, y, w = DEFAULT_SIZE, h = w * 1.78, kind = 'window', glow = 1 } = lamp;
+      const { id, color, reach } = KINDS[kind];
+      const [middleX, middleY, z] = uprightPoint(x, y, base);
+      const half = measure(x, y, w, h, base);
+      const far = (lamp.reach ?? reach) * glow ** 0.5;
+      const [wide, high] = [half[0] + far, half[1] + far];
+      return {
+        position: (cx, cy) => [middleX + cx * wide, middleY + (cy * high) / UP[1], z],
+        lamp: (cx, cy) => [cx * wide, cy * high, i * 2.7 + x, id],
+        pane: () => [...half, far, glow],
+        tint: () => lamp.color ?? color,
+      };
+    });
+    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3 });
+    disposables.push(addCards(scene, geometry, material, base + 0.05));
+  }
+  return [...disposables, ...addPools(scene, windows.filter(({ pool }) => pool > 0), uniforms)];
+}
+
+/** The light that lamps and fires throw on the ground around them. */
+function addPools(scene, lamps, uniforms) {
+  if (lamps.length === 0) return [];
+  const cards = lamps.map(({ x, y, base, pool, kind = 'window', color = KINDS[kind].color, glow = 1 }, i) => {
+    const [middle] = uprightPoint(x, y, base);
+    const z = groundPoint(50, base)[2] + pool * 0.12;
+    return {
+      position: (cx, cy) => [middle + cx * pool, 0, z - cy * pool],
+      lamp: (cx, cy) => [cx, cy, i * 2.7 + x, KINDS[kind].id],
+      tint: () => color.map((c) => c * glow * POOL_STRENGTH),
+    };
+  });
+  // The paint of the ground itself gets brighter, so every stone stays visible.
+  const material = new THREE.ShaderMaterial({
+    ...SHINING, uniforms, vertexShader: POOL_VERTEX, fragmentShader: POOL_FRAGMENT,
+    blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
+  });
+  return [material, addCards(scene, buildCards(cards, { position: 3, lamp: 4, tint: 3 }), material, 3.2)];
+}
+
+const FLAME_VERTEX = /* glsl */ `
+  attribute vec3 flame; // place on the card (x in half widths, y in heights), seed
+  uniform float uTime;
+  varying vec3 vFlame;
+  varying float vLean;
+  ${WIND}
+  void main() {
+    vFlame = flame;
+    vLean = windAt(position.x, uTime);
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+
+// Tongues of fire in the colours of the paintings: deep orange, amber and a pale heart, with soft wet edges.
+const FLAME_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uUnrest;
+  varying vec3 vFlame;
+  varying float vLean;
+  float hash(vec2 p) {
+    vec3 q = fract(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
+  // One tongue that grows from \`foot\`: above 0 inside of it, about 1 in its middle.
+  float tongue(vec2 p, float foot, float high, float wide, float seed, float t) {
+    high *= 0.86 + 0.2 * noise(vec2(t * 1.3, seed));
+    float up = p.y / high;
+    float bend = (noise(vec2(up * 1.4 - t * 1.25, seed + 7.0)) - 0.5) * 1.3 + (noise(vec2(up * 3.4 - t * 2.4, seed)) - 0.5) * 0.5;
+    float across = (p.x - foot - (bend + vLean * 0.4) * up * up) / wide;
+    return 2.1 * sqrt(clamp(up + 0.12, 0.0, 1.0)) * max(0.0, 1.0 - up) - abs(across);
+  }
+  void main() {
+    vec2 p = vFlame.xy;
+    float seed = vFlame.z;
+    float t = uTime * mix(0.2, 1.0, uUnrest) + seed * 3.7;
+    float heat = tongue(p, 0.02, 1.0, 0.72, seed, t);
+    heat = max(heat, tongue(p, -0.42, 0.66, 0.5, seed + 3.1, t * 1.13));
+    heat = max(heat, tongue(p, 0.44, 0.58, 0.5, seed + 5.7, t * 0.94));
+    // Gaps climb faster than the flame and tear its edges and tips.
+    float gaps = noise(vec2(p.x * 2.6 + seed, p.y * 3.0 - t * 2.9)) * 0.65 + noise(vec2(p.x * 6.0, p.y * 6.5 - t * 4.2)) * 0.35;
+    heat -= gaps * (0.12 + 0.62 * clamp(p.y, 0.0, 1.0));
+    float cover = smoothstep(0.0, 0.3, heat) * smoothstep(-0.1, 0.08, p.y);
+    float heart = heat - p.y * 0.75;
+    vec3 color = mix(vec3(0.87, 0.33, 0.1), vec3(0.98, 0.54, 0.15), smoothstep(0.08, 0.36, heat));
+    color = mix(color, vec3(1.0, 0.78, 0.32), smoothstep(0.14, 0.44, heart));
+    color = mix(color, vec3(1.0, 0.93, 0.68), smoothstep(0.42, 0.78, heart));
+    cover *= 0.94 - 0.4 * clamp(p.y, 0.0, 1.0);
+    gl_FragColor = vec4(color * cover, cover * 0.88);
+  }
+`;
+
+/** Living flames over painted fires: `x`, `y` is the foot of the painted flame, `size` its height, `w` its width. */
+export function addFlames(scene, fires, light) {
+  const uniforms = { ...light, uUnrest: { value: prefersReducedMotion() ? 0.15 : 1 } };
+  const material = new THREE.ShaderMaterial({
+    ...SHINING, uniforms, vertexShader: FLAME_VERTEX, fragmentShader: FLAME_FRAGMENT,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+  const disposables = [material];
+  for (const [base, group] of groupByBase(fires)) {
+    const cards = group.map(({ x, y, w, size }, i) => {
+      const foot = uprightPoint(x, y, base);
+      const [half, halfHigh] = measure(x, y - size / 2, w, size, base);
+      const high = (halfHigh * 2) / UP[1];
+      return {
+        position: (cx, cy) => [foot[0] + cx * half * 1.9, foot[1] + (cy < 0 ? -0.1 : 1.25) * high, foot[2]],
+        flame: (cx, cy) => [cx * 1.9, cy < 0 ? -0.1 : 1.25, i * 5.3 + x],
+      };
+    });
+    disposables.push(addCards(scene, buildCards(cards, { position: 3, flame: 3 }), material, base + 0.06));
+  }
+  return disposables;
+}

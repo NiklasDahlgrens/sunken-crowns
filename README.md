@@ -6,7 +6,7 @@ An original **Final Fantasy Tactics × Unicorn Overlord × Final Fantasy VIII** 
 
 ## Highlights
 - **Open-World Story Mode across 5 Floating Sky-Islands:** Start in **Banaue Aerie** with Tala alone, 65 Gold, humble gear, and 5 starter cards — explore hand-painted cities (**Banaue Aerie**, **Port Solis**, **Weeping Watchtower**, **Observatory Quarter**, and hidden **Mist-Hollow Shrine**), discover secrets, complete **25 Quests** & **29 Achievements**, rank up Reputation, and save across **3 Save Slots**.
-- **60 FPS Walkable HD-2D Cities:** Run around living painted towns with `WASD` / Arrow Keys (`Shift` to sprint) or Click-to-Walk, with recruited companions trailing behind you, strolling townsfolk, warm lantern glows, soaring Haribon, and `[E]` proximity interactions.
+- **60 FPS Living HD-2D Towns:** All six towns are paintings taken apart into layers of a small 3D stage (`src/town/`): the camera follows you between houses, trees and stalls, people walk on moving legs and go about their work, lamps are lit in the evening. Without WebGL 2 the towns fall back to a flat stage. Run around with `WASD` / Arrow Keys (`Shift` to sprint) or Click-to-Walk, with recruited companions trailing behind you, strolling townsfolk, warm lantern glows, soaring Haribon, and `[E]` proximity interactions.
 - **Aerie Triad (FF8 Triple Triad Minigame):** **43 collectible cards** (character cards are one of a kind), `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 16 world challengers, **4 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
 - **Deep 3D HD-2D Tactical Battles:** **17 battles on 12 handcrafted 3D dioramas** (4 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 10 repeatable Contracts with veteran terms), **7 playable heroes** (one of them hidden in Port Solis) with a passive trait each, painted ability cut-ins, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
 - **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack: 4 original themes in 13 arrangements, one for every place.
@@ -43,8 +43,7 @@ The browser walkthrough uses the Chrome, Edge, or Chromium on your computer, or 
 | `bounty1`, `trial` | The Corsair's Cove bounty and the Trial of the First Falconer |
 | `cutscene&scene=<scene>` | A painted story scene from `src/data/cutscenes.js` |
 | `contract&id=<contract>` | A contract from `src/data/contracts.js`; add `&veteran=1` for veteran terms |
-| `town_banaue` | The living Banaue: the same town in depth, with walking people, evening light and conversations |
-| `world_banaue`, `world_solis`, `world_watchtower`, `world_observatory`, `world_mist` | A city, with the party and purse of that point in the story |
+| `world_banaue`, `world_solis`, `world_watchtower`, `world_observatory`, `world_mist`, `world_stormwall` | A city, with the party and purse of that point in the story |
 
 ## What Is Inside
 The title screen counts islands, battles, and cards from the same files.
@@ -71,7 +70,8 @@ src/
   settings.js           sound, speed and motion, kept apart from the saves
   ui.js                 title, battle HUD, story, result windows, Party & Gear, settings
   worldExplorerUI.js    cities, sky map, shops, quests, bounty boards
-  cityWalkEngine.js     walking through the painted cities (Canvas 2D)
+  cityWalkEngine.js     walking through the painted cities; draws them flat (Canvas 2D) where there is no WebGL 2
+  town/                 the living towns: the painting in depth, camera, light, air, walking figures
   triadUI.js            Aerie Triad: table, deck, album, forge
   battle/rules.js       the rules, without any graphics; the tests and the enemies use them too
   battle/ai.js          the enemy planner
@@ -83,12 +83,14 @@ src/
   data/                 all content, from battles and cards to the score
 tests/                  npm test; tests/browser/ holds the walkthrough
 tools/serve.mjs         the static server behind npm start
-tools/paint-town-plate.mjs  optional: paints the empty stage behind a living town (src/town)
+tools/cut-town.mjs      optional: cuts a town painting into the layers in assets/towns
+tools/look-at-town.mjs  optional: takes pictures of a living town, to check changes
 ```
 
 ## Adding Content
 - **Battle map:** draw it in `src/data/battleMaps.js`; the legend is at the top of that file. Choose a look from `src/world/themes.js` and scenery from `src/world/props.js`. `npm test` checks the size, the stairs, and that every tile can be reached.
 - **Contract:** add an entry to `CONTRACTS` in `src/data/contracts.js`; the fields are explained at the top. The Bounty Board of its city, veteran terms, records, and result windows pick it up by themselves. Try it with `?preview=contract&id=<contract>`.
+- **Living town:** describe how its painting stands in space in `src/data/towns/`; the fields are explained in `src/data/townScenes.js`. `node tools/cut-town.mjs <city id> --look=<folder> --crop=0,50,25,75` shows part of the painting with a grid to read coordinates from, and without `--crop` cuts it. `npm test` tells when a town has to be cut again.
 - **Triad card:** add it to `TRIAD_CARDS` in `src/data/triad.js` with an element, four ranks (top, right, bottom, left; 10 reads as A), and either the `spriteKey` of a portrait or an `emblem` from `src/triadUI.js`. Then let players win it: from a booster pack, a challenger, a tournament, or as the `card` of a battle. Album, Deck Mastery, and title screen count along.
 - **Music track:** write it in `src/data/score.js`; the notation is explained at the top. A song is a set of bars, a track arranges them for one place. Then call `music.play('<track>')` where its screen opens. A city plays the track `city:<city id>` by itself.
 - **Sound effect:** describe its layers in `src/data/sounds.js` and play it with `sfx.<name>()`.

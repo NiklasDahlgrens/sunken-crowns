@@ -40,7 +40,7 @@ test('every member of the cast has a figure, a portrait and a look in Classic mo
 });
 
 test('every sprite key in the game data is painted', async () => {
-  for (const file of readdirSync(DATA_DIR)) {
+  for (const file of readdirSync(DATA_DIR).filter((name) => name.endsWith('.js'))) {
     for (const key of collect({ ...(await import(new URL(file, DATA_DIR))) }, 'spriteKey')) {
       assert.ok(CAST[key], `${file}: unknown sprite key ${key}`);
     }
@@ -51,6 +51,7 @@ test('dyes recolour the garment and leave the face alone', () => {
   const cloth = {
     sorceress: [84, 66, 120], arcanist: [84, 66, 110], ranger: [86, 120, 58], huntress: [86, 120, 66],
     halberdier: [130, 40, 48], hooded_sage: [70, 62, 110], pikeman: [150, 30, 45], knight: [52, 86, 140],
+    dorian: [58, 88, 140],
   };
   const face = { sorceress: [520, 250], arcanist: [530, 285], knight: [210, 245] };
   const wear = (dyes, rgb, [x, y]) => {

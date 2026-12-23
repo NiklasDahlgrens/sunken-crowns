@@ -27,6 +27,7 @@ export async function reachPlayerTurn(page) {
   await page.waitFor(`(() => {
     const game = window.__tactics;
     if (game.dialogueActive) game.ui.skipStory();
+    if (game.formationMode) game.confirmFormation();
     return !!game.getCommandableUnit();
   })()`);
 }
@@ -51,6 +52,7 @@ export async function playBattle(page) {
     clearInterval(window.__autoplay);
     window.__autoplay = setInterval(() => {
       if (game.dialogueActive) return game.ui.skipStory();
+      if (game.formationMode) return game.confirmFormation();
       const unit = game.getCommandableUnit();
       if (!unit) return undefined;
       const planned = unit.moved ? { ...unit, stats: { ...unit.stats, mov: 0 } } : unit;

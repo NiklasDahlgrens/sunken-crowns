@@ -44,6 +44,13 @@ export function skyPoint(x, y) {
   return along(lookAt(x, y), FAR);
 }
 
+const SKY_STRETCH = 1.12; // the sky is drawn a little larger, so that the camera never sees past its edge
+
+/** Where a painted spot of the sky ends up. */
+export function paintedSky(x, y) {
+  return skyPoint((x - 50) * SKY_STRETCH + 50, (y - 50) * SKY_STRETCH + 50);
+}
+
 /** The way back: the painted spot (percent) of a point in space. */
 export function toPainting([x, y, z]) {
   const height = y - EYE_HEIGHT;
