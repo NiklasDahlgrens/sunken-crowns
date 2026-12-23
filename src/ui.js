@@ -88,7 +88,7 @@ const GEAR_SLOTS = {
 };
 
 // Story lines type themselves by the clock, so a slow page does not slow them down…
-const MS_PER_LETTER = 9;
+const MS_PER_LETTER = 14;
 // …but after a long hitch, such as building a battlefield, they still start from their first word.
 const MAX_TYPING_STEP = 100;
 
@@ -776,8 +776,14 @@ export class GameUI {
     this.elResultModal.addEventListener('keydown', (e) => e.stopPropagation());
 
     // Dialogue controls
-    this.elDlgNext.addEventListener('click', () => this.advanceDialogue());
-    this.elDlgSkip.addEventListener('click', () => this.skipDialogue());
+    this.elDlgNext.addEventListener('click', (e) => {
+      if (e.detail > 0) this.elDlgNext.blur();
+      this.advanceDialogue();
+    });
+    this.elDlgSkip.addEventListener('click', (e) => {
+      if (e.detail > 0) this.elDlgSkip.blur();
+      this.skipDialogue();
+    });
     this.elDialogue.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
       this.advanceDialogue();
@@ -1157,33 +1163,60 @@ export class GameUI {
     this.worldUI.render();
   }
 
-  /** Plays an unlocked Fire Emblem-style camp Bond dialogue with Hearthlight music and grants its permanent stat charm. */
-  playBondScene(pairId, rank) {
+  /** Plays an unlocked Fire Emblem-style Campfire Theater Bond cinematic with Hearthlight music and awards its permanent stat charm. */
+  async playBondScene(pairId, rank, { fromChronicle = false } = {}) {
     const camp = this.game.campaign;
     const res = camp.viewBondScene(pairId, rank);
     if (!res) return;
     sfx.select();
-    music.play('bond_camp');
-    const lines = res.pair.scenes[rank].map((beat) => ({
-      speaker: beat.speaker,
-      title: `♥ ${res.pair.title} · Bond Rank ${rank}`,
-      spriteKey: beat.spriteKey,
-      mood: beat.mood || 'happy',
-      line: beat.line,
-    }));
-    this.game.dialogueActive = true;
-    this.playDialogue(lines, () => {
-      this.game.dialogueActive = false;
-      music.play(`city:${camp.world.currentCityId}`);
-      if (res.firstView && res.charm) {
-        const gain = Object.entries(res.charm)
-          .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-          .join(', ');
-        sfx.levelUp();
-        this.showToast(`♥ Bond Rank ${rank} Charm Unlocked (${res.pair.title}): ${gain} to both heroes!`);
-      }
-      this.renderCampParty();
+    const [leftHero, rightHero] = res.pair.heroes;
+    const rawBeats = res.pair.scenes[rank] || [];
+    const beats = rawBeats.map((beat, idx) => {
+      const heroDef = HERO_DEFS[beat.spriteKey];
+      const isRight = beat.spriteKey === rightHero;
+      return {
+        speaker: beat.speaker || heroDef?.name || '',
+        title: `${heroDef?.title || 'Companion'} · ♥ ${res.pair.title} (Rank ${rank})`,
+        spriteKey: beat.spriteKey,
+        mood: beat.mood || 'happy',
+        side: isRight ? 'right' : 'left',
+        cam: idx === 0 ? 'wide' : isRight ? 'focus-right' : 'focus-left',
+        sfx: idx === 0 ? beat.sfx || 'campfireCrackle' : beat.sfx,
+        line: beat.line,
+        endLabel: fromChronicle
+          ? 'Return to Chronicle ✦'
+          : res.firstView
+            ? 'Claim Bond Charm ♥'
+            : 'Return to Camp ✦',
+      };
     });
+
+    await this.cutscene.playCustomScene(
+      {
+        cgUrl: './assets/cg_campfire_bonds.jpg',
+        chapterCode: `CAMPFIRE BOND · RANK ${rank}`,
+        title: `${res.pair.title} — ${HERO_DEFS[leftHero]?.name.split(' ')[0]} & ${HERO_DEFS[rightHero]?.name.split(' ')[0]}`,
+        particleTheme: 'embers',
+        grade: 'campfire',
+        musicTheme: 'bond_camp',
+        unvoiced: true,
+        beats,
+      },
+      { exitTrack: `city:${camp.world.currentCityId}` }
+    );
+
+    if (res.firstView && res.charm) {
+      const gain = Object.entries(res.charm)
+        .map(([k, v]) => `+${v}${k === 'crit' ? '%' : ''} ${k.toUpperCase()}`)
+        .join(', ');
+      sfx.levelUp();
+      this.showToast(`♥ Bond Rank ${rank} Charm Unlocked (${res.pair.title}): ${gain} to both heroes!`);
+    }
+    if (fromChronicle && this.game.screen === 'camp') {
+      this.worldUI.openModal('chronicle');
+    } else if (this.game.screen === 'camp' && this.worldUI.mode === 'party') {
+      this.renderCampParty();
+    }
   }
 
   /**
@@ -1782,6 +1815,10 @@ export class GameUI {
 
   formatDossierBonds(heroId) {
     const camp = this.game.campaign;
+    const formatCharmText = (charm = {}) =>
+      Object.entries(charm)
+        .map(([k, v]) => `+${v}${k === 'crit' ? '%' : ''} ${k.replace(/^max/, '').toUpperCase()}`)
+        .join(', ');
     const bondRows = BOND_PAIR_LIST.filter(
       (pair) => pair.heroes.includes(heroId) && pair.heroes.every((id) => camp.unlockedHeroes.includes(id))
     ).map((pair) => {
@@ -1794,9 +1831,15 @@ export class GameUI {
       const buttons = ['C', 'B', 'A'].map((r) => {
         const unlocked = reachedRanks.includes(r);
         const seen = camp.world.viewedBondScenes.includes(`${pair.id}:${r}`);
+        const charmTxt = formatCharmText(pair.charm?.[r]);
+        const tip = unlocked
+          ? seen
+            ? `Replay Campfire Bond Rank ${r} (${charmTxt} active)`
+            : `Watch Campfire Bond Rank ${r} & claim ${charmTxt} for both heroes!`
+          : `Reach Rank ${r} (${{ C: 3, B: 8, A: 15 }[r]} pts) by fighting or healing adjacent in battle — grants ${charmTxt}`;
         return `<button class="bond-rank-btn ${unlocked ? (seen ? 'seen' : 'ready') : 'locked'}"
           data-bond-pair="${pair.id}" data-bond-rank="${r}" ${unlocked ? '' : 'disabled'}
-          title="${unlocked ? (seen ? `Replay Rank ${r} dialogue` : `Watch Rank ${r} dialogue & claim stat charm!`) : `Fight adjacent or heal to reach Rank ${r}`}">
+          title="${esc(tip)}">
           ${unlocked && !seen ? '✦ ' : ''}${r}
         </button>`;
       });
@@ -1807,7 +1850,7 @@ export class GameUI {
             <div class="bond-title"><strong>${esc(other.name)}</strong> <span class="muted">· ${esc(pair.title)}</span></div>
             <div class="bond-sub">${
               prog.rank === 'A'
-                ? '♥ Rank A MAX · Chain Assist &amp; Skill Inheritance active!'
+                ? '♥ Rank A MAX · 100% Adjacent Chain Assist &amp; Skill Inheritance active!'
                 : `${prog.rank ? `Rank ${prog.rank}` : 'No Rank'} · ${prog.current}/${prog.needed} pts to Rank ${prog.nextRank}${
                     prog.rank === 'B' ? ' · Skill Inheritance unlocked!' : ''
                   }`
@@ -1818,7 +1861,10 @@ export class GameUI {
         </div>`;
     });
     return `
-      <div class="panel-heading">♥ Fellowship Bonds <span class="muted">(Rank B = Skill Inheritance · Rank A = Chain Assist!)</span></div>
+      <div class="panel-heading">♥ Campfire Fellowship Bonds <span class="muted">(Rank B = Skill Inheritance · Rank A = Chain Assist!)</span></div>
+      <div class="empty-note" style="margin-bottom:10px;text-align:left;">
+        🔥 <b>How Bonds Grow:</b> Strike foes or heal allies while standing adjacent in battle (+1 Bond Pt). Unlocking <b>C / B / A</b> opens an illustrated <b>Campfire Theater</b> scene and grants permanent Stat Charms to both heroes!
+      </div>
       <div class="bond-section">
         ${bondRows.join('') || '<div class="empty-note">Recruit more allies and fight side-by-side to awaken Fellowship Bonds!</div>'}
       </div>`;

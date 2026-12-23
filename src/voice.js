@@ -18,6 +18,7 @@ class VoicePlayer {
     this.activeAudio = null; // HTMLAudioElement if fallback is active
     this.activeSource = null; // AudioBufferSourceNode if WebAudio is active
     this.activeGain = null;
+    this.pendingSeq = -1;
     this.playSeq = 0; // guards async buffer decode races against stop()/newer play()
     this.bags = new Map(); // bagKey -> { remaining: number[], lastIndex: number }
     this.lastBarkAt = new Map(); // throttleKey -> timestamp ms
@@ -36,6 +37,10 @@ class VoicePlayer {
         }
       }
     });
+  }
+
+  get isSpeaking() {
+    return Boolean(this.activeSource || this.activeAudio || this.pendingSeq === this.playSeq);
   }
 
   hasClip(clipId) {
@@ -256,6 +261,7 @@ class VoicePlayer {
 
   stop() {
     this.playSeq += 1;
+    this.pendingSeq = -1;
     if (this.activeSource) {
       try {
         this.activeSource.onended = null;
@@ -284,18 +290,29 @@ class VoicePlayer {
     mixer.setDuck(false);
   }
 
-  play(clipId, { volume = 0.96, duckMusic = true } = {}) {
+  play(clipId, { volume = 0.96, duckMusic = true, onEnded = null } = {}) {
     if (settings.get('muted') || settings.get('sfxVolume') <= 0 || !VOICE_CLIPS.has(clipId)) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
     this.stop();
     const seq = this.playSeq;
+    let endedCalled = false;
+    const fireEnded = () => {
+      if (endedCalled || seq !== this.playSeq) return;
+      endedCalled = true;
+      onEnded?.();
+    };
 
     // Prefer WebAudio playback through the game's already-unlocked AudioContext (avoids HTMLAudioElement range/autoplay quirks).
     if (mixer.graph && typeof fetch === 'function') {
+      this.pendingSeq = seq;
       if (duckMusic) mixer.setDuck(true);
       this.loadBuffer(clipId).then((buffer) => {
+        if (this.pendingSeq === seq) this.pendingSeq = -1;
         if (seq !== this.playSeq || !buffer || !mixer.graph || settings.get('muted')) {
-          if (seq === this.playSeq) mixer.setDuck(false);
+          if (seq === this.playSeq) {
+            mixer.setDuck(false);
+            fireEnded();
+          }
           return;
         }
         const { context } = mixer.graph;
@@ -313,6 +330,7 @@ class VoicePlayer {
             this.activeGain = null;
             mixer.setDuck(false);
           }
+          fireEnded();
         };
         try {
           source.start(0);
@@ -322,6 +340,7 @@ class VoicePlayer {
             this.activeGain = null;
             mixer.setDuck(false);
           }
+          fireEnded();
         }
       });
       return true;
@@ -342,6 +361,7 @@ class VoicePlayer {
         this.activeAudio = null;
         mixer.setDuck(false);
       }
+      fireEnded();
     };
     audio.onended = cleanup;
     audio.onerror = cleanup;

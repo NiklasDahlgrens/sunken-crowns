@@ -98,6 +98,7 @@ export const VOICES = {
   elowen: ['voiceClear', 5], corvus: ['voiceRough', -12], vaan: ['voiceWarm', 1], dorian: ['voiceWarm', -3],
   alaric: ['voiceWarm', -10], captain_varo: ['voiceRough', -11], warden_malrik: ['voiceRough', -13],
   archon_valerius: ['voiceRough', -14], inquisitor_vespera: ['voiceClear', -2], sovereign_echo: ['voiceRough', -16],
+  drowned_queen: ['voiceClear', -4], sky_queen: ['voiceClear', 2], curator: ['voiceWarm', -5],
   first_falconer: ['voiceClear', 1], old_tomas: ['voiceWarm', -11],
   soldier: ['voiceRough', -12], enemy_archer: ['voiceWarm', -4], enemy_mage: ['voiceRough', -11],
 };

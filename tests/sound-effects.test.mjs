@@ -13,6 +13,7 @@ const NAMES = [
   'cardPick cardPlace cardFlip cardCombo cardDraw cardReveal cardWin cardLose packOpen',
   'bow bolt fire frost holy wind thunder tide charge impact guard burn land knockOut bossPhase turnStart defeat',
   'hover open close error coin equip anvil footstep quest achievement secret',
+  'warHorn bellToll crystalCrack swordDraw campfireCrackle crowdCheer dramaticBoom',
 ].flatMap((line) => line.split(' '));
 
 /** Just enough of Web Audio to count what an effect builds. */

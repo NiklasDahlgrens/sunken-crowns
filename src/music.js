@@ -32,13 +32,16 @@ export const OST_TRACKS = Object.freeze({
   boss: { file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Royal Boss Clash', loop: true, fadeIn: 0.25 },
   act2_boss: { file: 'act2_boss', title: 'Requiem of the Sky-Anchors', subtitle: 'Act II Sovereign Showdown', loop: true, fadeIn: 0.25 },
   bond_camp: { file: 'bond_camp', title: 'Hearthlight & Starlight', subtitle: 'Campfire Bonds', loop: true, fadeIn: 0.6 },
+  omen_crown: { file: 'omen_crown', title: 'Omen of the Sun Crown', subtitle: 'Imperial Shadow', loop: true, fadeIn: 0.45 },
+  lanterns_remember: { file: 'lanterns_remember', title: 'Lanterns Remember', subtitle: 'Piano & Cello Elegy', loop: true, fadeIn: 0.75 },
+  wings_free_sky: { file: 'wings_free_sky', title: 'Wings of a Free Sky', subtitle: 'Grand Finale & Credits', loop: true, fadeIn: 0.55 },
   triad: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
   triad_final: { file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad', loop: true, fadeIn: 0.3 },
   victory: { file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory Fanfare', loop: true, fadeIn: 0.08 },
   defeat: { file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Fallen Echo', loop: true, fadeIn: 0.8 },
 });
 
-// Unique soundtrack catalogue for the in-game Jukebox (13 original studio orchestral themes).
+// Unique soundtrack catalogue for the in-game Jukebox (16 original studio orchestral themes).
 export const JUKEBOX_TRACKS = Object.freeze([
   { id: 'title', file: 'title', title: 'Elegy of the Sunken Sky', subtitle: 'Title Screen · Solo Piano & Cello' },
   { id: 'map', file: 'map', title: 'Winds Across the Broken Sky', subtitle: 'Overworld · Symphonic March' },
@@ -48,11 +51,14 @@ export const JUKEBOX_TRACKS = Object.freeze([
   { id: 'city:observatory_quarter', file: 'starlight_mystic', title: 'Starlight Observatory', subtitle: 'Observatory & Mist Hollow · Nocturne' },
   { id: 'city:stormwall_bastion', file: 'stormwall', title: 'Anvil of the Stormwall', subtitle: 'Stormwall Bastion · Sky-Forge Fortress' },
   { id: 'bond_camp', file: 'bond_camp', title: 'Hearthlight & Starlight', subtitle: 'Campfire Bonds · Guitar & Cello Duet' },
+  { id: 'lanterns_remember', file: 'lanterns_remember', title: 'Lanterns Remember', subtitle: 'Story Elegy · Intimate Piano & Cello' },
+  { id: 'omen_crown', file: 'omen_crown', title: 'Omen of the Sun Crown', subtitle: 'Imperial Intrigue · Dark Orchestra' },
   { id: 'battle', file: 'battle', title: 'Blades of the Sky-Anchors', subtitle: 'Tactical Battle · Orchestral Clash' },
   { id: 'boss', file: 'boss', title: 'Sovereign of the Sunken Crown', subtitle: 'Boss Battle · Citadel Showdown' },
   { id: 'act2_boss', file: 'act2_boss', title: 'Requiem of the Sky-Anchors', subtitle: 'Act II Finale · Sovereign Reckoning' },
   { id: 'triad', file: 'triad', title: 'Shuffle of the Sky-Taverns', subtitle: 'Aerie Triple Triad · Tavern Groove' },
   { id: 'victory', file: 'victory', title: 'Banner Raised in Sunlight', subtitle: 'Victory · Brass Fanfare & March' },
+  { id: 'wings_free_sky', file: 'wings_free_sky', title: 'Wings of a Free Sky', subtitle: 'Grand Finale & Credits · Dawn Symphony' },
 ]);
 
 // ==========================================
@@ -121,13 +127,13 @@ function prepare(id) {
 // ==========================================
 
 class StudioTrackPlayer {
-  constructor({ context, music }, { file, ost, buffer }, start) {
+  constructor({ context, music }, { file, ost, buffer }, start, fadeInOverride = null) {
     this.context = context;
     this.file = file;
     this.ost = ost;
     this.gain = context.createGain();
     this.gain.gain.setValueAtTime(0.0001, start);
-    this.gain.gain.linearRampToValueAtTime(OST_GAIN, start + (ost.fadeIn ?? 0.5));
+    this.gain.gain.linearRampToValueAtTime(OST_GAIN, start + (fadeInOverride ?? ost.fadeIn ?? 0.5));
     this.gain.connect(music.input);
 
     this.source = context.createBufferSource();
@@ -278,11 +284,12 @@ class MusicEngine {
     this.wanted = null; // the track that should sound: null while the music is off
     this.player = null; // plays the track that does sound
     this.timer = null;
+    this.nextFadeSeconds = null;
     this.trackListeners = new Set();
     audio.onUpdate(() => this.refresh());
   }
 
-  /** Subscribes to track switches: `fn({ id, file, title, subtitle })`. */
+  /** Subscribes to track switches: `fn({ id, file, title, subtitle })` or `fn(null)` on intentional silence. */
   onTrackChange(fn) {
     this.trackListeners.add(fn);
     return () => this.trackListeners.delete(fn);
@@ -292,13 +299,26 @@ class MusicEngine {
     return this.current ? OST_TRACKS[this.current] || null : null;
   }
 
-  /** Changes to a track of the score. Asking for the current one changes nothing; an unknown id means silence. */
-  play(trackId) {
+  /** Changes to a track of the score. Asking for the current one changes nothing; `'silence'` or unknown means silence. */
+  play(trackId, { fadeSeconds = null } = {}) {
+    if (trackId === 'silence' || trackId === null) {
+      this.fadeOut(fadeSeconds ?? CROSS_FADE);
+      return;
+    }
+    this.nextFadeSeconds = fadeSeconds;
     this.current = trackId in TRACKS ? trackId : null;
     this.refresh();
   }
 
+  /** Fades the active music smoothly into intentional dramatic silence. */
+  fadeOut(seconds = 1.1) {
+    this.nextFadeSeconds = seconds;
+    this.current = null;
+    this.refresh();
+  }
+
   stop() {
+    this.nextFadeSeconds = null;
     this.current = null;
     this.refresh();
   }
@@ -315,31 +335,36 @@ class MusicEngine {
 
   /** The last track goes on until everything for the next one is ready. */
   async changeTo(id) {
+    const fadeSeconds = this.nextFadeSeconds;
     const next = await prepare(id);
     await this.mixer.ready;
     if (this.wanted !== id) return;
     if (next.kind === 'ost' && this.player?.file === next.file) return;
     if (next.kind === 'score' && this.player?.track === next.track) return;
-    this.crossFade(next);
+    this.crossFade(next, fadeSeconds);
     TRACKS[id].followedBy?.forEach(prepare);
   }
 
   /** Begins `next` while the last track leaves. Without a next one there is silence afterwards. */
-  crossFade(next) {
+  crossFade(next, fadeSeconds = null) {
+    const fade = fadeSeconds ?? this.nextFadeSeconds ?? CROSS_FADE;
+    this.nextFadeSeconds = null;
     const last = this.player;
     this.player = null;
     if (next) {
       const { graph } = this.mixer;
       const soon = graph.context.currentTime + LEAD_IN;
       if (next.kind === 'ost') {
-        this.player = new StudioTrackPlayer(graph, next, soon);
+        this.player = new StudioTrackPlayer(graph, next, soon, fadeSeconds);
         this.trackListeners.forEach((fn) => fn({ id: next.id, ...next.ost }));
       } else {
         const inStep = last?.track?.beat === next.track.beat;
         this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
       }
+    } else if (last) {
+      this.trackListeners.forEach((fn) => fn(null));
     }
-    last?.finish(CROSS_FADE);
+    last?.finish(fade);
     this.look();
   }
 

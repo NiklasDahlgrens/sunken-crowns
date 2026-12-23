@@ -25,6 +25,7 @@ import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.j
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { AETHER_RUNES, ARENA_MILESTONES, CONSUMABLES } from './data/runes.js';
 import { CHAPTERS } from './data/chapters.js';
+import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
@@ -183,6 +184,8 @@ const CLICKS = {
   'btn-pack-ok': (ui) => ui.closeModal(),
   closeModal: (ui) => ui.closeModal(),
   watchScene: (ui, sceneId) => ui.watchScene(sceneId),
+  watchBond: (ui, spec) => ui.watchBondFromChronicle(spec),
+  watchEnding: (ui) => ui.watchEndingFromChronicle(),
   mapCity: (ui, cityId) => ui.selectIsland(cityId),
   travelTo: (ui, cityId) => ui.travelTo(cityId),
   showIsland: (ui, cityId) => ui.openMap(cityId),
@@ -369,7 +372,7 @@ export class WorldExplorerUI {
       header: this.getPart('city'),
       game: this.game,
       city,
-      onInteractSpot: (spot) => this.handleSpotInteraction(spot),
+      onInteractSpot: (spot, opts) => this.handleSpotInteraction(spot, opts),
       onInteractSecret: (secret) => this.handleSecretDiscovery(secret),
       onChat: (person) => {
         if (this.game.campaign.meetTownsfolk(person.id)) this.render();
@@ -468,7 +471,20 @@ export class WorldExplorerUI {
     this.render();
   }
 
-  handleSpotInteraction(spot) {
+  hasNpcAction(spot, camp = this.game.campaign) {
+    const { activeQuests, completedQuests } = camp.world;
+    const quest = QUESTS[spot.questId];
+    const hasQuest = Boolean(quest && (!completedQuests.includes(quest.id) || activeQuests.includes(quest.id)));
+    const isRecruit = Boolean(
+      spot.recruitHeroId &&
+        !camp.unlockedHeroes.includes(spot.recruitHeroId) &&
+        (!spot.recruitRequires || spot.recruitRequires(camp))
+    );
+    const hasDuel = Boolean(getChallenger(spot.challengerId));
+    return isRecruit || hasDuel || hasQuest;
+  }
+
+  handleSpotInteraction(spot, options = {}) {
     if (spot.isUnlocked && !spot.isUnlocked(this.game.campaign)) {
       sfx.error();
       this.ui.showToast(spot.lockText || 'This area is not yet accessible!');
@@ -481,8 +497,11 @@ export class WorldExplorerUI {
       this.openModal('shop', { shopId: spot.shopId, tab: 'buy' });
     } else if (spot.kind === 'tournament') {
       this.openModal('tournament', { tournamentId: spot.tournamentId });
+    } else if (spot.kind === 'npc' && options.fromConverse && !this.hasNpcAction(spot)) {
+      // In living 3D towns, TownEngine.converse() already delivered the full portrait conversation in-world!
+      return;
     } else {
-      this.openModal(spot.kind, { spot });
+      this.openModal(spot.kind, { spot, fromConverse: Boolean(options.fromConverse) });
     }
   }
 
@@ -739,6 +758,19 @@ export class WorldExplorerUI {
     if (this.game.screen === 'camp') this.openModal('chronicle');
   }
 
+  async watchBondFromChronicle(spec) {
+    const [pairId, rank] = String(spec || '').split(':');
+    if (!pairId || !rank) return;
+    this.closeModal();
+    await this.ui.playBondScene(pairId, rank, { fromChronicle: true });
+  }
+
+  async watchEndingFromChronicle() {
+    this.closeModal();
+    await this.ui.cutscene.playEndingSequence(this.game.campaign);
+    if (this.game.screen === 'camp') this.openModal('chronicle');
+  }
+
   // =========================================================================
   // MODALS: one at a time; a modal opened from another one returns to it
   // =========================================================================
@@ -791,7 +823,7 @@ export class WorldExplorerUI {
 
   buildModalHTML({ kind, data }) {
     const builders = {
-      npc: () => this.buildNpcHTML(data.spot),
+      npc: () => this.buildNpcHTML(data.spot, data),
       shop: () => this.buildShopHTML(WORLD_SHOPS[data.shopId], data.tab),
       secret: () => this.buildSecretHTML(data.sec),
       pack: () => this.buildPackHTML(data),
@@ -913,7 +945,7 @@ export class WorldExplorerUI {
   // =========================================================================
   // PEOPLE
   // =========================================================================
-  buildNpcHTML(spot) {
+  buildNpcHTML(spot, { fromConverse = false } = {}) {
     const camp = this.game.campaign;
     const { activeQuests, completedQuests } = camp.world;
     const quest = QUESTS[spot.questId];
@@ -933,13 +965,13 @@ export class WorldExplorerUI {
           <h2 class="npc-dialog-name" id="world-modal-title">${esc(spot.name)}</h2>
         </div>
       </div>
-      <p class="npc-dialog-line">${esc(spot.getDialogue(camp))}</p>
+      ${fromConverse ? '' : `<p class="npc-dialog-line">${esc(spot.getDialogue(camp))}</p>`}
       ${isQuestActive ? `<p class="npc-quest-line">📜 ${esc(quest.title)}: <b>${esc(quest.objectiveText)}</b></p>` : ''}
       ${challenger ? this.buildDuelHTML(camp, challenger) : ''}
       <div class="npc-dialog-actions">
         ${
           canRecruit
-            ? `<button class="btn-primary" data-recruit-hero="${spot.recruitHeroId}">
+            ? `<button class="btn-primary" data-default="1" data-recruit-hero="${spot.recruitHeroId}">
                  ⚔ Invite ${esc(HERO_DEFS[spot.recruitHeroId].name)} to Company
                </button>`
             : isRecruit
@@ -2013,9 +2045,12 @@ export class WorldExplorerUI {
   // SAVE MANAGER
   // =========================================================================
   buildChronicleHTML() {
-    const cards = CUTSCENE_ORDER.map((id) => {
-      const { title, subtitle, chapterCode, cgUrl, unlockCheck } = STORY_CUTSCENES[id];
-      const isOpen = unlockCheck(this.game.campaign);
+    const camp = this.game.campaign;
+    const renderSceneCard = (id) => {
+      const cs = STORY_CUTSCENES[id];
+      if (!cs) return '';
+      const { title, subtitle, chapterCode, cgUrl, unlockCheck } = cs;
+      const isOpen = unlockCheck(camp);
       return `
         <div class="chronicle-card ${isOpen ? 'unlocked' : 'locked'}">
           <div class="cc-thumb">
@@ -2031,11 +2066,80 @@ export class WorldExplorerUI {
           </div>
         </div>
       `;
-    });
+    };
+
+    const groups = [
+      ['Act I · The Sun-Crowned Siphon', CUTSCENE_ORDER.filter((id) => STORY_CUTSCENES[id]?.act === 'act1')],
+      ['Act II · The First Crown & Eastern Storm', CUTSCENE_ORDER.filter((id) => STORY_CUTSCENES[id]?.act === 'act2')],
+      ['Grand Finale & Sovereign Epilogue', CUTSCENE_ORDER.filter((id) => STORY_CUTSCENES[id]?.act === 'finale')],
+      ['Side Tales & Mythic Trials', CUTSCENE_ORDER.filter((id) => !['act1', 'act2', 'finale'].includes(STORY_CUTSCENES[id]?.act))],
+    ].filter(([, list]) => list.length > 0);
+
+    const finaleUnlocked = camp.completedChapters.includes(10);
+    const endingCard = `
+      <div class="chronicle-card ${finaleUnlocked ? 'unlocked' : 'locked'}">
+        <div class="cc-thumb">
+          <img class="cc-img ${finaleUnlocked ? '' : 'is-locked'}" src="./assets/cg_finale_free_skies.jpg" alt="" />
+          ${finaleUnlocked ? '' : '<div class="cc-locked-ph">🔒 Clear Chapter VII to unlock</div>'}
+          <span class="cc-badge">EPILOGUES &amp; CREDITS</span>
+        </div>
+        <div class="cc-body">
+          <div class="cc-meta"><strong>Where the Winds Carried Them</strong><span>Personalized Hero Epilogues &amp; Credits</span></div>
+          <button class="btn-primary btn-sm" data-watch-ending="1" ${finaleUnlocked ? '' : 'disabled'}>
+            ${finaleUnlocked ? '▶ Credits' : 'Locked'}
+          </button>
+        </div>
+      </div>`;
+
+    const bondCards = BOND_PAIR_LIST.filter((pair) => pair.heroes.every((id) => camp.unlockedHeroes.includes(id)))
+      .map((pair) => {
+        const [a, b] = pair.heroes;
+        const pts = camp.getBondPoints(a, b);
+        const prog = getBondProgress(pts);
+        const reached = prog.rank === 'A' ? ['C', 'B', 'A'] : prog.rank === 'B' ? ['C', 'B'] : prog.rank === 'C' ? ['C'] : [];
+        const btns = ['C', 'B', 'A']
+          .map((r) => {
+            const open = reached.includes(r);
+            return `<button class="btn-mini ${open ? '' : 'locked'}" data-watch-bond="${pair.id}:${r}" ${open ? '' : 'disabled'}
+              title="${open ? `Replay Campfire Bond Rank ${r}` : `Reach Bond Rank ${r} in battle`}">${r}</button>`;
+          })
+          .join('');
+        return `
+          <div class="cb-card">
+            <div class="cb-avatars">
+              <img src="${this.getPortrait(HERO_DEFS[a].spriteKey)}" alt="" />
+              <img src="${this.getPortrait(HERO_DEFS[b].spriteKey)}" alt="" />
+            </div>
+            <div class="cb-info">
+              <strong>${esc(pair.title)}</strong>
+              <span>${esc(HERO_DEFS[a].name.split(' ')[0])} &amp; ${esc(HERO_DEFS[b].name.split(' ')[0])}</span>
+            </div>
+            <div class="cb-ranks">${btns}</div>
+          </div>`;
+      })
+      .join('');
+
     return `
-      <div class="modal-kicker">STORY CHRONICLE</div>
-      <h2 class="npc-dialog-name" id="world-modal-title">Illustrated Story Scenes</h2>
-      <div class="modal-scroll"><div class="chronicle-grid">${cards.join('')}</div></div>
+      <div class="modal-kicker">STORY CHRONICLE &amp; THEATER</div>
+      <h2 class="npc-dialog-name" id="world-modal-title">Illustrated Story &amp; Campfire Theater</h2>
+      <div class="modal-scroll">
+        ${groups
+          .map(
+            ([heading, ids]) => `
+            <div class="chronicle-section-title">${esc(heading)}</div>
+            <div class="chronicle-grid">
+              ${ids.map(renderSceneCard).join('')}
+              ${heading.startsWith('Grand Finale') ? endingCard : ''}
+            </div>`
+          )
+          .join('')}
+        <div class="chronicle-section-title">🔥 Campfire Fellowship Bonds</div>
+        ${
+          bondCards
+            ? `<div class="chronicle-bonds-grid">${bondCards}</div>`
+            : '<div class="empty-note">Recruit companions and fight side-by-side to unlock Campfire Bond scenes!</div>'
+        }
+      </div>
     `;
   }
 

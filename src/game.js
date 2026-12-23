@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CHAPTERS } from './data/chapters.js';
+import { BOND_THRESHOLDS } from './data/bonds.js';
+import { findRivalClash, getBossPhaseMoment } from './data/rivalDialogues.js';
 import { VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
@@ -49,10 +51,42 @@ const PREVIEW_ROUTES = {
   },
   // ?preview=cutscene&scene=<cutsceneId>
   cutscene: {
-    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan', 'dorian'],
+    chapters: [1, 2, 3, 7, 8, 9, 10], heroes: [...FULL_COMPANY, 'vaan', 'dorian'],
     open: (game, params) => {
       game.openCamp();
       game.ui.cutscene.playCutscene(params.get('scene') || 'prologue_dawn');
+    },
+  },
+  // ?preview=bond[&pair=kaelen+tala][&rank=A]
+  bond: {
+    chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 7,
+    open: (game, params) => {
+      const pair = (params.get('pair') || 'kaelen+tala').trim().replace(/\s+/g, '+');
+      const rank = (params.get('rank') || 'A').toUpperCase();
+      const [a, b] = pair.split('+');
+      game.campaign.addBondPoints(a, b, BOND_THRESHOLDS[rank] || BOND_THRESHOLDS.A);
+      game.openCamp('party');
+      game.ui.selectedHeroId = a;
+      game.ui.dossierTab = 'bonds';
+      game.ui.renderCampParty();
+      game.ui.playBondScene(pair, rank);
+    },
+  },
+  // ?preview=ending[&credits=1]
+  ending: {
+    chapters: [1, 2, 3, 4, 6, 7, 8, 9, 10], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, reputation: 720,
+    keyItems: ['mist_hollow_chart'],
+    open: async (game, params) => {
+      game.campaign.addBondPoints('tala', 'kaelen', 18);
+      game.campaign.addBondPoints('astrid', 'lucian', 16);
+      game.campaign.addBondPoints('corvus', 'elowen', 16);
+      game.campaign.addBondPoints('dorian', 'vaan', 16);
+      game.campaign.world.mvpCounts = { tala: 4, astrid: 2, corvus: 2, dorian: 1 };
+      game.openCamp();
+      if (!params.has('credits')) {
+        await game.ui.cutscene.playCutscene('finale_sovereign_dawn', { keepMusicOnExit: true });
+      }
+      await game.ui.cutscene.playEndingSequence(game.campaign, { startOnCredits: params.has('creditsOnly') });
     },
   },
   // ?preview=contract&id=<contractId>[&veteran=1]
@@ -85,6 +119,7 @@ const CHAPTER_CUTSCENES = {
   3: 'ch3_citadel',
   4: 'ch4_corsair',
   6: 'ch6_mist_sanctum',
+  7: 'ch4_drowned_crown',
   8: 'ch5_stormwall',
   9: 'ch6_sky_vault',
   10: 'ch7_sovereign_dawn',
@@ -191,6 +226,8 @@ export class SunkenCrownsGame {
     this.formationMode = false;
     this.formationSelectedHero = null;
     this.roundActors = new Set();
+    this.triggeredRivalries = new Set();
+    this.triggeredBossPhases = new Set();
 
     // Input
     this.raycaster = new THREE.Raycaster();
@@ -296,11 +333,13 @@ export class SunkenCrownsGame {
     this.stage.rig.reset();
   }
 
-  startNewCampaign(slot = this.campaign.activeSlot) {
+  async startNewCampaign(slot = this.campaign.activeSlot) {
     this.campaign.startNewGame(slot);
     this.campaign.world.seenCutscenes = ['prologue_dawn'];
-    this.openCamp();
-    this.ui.cutscene.playCutscene('prologue_dawn');
+    this.screen = 'prologue';
+    this.ui.elTitle.classList.remove('show');
+    await this.ui.cutscene.playCutscene('prologue_dawn', { keepMusicOnExit: true });
+    if (this.screen === 'prologue') this.openCamp();
   }
 
   continueCampaign() {
@@ -418,6 +457,8 @@ export class SunkenCrownsGame {
     this.valorUsedCount = 0;
     this.heroKoCount = 0;
     this.battleStats = {};
+    this.triggeredRivalries.clear();
+    this.triggeredBossPhases.clear();
     this.selectedConsumableId = null;
     this.screen = 'battle';
     this.battleEnded = false;
@@ -434,7 +475,8 @@ export class SunkenCrownsGame {
     this.stage.warmUp();
     this.ui.showBattleHUD(def);
     const boss = this.units.find((u) => u.isBoss);
-    music.play(def.musicTrack || (boss ? 'boss' : 'battle'));
+    const battleTrack = def.musicTrack || (boss ? 'boss' : 'battle');
+    music.play(battleTrack);
     this.stage.rig.establish((boss || this.units.at(-1)).view.group.position);
 
     const ifCurrent = (fn) => () => {
@@ -460,16 +502,20 @@ export class SunkenCrownsGame {
       this.ui.showRecruitBanner(recruits, startGameplay);
     });
     const finishIntro = recruits.length > 0 ? celebrateRecruits : startGameplay;
+    const playTacticalIntro = ifCurrent(() => {
+      music.play(battleTrack);
+      this.dialogueActive = true;
+      this.ui.playDialogue(def.introDialogue, finishIntro);
+    });
     const tellStory = ifCurrent(() => {
       const { completedChapters, world } = this.campaign;
       const scene = isAnnounced && CHAPTER_CUTSCENES[def.id];
       if (scene && !completedChapters.includes(def.id) && !world.seenCutscenes.includes(scene)) {
         world.seenCutscenes.push(scene);
         this.campaign.save();
-        this.ui.cutscene.playCutscene(scene).then(finishIntro);
+        this.ui.cutscene.playCutscene(scene, { exitTrack: battleTrack }).then(playTacticalIntro);
       } else {
-        this.dialogueActive = true;
-        this.ui.playDialogue(def.introDialogue, finishIntro);
+        playTacticalIntro();
       }
     });
     const neededSprites = [
@@ -888,12 +934,22 @@ export class SunkenCrownsGame {
       this.dialogueActive = false;
       this.ui.showVictoryModal(def, rewardInfo);
     };
-    this.ui.playDialogue(def.victoryDialogue, () => {
+    this.ui.playDialogue(def.victoryDialogue, async () => {
       if (this.battleSessionId !== session) return;
       if (kind === 'chapter' && def.id === 3 && !this.campaign.world.seenCutscenes.includes('epilogue_lanterns')) {
         this.campaign.world.seenCutscenes.push('epilogue_lanterns');
         this.campaign.save();
-        this.ui.cutscene.playCutscene('epilogue_lanterns').then(showFinalModal);
+        await this.ui.cutscene.playCutscene('epilogue_lanterns');
+        showFinalModal();
+      } else if (kind === 'chapter' && def.id === 10) {
+        if (!this.campaign.world.seenCutscenes.includes('finale_sovereign_dawn')) {
+          this.campaign.world.seenCutscenes.push('finale_sovereign_dawn');
+          this.campaign.save();
+        }
+        await this.ui.cutscene.playCutscene('finale_sovereign_dawn', { keepMusicOnExit: true });
+        if (this.battleSessionId !== session) return;
+        await this.ui.cutscene.playEndingSequence(this.campaign);
+        showFinalModal();
       } else {
         showFinalModal();
       }
@@ -1210,6 +1266,17 @@ export class SunkenCrownsGame {
       .filter(([x, z]) => !!this.world.getCell(x, z));
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
+
+    // Trigger contextual once-per-battle Rival Conversations right as hero & boss first cross blades!
+    if (skill.target === 'enemy' && !this.battleEnded) {
+      const potentialTargets = tiles.map(([x, z]) => this.getUnitAt(x, z)).filter(Boolean);
+      const clash = findRivalClash(attacker, potentialTargets, this.triggeredRivalries);
+      if (clash) {
+        this.triggeredRivalries.add(clash.id);
+        await this.playBattleBanter(clash.beats);
+        if (this.battleEnded) return;
+      }
+    }
 
     // Freeze displayed HP bars and record tile hit order BEFORE resolving rules so nothing spoils before impact!
     this.ui.shownHp = new Map(this.units.map((u) => [u.id, u.hp]));
@@ -1549,10 +1616,39 @@ export class SunkenCrownsGame {
     }
   }
 
+  /** Plays a short mid-battle rival clash or boss phase exchange without breaking tactical state. */
+  playBattleBanter(beats) {
+    if (!beats?.length || this.battleEnded) return Promise.resolve();
+    const session = this.battleSessionId;
+    const spriteKeys = [...new Set(beats.map((b) => b.spriteKey).filter(Boolean))];
+    return Promise.resolve(this.spriteBank?.ensureReady?.(spriteKeys)).then(
+      () =>
+        new Promise((resolve) => {
+          if (this.battleSessionId !== session || this.battleEnded) {
+            resolve();
+            return;
+          }
+          this.dialogueActive = true;
+          this.ui.playDialogue(beats, () => {
+            if (this.battleSessionId === session) {
+              this.dialogueActive = false;
+              this.storyEndedAt = performance.now();
+            }
+            resolve();
+          });
+        })
+    );
+  }
+
   async playPhase({ unit, phase }) {
     this.focusCameraOnUnit(unit);
     this.ui.showPhaseBanner(unit, phase);
     if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
+    const phaseMoment = getBossPhaseMoment(unit, this.units);
+    if (phaseMoment?.escalateTrack && music.current !== phaseMoment.escalateTrack) {
+      sfx.dramaticBoom();
+      music.play(phaseMoment.escalateTrack, { fadeSeconds: 0.9 });
+    }
     // Boss phase shift dynamically stirs clear skies into Highland Gale or Astral Eclipse!
     if (this.world.weather === 'clear') {
       const nextWeather = ['highland', 'storm', 'harbor'].includes(this.world.mapDef.theme) ? 'gale' : 'eclipse';
@@ -1564,6 +1660,11 @@ export class SunkenCrownsGame {
     }
     await this.effects.surge(unit.view, 0xffc53a);
     await this.timeline.wait(PHASE_PAUSE);
+    const phaseKey = `${unit.id}:${phase.name || 'p2'}`;
+    if (phaseMoment?.beats?.length && !this.triggeredBossPhases.has(phaseKey) && !this.battleEnded) {
+      this.triggeredBossPhases.add(phaseKey);
+      await this.playBattleBanter(phaseMoment.beats);
+    }
   }
 
   /** Reinforcements rise from the water or drop out of the sky. */
@@ -1775,13 +1876,17 @@ export class SunkenCrownsGame {
 
   handleKey(e) {
     if (e.target.closest?.('dialog, input') || e.ctrlKey || e.metaKey || e.altKey) return;
-    // Whoever leaves for the title in the middle of a story still needs the keys for its buttons.
-    if (this.screen === 'title' || (this.screen === 'camp' && !this.dialogueActive)) return;
-    if (e.key === ' ') e.preventDefault(); // or it would press the button that was clicked last
-    if (e.repeat) return;
     if (this.dialogueActive) {
+      if (e.key === ' ') e.preventDefault();
+      if (e.repeat) return;
       if (this.ui.cutscene.handleKey(e)) return;
-      if (e.key !== ' ' && e.key !== 'Enter') return;
+      const dKey = e.key.toLowerCase();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.ui.skipStory();
+        return;
+      }
+      if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'ArrowRight' && dKey !== 'e') return;
       e.preventDefault();
       if (document.getElementById('recruit-modal')?.classList.contains('show')) {
         document.getElementById('btn-recruit-continue')?.click();
@@ -1790,6 +1895,10 @@ export class SunkenCrownsGame {
       }
       return;
     }
+    // Whoever leaves for the title in the middle of a story still needs the keys for its buttons.
+    if (this.screen === 'title' || this.screen === 'camp' || this.screen === 'prologue') return;
+    if (e.key === ' ') e.preventDefault(); // or it would press the button that was clicked last
+    if (e.repeat) return;
     if (this.formationMode) {
       const key = e.key.toLowerCase();
       if (PAN_KEYS[key]) this.heldKeys.add(key);

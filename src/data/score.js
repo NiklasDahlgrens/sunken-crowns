@@ -529,6 +529,66 @@ export const TRACKS = {
     ambience: { crickets: 0.08 },
   },
 
+  // Dark imperial intrigue: tolling bell, low brass and pizzicato strings under the Sun Crown.
+  omen_crown: {
+    song: BATTLE,
+    stretch: 2,
+    parts: {
+      plucks: { instrument: 'pizzicato', line: 'arp', pattern: '0 0 1 0 0 2 0 1', low: 'A3', level: 0.18, pan: -0.25, echo: 0.35 },
+      basses: { instrument: 'spiccato', line: 'bass', level: 0.26, pan: 0.18, echo: 0.2 },
+      brass: { line: 'lead', octave: -1, level: 0.32, pan: 0.12, echo: 0.4 },
+      voices: { pad: 'A3', level: 0.13, echo: 0.5 },
+      bell: { instrument: 'toll', pattern: '0 . . . . . . . . . . . . . . .', low: 'C3', level: 0.2, pan: 0.3, echo: 0.6 },
+    },
+    form: [
+      { bars: 'doom1 doom2', parts: 'voices bell basses plucks' },
+      { bars: HOME, parts: 'plucks basses voices bell brass' },
+      { bars: DOOM, parts: 'plucks basses voices bell brass' },
+    ],
+    loopFrom: 1,
+  },
+
+  // Tender remembrance: celesta, harp and strings for twilight lanterns and quiet grief.
+  lanterns_remember: {
+    song: MYSTIC,
+    parts: {
+      harp: { line: 'arp', pattern: '0 2 1 3', low: 'B3', ring: true, level: 0.13, pan: -0.3, echo: 0.5 },
+      celesta: { line: 'lead', level: 0.26, pan: 0.15, echo: 0.5 },
+      strings: { line: 'lead', octave: -1, level: 0.22, pan: -0.1, echo: 0.55 },
+      air: { instrument: 'mist', pad: 'Fs3', level: 0.09, pan: 0.1, echo: 0.5 },
+      bass: { instrument: 'harp', line: 'bass', pattern: '0 . . . . . . .', low: 'Gs2', level: 0.14, echo: 0.35 },
+    },
+    form: [
+      { bars: 'theme answer', parts: 'harp air bass celesta' },
+      { bars: DREAM, parts: 'harp air bass celesta strings' },
+      { bars: STARS, parts: 'harp air bass strings' },
+    ],
+    loopFrom: 1,
+  },
+
+  // Grand Finale & Credits symphony: soaring dawn harp, flute, violins and celebratory horns.
+  wings_free_sky: {
+    song: TOWN,
+    parts: {
+      harp: { line: 'arp', pattern: '0 1 2 3 4 3 2 1', low: 'G3', ring: true, level: 0.1, pan: -0.35, echo: 0.4 },
+      flute: { line: 'lead', level: 0.32, pan: 0.12, echo: 0.4 },
+      violins: { instrument: 'strings', line: 'lead', level: 0.3, pan: -0.18, echo: 0.4 },
+      horn: { line: 'counter', level: 0.24, pan: 0.28, echo: 0.38 },
+      strings: { pad: 'Cs4', level: 0.085, pan: 0.15, echo: 0.4 },
+      bass: { line: 'bass', pattern: '0 . . . 2 . . .', low: 'E2', level: 0.19, echo: 0.12 },
+      drum: { instrument: 'dum', beat: 'X...o.x.x...o.x.', fill: 'X...o.x.x.x.oxxx', level: 0.28, echo: 0.22 },
+    },
+    form: [
+      { bars: 'fanfare1', parts: 'harp strings horn violins drum' },
+      { bars: HOME, parts: 'harp strings bass flute violins horn drum' },
+      { bars: HILLS, parts: 'harp strings bass violins horn drum' },
+      { bars: DUSK, parts: 'harp strings bass flute' },
+      { bars: 'fanfare2', parts: 'harp strings bass flute violins horn drum' },
+    ],
+    loopFrom: 1,
+    ambience: { wind: 0.055, birds: 0.085 },
+  },
+
   // The card table.
   triad: {
     song: TRIAD,

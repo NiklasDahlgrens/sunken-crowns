@@ -2006,6 +2006,14 @@ export const ENEMY_ARCHETYPES = {
     stats: { maxHp: 96, maxMp: 24, atk: 24, mag: 10, def: 12, res: 8, spd: 11, mov: 3, jmp: 1, crit: 10 },
     basicSkill: 'basic_lance',
     skills: ['oath_cleave'],
+    phases: [
+      {
+        hpBelow: 0.5,
+        name: 'Iron Shield Wall',
+        line: 'Hold the arch! Not one step toward Banaue’s shrine!',
+        stats: { atk: 2, def: 1 },
+      },
+    ],
     barks: ['None cross this arch!', 'Traitor Astrid—fall!', 'Steel holds!'],
   },
   imperial_archer: {

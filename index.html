@@ -108,34 +108,79 @@
 
   <!-- Full-Screen Illustrated Story Cutscene Theater (16:9 Painted CGs + Dual Expression Portraits) -->
   <section id="cutscene-theater" role="dialog" aria-label="Story Cutscene">
-    <div class="cs-backdrop">
-      <img id="cs-cg-img" alt="Story Cutscene Illustration" />
+    <div id="cs-backdrop" class="cs-backdrop" data-cam="wide">
+      <img id="cs-cg-img" class="cs-cg-layer is-visible" alt="Story Cutscene Illustration" />
+      <img id="cs-cg-img-alt" class="cs-cg-layer" alt="" aria-hidden="true" />
+      <div id="cs-grade" class="cs-grade" data-grade="dawn"></div>
       <div class="cs-vignette"></div>
       <div id="cs-particles"></div>
     </div>
+
     <div class="cs-letterbox top">
-      <span id="cs-header-kicker">PROLOGUE</span>
-      <span class="cs-hdr-sep">·</span>
-      <span id="cs-header-title">Dawn Over Banaue Aerie</span>
+      <div class="cs-hdr-left">
+        <span id="cs-header-kicker">PROLOGUE</span>
+        <span class="cs-hdr-sep">·</span>
+        <span id="cs-header-title">Dawn Over Banaue Aerie</span>
+        <span id="cs-music-chip" class="cs-music-chip" hidden></span>
+      </div>
+      <div class="cs-hdr-controls">
+        <button id="btn-cs-voice" class="cs-ctrl-btn" type="button" title="Replay spoken voice line (V)" hidden>🔊 Voice</button>
+        <button id="btn-cs-auto" class="cs-ctrl-btn" type="button" title="Cycle Auto-Play Cinema Mode (A)" aria-pressed="false">⏯ Auto</button>
+        <button id="btn-cs-log" class="cs-ctrl-btn" type="button" title="Toggle Dialogue Backlog (L)" aria-pressed="false">📜 Log</button>
+        <button id="btn-cs-skip" class="cs-ctrl-btn cs-skip-btn" type="button" title="Skip scene (Esc)">Skip ▸▸</button>
+      </div>
     </div>
+
+    <aside id="cs-backlog" class="cs-backlog" aria-label="Scene Dialogue Backlog" hidden>
+      <div class="cs-backlog-head">
+        <span>📜 Scene Transcript</span>
+        <button id="btn-cs-log-close" class="cs-ctrl-btn" type="button">✕ Close</button>
+      </div>
+      <div id="cs-backlog-list" class="cs-backlog-list"></div>
+    </aside>
+
     <div class="cs-stage-bottom">
       <div class="cs-portraits-row">
         <img id="cs-port-left" class="cs-portrait left hidden" alt="" />
         <img id="cs-port-right" class="cs-portrait right hidden" alt="" />
       </div>
       <div class="cs-dialogue-box">
-        <div class="cs-dlg-head">
+        <div id="cs-narrator-kicker" class="cs-narrator-kicker" hidden>✦ CHRONICLE OF THE SKY ✦</div>
+        <div id="cs-dlg-head" class="cs-dlg-head">
           <span id="cs-speaker">Tala</span>
+          <span id="cs-speaking-wave" class="cs-speaking-wave" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="cs-role">Sky-Falconer</span>
           <span id="cs-counter">1 / 4</span>
         </div>
         <p id="cs-text"></p>
+        <div class="cs-auto-track" aria-hidden="true"><div id="cs-auto-bar" class="cs-auto-bar"></div></div>
         <div class="cs-dlg-actions">
-          <button id="btn-cs-skip" class="btn-ghost">Skip Scene</button>
-          <button id="btn-cs-next" class="btn-primary">Next ▸</button>
+          <span id="cs-hint" class="cs-hint">Space / Click to advance · A Auto · L Log</span>
+          <button id="btn-cs-next" class="btn-primary" type="button">Next ▸</button>
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- Grand Finale Hero Epilogue Cards & Cinematic Rolling Credits -->
+  <section id="ending-credits-stage" role="dialog" aria-label="Hero Epilogues and Credits">
+    <div class="ec-backdrop">
+      <img id="ec-bg-img" src="./assets/cg_finale_free_skies.jpg" alt="" />
+      <div class="ec-vignette"></div>
+      <div id="ec-particles"></div>
+    </div>
+    <header class="ec-topbar">
+      <div class="ec-brand">
+        <span id="ec-phase-kicker" class="ec-kicker">HERO EPILOGUES</span>
+        <span class="cs-hdr-sep">·</span>
+        <span id="ec-phase-title" class="ec-title">Where the Winds Carried Them</span>
+      </div>
+      <div class="ec-controls">
+        <button id="btn-ec-skip" class="cs-ctrl-btn cs-skip-btn" type="button">Skip Finale ▸▸</button>
+      </div>
+    </header>
+    <div id="ec-epilogue-view" class="ec-epilogue-view"></div>
+    <div id="ec-credits-view" class="ec-credits-view" hidden></div>
   </section>
 
   <!-- Fire Emblem / FFT-Style Chapter Opening Title Card -->

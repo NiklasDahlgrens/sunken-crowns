@@ -114,6 +114,7 @@ export const CHAPTERS = [
     summary:
       'Imperial troops blockade the borderland arch bridge to strip Banaue Aerie of its Sky-Anchor. Tala and Kaelen move to break the line—just as Knight-Captain Astrid refuses her orders and turns her blade against the Crown.',
     objective: 'Defeat Captain Varo and the Imperial Bridge Garrison',
+    musicTrack: 'battle',
     maxParty: 4,
     recommendedLevel: 1,
     map: MAP_BRIDGE_RUINS,
@@ -196,6 +197,7 @@ export const CHAPTERS = [
     summary:
       'At the golden-hour gorge of the Weeping Watchtower, Inquisitor Malrik is siphoning power from a cracked Sky-Anchor obelisk. Answering Tala’s signal flare, the exiled Dragoon Lucian and frontline White Mage Elowen rally to your banner.',
     objective: 'Defeat Warden Malrik and his siege force to secure the Sky-Anchor',
+    musicTrack: 'battle',
     maxParty: 5,
     recommendedLevel: 3,
     map: MAP_WATCHTOWER_GORGE,
@@ -364,7 +366,7 @@ export const CHAPTERS = [
     ],
     victoryTitle: 'Dawn Over the Clouds',
     victoryNote:
-      '✦ Main Story Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Seek out Mist-Hollow Shrine for the Mythic Trial of the First Falconer & Sovereign Cup!',
+      '✦ Act I Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Act II now opens across the clouds: descend beneath Mist-Hollow Shrine for Chapter IV, and cross the eastern gale to Stormwall Bastion!',
     rewards: {
       gold: 440,
       shards: 3,
@@ -586,6 +588,7 @@ export const CHAPTERS = [
     summary:
       'When the first crown sank, the Sky-Queen cast her grief into the mist and never looked down again. That grief has a name, a throne and a drowned court by now—and the Sky-Queen has asked Tala to bring her home.',
     objective: 'Defeat the drowned court and free Queen Ysolde',
+    musicTrack: 'omen_crown',
     maxParty: 5,
     recommendedLevel: 9,
     map: BATTLE_MAPS.drowned_throne,
@@ -678,7 +681,7 @@ export const CHAPTERS = [
     ],
     victoryTitle: 'The Other Half of the Sky',
     victoryNote:
-      '✦ Chapter IV Complete! Ysolde walks in the light again, and the sunken isles rise to meet the sky. Banaue Aerie is lighting its lanterns for a feast—go home and take your seat at the card tables!',
+      '✦ Chapter IV Complete! Queen Ysolde walks in the light again as sunken green isles rise through Mist-Hollow’s fog. Next, sail east to Stormwall Bastion to confront the wardens of the First Crown!',
     rewards: {
       gold: 620,
       shards: 4,
