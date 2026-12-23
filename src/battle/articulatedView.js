@@ -316,12 +316,12 @@ const ARTICULATED_VERTEX_PARS = /* glsl */ `
   }
 
   float artFlutter(float weight, float order) {
-    float windAmp = uWind;
-    float freqScale = 1.0 + max(0.0, windAmp - 1.0) * 0.42;
+    float windAmp = min(uWind, 2.0);
+    float freqScale = 1.0 + max(0.0, windAmp - 1.0) * 0.35;
     float idle = sin(uArtTime * 2.2 * freqScale + uArtPhase - weight * 2.1 + order * 1.7);
     float gust = sin(uArtTime * 4.7 * freqScale + uArtPhase * 1.6 - weight * 3.4 + order * 2.3) * 0.45;
     float brisk = sin(uArtTime * 9.0 + uArtPhase - weight * 3.2 + order) * uWalk * min(1.0, windAmp);
-    return (idle + gust) * 0.011 * windAmp + brisk * 0.014;
+    return (idle + gust) * 0.010 * windAmp + brisk * 0.014;
   }
 
   vec3 poseArticulatedVertex() {
@@ -342,7 +342,7 @@ const ARTICULATED_VERTEX_PARS = /* glsl */ `
       vec2 drift = vec2(0.0);
       if (aPart < 0.5) {
         float gustPulse = 0.65 + 0.35 * sin(uArtTime * 2.9 + uArtPhase);
-        float galePush = max(0.0, uWind - 1.0) * 0.022 * gustPulse;
+        float galePush = min(max(0.0, uWind - 1.0), 1.15) * 0.018 * gustPulse;
         for (int i = 0; i < 4; i++) {
           float weight = aSway[i];
           if (weight <= 0.0001) continue;

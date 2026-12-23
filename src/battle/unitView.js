@@ -55,13 +55,14 @@ const VERTEX_DEFORM_UNIFORMS = `
 const VERTEX_DEFORM_BODY = `
   #include <begin_vertex>
   float h = clamp(position.y, 0.0, 1.0);
-  // Anchored torso breathing (feet at h == 0 stay pinned to the tile)
-  float chest = sin(h * 3.14159265);
+  // Anchored torso breathing (feet at h == 0 stay pinned; head stays steady)
+  float chest = sin(clamp(h / 0.72, 0.0, 1.0) * 3.14159265) * (1.0 - smoothstep(0.60, 0.76, h));
   transformed.x *= 1.0 + chest * uBreath;
-  transformed.y += h * uBreath * 0.38;
-  // Gentle Vanillaware wind ripple along cloaks, hair & scarves
-  float windMask = pow(h, 1.45);
-  transformed.x += sin(uTime * 3.2 + uPhase + h * 4.4 + position.x * 2.5) * windMask * uWind;
+  transformed.y += h * uBreath * 0.24;
+  // Subtle cloak/hem wind ripple ONLY on lower/outer edges (never warps the head/face above h = 0.65)
+  float edgeMask = smoothstep(0.18, 0.44, abs(position.x));
+  float cloakBand = smoothstep(0.08, 0.28, h) * (1.0 - smoothstep(0.54, 0.70, h));
+  transformed.x += sin(uTime * 3.2 + uPhase + h * 4.4 + position.x * 2.5) * edgeMask * cloakBand * uWind;
   // Velocity-driven upper-body shear / smear during lunges, jumps & recoils
   transformed.x += pow(h, 1.35) * uShear;
 `;
@@ -635,7 +636,7 @@ export class UnitView {
     // Feed Vanillaware vertex deformation shader uniforms (for unrigged fallback sprites & occluded silhouette)
     this.uniforms.uTime.value = this.clock;
     this.uniforms.uBreath.value = reduced ? 0 : breath * depth * 1.45;
-    this.uniforms.uWind.value = reduced ? 0 : (isActive ? 0.022 : 0.014) * this.windStrength;
+    this.uniforms.uWind.value = reduced ? 0 : Math.min(0.022, (isActive ? 0.015 : 0.011) * Math.min(1.5, this.windStrength));
     this.uniforms.uShear.value = reduced ? 0 : this.shear;
 
     for (const mesh of [sprite, silhouette]) {
