@@ -15,7 +15,7 @@ export const PARTICLE_CELLS = [
 export const ATLAS_COLUMNS = 4;
 
 /** Order of the badges in the status atlas. */
-export const STATUS_ICONS = ['aegis', 'marked', 'burn', 'chill'];
+export const STATUS_ICONS = ['aegis', 'marked', 'burn', 'chill', 'taunt'];
 
 /** Repeatable scatter in 0..1, so the pictures look the same on every visit. */
 const scatter = (n) => Math.abs(Math.sin(n * 127.1 + 311.7) * 43758.5453) % 1;
@@ -750,8 +750,26 @@ const badgePainters = {
       ctx.restore();
     }
   },
+  taunt(ctx) {
+    // Crossed golden-amber challenge blades
+    ctx.strokeStyle = '#ffd77a';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4.2;
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(dir * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(0, -19);
+      ctx.lineTo(0, 15);
+      ctx.moveTo(-7, 7);
+      ctx.lineTo(7, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+    disc(ctx, 0, -2, 3.6, '#fff8dc');
+  },
 };
-const BADGE_COLORS = { aegis: '#7cc8ff', marked: '#f07be0', burn: '#ff8a3c', chill: '#8fe6ff' };
+const BADGE_COLORS = { aegis: '#7cc8ff', marked: '#f07be0', burn: '#ff8a3c', chill: '#8fe6ff', taunt: '#ffae42' };
 
 const createStatusAtlas = () =>
   paint(STATUS_ICONS.length * 64, 64, (ctx) => {

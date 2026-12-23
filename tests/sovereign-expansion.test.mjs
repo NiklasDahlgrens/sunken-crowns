@@ -719,4 +719,101 @@ describe('Ivalice Map Variety, Distinct Combat VFX & Selective Fire Emblem Cut-I
     assert.equal(getCutInMoment(boss, SKILLS.radiant_sunder, normalHit, { enemiesAliveAfter: 3 })?.kind, 'boss_art');
     assert.equal(getCutInMoment(grunt, SKILLS.royal_flush, critHit, { enemiesAliveAfter: 0 }), null);
   });
+
+  test('Astrid Oath Cleave heals self, orthogonal, and diagonal allies in a full 3x3 square', () => {
+    const grid = createGrid(CHAPTERS[0].map);
+    const astrid = createHeroUnit('astrid', {
+      level: 4,
+      stats: { maxHp: 120, maxMp: 30, atk: 24, mag: 14, def: 16, res: 12, spd: 11, mov: 3, jmp: 1, crit: 8 },
+      gx: 5,
+      gz: 7,
+      hp: 80,
+    });
+    const diagAlly = createHeroUnit('tala', {
+      level: 4,
+      stats: { maxHp: 100, maxMp: 30, atk: 22, mag: 14, def: 12, res: 10, spd: 14, mov: 4, jmp: 2, crit: 10 },
+      gx: 4,
+      gz: 6,
+      hp: 50,
+    });
+    const orthoAlly = createHeroUnit('elowen', {
+      level: 4,
+      stats: { maxHp: 90, maxMp: 40, atk: 12, mag: 24, def: 10, res: 16, spd: 12, mov: 3, jmp: 1, crit: 5 },
+      gx: 6,
+      gz: 7,
+      hp: 40,
+    });
+    const farAlly = createHeroUnit('kaelen', {
+      level: 4,
+      stats: { maxHp: 100, maxMp: 30, atk: 24, mag: 12, def: 12, res: 10, spd: 13, mov: 4, jmp: 1, crit: 12 },
+      gx: 7,
+      gz: 7,
+      hp: 50,
+    });
+    const foe = createEnemyUnit({ archetype: 'crimson_lancer', gx: 5, gz: 6, level: 3 }, 0);
+    const units = [astrid, diagAlly, orthoAlly, farAlly, foe];
+
+    const { events } = resolveSkill({
+      grid,
+      units,
+      attacker: astrid,
+      skill: SKILLS.oath_cleave,
+      gx: foe.gx,
+      gz: foe.gz,
+      rng: () => 0.99,
+    });
+
+    assert.equal(astrid.hp, 94, 'Astrid heals herself (+14)');
+    assert.equal(diagAlly.hp, 64, 'Diagonal ally inside 3x3 square heals (+14)');
+    assert.equal(orthoAlly.hp, 54, 'Orthogonal ally inside 3x3 square heals (+14)');
+    assert.equal(farAlly.hp, 50, 'Ally 2 tiles away is outside 3x3 square');
+    assert.equal(events.filter((e) => e.type === 'heal' && e.source === 'splash').length, 3);
+  });
+
+  test('Astrid Rose Challenge applies Taunt + Aegis + CT without healing and forces enemy AI targeting', () => {
+    assert.ok(HERO_DEFS.astrid.skills.includes('rose_taunt'));
+    const grid = createGrid(CHAPTERS[0].map);
+    const astrid = createHeroUnit('astrid', {
+      level: 4,
+      stats: { maxHp: 130, maxMp: 30, atk: 22, mag: 14, def: 18, res: 12, spd: 11, mov: 3, jmp: 1, crit: 8 },
+      gx: 4,
+      gz: 6,
+      hp: 100,
+    });
+    const fragileHealer = createHeroUnit('elowen', {
+      level: 4,
+      stats: { maxHp: 90, maxMp: 40, atk: 10, mag: 24, def: 6, res: 14, spd: 12, mov: 3, jmp: 1, crit: 5 },
+      gx: 6,
+      gz: 6,
+      hp: 1,
+    });
+    const foe = createEnemyUnit({ archetype: 'crimson_lancer', gx: 5, gz: 6, level: 4 }, 0);
+    const units = [astrid, fragileHealer, foe];
+
+    // Without Taunt, enemy executes the 1-HP fragile healer right beside it!
+    const beforePlan = planEnemyTurn({ grid, units, unit: foe });
+    assert.equal(beforePlan.tx, fragileHealer.gx);
+    assert.equal(beforePlan.tz, fragileHealer.gz);
+
+    // Cast Rose Challenge on Astrid
+    const { events } = resolveSkill({
+      grid,
+      units,
+      attacker: astrid,
+      skill: SKILLS.rose_taunt,
+      gx: astrid.gx,
+      gz: astrid.gz,
+    });
+    assert.equal(astrid.hp, 100, 'Rose Challenge is a pure Taunt/Ward buff, not a heal');
+    assert.equal(astrid.statuses.taunt, 2);
+    assert.equal(astrid.statuses.aegis, 2);
+    assert.equal(astrid.ct, 25);
+    assert.ok(events.some((e) => e.type === 'buff' && e.status === 'taunt'));
+    assert.ok(events.some((e) => e.type === 'buff' && e.status === 'aegis'));
+
+    // With Taunt active, the enemy is FORCED to attack Astrid instead of finishing off 1-HP Elowen!
+    const tauntedPlan = planEnemyTurn({ grid, units, unit: foe });
+    assert.equal(tauntedPlan.tx, astrid.gx);
+    assert.equal(tauntedPlan.tz, astrid.gz);
+  });
 });

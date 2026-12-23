@@ -96,6 +96,7 @@ const GEAR_SORTS = {
 
 const STATUS_META = {
   aegis: { icon: '🛡', label: 'Aegis', text: 'Takes 25% less damage' },
+  taunt: { icon: '⚔', label: 'Taunt', text: 'Forces foes in reach to attack this hero' },
   marked: { icon: '🎯', label: 'Marked', text: 'The next hit deals 25% more damage' },
   burn: { icon: '🔥', label: 'Burn', text: `Loses ${BURN_DAMAGE} HP when a turn begins` },
   chill: { icon: '❄', label: 'Chill', text: 'Moves 2 tiles less' },
@@ -242,7 +243,9 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
   const survives = damage && !damage.killed;
   const effects = [
     status && nameStatus(status.status),
-    (buff || heal?.buff) && nameStatus('aegis'),
+    skill.grantTaunt && nameStatus('taunt'),
+    (buff?.status === 'aegis' || heal?.buff === 'aegis' || skill.grantBuff === 'aegis') && nameStatus('aegis'),
+    skill.grantCt && `⚡ +${skill.grantCt} CT`,
     heal?.cleansed && 'Cleansed',
     heal?.mp && `+${heal.mp} MP`,
     survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
@@ -2633,6 +2636,7 @@ export class GameUI {
     let change = '<span class="fc-val none">HP full</span>';
     if (damage) change = `<span class="fc-val dmg">${damage.killed ? '<b>KO</b> ' : ''}-${damage.amount}</span>`;
     else if (heal?.amount) change = `<span class="fc-val heal">+${heal.amount}</span>`;
+    else if (outcome.amount === 0 && outcome.isHeal) change = '<span class="fc-val heal">✦ BUFF</span>';
     return `
       <div class="fc-row">
         <img src="${this.getPortraitUrl(unit.spriteKey)}" alt="" />

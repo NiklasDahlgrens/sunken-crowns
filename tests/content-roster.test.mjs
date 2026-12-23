@@ -40,7 +40,10 @@ test('every skill has a cost, a range and an effect the game knows', () => {
     assert.ok(['atk', 'mag'].includes(skill.scale), id);
     assert.ok(['enemy', 'ally'].includes(skill.target), id);
     assert.ok(skill.mpCost === 0 || within(skill.mpCost, [8, 20]), `${id}: ${skill.mpCost} MP`);
-    assert.ok(within(skill.power, [0.6, 1.55]), `${id}: power ${skill.power}`);
+    assert.ok(
+      within(skill.power, [0.6, 1.55]) || (skill.power === 0 && (skill.grantTaunt || skill.grantBuff)),
+      `${id}: power ${skill.power}`
+    );
     assert.ok(skill.minRange >= 0 && skill.minRange <= skill.maxRange && skill.maxRange <= 5, id);
     assert.ok(EFFECTS.includes(skill.vfx), `${id}: ${skill.vfx}`);
     if (skill.inflict) assert.ok(['marked', 'burn', 'chill'].includes(skill.inflict), id);

@@ -71,9 +71,17 @@ export function planEnemyTurn({ grid, units, unit }) {
   const scene = surveyScene(grid, units, unit, foes);
   const stops = findStops(scene);
   const actions = stops.flatMap((stop) => findActions(scene, stop));
-  const contacts = new Set(actions.filter(({ isUrgent }) => isUrgent).map(({ stop }) => stop));
-  const options =
-    contacts.size > 0 ? actions.filter(({ stop }) => contacts.has(stop)) : weighAdvance(scene, stops, actions);
+  // Taunt enforcement: if an opposing hero is Taunting (e.g. Astrid's Rose Challenge) and reachable,
+  // enemies are provoked into targeting that hero rather than bypassing them for fragile allies!
+  const tauntHits = scene.taunters.length > 0 ? actions.filter(({ hitsTaunter }) => hitsTaunter) : [];
+  let options;
+  if (tauntHits.length > 0) {
+    options = tauntHits;
+  } else {
+    const contacts = new Set(actions.filter(({ isUrgent }) => isUrgent).map(({ stop }) => stop));
+    options =
+      contacts.size > 0 ? actions.filter(({ stop }) => contacts.has(stop)) : weighAdvance(scene, stops, actions);
+  }
 
   const getScore = ({ stop, gain }) => stop.value + gain;
   const { stop, skill, tx, tz } = options.reduce((best, o) => (getScore(o) > getScore(best) ? o : best));
@@ -85,11 +93,12 @@ export function planEnemyTurn({ grid, units, unit }) {
 const findNearest = (units, tile) =>
   units.reduce((best, u) => (getDistance(u, tile) < getDistance(best, tile) ? u : best));
 
-/** Faces the nearest threatening foe, keeping backs safe from adjacent strikers while breaking ties by distance. */
+/** Faces the nearest threatening foe (prioritizing Taunting foes), keeping backs safe while breaking ties by distance. */
 function pickFacingTarget(scene, tile) {
-  let best = scene.foes[0];
+  const pool = scene.taunters?.length > 0 ? scene.taunters : scene.foes;
+  let best = pool[0];
   let bestScore = -Infinity;
-  for (const foe of scene.foes) {
+  for (const foe of pool) {
     const dist = Math.max(1, getDistance(foe, tile));
     const threat = scene.worth.get(foe.id) || 1;
     // Distance dominates so units look at who is right on top of them, while heavier strikers win close ties.
@@ -150,6 +159,7 @@ function surveyScene(grid, units, unit, foes) {
   }
 
   const fragileAllies = allies.filter((a) => isRangedFighter(a) || isHealer(a));
+  const taunters = foes.filter((f) => f.statuses?.taunt > 0);
   const maxSkillCost = Math.max(0, ...unit.skills.map((id) => SKILLS[id]?.mpCost || 0));
   const needsMp = maxSkillCost > 0 && unit.mp < maxSkillCost;
 
@@ -158,6 +168,7 @@ function surveyScene(grid, units, unit, foes) {
     units,
     unit,
     foes,
+    taunters,
     allies,
     arsenal,
     worth,
@@ -244,11 +255,12 @@ function weighAdvance(scene, stops, actions) {
 
 /** Counts the turns from a tile to the nearest one from which the unit could attack or care for somebody. */
 function createApproach(scene) {
-  const { grid, units, unit, foes, allies } = scene;
+  const { grid, units, unit, foes, taunters, allies } = scene;
+  const attackTargets = taunters.length > 0 ? taunters : foes;
   const jobs = getNextTurnSkills(unit).map((skill) => {
     const isInNeed = (ally) =>
       rateCare(scene, skill, ally, computeCombatOutcome(grid, units, unit, skill, ally)) >= URGENT_CARE;
-    return { skill, aims: findAims(grid, skill, isAttack(skill) ? foes : allies.filter(isInNeed)) };
+    return { skill, aims: findAims(grid, skill, isAttack(skill) ? attackTargets : allies.filter(isInNeed)) };
   });
   const posts = [];
   for (let gz = 0; gz < grid.d; gz++) {
@@ -279,8 +291,8 @@ function findActions(scene, stop) {
     const own = isAttack(skill) ? [] : findAims(scene.grid, skill, [stop.ghost]); // it may help itself as well
     for (const { gx, gz } of [...aims, ...own]) {
       if (!isInRange(stop.ghost, skill, gx, gz)) continue;
-      const { gain, isUrgent } = rateAction(scene, stop, skill, gx, gz);
-      if (isAttack(skill) || gain > 0) options.push({ stop, skill, tx: gx, tz: gz, gain, isUrgent });
+      const { gain, isUrgent, hitsTaunter } = rateAction(scene, stop, skill, gx, gz);
+      if (isAttack(skill) || gain > 0) options.push({ stop, skill, tx: gx, tz: gz, gain, isUrgent, hitsTaunter });
     }
   }
   return options;
@@ -305,18 +317,29 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
     gain += Math.min(BASIC_HIT_MP, ghost.stats.maxMp - ghost.mp) * MP_GAIN_WEIGHT;
   }
   let care = 0;
+  let hitsTaunter = false;
   for (const { unit: target, isSplash } of getSkillTargets(cast, ghost, skill, gx, gz)) {
     const outcome = computeCombatOutcome(scene.grid, cast, ghost, skill, target, { isSplash });
-    if (isAttack(skill)) gain += rateHit(scene, ghost, cast, skill, target, outcome);
-    else care += rateCare(scene, skill, target, outcome);
+    if (isAttack(skill)) {
+      if (target.statuses?.taunt > 0) hitsTaunter = true;
+      gain += rateHit(scene, ghost, cast, skill, target, outcome);
+    } else {
+      care += rateCare(scene, skill, target, outcome);
+    }
     if (skill.grantBuff === 'aegis') gain += rateAegis(scene, target);
+    if (skill.grantTaunt && !target.statuses?.taunt) gain += 12;
   }
   if (skill.selfBuff === 'aegis') gain += rateAegis(scene, ghost);
   if (skill.allySplashHeal) {
-    const neighbours = cast.filter((u) => u.alive && u.team === ghost.team && getDistance(u, ghost) === 1);
+    const neighbours = cast.filter(
+      (u) =>
+        u.alive &&
+        u.team === ghost.team &&
+        Math.max(Math.abs(u.gx - ghost.gx), Math.abs(u.gz - ghost.gz)) <= 1
+    );
     for (const ally of neighbours) gain += rateHeal(scene, ally, skill.allySplashHeal);
   }
-  return { gain: gain + care, isUrgent: isAttack(skill) || care >= URGENT_CARE };
+  return { gain: gain + care, isUrgent: isAttack(skill) || care >= URGENT_CARE, hitsTaunter };
 }
 
 /** Evaluates where a knockback actually pushes the target: off shrines, off ledges, or away from fragile allies. */

@@ -271,7 +271,11 @@ function repairHero(heroId, raw, inventory) {
     }
   }
 
-  let equippedSkills = knownOnly(saved.equippedSkills, (id) => availableActive.has(id)).slice(
+  // Smoothly migrate legacy Astrid saves from Rose Aegis -> Rose Challenge (Taunt).
+  const rawEquipped = Array.isArray(saved.equippedSkills)
+    ? saved.equippedSkills.map((id) => (heroId === 'astrid' && id === 'rose_aegis' ? 'rose_taunt' : id))
+    : saved.equippedSkills;
+  let equippedSkills = knownOnly(rawEquipped, (id) => availableActive.has(id)).slice(
     0,
     MAX_EQUIPPED_ACTIVE_SKILLS
   );

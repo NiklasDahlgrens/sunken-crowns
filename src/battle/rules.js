@@ -58,6 +58,12 @@ export function scaleActionExp(baseExp, attackerLevel = 1, targetLevel = 1) {
 }
 
 const ORTHOGONAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// Full 3×3 square centered on the caster (orthogonal + diagonal + self) for Oath Cleave & Rose-Crest healing.
+const SQUARE_AROUND = [
+  [-1, -1], [0, -1], [1, -1],
+  [-1, 0], [0, 0], [1, 0],
+  [-1, 1], [0, 1], [1, 1],
+];
 
 export const tileKey = (gx, gz) => `${gx},${gz}`;
 export const parseTileKey = (key) => key.split(',').map(Number);
@@ -97,7 +103,7 @@ function createUnit(fields) {
     moved: false,
     acted: false,
     tilesMovedThisTurn: 0,
-    statuses: { marked: 0, aegis: 0, burn: 0, chill: 0 },
+    statuses: { marked: 0, aegis: 0, burn: 0, chill: 0, taunt: 0 },
   };
 }
 
@@ -282,6 +288,7 @@ export function startTurn(grid, unit, units = [unit]) {
   const bonusMp = (unit.effects?.turnMpRegen || 0) + (unit.captainAura?.turnMpRegen || 0);
   unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN + bonusMp);
   if (statuses.aegis > 0) statuses.aegis -= 1;
+  if (statuses.taunt > 0) statuses.taunt -= 1;
   if (statuses.marked > 0) statuses.marked -= 1;
   if (!isOnHold(grid, units, unit)) unit.hold = 0;
 
@@ -488,11 +495,15 @@ function getBestAdjacentBond(units, attacker) {
 /** Deterministic damage or heal preview. The hover forecast, the AI and the real hit all use it. */
 export function computeCombatOutcome(grid, units, attacker, skill, target, { isSplash = false } = {}) {
   if (skill.target === 'ally') {
-    const tags = [skill.grantBuff === 'aegis' ? 'AEGIS -25% DMG' : skill.cleanse ? 'CLEANSE' : 'HEAL'];
+    const tags = [];
+    if (skill.grantTaunt) tags.push('⚔ TAUNT 2T');
+    if (skill.grantBuff === 'aegis') tags.push('AEGIS -25% DMG');
+    else if (skill.cleanse) tags.push('CLEANSE');
+    else if (skill.power > 0) tags.push('HEAL');
     if (skill.grantCt) tags.push(`⚡ HASTE +${skill.grantCt} CT`);
     if (hasPassive(attacker, 'lantern_grace')) tags.push(`✦ LANTERN +${LANTERN_MP} MP`);
-    let healAmt = attacker.stats.mag * skill.power + 10;
-    if (attacker.effects?.healMult) healAmt *= 1 + attacker.effects.healMult;
+    let healAmt = skill.power > 0 ? attacker.stats.mag * skill.power + 10 : 0;
+    if (healAmt > 0 && attacker.effects?.healMult) healAmt *= 1 + attacker.effects.healMult;
     return {
       isHeal: true,
       amount: Math.round(healAmt),
@@ -708,7 +719,7 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
 
   const events = [];
   if (skill.allySplashHeal) {
-    for (const [dx, dz] of ORTHOGONAL) {
+    for (const [dx, dz] of SQUARE_AROUND) {
       const ally = getUnitAt(units, attacker.gx + dx, attacker.gz + dz);
       if (ally && ally.team === attacker.team && ally.hp < ally.stats.maxHp) {
         events.push(heal(ally, skill.allySplashHeal, 'splash'));
@@ -740,17 +751,29 @@ function supportAllies(attacker, skill, hits, events) {
       statuses.aegis = STATUS_TURNS;
       event.buff = 'aegis';
     }
+    let taunted = false;
+    if (skill.grantTaunt && statuses.taunt < STATUS_TURNS) {
+      statuses.taunt = STATUS_TURNS;
+      taunted = true;
+    }
     if (skill.grantCt && target.alive) {
       target.ct = Math.min(TURN_CT - 2, target.ct + skill.grantCt);
       event.ct = skill.grantCt;
     }
-    helped ||= event.amount > 0 || !!event.cleansed || !!event.buff || !!event.ct;
+    helped ||= event.amount > 0 || !!event.cleansed || !!event.buff || taunted || !!event.ct;
     if (hasPassive(attacker, 'lantern_grace') && target.mp < stats.maxMp) {
       event.mp = Math.min(LANTERN_MP, stats.maxMp - target.mp);
       target.mp += event.mp;
     }
-    if (event.amount > 0 || event.cleansed || event.mp || event.ct) events.push(event);
-    else if (event.buff) events.push({ type: 'buff', unit: target, status: event.buff });
+    if (event.amount > 0 || event.cleansed || event.mp || (event.ct && !taunted && !event.buff)) {
+      events.push(event);
+    } else {
+      if (event.buff) events.push({ type: 'buff', unit: target, status: event.buff });
+      if (taunted) events.push({ type: 'buff', unit: target, status: 'taunt', ...(event.ct ? { ct: event.ct } : {}) });
+    }
+    if (taunted && (event.amount > 0 || event.cleansed || event.mp)) {
+      events.push({ type: 'buff', unit: target, status: 'taunt', ...(event.ct ? { ct: event.ct } : {}) });
+    }
     if (attacker.heroId && target.heroId && attacker.heroId !== target.heroId) {
       events.push({ type: 'bond', unit: target, a: attacker.heroId, b: target.heroId, amount: 2 });
     }

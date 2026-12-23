@@ -911,6 +911,16 @@ export class SunkenCrownsGame {
       const skill = this.getSelectedSkill();
       const isHeal = skill.target === 'ally';
       addKeys(this.skillTargetSet, isHeal ? tex.heal : tex.attack, 0.028);
+      if (skill.allySplashHeal) {
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const hx = u.gx + dx;
+            const hz = u.gz + dz;
+            if (!this.world.isWalkable(hx, hz) || this.skillTargetSet.has(rules.tileKey(hx, hz))) continue;
+            this.overlays.add(this.world, hx, hz, tex.heal, { opacity: Math.max(0.28, opacity * 0.6), lift: 0.024 });
+          }
+        }
+      }
       const hover = this.hoveredTile;
       if ((skill.aoe || skill.linePierce) && hover && this.skillTargetSet.has(rules.tileKey(hover.gx, hover.gz))) {
         for (const [gx, gz] of rules.getSkillAffectedCoords(u, skill, hover.gx, hover.gz)) {
@@ -1151,7 +1161,15 @@ export class SunkenCrownsGame {
       case 'buff':
         sfx.guard();
         effects.guard(view);
-        effects.say(view, 'AEGIS', { tag: 'GUARD UP', kind: 'buff' });
+        if (event.status === 'taunt') {
+          effects.ring(view.group.position, 0xffbe54, { size: 2.9 });
+          effects.say(view, 'TAUNT!', {
+            tag: event.ct ? `⚔ PROVOKE · +${event.ct} CT` : '⚔ PROVOKE',
+            kind: 'levelup',
+          });
+        } else {
+          effects.say(view, 'AEGIS', { tag: 'GUARD UP', kind: 'buff' });
+        }
         break;
       case 'status':
         if (event.status === 'burn') sfx.burn();

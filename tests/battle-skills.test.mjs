@@ -224,7 +224,7 @@ describe('support', () => {
     const [a, b] = [healer(), friend({ statuses: { marked: 1, burn: 2, chill: 1, aegis: 1 } })];
     const { events, exp } = use('sanctuary_cure', a, [a, b], [4, 4]);
     assert.deepEqual(events, [{ type: 'heal', unit: b, amount: 0, hp: 100, source: 'skill', cleansed: true }]);
-    assert.deepEqual(b.statuses, { marked: 0, burn: 0, chill: 0, aegis: 1 });
+    assert.deepEqual(b.statuses, { marked: 0, burn: 0, chill: 0, aegis: 1, taunt: 0 });
     assert.equal(exp, 16);
   });
 
