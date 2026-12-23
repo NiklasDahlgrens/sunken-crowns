@@ -1,33 +1,96 @@
 import { EASE } from './timeline.js';
 
-// How bodies move: steps, wind-ups, dashes, recoils, falls and entrances. Everything here is a pose on top of the
-// unit's tile (see UnitView.poseTo) plus the dust and light that go with it. `fx` is the BattleEffects instance; a
-// footing is { position, stair }, where and how a unit stands on a tile.
+// How bodies move: continuous path strides, wind-ups, afterimage dashes, recoils, falls and entrances.
+// Everything here is a pose on top of the unit's tile (see UnitView.poseTo) plus the dust, light and ghost trails
+// that go with it. `fx` is the BattleEffects instance; a footing is { position, stair }.
 
-const STEP_TIME = 0.165;
+const STEP_TIME = 0.155;
 const lerp = (from, to, k) => from + (to - from) * k;
+const smoothstep = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
-/** One hop between neighbouring tiles. */
+/** One hop between neighbouring tiles (kept for single-tile hops & compatibility). */
 export async function hop(fx, view, from, to) {
-  const start = from.position;
-  const end = to.position;
-  const climb = Math.abs(end.y - start.y);
-  const arc = 0.26 + climb * 0.42;
+  return walkPath(fx, view, [from, to]);
+}
+
+/**
+ * Fluid continuous multi-tile stride across an entire movement path!
+ * Eases in only on the first tile, preserves unbroken forward momentum + rhythmic stride bob across middle tiles,
+ * blends shadow height continuously across stairs/slopes, and settles weight cleanly on the final landing.
+ */
+export async function walkPath(fx, view, footings, { onStep } = {}) {
+  if (!footings || footings.length < 2) return;
+  const segments = footings.length - 1;
+  const segDurations = [];
+  let totalTime = 0;
+  for (let i = 0; i < segments; i++) {
+    const climb = Math.abs(footings[i + 1].position.y - footings[i].position.y);
+    const dur = STEP_TIME + climb * 0.048;
+    segDurations.push(dur);
+    totalTime += dur;
+  }
+
+  const cumTimes = [0];
+  for (const d of segDurations) cumTimes.push(cumTimes.at(-1) + d);
+
   const { group, pose } = view;
   view.settle();
-  view.headFor(end);
-  await fx.timeline.tween(STEP_TIME + climb * 0.05, (k) => {
-    const glide = EASE.inOut(k);
-    const air = Math.sin(k * Math.PI);
-    const ground = k < 0.5 ? from : to; // shadow and ring change height where the tiles meet
-    group.position.set(lerp(start.x, end.x, glide), ground.position.y, lerp(start.z, end.z, glide));
-    view.setGround(ground);
-    pose.lift = lerp(start.y, end.y, glide) + air * arc - ground.position.y;
-    pose.stretch = 1 + air * 0.07;
-    pose.lean = air * 0.09;
+  let lastEnteredSeg = -1;
+
+  await fx.timeline.tween(totalTime, (u) => {
+    // Ease gently only at the very start & very end of the entire path — middle tiles stay full speed!
+    const tNorm = segments === 1
+      ? EASE.inOut(u)
+      : u < 0.14
+        ? (u / 0.14) ** 1.35 * 0.14
+        : u > 0.86
+          ? 1 - ((1 - u) / 0.14) ** 1.35 * 0.14
+          : u;
+    const elapsed = tNorm * totalTime;
+
+    let seg = segments - 1;
+    for (let i = 0; i < segments; i++) {
+      if (elapsed <= cumTimes[i + 1] || i === segments - 1) {
+        seg = i;
+        break;
+      }
+    }
+    const segStart = cumTimes[seg];
+    const s = Math.max(0, Math.min(1, (elapsed - segStart) / segDurations[seg]));
+    const from = footings[seg];
+    const to = footings[seg + 1];
+
+    if (seg !== lastEnteredSeg) {
+      if (lastEnteredSeg >= 0) fx.dust(from.position, 2);
+      lastEnteredSeg = seg;
+      view.headFor(to.position);
+      onStep?.(seg + 1, to);
+    }
+
+    const start = from.position;
+    const end = to.position;
+    const climb = Math.abs(end.y - start.y);
+    const arc = (segments === 1 ? 0.24 : 0.18) + climb * 0.38;
+    const air = Math.sin(s * Math.PI);
+
+    // Smooth ground & shadow height across tile boundaries instead of a sharp mid-tile pop
+    const groundBlend = smoothstep(0.22, 0.78, s);
+    const groundY = lerp(start.y, end.y, groundBlend);
+    const bodyY = lerp(start.y, end.y, EASE.inOut(s)) + air * arc;
+
+    group.position.set(lerp(start.x, end.x, s), groundY, lerp(start.z, end.z, s));
+    view.setGround(s < 0.5 ? from : to);
+    pose.lift = bodyY - groundY;
+    pose.stretch = 1 + air * 0.068 - (1 - air) * 0.025;
+    pose.lean = 0.08 + air * 0.065;
   });
-  view.standAt(to);
-  fx.dust(end, 2);
+
+  const finalFooting = footings.at(-1);
+  view.standAt(finalFooting);
+  fx.dust(finalFooting.position, 3);
 }
 
 /** The last step of a walk settles the weight. */
@@ -41,9 +104,16 @@ export function land(fx, view, weight = 1) {
 export const windUp = (fx, view, seconds = 0.14) =>
   view.poseTo(fx.timeline, { advance: -0.14, lean: -0.17, stretch: 0.9 }, seconds, EASE.out);
 
-/** Shoots forward along the heading, `reach` world units from the tile. */
-export const dash = (fx, view, reach, seconds = 0.09) =>
-  view.poseTo(fx.timeline, { advance: reach, lean: 0.24, lift: 0.05, stretch: 1.07 }, seconds, EASE.in);
+/** Shoots forward along the heading with silky motion afterimages, `reach` world units from the tile. */
+export async function dash(fx, view, reach, seconds = 0.09) {
+  const ghostCount = reach >= 0.45 ? 3 : 2;
+  const promise = view.poseTo(fx.timeline, { advance: reach, lean: 0.24, lift: 0.05, stretch: 1.07 }, seconds, EASE.in);
+  for (let i = 0; i < ghostCount; i++) {
+    fx.afterimage?.(view, { opacity: 0.36 - i * 0.07, seconds: 0.22 });
+    if (i < ghostCount - 1) await fx.timeline.wait(seconds / ghostCount);
+  }
+  return promise;
+}
 
 /** Raises staff, hand or bow while power gathers. */
 export const raise = (fx, view, seconds = 0.2) =>

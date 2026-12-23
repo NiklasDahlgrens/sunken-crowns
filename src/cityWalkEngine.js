@@ -30,14 +30,23 @@ const TAU = Math.PI * 2;
 const WALK_SPEED = 21;
 const CLICK_WALK_SPEED = 24;
 const SPRINT_SPEED = 31;
+const PLAYER_ACCEL = 15;
+const PLAYER_TURN_ACCEL = 22;
+const PLAYER_DECEL = 20;
+const ARRIVAL_SLOW_DIST = 4.2;
+const CAMERA_OMEGA = 6.8;
+const LOOK_AHEAD_TIME = 0.22;
+const LOOK_AHEAD_MAX_X = 7.2;
+const LOOK_AHEAD_MAX_Y = 3.8;
 const REACH = 11;
 const TALK_REACH = 8;
 const COMPANION_GAPS = [8.5, 16];
-const TRAIL_SPACING = 0.4;
+const COMPANION_OMEGA = 11.5;
+const TRAIL_SPACING = 0.3;
 
 const FIGURE_SIZE = 6.2;
 const STRIDE_PER_STEP = 6.6;
-const TURN_SECONDS = 0.16;
+const TURN_SECONDS = 0.095;
 const GREETING_SECONDS = 0.38;
 const GHOST_SECONDS = 0.28; // the images a sprinter leaves behind
 const GHOST_GAP = 0.065;
@@ -62,6 +71,15 @@ const MOVE_KEYS = {
 const pick = ([from, to]) => from + Math.random() * (to - from);
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const expBlend = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+/** Critically damped spring step: smooth C1 motion with zero overshoot at any frame rate. */
+function dampSpring(value, velocity, target, omega, dt) {
+  const diff = value - target;
+  const temp = (velocity + omega * diff) * dt;
+  const exp = Math.exp(-omega * dt);
+  return [target + (diff + temp) * exp, (velocity - omega * temp) * exp];
+}
 
 const isSpeaking = (actor) => !!actor.speech;
 const isInBox = (box, x, y) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
@@ -693,12 +711,18 @@ class Figure {
     this.y = y;
     this.scale = scale;
     this.facing = facing;
-    this.shownFacing = facing; // which side of the sprite is drawn; follows `facing` halfway through a turn
-    this.turnLeft = 0;
+    this.shownFacing = facing; // which side of the sprite is drawn; swaps cleanly as flipX passes 0
+    this.flipX = facing === 'right' ? 1 : -1;
+    this.vx = 0;
+    this.vy = 0;
+    this.speed = 0;
+    this.moveBlend = 0;
+    this.landSquash = 0;
     this.greetingLeft = 0;
     this.stride = 0;
     this.hop = 0;
     this.lean = 0;
+    this.sway = 0;
     this.moving = false;
     this.breath = Math.random() * TAU;
     this.ring = null;
@@ -708,7 +732,10 @@ class Figure {
   look(facing) {
     if (facing === this.facing) return;
     this.facing = facing;
-    this.turnLeft = TURN_SECONDS;
+    if (prefersReducedMotion()) {
+      this.flipX = facing === 'right' ? 1 : -1;
+      this.shownFacing = facing;
+    }
   }
 
   lookAt(x) {
@@ -719,26 +746,69 @@ class Figure {
     this.speech = { text, age: 0, seconds: clamp(1.6 + text.length * 0.055, 3, 7.5), bubble: null };
   }
 
-  /** Lets legs, lean and facing follow a step of (dx, dy). True on the frame a foot meets the ground. */
+  /** Lets legs, lean, squash and facing follow a step of (dx, dy). True on the frame a foot meets the ground. */
   animate(dt, dx, dy) {
+    const calm = prefersReducedMotion();
     const distance = Math.hypot(dx, dy * DEPTH_STRETCH);
-    this.moving = distance > 0.002;
+    const instSpeed = dt > 0 ? distance / dt : 0;
+    const instVx = dt > 0 ? dx / dt : 0;
+    const wasMoving = this.moving;
+    this.speed += (instSpeed - this.speed) * expBlend(18, dt);
+    this.moving = distance > 0.002 && instSpeed > 0.45;
     if (this.moving && Math.abs(dx) > distance * 0.3) this.look(dx > 0 ? 'right' : 'left');
-    if (this.turnLeft > 0) this.turnLeft -= dt;
-    if (this.turnLeft < TURN_SECONDS / 2) this.shownFacing = this.facing;
-    this.lean += ((this.moving ? clamp(dx / dt / SPRINT_SPEED, -1, 1) * 0.09 : 0) - this.lean) * Math.min(1, dt * 12);
-    this.breath += dt * 3.2;
+
+    const targetFlip = this.facing === 'right' ? 1 : -1;
+    if (calm) {
+      this.flipX = targetFlip;
+      this.shownFacing = this.facing;
+    } else if (this.flipX !== targetFlip) {
+      const step = (2 / TURN_SECONDS) * dt;
+      const prevFlip = this.flipX;
+      if (Math.abs(targetFlip - this.flipX) <= step) this.flipX = targetFlip;
+      else this.flipX += Math.sign(targetFlip - this.flipX) * step;
+      if (prevFlip * this.flipX <= 0) this.shownFacing = this.facing;
+    } else {
+      this.shownFacing = this.facing;
+    }
+
+    const speedRatio = clamp(this.speed / WALK_SPEED, 0, SPRINT_SPEED / WALK_SPEED);
+    this.moveBlend += ((this.moving ? speedRatio : 0) - this.moveBlend) * expBlend(14, dt);
+
+    const targetLean = calm ? 0 : this.moving ? clamp(instVx / SPRINT_SPEED, -1, 1) * 0.085 : 0;
+    this.lean += (targetLean - this.lean) * expBlend(13, dt);
+    this.breath += dt * 3.0;
     this.greetingLeft = Math.max(0, this.greetingLeft - dt);
     if (this.speech && (this.speech.age += dt) > this.speech.seconds) this.speech = null;
+
+    this.landSquash *= Math.exp(-16 * dt);
+    if (this.landSquash < 0.002) this.landSquash = 0;
+
     if (!this.moving) {
-      this.stride = 0;
-      this.hop += (0 - this.hop) * Math.min(1, dt * 16);
+      if (wasMoving && !calm && this.hop > 0.12) {
+        this.landSquash = Math.max(this.landSquash, clamp(this.hop * 0.55, 0.18, 0.55));
+      }
+      this.hop *= Math.exp(-18 * dt);
+      if (this.hop < 0.002) {
+        this.hop = 0;
+        this.stride = 0;
+      }
+      this.sway += (0 - this.sway) * expBlend(12, dt);
       return false;
     }
+
     const step = Math.floor(this.stride);
     this.stride += distance / STRIDE_PER_STEP;
-    this.hop = Math.abs(Math.sin(this.stride * Math.PI));
-    return Math.floor(this.stride) !== step;
+    const strideWave = Math.sin(this.stride * Math.PI);
+    const targetHop = calm ? 0 : Math.abs(strideWave) * clamp(0.45 + 0.55 * speedRatio, 0.45, 1.25);
+    this.hop += (targetHop - this.hop) * expBlend(24, dt);
+    const targetSway = calm ? 0 : Math.cos(this.stride * Math.PI) * 0.022 * clamp(speedRatio, 0.3, 1.2);
+    this.sway += (targetSway - this.sway) * expBlend(18, dt);
+
+    const landed = Math.floor(this.stride) !== step;
+    if (landed && !calm) {
+      this.landSquash = Math.max(this.landSquash, clamp(0.35 + 0.45 * speedRatio, 0.35, 0.95));
+    }
+    return landed;
   }
 }
 
@@ -752,6 +822,7 @@ class Townsperson extends Figure {
     this.layout = layout;
     this.stop = 0;
     this.path = [];
+    this.moveSpeed = 0;
     this.waitLeft = pick([0.5, 3]);
     this.talkLeft = 0;
   }
@@ -763,14 +834,18 @@ class Townsperson extends Figure {
     const distance = groundDistance(this.x, this.y, tala.x, tala.y);
     if (this.talkLeft > 0 || isAwaited) {
       this.talkLeft -= dt;
+      this.moveSpeed = 0;
       this.lookAt(tala.x);
     } else if (this.waitLeft > 0) {
       this.waitLeft -= dt;
+      this.moveSpeed = 0;
       if (distance < 9) this.lookAt(tala.x);
       if (this.waitLeft <= 0) this.setOff();
     } else if (this.path.length > 0) {
       this.stroll(dt);
     }
+    this.vx = dt > 0 ? (this.x - fromX) / dt : 0;
+    this.vy = dt > 0 ? ((this.y - fromY) * DEPTH_STRETCH) / dt : 0;
     this.animate(dt, this.x - fromX, this.y - fromY);
   }
 
@@ -790,7 +865,10 @@ class Townsperson extends Figure {
     const dx = goal.x - this.x;
     const dy = goal.y - this.y;
     const distance = Math.hypot(dx, dy * DEPTH_STRETCH);
-    const step = this.data.speed * dt;
+    const slowing = this.path.length === 1 ? clamp(0.28 + 0.72 * (distance / 1.8), 0.28, 1) : 1;
+    const desiredSpeed = this.data.speed * slowing;
+    this.moveSpeed += (desiredSpeed - this.moveSpeed) * expBlend(10, dt);
+    const step = this.moveSpeed * dt;
     if (distance > step) {
       this.x += (dx / distance) * step;
       this.y += (dy / distance) * step;
@@ -799,7 +877,10 @@ class Townsperson extends Figure {
     this.x = goal.x;
     this.y = goal.y;
     this.path.shift();
-    if (this.path.length === 0) this.waitLeft = (this.data.route[this.stop].wait || 0) + pick([0.2, 1.6]);
+    if (this.path.length === 0) {
+      this.moveSpeed = 0;
+      this.waitLeft = (this.data.route[this.stop].wait || 0) + pick([0.2, 1.6]);
+    }
   }
 }
 
@@ -818,23 +899,30 @@ class Trail {
     this.points.unshift(point);
   }
 
-  /** Moves `figure` to the point `gap` behind `leader` on the trail. */
-  place(figure, leader, gap) {
+  /** Returns the point `gap` behind `leader` on the trail. */
+  sample(leader, gap) {
     let { x, y } = leader;
     let left = gap;
     for (const point of this.points) {
       const length = groundDistance(x, y, point.x, point.y);
-      if (length >= left) {
-        figure.x = x + ((point.x - x) * left) / length;
-        figure.y = y + ((point.y - y) * left) / length;
-        return;
+      if (length >= left && length > 0.0001) {
+        return {
+          x: x + ((point.x - x) * left) / length,
+          y: y + ((point.y - y) * left) / length,
+        };
       }
       left -= length;
       x = point.x;
       y = point.y;
     }
-    figure.x = x;
-    figure.y = y;
+    return { x, y };
+  }
+
+  /** Moves `figure` directly to the point `gap` behind `leader` on the trail. */
+  place(figure, leader, gap) {
+    const spot = this.sample(leader, gap);
+    figure.x = spot.x;
+    figure.y = spot.y;
   }
 
   /** A trail as if Tala had just walked to `at` from the side behind her. */
@@ -952,6 +1040,7 @@ export class CityWalkEngine {
     this.shapes = {
       shadow: getShape('glow', 'rgba(12, 14, 26, 0.85)'),
       dust: getShape('puff', '#f8f0d7'),
+      sprintGlint: getShape('glow', 'rgba(130, 245, 232, 0.85)'),
       secretGlow: getShape('glow', '#ffd252'),
       secretSpark: getShape('spark', '#fffbe6'),
     };
@@ -973,12 +1062,16 @@ export class CityWalkEngine {
     this.hovered = null; // target under the pointer
     this.near = null; // target [E] would use
     this.ripples = Array.from({ length: 4 }, () => ({ x: 0, y: 0, age: 1, color: '' }));
-    this.dust = Array.from({ length: 18 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, size: 0, age: 1 }));
+    this.dust = Array.from({ length: 26 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, size: 1, alpha: 0.75, age: 1 }));
     this.banterIn = pick([6, 10]);
     this.chatterIn = pick([4, 8]);
 
     this.cameraX = 0;
     this.cameraY = 0;
+    this.cameraVelX = 0;
+    this.cameraVelY = 0;
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
     this.frameId = 0;
     this.awaited = []; // people whose sprite is still being cut out of its sheet
     this.paused = false;
@@ -1024,6 +1117,8 @@ export class CityWalkEngine {
     this.paused = true;
     this.walk = null;
     this.near = null;
+    this.player.vx = 0;
+    this.player.vy = 0;
     this.clearHover();
     this.remember();
     this.updateLoop();
@@ -1117,7 +1212,9 @@ export class CityWalkEngine {
     const others = unlockedHeroes.filter((id) => !before.includes(id)).sort(() => Math.random() - 0.5);
     const heroes = [...before, ...others].filter(canCome).slice(0, COMPANION_GAPS.length);
     this.companions = heroes.map((id, i) => {
-      const companion = this.companions.find((c) => c.id === id) || this.createCompanion(id);
+      const existing = this.companions.find((c) => c.id === id);
+      if (existing) return existing;
+      const companion = this.createCompanion(id);
       this.trail.place(companion, this.player, COMPANION_GAPS[i]);
       return companion;
     });
@@ -1190,11 +1287,48 @@ export class CityWalkEngine {
     return { base, outside, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   }
 
-  moveCamera(ease) {
-    const goalX = clamp(this.player.x * this.unitX - this.width / 2, 0, this.unitX * 100 - this.width);
-    const goalY = clamp(this.player.y * this.unitY - this.height * 0.6, 0, this.unitY * 100 - this.height);
-    this.cameraX += (goalX - this.cameraX) * ease;
-    this.cameraY += (goalY - this.cameraY) * ease;
+  moveCamera(dt, snap = dt >= 1) {
+    const maxCamX = Math.max(0, this.unitX * 100 - this.width);
+    const maxCamY = Math.max(0, this.unitY * 100 - this.height);
+    const calm = prefersReducedMotion();
+
+    if (snap) {
+      this.lookAheadX = 0;
+      this.lookAheadY = 0;
+      this.cameraVelX = 0;
+      this.cameraVelY = 0;
+      this.cameraX = clamp(this.player.x * this.unitX - this.width / 2, 0, maxCamX);
+      this.cameraY = clamp(this.player.y * this.unitY - this.height * 0.6, 0, maxCamY);
+      return;
+    }
+
+    const targetAheadX = calm ? 0 : clamp(this.player.vx * LOOK_AHEAD_TIME, -LOOK_AHEAD_MAX_X, LOOK_AHEAD_MAX_X);
+    const targetAheadY = calm
+      ? 0
+      : clamp((this.player.vy / DEPTH_STRETCH) * (LOOK_AHEAD_TIME * 0.65), -LOOK_AHEAD_MAX_Y, LOOK_AHEAD_MAX_Y);
+    const aheadRate = targetAheadX === 0 && targetAheadY === 0 ? 2.6 : 4.2;
+    const aheadBlend = expBlend(aheadRate, dt);
+    this.lookAheadX += (targetAheadX - this.lookAheadX) * aheadBlend;
+    this.lookAheadY += (targetAheadY - this.lookAheadY) * aheadBlend;
+
+    const goalX = clamp((this.player.x + this.lookAheadX) * this.unitX - this.width / 2, 0, maxCamX);
+    const goalY = clamp((this.player.y + this.lookAheadY) * this.unitY - this.height * 0.6, 0, maxCamY);
+
+    if (calm) {
+      const ease = expBlend(7, dt);
+      this.cameraX = clamp(this.cameraX + (goalX - this.cameraX) * ease, 0, maxCamX);
+      this.cameraY = clamp(this.cameraY + (goalY - this.cameraY) * ease, 0, maxCamY);
+      this.cameraVelX = 0;
+      this.cameraVelY = 0;
+      return;
+    }
+
+    const [nextX, nextVx] = dampSpring(this.cameraX, this.cameraVelX, goalX, CAMERA_OMEGA, dt);
+    const [nextY, nextVy] = dampSpring(this.cameraY, this.cameraVelY, goalY, CAMERA_OMEGA, dt);
+    this.cameraX = clamp(nextX, 0, maxCamX);
+    this.cameraY = clamp(nextY, 0, maxCamY);
+    this.cameraVelX = this.cameraX === nextX ? nextVx : 0;
+    this.cameraVelY = this.cameraY === nextY ? nextVy : 0;
   }
 
   // =========================================================================
@@ -1313,6 +1447,8 @@ export class CityWalkEngine {
   interact(target) {
     this.keys.clear();
     this.walk = null;
+    this.player.vx = 0;
+    this.player.vy = 0;
     this.player.lookAt(target.x);
     if (target.kind === 'person') this.talkTo(target);
     else if (target.kind === 'secret') this.onInteractSecret(target.data);
@@ -1360,12 +1496,16 @@ export class CityWalkEngine {
       }
     }
     for (const ripple of this.ripples) ripple.age += dt / 0.55;
+    const dustDrag = Math.exp(-3.4 * dt);
     for (const puff of this.dust) {
-      puff.age += dt / 0.5;
+      if (puff.age >= 1) continue;
+      puff.age += dt / 0.52;
       puff.x += puff.vx * dt;
       puff.y += puff.vy * dt;
+      puff.vx *= dustDrag;
+      puff.vy *= dustDrag;
     }
-    this.moveCamera(Math.min(1, dt * 5));
+    this.moveCamera(dt);
     if (this.awaited.some((figure) => this.getSprite(figure))) this.arrangeSigns(); // plates hang above the heads
     if (isHeld) return;
     this.updateNear();
@@ -1377,6 +1517,7 @@ export class CityWalkEngine {
     const { player } = this;
     const fromX = player.x;
     const fromY = player.y;
+    const calm = prefersReducedMotion();
     let dx = 0;
     let dy = 0;
     for (const key of this.keys) {
@@ -1386,21 +1527,88 @@ export class CityWalkEngine {
       dy += direction[1];
     }
     const isSprinting = this.keys.has('shift');
+
     if (dx !== 0 || dy !== 0) {
-      const step = ((isSprinting ? SPRINT_SPEED : WALK_SPEED) * dt) / Math.hypot(dx, dy);
-      stepOnGround(this.layout, player, dx * step, (dy * step) / DEPTH_STRETCH);
+      const len = Math.hypot(dx, dy);
+      const maxSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+      const targetVx = (dx / len) * maxSpeed;
+      const targetVy = (dy / len) * maxSpeed;
+      const reversing = player.vx * targetVx + player.vy * targetVy < 0;
+      const rate = calm ? 24 : reversing ? PLAYER_TURN_ACCEL : PLAYER_ACCEL;
+      const blend = expBlend(rate, dt);
+      player.vx += (targetVx - player.vx) * blend;
+      player.vy += (targetVy - player.vy) * blend;
+
+      const stepX = player.vx * dt;
+      const stepY = (player.vy * dt) / DEPTH_STRETCH;
+      const moved = stepOnGround(this.layout, player, stepX, stepY);
+      if (!moved) {
+        player.vx = 0;
+        player.vy = 0;
+      } else {
+        const actualDx = player.x - fromX;
+        const actualDy = (player.y - fromY) * DEPTH_STRETCH;
+        const desiredDist = Math.hypot(stepX, stepY * DEPTH_STRETCH);
+        const actualDist = Math.hypot(actualDx, actualDy);
+        if (desiredDist > 0.001 && actualDist < desiredDist * 0.85) {
+          const wallBlend = expBlend(18, dt);
+          player.vx += (actualDx / dt - player.vx) * wallBlend;
+          player.vy += (actualDy / dt - player.vy) * wallBlend;
+        }
+      }
     } else if (this.walk) {
-      this.followPath((isSprinting ? SPRINT_SPEED : CLICK_WALK_SPEED) * dt);
+      let remaining = 0;
+      let px = player.x;
+      let py = player.y;
+      for (const waypoint of this.walk.path) {
+        remaining += groundDistance(px, py, waypoint.x, waypoint.y);
+        px = waypoint.x;
+        py = waypoint.y;
+      }
+      const maxSpeed = isSprinting ? SPRINT_SPEED : CLICK_WALK_SPEED;
+      const arrivalFactor = clamp(remaining / ARRIVAL_SLOW_DIST, 0, 1);
+      const desiredSpeed = maxSpeed * (0.26 + 0.74 * arrivalFactor);
+      const currentSpeed = Math.hypot(player.vx, player.vy);
+      const rate = (desiredSpeed < currentSpeed ? PLAYER_DECEL : PLAYER_ACCEL) * (calm ? 1.4 : 1);
+      const nextSpeed = currentSpeed + (desiredSpeed - currentSpeed) * expBlend(rate, dt);
+      this.followPath(nextSpeed * dt);
+      if (this.walk) {
+        player.vx = (player.x - fromX) / dt;
+        player.vy = ((player.y - fromY) * DEPTH_STRETCH) / dt;
+      } else {
+        player.vx = 0;
+        player.vy = 0;
+      }
+    } else {
+      const speed = Math.hypot(player.vx, player.vy);
+      if (speed > 0.25) {
+        const decay = Math.exp(-(calm ? 28 : PLAYER_DECEL) * dt);
+        player.vx *= decay;
+        player.vy *= decay;
+        if (!stepOnGround(this.layout, player, player.vx * dt, (player.vy * dt) / DEPTH_STRETCH)) {
+          player.vx = 0;
+          player.vy = 0;
+        }
+      } else {
+        player.vx = 0;
+        player.vy = 0;
+      }
     }
+
     if (player.animate(dt, player.x - fromX, player.y - fromY)) {
       sfx.footstep();
       this.raiseDust(player);
     }
     this.trail.extend(player.x, player.y);
-    this.updateGhosts(dt, isSprinting && player.moving && !prefersReducedMotion());
+    const isRunningFast = isSprinting && player.moving && player.speed > WALK_SPEED * 1.12;
+    this.updateGhosts(dt, isRunningFast && !calm);
   }
 
   updateGhosts(dt, isRunning) {
+    if (prefersReducedMotion()) {
+      this.ghosts.length = 0;
+      return;
+    }
     for (const ghost of this.ghosts) ghost.age += dt;
     this.ghosts = this.ghosts.filter((ghost) => ghost.age < GHOST_SECONDS);
     const youngest = this.ghosts.at(-1);
@@ -1427,7 +1635,51 @@ export class CityWalkEngine {
   moveCompanion(companion, gap, dt) {
     const fromX = companion.x;
     const fromY = companion.y;
-    this.trail.place(companion, this.player, gap);
+    const slot = this.trail.sample(this.player, gap);
+    const dist = groundDistance(companion.x, companion.y, slot.x, slot.y);
+    const curSpeed = Math.hypot(companion.vx, companion.vy);
+
+    if (dist < 0.03 && curSpeed < 0.15) {
+      companion.vx = 0;
+      companion.vy = 0;
+    } else {
+      const omega = prefersReducedMotion() ? COMPANION_OMEGA * 1.3 : COMPANION_OMEGA;
+      const [nextX, nextVx] = dampSpring(companion.x, companion.vx, slot.x, omega, dt);
+      const [nextGroundY, nextVy] = dampSpring(
+        companion.y * DEPTH_STRETCH,
+        companion.vy,
+        slot.y * DEPTH_STRETCH,
+        omega,
+        dt
+      );
+      let stepX = nextX - companion.x;
+      let stepY = nextGroundY / DEPTH_STRETCH - companion.y;
+      const stepDist = Math.hypot(stepX, stepY * DEPTH_STRETCH);
+      const maxStep = SPRINT_SPEED * 1.25 * dt;
+      if (stepDist > maxStep && stepDist > 0.0001) {
+        const cap = maxStep / stepDist;
+        stepX *= cap;
+        stepY *= cap;
+      }
+      const targetX = companion.x + stepX;
+      const targetY = companion.y + stepY;
+      if (isWalkable(this.layout, targetX, targetY)) {
+        companion.x = targetX;
+        companion.y = targetY;
+        companion.vx = stepDist > maxStep ? stepX / dt : nextVx;
+        companion.vy = stepDist > maxStep ? (stepY * DEPTH_STRETCH) / dt : nextVy;
+      } else if (stepOnGround(this.layout, companion, stepX, stepY)) {
+        companion.vx = (companion.x - fromX) / dt;
+        companion.vy = ((companion.y - fromY) * DEPTH_STRETCH) / dt;
+      } else {
+        const rescue = expBlend(8, dt);
+        companion.x += (slot.x - companion.x) * rescue;
+        companion.y += (slot.y - companion.y) * rescue;
+        companion.vx = (companion.x - fromX) / dt;
+        companion.vy = ((companion.y - fromY) * DEPTH_STRETCH) / dt;
+      }
+    }
+
     if (companion.animate(dt, companion.x - fromX, companion.y - fromY)) this.raiseDust(companion);
   }
 
@@ -1451,9 +1703,27 @@ export class CityWalkEngine {
   }
 
   raiseDust(figure) {
-    const puff = this.dust.reduce((oldest, p) => (p.age > oldest.age ? p : oldest));
-    const back = figure.facing === 'right' ? -1 : 1;
-    Object.assign(puff, { x: figure.x + back * 0.6, y: figure.y, vx: back * pick([1, 2.4]), vy: pick([-2, -0.8]), age: 0 });
+    const speed = figure.speed || 0;
+    const intensity = clamp(speed / WALK_SPEED, 0.35, 1.55);
+    const count = intensity > 1.2 && !prefersReducedMotion() ? 2 : 1;
+    const mag = Math.hypot(figure.vx, figure.vy);
+    const backX = mag > 1 ? -figure.vx / mag : figure.facing === 'right' ? -1 : 1;
+    const backY = mag > 1 ? -(figure.vy / DEPTH_STRETCH) / mag : 0;
+
+    for (let i = 0; i < count; i++) {
+      const puff = this.dust.reduce((oldest, p) => (p.age > oldest.age ? p : oldest));
+      const spread = (Math.random() - 0.5) * 0.85;
+      const kick = pick([1.0, 2.2]) * intensity;
+      Object.assign(puff, {
+        x: figure.x + backX * (0.45 + i * 0.35) + spread * 0.35,
+        y: figure.y + backY * 0.2 + (Math.random() - 0.5) * 0.2,
+        vx: backX * kick + spread * 0.7,
+        vy: backY * kick * 0.5 + pick([-1.9, -0.7]) * (0.75 + 0.35 * intensity),
+        size: (0.65 + 0.35 * intensity) * (i === 1 ? 0.78 : 1),
+        alpha: clamp(0.45 + 0.35 * intensity, 0.45, 0.85),
+        age: 0,
+      });
+    }
   }
 
   // =========================================================================
@@ -1580,8 +1850,9 @@ export class CityWalkEngine {
     }
     for (const puff of this.dust) {
       if (puff.age >= 1) continue;
-      const size = unitX * (0.7 + puff.age * 1.1) * depthScaleAt(puff.y);
-      ctx.globalAlpha = (1 - puff.age) * 0.75;
+      const grow = 1 - Math.pow(1 - puff.age, 2);
+      const size = unitX * (0.65 + grow * 1.15) * (puff.size || 1) * depthScaleAt(puff.y);
+      ctx.globalAlpha = Math.pow(1 - puff.age, 1.35) * (puff.alpha ?? 0.75);
       ctx.drawImage(this.shapes.dust, puff.x * unitX - size / 2, puff.y * unitY - size * 0.7, size, size);
     }
     ctx.globalAlpha = 1;
@@ -1637,39 +1908,78 @@ export class CityWalkEngine {
     const { ctx } = this;
     const sprite = this.getSprite(figure);
     if (!sprite) return;
+    const calm = prefersReducedMotion();
     const x = figure.x * this.unitX;
     const y = figure.y * this.unitY;
     const size = this.getFigureSize(figure);
     ctx.save();
     if (!figure.isInFront) this.hideBehindCovers(figure, x, y, size);
-    ctx.globalAlpha = 0.62;
-    ctx.drawImage(this.shapes.shadow, x - size * 0.42, y - size * 0.14, size * 0.84, size * 0.28);
+
+    const greeting = calm ? 0 : Math.sin((figure.greetingLeft / GREETING_SECONDS) * Math.PI) * 0.12;
+    const hopLift = calm ? 0 : figure.hop * 0.068;
+    const totalLift = hopLift + greeting;
+
+    const shadowScale = 1 - Math.min(0.22, totalLift * 1.15);
+    ctx.globalAlpha = 0.62 * (1 - Math.min(0.25, totalLift * 1.1));
+    ctx.drawImage(
+      this.shapes.shadow,
+      x - size * 0.42 * shadowScale,
+      y - size * 0.14 * shadowScale,
+      size * 0.84 * shadowScale,
+      size * 0.28 * shadowScale
+    );
     ctx.globalAlpha = 1;
     const ring = this.isLit(figure) ? '#ffe478' : figure.ring;
     if (ring) this.strokeEllipse(figure.x, figure.y, size * 0.38, ring, 2.2);
 
-    const turn = figure.turnLeft > 0 ? Math.max(0.12, Math.abs(1 - (2 * figure.turnLeft) / TURN_SECONDS)) : 1;
-    const stretch = figure.moving ? 0.965 + figure.hop * 0.06 : 1 + Math.sin(figure.breath) * 0.012;
-    const greeting = Math.sin((figure.greetingLeft / GREETING_SECONDS) * Math.PI) * 0.12;
-    ctx.translate(x, y - (figure.hop * 0.07 + greeting) * size);
-    ctx.rotate(figure.lean);
-    ctx.scale(turn / stretch, stretch);
+    const flipScale = calm ? 1 : Math.max(0.05, Math.sin(Math.abs(figure.flipX) * (Math.PI / 2)));
+    const idleFactor = clamp(1 - figure.moveBlend, 0, 1);
+    const breathStretch = calm ? 0 : Math.sin(figure.breath) * 0.015 * idleFactor;
+    const strideStretch = calm ? 0 : figure.hop * 0.048 + greeting * 0.45 - figure.landSquash * 0.058;
+    const scaleY = 1 + breathStretch + strideStretch;
+    const scaleX = flipScale * (1 - breathStretch * 0.65 - strideStretch * 0.72);
+
+    const idleSkew = calm ? 0 : Math.sin(figure.breath * 0.55) * 0.015 * idleFactor;
+    const runSkew = calm ? 0 : -figure.lean * 0.35;
+    const totalLean = calm ? 0 : figure.lean + figure.sway;
+
+    ctx.translate(x, y - totalLift * size);
+    if (totalLean !== 0) ctx.rotate(totalLean);
+    if (idleSkew + runSkew !== 0) ctx.transform(1, 0, idleSkew + runSkew, 1, 0, 0);
+    ctx.scale(scaleX, scaleY);
     const middle = (sprite.left + sprite.right) / 2;
     ctx.drawImage(this.getSpriteCopy(sprite, size), -size * middle, -size * sprite.bottom, size, size);
     ctx.restore();
   }
 
   drawGhost(ghost) {
+    if (prefersReducedMotion()) return;
     const sprite = this.getSprite(ghost);
     if (!sprite) return;
     const { ctx } = this;
     const x = ghost.x * this.unitX;
     const y = ghost.y * this.unitY;
     const size = this.getFigureSize(ghost);
+    const life = clamp(1 - ghost.age / GHOST_SECONDS, 0, 1);
+    const fade = life * life;
     ctx.save();
     this.hideBehindCovers(ghost, x, y, size);
-    ctx.globalAlpha = 0.34 * (1 - ghost.age / GHOST_SECONDS);
-    ctx.translate(x, y - ghost.hop * size * 0.07);
+
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.16 * fade;
+    const glintSize = size * (0.85 + 0.25 * life);
+    ctx.drawImage(this.shapes.sprintGlint, x - glintSize / 2, y - size * 0.48 - glintSize * 0.45, glintSize, glintSize);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const flipScale = Math.max(0.05, Math.sin(Math.abs(ghost.flipX ?? 1) * (Math.PI / 2)));
+    const strideStretch = ghost.hop * 0.048 - (ghost.landSquash || 0) * 0.058;
+    const scaleY = 1 + strideStretch;
+    const scaleX = flipScale * (1 - strideStretch * 0.72);
+    const totalLean = (ghost.lean || 0) + (ghost.sway || 0);
+    ctx.globalAlpha = 0.32 * fade;
+    ctx.translate(x, y - ghost.hop * 0.068 * size);
+    if (totalLean !== 0) ctx.rotate(totalLean);
+    ctx.scale(scaleX, scaleY);
     ctx.drawImage(this.getSpriteCopy(sprite, size), -size * ((sprite.left + sprite.right) / 2), -size * sprite.bottom, size, size);
     ctx.restore();
   }

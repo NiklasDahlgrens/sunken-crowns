@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prefersReducedMotion } from '../settings.js';
 import { STATUS_ICONS } from './effectTextures.js';
 
 // On-screen body of a battle unit: sprite, foot ring, HP bar and status badges. The unit itself stays plain data
@@ -19,16 +20,58 @@ const GHOST_DELAY = 0.45; // seconds before the lost part of an HP bar starts to
 const GHOST_SPEED = 0.9; // bars per second
 
 const REST_POSE = { advance: 0, lift: 0, lean: 0, stretch: 1 };
+const POSE_KEYS = ['advance', 'lift', 'lean', 'stretch'];
+const TURN_FLIP_SPEED = 22; // ~90ms crisp paper-turn across 0
+const POSE_SPRING_PACE = 30; // tight critically damped spring preserving action velocity
 
-// Shared by every unit and never disposed.
+// Shared by every unit and never disposed. Subdivided 8x12 plane enables smooth Vanillaware-style
+// vertex breathing, wind-blown hair/cape ripple, and velocity drag while keeping feet anchored at y = 0.
 const groundGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const spriteGeometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+const spriteGeometry = new THREE.PlaneGeometry(1, 1, 8, 12).translate(0, 0.5, 0);
+const companionGeometry = new THREE.PlaneGeometry(1, 1);
 const barGeometry = new THREE.PlaneGeometry(1, 1);
 const cameraSpin = new THREE.Quaternion();
 
-/** Adds a coloured flash and a glowing dissolve to the sprite. `flash.a` and `dissolve` run from 0 to 1. */
+const HERO_COMPANIONS = {
+  tala: { kind: 'eagle', color: 0xffffff, size: 0.48 },
+  dorian: { kind: 'cards', count: 3, colors: [0xffe488, 0xd8a8ff, 0x76e8ff], size: 0.22 },
+  elowen: { kind: 'motes', count: 3, colors: [0xfff2a8, 0x8ef5c8, 0xffffff], size: 0.14 },
+  corvus: { kind: 'orbs', count: 2, colors: [0xc478ff, 0xff5a3c], size: 0.15 },
+  astrid: { kind: 'halo', color: 0xffe488, size: 0.44 },
+  lucian: { kind: 'orbs', count: 2, colors: [0x76e0ff, 0xd8f8ff], size: 0.14 },
+  kaelen: { kind: 'motes', count: 2, colors: [0xffa048, 0xffe488], size: 0.13 },
+  vaan: { kind: 'orbs', count: 2, colors: [0x6ef8e8, 0xffe066], size: 0.14 },
+};
+
+const VERTEX_DEFORM_UNIFORMS = `
+  uniform float uTime;
+  uniform float uPhase;
+  uniform float uBreath;
+  uniform float uWind;
+  uniform float uShear;
+`;
+
+const VERTEX_DEFORM_BODY = `
+  #include <begin_vertex>
+  float h = clamp(position.y, 0.0, 1.0);
+  // Anchored torso breathing (feet at h == 0 stay pinned to the tile)
+  float chest = sin(h * 3.14159265);
+  transformed.x *= 1.0 + chest * uBreath;
+  transformed.y += h * uBreath * 0.38;
+  // Gentle Vanillaware wind ripple along cloaks, hair & scarves
+  float windMask = pow(h, 1.45);
+  transformed.x += sin(uTime * 3.2 + uPhase + h * 4.4 + position.x * 2.5) * windMask * uWind;
+  // Velocity-driven upper-body shear / smear during lunges, jumps & recoils
+  transformed.x += pow(h, 1.35) * uShear;
+`;
+
+/** Adds vertex deformation, a coloured flash and a glowing dissolve to the sprite. */
 function patchSprite(shader) {
   Object.assign(shader.uniforms, this.userData.uniforms);
+  shader.vertexShader = `${VERTEX_DEFORM_UNIFORMS}\n${shader.vertexShader}`.replace(
+    '#include <begin_vertex>',
+    VERTEX_DEFORM_BODY
+  );
   shader.fragmentShader = `
     uniform vec4 flash;
     uniform float dissolve;
@@ -46,8 +89,13 @@ function patchSprite(shader) {
   );
 }
 
-/** Paints the whole sprite in one flat colour. */
+/** Paints the whole sprite in one flat colour with identical vertex deformation. */
 function patchSilhouette(shader) {
+  Object.assign(shader.uniforms, this.userData.uniforms);
+  shader.vertexShader = `${VERTEX_DEFORM_UNIFORMS}\n${shader.vertexShader}`.replace(
+    '#include <begin_vertex>',
+    VERTEX_DEFORM_BODY
+  );
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <alphatest_fragment>',
     '#include <alphatest_fragment>\n    diffuseColor.rgb = diffuse;'
@@ -105,21 +153,32 @@ export class UnitView {
     this.unit = unit;
     this.look = unit.isBoss ? 'boss' : unit.team;
     this.facing = unit.team === 'player' ? 'right' : 'left';
+    this.visualFacing = this.facing;
+    this.flipProgress = 1; // 1 = steady, smoothly animates 1 -> 0 -> 1 when turning
+    this.facingInitialized = false;
     this.phase = Math.random() * 6;
     this.cameraPitch = cameraPitch;
     this.materials = [];
 
     this.pose = { ...REST_POSE };
+    this.visPose = { ...REST_POSE };
+    this.poseVel = { advance: 0, lift: 0, lean: 0, stretch: 0 };
     this.poseTurn = 0; // the newest pose wins when two overlap
     this.heading = new THREE.Vector3(); // unit vector on the ground; `pose.advance` moves the body along it
     this.shiver = 0;
     this.fade = 1; // 0 once the unit has been knocked out
     this.clock = 0;
+    this.realClock = 0;
+    this.shear = 0;
+    this.prevWorldPos = new THREE.Vector3();
+    this.hasPrevPos = false;
+    this.companions = [];
 
     this.group = new THREE.Group();
     this.body = new THREE.Vector3(); // offset of the sprite's feet from the group
     this.createGroundMarks(shadowTexture, art);
     this.createSprite(art, tint);
+    this.createCompanions(art);
     this.createHpBar();
     this.createBadges(art);
     this.standAt(footing);
@@ -162,6 +221,11 @@ export class UnitView {
       dissolve: { value: 0 },
       embers: { value: new THREE.Color(0xffc45c) },
       noiseMap: { value: art.noise },
+      uTime: { value: 0 },
+      uPhase: { value: this.phase },
+      uBreath: { value: 0 },
+      uWind: { value: 0.014 },
+      uShear: { value: 0 },
     };
     const material = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -172,6 +236,7 @@ export class UnitView {
       userData: { uniforms: this.uniforms },
     });
     material.onBeforeCompile = patchSprite;
+    material.customProgramCacheKey = () => 'unit-sprite-deform-v1';
     this.sprite = this.add(spriteGeometry, material);
     this.sprite.rotation.order = 'YXZ';
 
@@ -185,10 +250,51 @@ export class UnitView {
       opacity: 0.55,
       depthWrite: false,
       depthFunc: THREE.GreaterDepth,
+      userData: { uniforms: this.uniforms },
     });
     silhouette.onBeforeCompile = patchSilhouette;
+    silhouette.customProgramCacheKey = () => 'unit-silhouette-deform-v1';
     this.silhouette = this.add(spriteGeometry, silhouette, { order: -1 });
     this.silhouette.rotation.order = 'YXZ';
+  }
+
+  /** Subtle living secondary companions & signature aura elements for the 8 playable heroes. */
+  createCompanions(art) {
+    const spec = this.unit.heroId && HERO_COMPANIONS[this.unit.heroId];
+    if (!spec) return;
+    if (spec.kind === 'eagle' && art.eagleSpread) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: art.eagleSpread, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const mesh = this.add(companionGeometry, mat, { order: 3, size: spec.size });
+      this.companions.push({ kind: 'eagle', mesh, size: spec.size });
+    } else if (spec.kind === 'cards' && art.triadCard) {
+      for (let i = 0; i < spec.count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: art.triadCard, color: spec.colors[i % spec.colors.length], transparent: true, opacity: 0.84,
+          depthWrite: false, side: THREE.DoubleSide,
+        });
+        const mesh = this.add(companionGeometry, mat, { order: 3, size: spec.size });
+        this.companions.push({ kind: 'cards', mesh, idx: i, count: spec.count, size: spec.size });
+      }
+    } else if (spec.kind === 'halo' && art.shieldCrest) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: art.shieldCrest, color: spec.color, transparent: true, opacity: 0.28,
+        depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      });
+      const mesh = this.add(companionGeometry, mat, { order: -2, size: spec.size });
+      this.companions.push({ kind: 'halo', mesh, size: spec.size });
+    } else if (spec.kind === 'motes' || spec.kind === 'orbs') {
+      const tex = spec.kind === 'motes' ? art.burst : art.burst;
+      for (let i = 0; i < spec.count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex, color: spec.colors[i % spec.colors.length], transparent: true, opacity: 0.65,
+          depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        });
+        const mesh = this.add(companionGeometry, mat, { order: 3, size: spec.size });
+        this.companions.push({ kind: spec.kind, mesh, idx: i, count: spec.count, size: spec.size });
+      }
+    }
   }
 
   createHpBar() {
@@ -259,7 +365,7 @@ export class UnitView {
   }
 
   updateFrame() {
-    const texture = this.frames[this.facing].idle0;
+    const texture = this.frames[this.visualFacing].idle0;
     for (const { material } of [this.sprite, this.silhouette]) {
       if (material.map === texture) continue;
       if (!material.map) material.needsUpdate = true;
@@ -267,11 +373,26 @@ export class UnitView {
     }
   }
 
-  /** Turns the sprite the way the unit really faces. Straight toward or away from the camera, it keeps its side. */
-  turnToCamera(rig) {
+  /** Turns the sprite the way the unit really faces. Smoothly paper-flips unless reduced motion or first frame. */
+  turnToCamera(rig, dt = 0) {
     const side = rig.screenRightness(this.unit.dir);
     if (Math.abs(side) > 0.05) this.facing = side > 0 ? 'right' : 'left';
-    this.updateFrame();
+    if (!this.facingInitialized || prefersReducedMotion() || dt <= 0) {
+      this.facingInitialized = true;
+      this.visualFacing = this.facing;
+      this.flipProgress = 1;
+      this.updateFrame();
+      return;
+    }
+    if (this.visualFacing !== this.facing) {
+      this.flipProgress = Math.max(0, this.flipProgress - dt * TURN_FLIP_SPEED);
+      if (this.flipProgress <= 0.02) {
+        this.visualFacing = this.facing;
+        this.updateFrame();
+      }
+    } else if (this.flipProgress < 1) {
+      this.flipProgress = Math.min(1, this.flipProgress + dt * TURN_FLIP_SPEED);
+    }
   }
 
   /** Lights the whole sprite up in one colour for a moment. */
@@ -349,6 +470,8 @@ export class UnitView {
   settle() {
     this.poseTurn += 1;
     Object.assign(this.pose, REST_POSE);
+    Object.assign(this.visPose, REST_POSE);
+    this.poseVel = { advance: 0, lift: 0, lean: 0, stretch: 0 };
     this.shiver = 0;
   }
 
@@ -388,38 +511,163 @@ export class UnitView {
     return this.bar.solid > 0 && this.bar.solid < 0.26;
   }
 
-  /** `dt` is battle time (0 while everything is frozen), `rig` the camera. */
-  update(dt, { rig, isActive, isHovered, isResting }) {
+  /** `dt` is battle time (0 during hit-stop), `realDt` keeps impact shiver & smooth flips alive during hit-stop. */
+  update(dt, { rig, isActive, isHovered, isResting, realDt = dt }) {
     if (!this.group.visible) return;
+    const motionDt = realDt > 0 ? realDt : dt;
     this.clock += dt;
-    this.turnToCamera(rig);
+    this.realClock += motionDt;
+    this.turnToCamera(rig, motionDt);
     this.updateHpBar(dt);
-    this.uniforms.flash.value.w *= Math.exp(-dt * 15);
-    this.shiver *= Math.exp(-dt * 7);
+    this.uniforms.flash.value.w *= Math.exp(-motionDt * 15);
+    if (dt > 0) this.shiver *= Math.exp(-dt * 7);
 
-    const { pose, body, sprite, silhouette } = this;
-    body.copy(this.heading).multiplyScalar(pose.advance);
-    body.y = pose.lift;
+    // Critically damped spring smoothing for pose transitions (preserves velocity across wind-up -> lunge -> recovery)
+    const { pose, visPose, poseVel, body, sprite, silhouette } = this;
+    if (dt > 0) {
+      const reduced = prefersReducedMotion();
+      for (const key of POSE_KEYS) {
+        if (reduced) {
+          visPose[key] = pose[key];
+          poseVel[key] = 0;
+        } else {
+          const offset = visPose[key] - pose[key];
+          const drift = (poseVel[key] + POSE_SPRING_PACE * offset) * dt;
+          const decay = Math.exp(-POSE_SPRING_PACE * dt);
+          poseVel[key] = (poseVel[key] - POSE_SPRING_PACE * drift) * decay;
+          visPose[key] = pose[key] + (offset + drift) * decay;
+        }
+      }
+    }
+
+    body.copy(this.heading).multiplyScalar(visPose.advance);
+    body.y = visPose.lift;
+
+    // Velocity-driven upper-body shear for Vanillaware fluid motion feel
+    const curX = this.group.position.x + body.x;
+    const curZ = this.group.position.z + body.z;
+    if (this.hasPrevPos && dt > 0.001) {
+      const vx = (curX - this.prevWorldPos.x) / dt;
+      const vz = (curZ - this.prevWorldPos.z) / dt;
+      const screenVx = rig.screenRightness({ x: vx, z: vz });
+      const targetShear = THREE.MathUtils.clamp(-screenVx * 0.016, -0.14, 0.14);
+      this.shear += (targetShear - this.shear) * (1 - Math.exp(-dt * 18));
+    } else if (dt > 0) {
+      this.shear *= Math.exp(-dt * 12);
+    }
+    this.prevWorldPos.set(curX, this.group.position.y + body.y, curZ);
+    this.hasPrevPos = true;
 
     // Breathing: quicker for the acting unit, heavier when nearly beaten.
     const pace = isActive ? 4.4 : this.isWeary ? 5 : 2.9;
     const breath = Math.sin(this.clock * pace + this.phase);
-    const depth = isResting ? (this.isWeary ? 0.034 : 0.022) : 0.008;
-    const stretch = pose.stretch * (1 + breath * depth);
-    const sway = isResting ? Math.sin(this.clock * 1.3 + this.phase * 2) * 0.014 : 0;
-    const tremble = Math.sin(this.clock * 95) * this.shiver;
+    const depth = isResting ? (this.isWeary ? 0.032 : 0.02) : 0.007;
+    const stretch = visPose.stretch * (1 + breath * depth * 0.45);
+    const sway = isResting && !prefersReducedMotion() ? Math.sin(this.clock * 1.3 + this.phase * 2) * 0.012 : 0;
+    // Tremble uses realClock so hit-stop freeze frames visibly vibrate with raw impact force!
+    const tremble = Math.sin(this.realClock * 112) * this.shiver;
+    const flipScale = 0.06 + 0.94 * (1 - (1 - this.flipProgress) ** 2);
+
+    // Feed Vanillaware vertex deformation shader uniforms
+    this.uniforms.uTime.value = this.clock;
+    this.uniforms.uBreath.value = prefersReducedMotion() ? 0 : breath * depth * 1.45;
+    this.uniforms.uWind.value = prefersReducedMotion() ? 0 : isActive ? 0.022 : 0.014;
+    this.uniforms.uShear.value = prefersReducedMotion() ? 0 : this.shear;
 
     for (const mesh of [sprite, silhouette]) {
       mesh.position.copy(body).addScaledVector(rig.towardCamera, SPRITE_BIAS);
       mesh.position.x += Math.cos(rig.yaw) * tremble;
       mesh.position.z -= Math.sin(rig.yaw) * tremble;
-      mesh.rotation.set(SPRITE_TILT, rig.yaw, -(pose.lean * this.side + sway));
-      mesh.scale.set(this.width / Math.sqrt(stretch), this.height * stretch, 1);
+      mesh.rotation.set(SPRITE_TILT, rig.yaw, -(visPose.lean * this.side + sway));
+      mesh.scale.set((this.width / Math.sqrt(stretch)) * flipScale, this.height * stretch, 1);
     }
-    silhouette.visible = this.fade === 1 && pose.lift > -0.05;
+    silhouette.visible = this.fade === 1 && visPose.lift > -0.05;
 
+    this.updateCompanions(rig, isActive);
     this.updateMarks(isActive, isHovered);
     this.updateOverhead(rig, isActive);
+  }
+
+  /** Animates subtle living companion/aura layers (Haribon eagle, Dorian's orbiting cards, lantern motes, etc.). */
+  updateCompanions(rig, isActive) {
+    if (!this.companions.length) return;
+    const visible = this.fade > 0.12 && this.visPose.lift < 1.6 && this.visPose.lift > -0.6;
+    const t = this.clock + this.phase;
+    const reduced = prefersReducedMotion();
+    cameraSpin.copy(rig.camera.quaternion);
+    const rightX = Math.cos(rig.yaw);
+    const rightZ = -Math.sin(rig.yaw);
+
+    for (const c of this.companions) {
+      c.mesh.visible = visible;
+      if (!visible) continue;
+      if (c.kind === 'eagle') {
+        const orbit = reduced ? 0 : Math.sin(t * 1.65) * 0.16;
+        const bob = reduced ? 0 : Math.sin(t * 3.4) * 0.075;
+        const sideOffset = -this.side * 0.42 + orbit;
+        c.mesh.position.set(
+          this.body.x + rightX * sideOffset,
+          this.body.y + this.height * 0.94 + bob,
+          this.body.z + rightZ * sideOffset
+        ).addScaledVector(rig.towardCamera, SPRITE_BIAS + 0.12);
+        c.mesh.quaternion.copy(cameraSpin);
+        c.mesh.rotateZ(Math.sin(t * 2.2) * 0.08 * this.side);
+        const flap = reduced ? 1 : 0.94 + Math.sin(t * 6.5) * 0.08;
+        c.mesh.scale.set(c.size * this.side, c.size * flap, 1);
+        c.mesh.material.opacity = 0.92 * this.fade;
+      } else if (c.kind === 'cards') {
+        const angle = (reduced ? 0 : t * 1.35) + (c.idx * Math.PI * 2) / c.count;
+        const rx = Math.cos(angle) * 0.44;
+        const depth = Math.sin(angle);
+        const ry = this.height * 0.54 + Math.sin(angle * 2) * 0.07;
+        c.mesh.position.set(
+          this.body.x + rightX * rx,
+          this.body.y + ry,
+          this.body.z + rightZ * rx
+        ).addScaledVector(rig.towardCamera, SPRITE_BIAS + depth * 0.22);
+        c.mesh.quaternion.copy(cameraSpin);
+        c.mesh.rotateZ(Math.sin(angle) * 0.25);
+        c.mesh.scale.set(c.size * (0.82 + depth * 0.14), c.size * 1.25 * (0.82 + depth * 0.14), 1);
+        c.mesh.material.opacity = (0.58 + (depth + 1) * 0.18) * this.fade;
+      } else if (c.kind === 'halo') {
+        const pulse = reduced ? 1 : 1 + Math.sin(t * 2.4) * 0.06;
+        c.mesh.position.set(
+          this.body.x,
+          this.body.y + this.height * 0.68,
+          this.body.z
+        ).addScaledVector(rig.towardCamera, SPRITE_BIAS - 0.08);
+        c.mesh.quaternion.copy(cameraSpin);
+        c.mesh.rotateZ(reduced ? 0 : t * 0.28);
+        c.mesh.scale.setScalar(c.size * pulse * (isActive ? 1.12 : 1));
+        c.mesh.material.opacity = (isActive ? 0.36 : 0.22) * this.fade;
+      } else if (c.kind === 'motes') {
+        const cycle = reduced ? 0.5 : (t * 0.48 + c.idx / c.count) % 1;
+        const swirl = (c.idx * 2.1) + cycle * 4.5;
+        const rx = Math.cos(swirl) * (0.28 + cycle * 0.14);
+        const ry = this.height * (0.22 + cycle * 0.78);
+        c.mesh.position.set(
+          this.body.x + rightX * rx,
+          this.body.y + ry,
+          this.body.z + rightZ * rx
+        ).addScaledVector(rig.towardCamera, SPRITE_BIAS + 0.14);
+        c.mesh.quaternion.copy(cameraSpin);
+        c.mesh.scale.setScalar(c.size * (0.7 + Math.sin(cycle * Math.PI) * 0.5));
+        c.mesh.material.opacity = Math.sin(cycle * Math.PI) * (isActive ? 0.85 : 0.55) * this.fade;
+      } else if (c.kind === 'orbs') {
+        const angle = (reduced ? 0 : t * 1.8) + (c.idx * Math.PI * 2) / c.count;
+        const rx = Math.cos(angle) * 0.42;
+        const depth = Math.sin(angle);
+        const ry = this.height * 0.58 + Math.sin(t * 2.2 + c.idx) * 0.1;
+        c.mesh.position.set(
+          this.body.x + rightX * rx,
+          this.body.y + ry,
+          this.body.z + rightZ * rx
+        ).addScaledVector(rig.towardCamera, SPRITE_BIAS + depth * 0.2);
+        c.mesh.quaternion.copy(cameraSpin);
+        c.mesh.scale.setScalar(c.size * (0.85 + Math.sin(t * 4 + c.idx) * 0.2));
+        c.mesh.material.opacity = (0.45 + (depth + 1) * 0.22) * this.fade;
+      }
+    }
   }
 
   updateMarks(isActive, isHovered) {

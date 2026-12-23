@@ -123,6 +123,23 @@ export class BattleEffects {
   // -------------------------------------------------------------------------
   // Pictures
   // -------------------------------------------------------------------------
+  /** Translucent motion afterimage ("ghost silhouette") left behind during fast dashes & leaps. */
+  afterimage(view, { color = null, opacity = 0.38, seconds = 0.24 } = {}) {
+    if (prefersReducedMotion() || !view?.sprite?.material?.map) return null;
+    const texture = view.sprite.material.map;
+    const tint = color ?? (view.unit.isBoss ? 0xffcf4d : view.unit.team === 'player' ? 0x7ef5e8 : 0xff7868);
+    const at = view.getPoint(view.height * 0.5);
+    const width = view.width;
+    const height = view.height;
+    const roll = -(view.visPose?.lean ?? view.pose.lean) * view.side;
+    return this.show(texture, at, seconds, { color: tint, light: 1.35, glow: 0.35, bias: 0.12, roll }, (quad, k) => {
+      const expand = 1 + k * 0.06;
+      quad.width = width * expand;
+      quad.height = height * expand;
+      quad.opacity = opacity * (1 - k) ** 1.5;
+    });
+  }
+
   /** Shows a picture for `seconds` of battle time while `animate(quad, k)` changes its fields. */
   async show(texture, at, seconds, options, animate) {
     const quad = this.quads.take(texture, at, options);
@@ -351,6 +368,7 @@ export class BattleEffects {
     const from = allyView.getPoint(0.65);
     const to = targetView.getPoint(0.65);
     allyView.headFor(targetView.group.position);
+    this.afterimage(allyView, { color: 0xffd86b, opacity: 0.44, seconds: 0.28 });
     this.streak(from, to, 0xffd86b, { height: 0.44, seconds: 0.28, light: 1.9 });
     this.burst(to, 0xffe478, { size: 2.4, seconds: 0.32, light: 1.5 });
     this.slash(to, Math.PI * 0.35, { color: 0xffd86b, size: 2.8, seconds: 0.3, light: 1.7 });

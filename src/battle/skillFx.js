@@ -365,6 +365,7 @@ async function skyJump({ fx, view, target, contact }) {
   fx.dust(home, 8);
   fx.ring(home, 0x9fd8ff, { size: 1.6, seconds: 0.3 });
   fx.streak(view.getPoint(0.2), above(home, 6), 0x8fd0ff, { height: 0.5, light: 1.1, seconds: 0.3 });
+  fx.afterimage?.(view, { color: 0x8fd0ff, opacity: 0.44, seconds: 0.28 });
   await view.poseTo(timeline, { advance: distance * 0.35, lift: 7.5, stretch: 1.16 }, 0.24, EASE.out);
 
   // A closing circle shows where the lance will come down.
@@ -377,7 +378,11 @@ async function skyJump({ fx, view, target, contact }) {
   sfx.wind();
   view.pose.advance = distance;
   const dive = { advance: distance - 0.12, lift: step + 0.3, lean: 0.35, stretch: 1.14 };
-  await view.poseTo(timeline, dive, 0.12, EASE.in);
+  const divePromise = view.poseTo(timeline, dive, 0.12, EASE.in);
+  fx.afterimage?.(view, { color: 0x78c8ff, opacity: 0.42, seconds: 0.26 });
+  await timeline.wait(0.055);
+  fx.afterimage?.(view, { color: 0xcfeaff, opacity: 0.34, seconds: 0.22 });
+  await divePromise;
   fx.streak(sky, above(target, 0.3), 0x4aa8ff, { height: 1.15, light: 1.1, seconds: 0.34 });
   fx.streak(sky, above(target, 0.3), 0xcfeaff, { height: 0.34, light: 1.5, seconds: 0.28 });
   fx.cracks(target, 0x7cc8ff);

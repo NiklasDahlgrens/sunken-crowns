@@ -63,6 +63,7 @@ export class CameraRig {
 
     this.turn = new Spring(DEFAULT_YAW, 9);
     this.magnify = new Spring(1, 12);
+    this.dramaZoom = new Spring(0, 7.2); // smooth cinematic micro-zoom on crits, finishers & Master Arts
     this.sweep = new Spring(0, SWEEP.pace); // 1 at the start of the opening sweep, 0 when it is over
     this.sweepPoint = new THREE.Vector3();
     this.towardCamera = new THREE.Vector3(0, 0, 1); // moving along it changes depth, not the place on screen
@@ -149,6 +150,7 @@ export class CameraRig {
   reset() {
     this.turn.snap(DEFAULT_YAW);
     this.magnify.snap(1);
+    this.dramaZoom.snap(0);
     this.sweep.snap(0);
     this.orbitSpeed = 0;
     this.subject = null;
@@ -225,6 +227,13 @@ export class CameraRig {
     if (motionAllowed()) this.punchAmount = Math.max(this.punchAmount, strength);
   }
 
+  /** Smooth cinematic lens push-in that springs back gracefully after dramatic combat moments. */
+  dramaPush(strength = 0.085) {
+    if (!motionAllowed()) return;
+    this.dramaZoom.value = Math.max(this.dramaZoom.value, strength);
+    this.dramaZoom.target = 0;
+  }
+
   /** How far a world-space offset points to the right on screen. */
   screenRightness(offset) {
     return offset.x * Math.cos(this.yaw) - offset.z * Math.sin(this.yaw);
@@ -251,6 +260,7 @@ export class CameraRig {
     this.turn.target += this.orbitSpeed * dt;
     this.turn.update(dt);
     this.magnify.update(dt);
+    this.dramaZoom.update(dt);
     this.sweep.update(dt);
     this.trauma = Math.max(0, this.trauma - SHAKE.decay * dt);
     this.punchAmount *= Math.exp(-PUNCH_DECAY * dt);
@@ -258,7 +268,11 @@ export class CameraRig {
 
     const sweep = this.sweep.value;
     this.yaw = this.turn.value + SWEEP.yaw * sweep;
-    this.zoom = this.fitZoom * this.magnify.value * (1 + SWEEP.magnify * sweep) * (1 + this.punchAmount);
+    this.zoom =
+      this.fitZoom *
+      this.magnify.value *
+      (1 + SWEEP.magnify * sweep) *
+      (1 + this.punchAmount + this.dramaZoom.value);
 
     const island = this.getIslandBox(this.yaw);
     const lookAt = this.toGround(island.x, island.y, this.yaw).add(this.focus);

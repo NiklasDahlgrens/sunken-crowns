@@ -11,7 +11,7 @@ import { TileOverlays } from './battle/overlays.js';
 import { pickBodies } from './battle/picking.js';
 import * as rules from './battle/rules.js';
 import { Timeline } from './battle/timeline.js';
-import { cheer, dropIn, hop, knockBack, land, rise } from './battle/unitMotion.js';
+import { cheer, dropIn, knockBack, land, rise, walkPath } from './battle/unitMotion.js';
 import { UnitView } from './battle/unitView.js';
 import { getCutInMoment, hasPaintedCutIn, preloadCutIns } from './cutins.js';
 import { LIGHTING_PRESETS } from './lighting.js';
@@ -408,6 +408,7 @@ export class SunkenCrownsGame {
     this.loadMap(def.map);
     this.spawnUnits(encounter);
     this.unitsGroup.visible = true;
+    this.stage.warmUp();
     this.ui.showBattleHUD(def);
     const boss = this.units.find((u) => u.isBoss);
     music.play(def.musicTrack || (boss ? 'boss' : 'battle'));
@@ -617,7 +618,7 @@ export class SunkenCrownsGame {
     }
     if (this.battleEnded) return;
     if (plan?.face) rules.faceToward(enemy, plan.face.gx, plan.face.gz);
-    await this.timeline.wait(0.22);
+    await this.timeline.wait(0.12);
     this.advanceTurn();
   }
 
@@ -990,17 +991,18 @@ export class SunkenCrownsGame {
     this.busy = true;
     this.overlays.clear();
     this.ui.hideForecast();
-    for (let i = 1; i < path.length; i++) {
-      const from = this.getFooting(path[i - 1].gx, path[i - 1].gz);
-      const to = this.getFooting(path[i].gx, path[i].gz);
-      rules.faceToward(unit, path[i].gx, path[i].gz);
-      sfx.step();
-      this.stage.rig.focusOn(to.position);
-      await hop(this.effects, unit.view, from, to);
-      unit.gx = path[i].gx;
-      unit.gz = path[i].gz;
-    }
-    land(this.effects, unit.view);
+    const footings = path.map((step) => this.getFooting(step.gx, step.gz));
+    await walkPath(this.effects, unit.view, footings, {
+      onStep: (idx, footing) => {
+        rules.faceToward(unit, path[idx].gx, path[idx].gz);
+        sfx.step();
+        this.stage.rig.focusOn(footing.position);
+      },
+    });
+    const dest = path.at(-1);
+    unit.gx = dest.gx;
+    unit.gz = dest.gz;
+    land(this.effects, unit.view, 0.85);
     unit.moved = true;
     unit.tilesMovedThisTurn = path.length - 1;
     this.refreshDangerZone();
@@ -1026,6 +1028,7 @@ export class SunkenCrownsGame {
     const cutInMoment = getCutInMoment(attacker, skill, events, { enemiesAliveAfter });
 
     if (cutInMoment) {
+      this.stage.rig.dramaPush(cutInMoment.kind === 'boss_kill' ? 0.12 : 0.085);
       await this.playCutIn(attacker, skill, cutInMoment);
     } else if (skill.mpCost > 0) {
       // Routine Combat Arts stay snappy & readable on-field with floating title + studio voice cry (no full-screen pause).
@@ -1072,7 +1075,7 @@ export class SunkenCrownsGame {
     if (this.checkBattleOutcome()) return;
     if (attacker.team !== 'player') return; // runEnemyTurn() carries on
     if (attacker.moved) {
-      await this.timeline.wait(0.2);
+      await this.timeline.wait(0.08);
       this.advanceTurn();
     } else {
       this.busy = false;
@@ -1627,9 +1630,12 @@ export class SunkenCrownsGame {
   // =========================================================================
   animate(now) {
     requestAnimationFrame((next) => this.animate(next));
-    const dt = Math.min(0.05, (now - this.lastFrameAt) / 1000);
+    const rawDt = Math.min(0.05, Math.max(0.0005, (now - this.lastFrameAt) / 1000));
     this.lastFrameAt = now;
     if (document.hidden) return; // the battle stands still until the player comes back
+    // Gentle EMA smoothing filters single-frame timer jitter while keeping fast response
+    this.smoothDt = this.smoothDt ? this.smoothDt * 0.25 + rawDt * 0.75 : rawDt;
+    const dt = Math.min(0.05, this.smoothDt);
     // The camp covers the diorama with a blurred panel, so one still frame behind it is enough.
     if (this.screen === 'camp' && !this.stage.needsRender) return;
     this.elapsed += dt;
@@ -1642,18 +1648,19 @@ export class SunkenCrownsGame {
     this.updateHover();
     this.updateThreat();
     this.tileLayers.forEach((layer) => layer.update(dt));
-    this.updateUnits(battleDt);
+    this.updateUnits(battleDt, dt);
     this.effects.update(battleDt, dt);
     this.world.update(this.elapsed, dt, this.stage.rig.yaw);
     this.stage.render();
   }
 
-  updateUnits(battleDt) {
+  updateUnits(battleDt, realDt = battleDt) {
     const { rig } = this.stage;
     const hovered = this.hoveredTile && this.getUnitAt(this.hoveredTile.gx, this.hoveredTile.gz);
     for (const unit of this.units) {
       unit.view.update(battleDt, {
         rig,
+        realDt,
         isActive: unit === this.activeUnit && !this.battleEnded,
         isHovered: unit === hovered,
         isResting: !this.busy,

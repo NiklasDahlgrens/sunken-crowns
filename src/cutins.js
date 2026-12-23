@@ -85,6 +85,7 @@ export function preloadCutIns(units) {
     if (!PAINTED.has(unit.spriteKey) || loaded.has(unit.spriteKey)) continue;
     const image = new Image();
     image.src = getCutInUrl(unit.spriteKey);
+    image.decode?.().catch(() => {});
     loaded.set(unit.spriteKey, image);
   }
   voice.preload(voiceIds);
