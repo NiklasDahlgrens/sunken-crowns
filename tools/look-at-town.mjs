@@ -4,6 +4,7 @@
 //
 // Steps run one after the other; numbers are percent of the town's painting:
 //   put,<x>,<y>      places Tala there          walk,<x>,<y>    lets her walk there
+//   put,<targetId>   places her at a door, a person or a secret
 //   use,<targetId>   talks, enters, reads       press,<Key>     presses a key
 //   wait,<ms>        lets the town go on        shot,<name>     saves <folder>/<cityId>-<name>.jpg
 //   bare             hides everything but the town
@@ -27,21 +28,28 @@ const around = [[20, 88], [80, 88], [50, 74], [20, 62], [80, 62]].flatMap(([x, y
 const size = given[0]?.startsWith('size,') ? given.shift().split(',').slice(1).map(Number) : [1600, 900];
 const steps = given.length ? given : around;
 
+// Ends by itself and closes its browser; an outside `timeout` would leave the browser running.
+setTimeout(() => {
+  console.log('Gave up: this took too long.');
+  process.exit(1);
+}, 100_000).unref();
+
 const server = await serve(0);
 const browser = await launchBrowser({ width: size[0], height: size[1] });
 try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
   await page.goto(`${server.url}/?preview=${PREVIEWS[cityId]}`);
-  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.stage`, { timeout: 20000 });
+  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.stage`, { timeout: 50000 });
   await mkdir(folder, { recursive: true });
   await page.sleep(700);
   for (const step of steps) {
     const [name, ...rest] = step.split(',');
     if (name === 'put') {
-      await act(`const at = { x: ${rest[0]}, y: ${rest[1]} }; Object.assign(e.player, at, { vx: 0, vy: 0 });
+      await act(`const [x, y] = ${JSON.stringify(rest)}; const goal = y ? { x: +x, y: +y } : e.targets.find((t) => t.id === x);
+        const at = { x: goal.x, y: goal.y }; Object.assign(e.player, at, { vx: 0, vy: 0 });
         e.trail.points.forEach((p, i) => Object.assign(p, { x: at.x - i * 0.35, y: at.y })); e.walk = null;
-        for (const c of e.companions) Object.assign(c, { x: at.x - 5, y: at.y, vx: 0, vy: 0 });
+        e.companions.forEach((c, i) => Object.assign(c, { x: at.x - 0.6 - i * 0.6, y: at.y, vx: 0, vy: 0 }));
         Object.assign(e.stage.shot, at); e.hush(); e.banterIn = 99;`);
     } else if (name === 'walk') await act(`e.walkTo({ x: ${rest[0]}, y: ${rest[1]} });`);
     else if (name === 'use') await act(`e.interact(e.targets.find((t) => t.id === '${rest[0]}'));`);
@@ -60,5 +68,5 @@ try {
   console.log(problems.length ? `PROBLEMS:\n${problems.join('\n').slice(0, 2500)}` : 'No errors on the page.');
 } finally {
   await browser.close();
-  await server.close();
 }
+process.exit(); // without waiting for connections that the browser left open

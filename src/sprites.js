@@ -11,7 +11,7 @@ const PORTRAIT_SIZE = 160;
 // =========================================================================
 // CUTTING FIGURES OUT OF THE MAGENTA SHEETS
 // =========================================================================
-const SHEET_ROWS = [136, 648]; // every sheet keeps its figures between these rows
+const SHEET_ROWS = [136, 648]; // the sheets keep their figures between these rows, unless a figure says otherwise
 const MIN_PART_PIXELS = 40; // smaller loose parts are specks; Prince Alaric's floating halo is larger
 
 function createCanvas(width, height = width) {
@@ -126,11 +126,11 @@ function mendCloth({ data, width }, seams) {
 }
 
 /** Cuts one figure out of its sheet: a transparent strip as wide as its columns, and the box around the figure. */
-function cutFigure(sheet, { x0, x1, isNeighbour, seams, maxMagenta }) {
+function cutFigure(sheet, { x0, x1, rows = SHEET_ROWS, isNeighbour, seams, maxMagenta }) {
   const strip = createCanvas(x1 - x0, sheet.height);
   const ctx = strip.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(sheet, -x0, 0);
-  const [y0, y1] = SHEET_ROWS;
+  const [y0, y1] = rows;
   const image = ctx.getImageData(0, y0, strip.width, y1 - y0);
   const { width, height } = image;
   if (seams) mendCloth(image, seams.map(([ax, ay, bx, by]) => [ax - x0, ay - y0, bx - x0, by - y0]));

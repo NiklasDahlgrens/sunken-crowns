@@ -5,19 +5,24 @@ import { Lens } from './lens.js';
 import { addWindows } from './townGlow.js';
 import { ParticleKit } from './particles.js';
 import { ASPECT, EYE_HEIGHT, HALF_FIELD, PITCH, UP, groundPoint, toPainting } from './perspective.js';
+import { fitView, frameOf } from './townCamera.js';
 
 // Draws a town in depth: the layers of its painting, whoever walks between them, the camera that follows, and the
 // evening light on top. It knows nothing about the game; townEngine.js tells it what is where.
 
-const VIEW_SHARE = 0.58; // how much of the painting's height is in view
 const FOLLOW = 0.36; // how far the eye travels along with Tala: the rest is framing, so no gap opens too wide
-const PLAYER_LINE = 0.6; // she stands this far down the screen
 const MAX_PIXEL_RATIO = 2;
 const MAX_PIXELS = 2_600_000;
 const SLOW_FRAME = 21; // milliseconds
 const STEPS = [1, 0.8, 0.64]; // shares of the full resolution, for slower machines
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+/** The larger of two values, without a kink where one takes over from the other. */
+function softMax(a, b, softness = 1.5) {
+  if (b === -Infinity) return a;
+  return (a + b + Math.hypot(a - b, softness)) / 2;
+}
 
 const RING_VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -41,7 +46,7 @@ const RING_FRAGMENT = /* glsl */ `
 `;
 
 export class TownStage {
-  constructor(canvas, painting, plate, plan) {
+  constructor(canvas, cut, plan) {
     this.canvas = canvas;
     this.plan = plan;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -56,18 +61,19 @@ export class TownStage {
       uCast: { value: new THREE.Vector2(...cast) },
       uLand: { value: null },
       uLandBox: { value: new THREE.Vector4() },
-      uHazeColor: { value: new THREE.Vector3(0.98, 0.84, 0.74) },
+      uHazeColor: { value: new THREE.Vector3(...(plan.evening.haze ?? [0.98, 0.84, 0.74])) },
+      uWind: { value: plan.air?.wind ?? 1 }, // see wind.js
     };
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, ASPECT, 1, 2000);
     this.camera.rotation.x = -PITCH;
     this.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.disposables = buildLayers(this.scene, painting, plate, plan, this.light, this.anisotropy);
+    this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.anisotropy);
     this.particles = new ParticleKit();
     this.disposables.push(...addWindows(this.scene, plan.windows, this.light));
     this.rings = [];
 
-    this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now
+    this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js
     this.indoors = 0;
     this.speed = { step: 0, frames: 0, time: 0 };
     this.lens = new Lens(this.renderer, plan.evening, this.light);
@@ -113,41 +119,52 @@ export class TownStage {
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(width, height, false);
     this.lens.resize(Math.round(width * this.ratio), Math.round(height * this.ratio));
-    const aspect = width / height / ASPECT;
-    // Wide and tall windows alike stay inside the painting.
-    this.viewHeight = Math.min(VIEW_SHARE, 0.97 / aspect, 0.97);
-    this.viewWidth = this.viewHeight * aspect;
+    this.view = fitView(width, height);
     this.aim();
   }
 
-  /** Points the camera: `x`, `y` is the painted spot to follow; `zoom` 1 is the view while walking. */
+  /** Points the camera at its shot. */
   aim() {
     const { x, y, zoom } = this.shot;
-    const [wide, high] = [this.viewWidth / zoom, this.viewHeight / zoom];
-    // Where the frame lies on the painting, never beyond its edge.
-    const middleX = clamp(x, wide * 50 + 0.5, 99.5 - wide * 50);
-    const middleY = clamp(y + (0.5 - PLAYER_LINE) * high * 100, high * 50 + 0.5, 99.5 - high * 50);
+    const { wide, high, x: middleX, y: middleY } = frameOf(this.shot, this.view);
     const focus = groundPoint(clamp(x, 0, 100), clamp(y, 20, 100));
     const home = groundPoint(50, 58);
     const sway = prefersReducedMotion() ? 0 : Math.sin(this.light.uTime.value * 0.23) * 0.5;
     const { camera } = this;
     const follow = FOLLOW * Math.min(1.5, zoom);
-    camera.position.set((focus[0] - home[0]) * follow + sway, EYE_HEIGHT, (focus[2] - home[2]) * FOLLOW * 0.55);
-    camera.updateMatrixWorld();
-
+    const eyeZ = (focus[2] - home[2]) * FOLLOW * 0.55;
     // How the spot looks from the painter's eye and from here: the frame shifts so that it stays in its place.
     const [sin, cos] = [Math.sin(PITCH), Math.cos(PITCH)];
+    const depthOf = (z, pz) => EYE_HEIGHT * sin - (z - pz) * cos;
     const seen = (px, pz) => {
-      const depth = EYE_HEIGHT * sin - (focus[2] - pz) * cos;
+      const depth = depthOf(focus[2], pz);
       const up = -EYE_HEIGHT * cos - (focus[2] - pz) * sin;
       return { depth, x: (focus[0] - px) / depth / (HALF_FIELD * ASPECT), y: up / depth / HALF_FIELD };
     };
     const painted = seen(0, 0);
-    const now = seen(camera.position.x, camera.position.z);
-    const near = now.depth / painted.depth;
+    const near = depthOf(focus[2], eyeZ) / painted.depth;
     const [ax, ay] = [near / wide, near / high];
     const bx = (painted.x - (middleX / 50 - 1)) / wide;
-    const by = (painted.y - (1 - middleY / 50)) / high;
+
+    // Going sideways, the eye uncovers at the front what lies beyond the edge of the painting. It goes only as far as the
+    // near corners of the picture show the painting, or a little of its mirrored margin.
+    const front = Math.min(100, middleY + high * 50);
+    const beyond = 0.8 + 2.4 * clamp((wide - 0.6) / 0.35, 0, 1);
+    const limitAt = (side) => {
+      const corner = groundPoint(50 + side * (50 + beyond), front);
+      const [here, there] = [1 / depthOf(corner[2], eyeZ), 1 / depthOf(focus[2], eyeZ)];
+      if (here - there < 1e-4) return side * Infinity;
+      return (corner[0] * here - focus[0] * there + ((bx - side) * HALF_FIELD * ASPECT) / ax) / (here - there);
+    };
+    const wanted = (focus[0] - home[0]) * follow + sway;
+    camera.position.set(-softMax(-softMax(wanted, limitAt(-1)), -limitAt(1)), EYE_HEIGHT, eyeZ);
+    camera.updateMatrixWorld();
+    const now = seen(camera.position.x, eyeZ);
+    // Coming forward, it would uncover the lower edge, where the painting runs out: the frame moves up by that much.
+    const below = groundPoint(50, 98.8)[2];
+    const lowest = (-EYE_HEIGHT * cos - (below - eyeZ) * sin) / depthOf(below, eyeZ) / HALF_FIELD;
+    const rest = (painted.y - (1 - middleY / 50)) / high;
+    const by = rest - softMax(0, ay * (lowest - now.y) + rest + 1, 0.02);
     const matrix = camera.projectionMatrix.elements;
     matrix[0] = ax / (HALF_FIELD * ASPECT);
     matrix[5] = ay / HALF_FIELD;
@@ -155,7 +172,6 @@ export class TownStage {
     matrix[9] = -(by - ay * now.y);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     this.particles.pixels.value = (matrix[5] * this.height * this.ratio) / 2;
-    this.lens.slide(middleX, middleY);
   }
 
   /** Where a point in space is on the stage, in CSS pixels. */
@@ -192,6 +208,7 @@ export class TownStage {
     const focus = this.toScreen(groundPoint(clamp(this.shot.x, 0, 100), clamp(this.shot.y, 20, 100)), this.focusPoint ??= {});
     this.lens.render(this.scene, this.camera, {
       focus: 1 - focus.y / this.height + 0.07,
+      across: focus.x / this.width,
       depth: this.speed.step === 2 ? 0 : Math.min(1.5, 0.35 + this.shot.zoom * 0.6),
       indoors: this.indoors,
       isFast: this.speed.step === 0,

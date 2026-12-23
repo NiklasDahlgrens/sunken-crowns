@@ -28,6 +28,7 @@ import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
+import { CITY_LAYOUTS } from './data/cityLayouts.js';
 import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
@@ -350,6 +351,7 @@ export class WorldExplorerUI {
     }
     if (canvas.dataset.city) return; // its engine is on the way
     canvas.dataset.city = city.id;
+    canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`; // until then
     import('./town/townEngine.js').then(({ TownEngine }) => {
       if (!canvas.isConnected) return; // the player left before it arrived
       this.createWalkEngine(TownEngine, canvas, city);
@@ -360,7 +362,12 @@ export class WorldExplorerUI {
   /** Uses the living 3D town engine automatically for cities with a scene in TOWN_SCENES when WebGL 2 is available. */
   canLiveIn(city) {
     if (!Object.hasOwn(TOWN_SCENES, city.id)) return false;
-    return !!document.createElement('canvas').getContext('webgl2');
+    if (this.hasWebGL2 === undefined) {
+      const context = document.createElement('canvas').getContext('webgl2');
+      this.hasWebGL2 = !!context;
+      context?.getExtension('WEBGL_lose_context')?.loseContext(); // browsers allow only a few at a time
+    }
+    return this.hasWebGL2;
   }
 
   createWalkEngine(Engine, canvas, city) {

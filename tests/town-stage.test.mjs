@@ -40,18 +40,26 @@ test('rigs belong to painted figures and stay on their picture', () => {
 test('people and things of a living town stand where they can', () => {
   for (const [cityId, plan] of Object.entries(TOWN_SCENES)) {
     const layout = CITY_LAYOUTS[cityId];
-    const { workers, children, dress } = plan.life;
-    for (const key of [...workers.map((w) => w.spriteKey), ...children.spriteKeys, ...Object.values(dress)]) assert.ok(CAST[key], key);
+    const { workers = [], children = { spriteKeys: [], route: [] }, dress = {} } = plan.life ?? {};
+    const looks = [...workers.map((w) => w.spriteKey), ...children.spriteKeys];
+    for (const key of [...looks, ...Object.values(dress)]) assert.ok(CAST[key], key);
+    assert.equal(new Set(looks).size, looks.length, `${cityId}: two of the people at work or play look the same`);
     for (const id of Object.keys(dress)) assert.ok(TOWNSFOLK[cityId].some((person) => person.id === id), id);
-    for (const { id, x, y } of workers) {
-      const ground = nearestGround(layout, x, y);
-      assert.ok(Math.hypot(ground.x - x, ground.y - y) < 2.5, `${id} stands off the ground`);
+    for (const { id, x, y, route = [[x, y]], with: friend } of workers) {
+      for (const [stopX, stopY] of route) {
+        const ground = nearestGround(layout, stopX, stopY);
+        assert.ok(Math.hypot(ground.x - stopX, ground.y - stopY) < 2.5, `${cityId}: ${id} stands off the ground`);
+      }
+      if (friend) assert.ok(workers.some((worker) => worker.id === friend), `${cityId}: ${id} talks to nobody`);
     }
     children.route.forEach(([x, y], i) => {
       assert.ok(isWalkable(layout, x, y), `${cityId}: children run through ${x}, ${y}`);
       const [nextX, nextY] = children.route[(i + 1) % children.route.length];
       assert.ok(findPath(layout, { x, y }, { x: nextX, y: nextY }).length > 0);
     });
-    for (const { base, shape } of plan.things) assert.ok(base > 0 && shape.length > 3);
+    for (const { name, base, shape } of plan.things) {
+      const outlines = Array.isArray(shape[0][0]) ? shape : [shape]; // one, or a list of them
+      assert.ok(Number.isFinite(base) && outlines.every((outline) => outline.length > 2), `${cityId}: ${name}`);
+    }
   }
 });

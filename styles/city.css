@@ -964,9 +964,11 @@ body:has(#story-dialogue.show) .city-controls-bar {
 }
 
 /* =========================================================================
-   LIVING TOWNS (src/town)
+   LIVING TOWNS (src/town): words on slips of paper, the town's name on arrival, and the wide view without any of it
    ========================================================================= */
 .town-overlay {
+  --paper: linear-gradient(180deg, #fffaea 0%, #f7e9c9 100%);
+  --ink-edge: #7a5a2e;
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -974,87 +976,254 @@ body:has(#story-dialogue.show) .city-controls-bar {
   pointer-events: none;
 }
 
-.town-overlay > div {
+.town-words {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.5s;
+}
+
+.town-slip {
   position: absolute;
   left: 0;
   top: 0;
   width: max-content;
+  background: var(--paper);
+  border: 1px solid var(--ink-edge);
+  box-shadow: inset 0 0 0 2px #fffaea, inset 0 0 0 3px rgba(201, 152, 66, 0.5), 0 4px 12px rgba(38, 20, 8, 0.32);
+  color: #38230f;
   opacity: 0;
   transition: opacity 0.22s;
   will-change: transform, opacity;
 }
 
-.town-overlay > .show {
+.town-slip.show {
   opacity: 1;
 }
 
-/* Each word hangs above or below its point; the inner margin keeps the moving transform to whole translations. */
-.town-plate,
-.town-bubble {
-  translate: -50% -100%;
-}
-
-.town-prompt {
-  translate: -50% 0;
-  padding: 4px 13px;
-  border-radius: 999px;
-  background: rgba(24, 16, 12, 0.78);
-  border: 1px solid rgba(255, 217, 138, 0.55);
-  color: #ffeec6;
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  white-space: pre;
-}
-
 .town-plate {
+  max-width: min(300px, calc(100% - 16px));
+  padding: 6px 16px 8px;
+  border-radius: 7px;
   text-align: center;
-  text-shadow: 0 1px 2px #160c06, 0 0 9px rgba(22, 12, 6, 0.95), 0 0 20px rgba(22, 12, 6, 0.7);
+  text-wrap: balance;
 }
 
 .town-plate-name {
-  color: #fff6e0;
   font-family: var(--font-serif);
-  font-size: 19px;
+  font-size: 17.5px;
   font-weight: 700;
+  line-height: 1.25;
 }
 
 .town-plate-role {
-  color: #ffdf9e;
-  font-size: 12.5px;
+  color: #75542c;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-style: italic;
+  line-height: 1.3;
 }
 
 .town-plate-tag {
   display: inline-block;
-  margin-top: 4px;
+  margin-top: 5px;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 750;
   letter-spacing: 0.05em;
-  text-shadow: none;
 }
 
 .town-plate-tag:empty {
   display: none;
 }
 
+.town-prompt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 13px 4px 5px;
+  border-radius: 999px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.town-key {
+  min-width: 21px;
+  padding: 1px 5px 2px;
+  border-radius: 999px;
+  background: #4a2f17;
+  color: #ffe9b8;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: center;
+}
+
 .town-bubble {
-  max-width: 290px;
-  padding: 8px 14px 9px;
-  border-radius: 14px;
-  background: rgba(255, 249, 234, 0.95);
-  box-shadow: 0 6px 18px rgba(40, 20, 10, 0.32);
-  color: #3a2416;
+  max-width: min(290px, calc(100% - 16px));
+  padding: 8px 15px 10px;
+  border-radius: 13px;
+}
+
+/* The tail points at whoever speaks, wherever the bubble had to go. */
+.town-bubble::after {
+  content: '';
+  position: absolute;
+  left: var(--tail, 50%);
+  bottom: -6.5px;
+  width: 11px;
+  height: 11px;
+  background: #f7e9c9;
+  border: solid var(--ink-edge);
+  border-width: 0 1px 1px 0;
+  transform: translateX(-50%) rotate(45deg) skew(8deg, 8deg);
+  transition: opacity 0.15s;
+}
+
+.town-bubble.astray::after {
+  opacity: 0;
 }
 
 .town-bubble-name {
   color: #9a5a1e;
-  font-size: 11.5px;
-  font-weight: 750;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .town-bubble-text {
   font-size: 14px;
-  line-height: 1.38;
+  line-height: 1.4;
+}
+
+/* The wide view: nothing lies over the town. A click still reaches the stage, not a button nobody can see. */
+.city-header-overlay {
+  transition: opacity 0.6s;
+}
+
+.town-silent .city-header-overlay,
+.town-silent .city-controls-bar,
+.town-silent .town-words {
+  opacity: 0;
+}
+
+.town-silent .city-header-overlay:focus-within {
+  opacity: 1;
+}
+
+.walkable-stage.town-silent .city-header-overlay button {
+  pointer-events: none;
+}
+
+/* Until the town stands, its painting covers the stage. The canvas shows it while the scripts are on their way. */
+.city-walk-canvas {
+  background: center / cover no-repeat;
+}
+
+.town-cover {
+  position: absolute;
+  background-size: 100% 100%;
+  transition: opacity 1.1s ease-in-out;
+}
+
+.town-cover.fading {
+  opacity: 0;
+}
+
+.town-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 16px;
+  color: #fff5da;
+  text-align: center;
+  text-wrap: balance;
+  animation: townTitleIn 1.1s ease-out both;
+}
+
+/* A soft shade behind the letters, so that they can be read above a bright sky. */
+.town-title::before {
+  content: '';
+  position: absolute;
+  inset: -30% 14% -34%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(64, 32, 10, 0.58), rgba(64, 32, 10, 0.32) 50%, transparent);
+}
+
+.town-title.leaving {
+  animation: townTitleOut 0.7s ease-in both;
+}
+
+.town-title-name {
+  font-family: var(--font-serif);
+  font-size: clamp(34px, 5.6cqw, 78px);
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  line-height: 1.08;
+  text-shadow: 0 2px 0 #5b3514, 0 3px 10px rgba(40, 18, 4, 0.75), 0 0 34px rgba(255, 206, 120, 0.35);
+}
+
+.town-title-sub {
+  margin-top: 8px;
+  color: #ffe3a6;
+  font-family: var(--font-serif);
+  font-size: clamp(15px, 1.7cqw, 23px);
+  font-style: italic;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 1px #4a2a10, 0 2px 8px rgba(40, 18, 4, 0.85);
+}
+
+.town-title-line {
+  display: block;
+  width: min(420px, 74%);
+  margin: 0 auto 6px;
+  overflow: visible;
+  fill: none;
+  stroke: #ffdf9a;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px rgba(60, 30, 8, 0.9));
+}
+
+.town-title-line path {
+  stroke-dasharray: 1;
+  animation: townLine 1.5s 0.25s ease-out both;
+}
+
+.town-title-line .town-title-gem {
+  fill: #ffdf9a;
+  stroke: none;
+  animation: none;
+}
+
+.city-scene-stage {
+  container-type: inline-size;
+}
+
+@keyframes townTitleIn {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes townTitleOut {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes townLine {
+  from { stroke-dashoffset: 1; }
+}
+
+@media (max-width: 700px) {
+  .town-plate-name { font-size: 16px; }
+  .town-bubble { max-width: 240px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-title,
+  .town-title.leaving { animation-name: townFade; }
+  .town-title.leaving { animation-direction: reverse; }
+  .town-title-line path { animation: none; }
+}
+
+@keyframes townFade {
+  from { opacity: 0; }
 }
