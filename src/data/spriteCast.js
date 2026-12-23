@@ -246,6 +246,14 @@ export const CAST = {
     figure: 'ranger', classic: 'bowman',
     dyes: [dye([48, 170], { 28: 0x0a1a29, 55: 0x18425f, 90: 0x317c9f, 130: 0x7abcd4, 165: 0xcfebf2 })],
   },
+  child_red: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x2a0a0a, 55: 0x6e1f1c, 90: 0xb23c2f, 130: 0xde7b5e, 165: 0xf6c3a4 })],
+  },
+  child_gold: {
+    figure: 'ranger', classic: 'bowman',
+    dyes: [dye([48, 170], { 28: 0x2c1c06, 55: 0x7a5312, 90: 0xc48f24, 130: 0xeac157, 165: 0xfaeab0 })],
+  },
   first_falconer: {
     figure: 'ranger',
     dyes: [

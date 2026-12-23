@@ -684,7 +684,7 @@ function depthScaleAt(y) {
   return 0.72 + 0.48 * clamp((y - 28) / 60, 0, 1);
 }
 
-class Figure {
+export class Figure {
   constructor(spriteKey, x, y, { id = spriteKey, name, facing = 'right', scale = 1 }) {
     this.id = id;
     this.spriteKey = spriteKey;
@@ -697,6 +697,7 @@ class Figure {
     this.turnLeft = 0;
     this.greetingLeft = 0;
     this.stride = 0;
+    this.stepLength = STRIDE_PER_STEP;
     this.hop = 0;
     this.lean = 0;
     this.moving = false;
@@ -736,7 +737,7 @@ class Figure {
       return false;
     }
     const step = Math.floor(this.stride);
-    this.stride += distance / STRIDE_PER_STEP;
+    this.stride += distance / this.stepLength;
     this.hop = Math.abs(Math.sin(this.stride * Math.PI));
     return Math.floor(this.stride) !== step;
   }
@@ -934,7 +935,8 @@ export class CityWalkEngine {
     this.canvas = canvas;
     this.header = header;
     this.headerBoxes = [];
-    this.ctx = canvas.getContext('2d');
+    this.ctx = this.openContext(canvas);
+    this.pace = { walk: WALK_SPEED, click: CLICK_WALK_SPEED, sprint: SPRINT_SPEED };
     this.game = game;
     this.city = city;
     this.layout = CITY_LAYOUTS[city.id];
@@ -992,6 +994,11 @@ export class CityWalkEngine {
     this.bindEvents();
     this.resize();
     this.updateLoop();
+  }
+
+  /** The living towns (src/town) draw the same city in another way. */
+  openContext(canvas) {
+    return canvas.getContext('2d');
   }
 
   // =========================================================================
@@ -1387,10 +1394,10 @@ export class CityWalkEngine {
     }
     const isSprinting = this.keys.has('shift');
     if (dx !== 0 || dy !== 0) {
-      const step = ((isSprinting ? SPRINT_SPEED : WALK_SPEED) * dt) / Math.hypot(dx, dy);
+      const step = ((isSprinting ? this.pace.sprint : this.pace.walk) * dt) / Math.hypot(dx, dy);
       stepOnGround(this.layout, player, dx * step, (dy * step) / DEPTH_STRETCH);
     } else if (this.walk) {
-      this.followPath((isSprinting ? SPRINT_SPEED : CLICK_WALK_SPEED) * dt);
+      this.followPath((isSprinting ? this.pace.sprint : this.pace.click) * dt);
     }
     if (player.animate(dt, player.x - fromX, player.y - fromY)) {
       sfx.footstep();
