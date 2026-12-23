@@ -837,13 +837,13 @@ export const BANAUE_AERIE = {
   title: { top: 4 }, // above the roofs
   life: {
     workers: [
-      { id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50] },
+      { id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith_gardo', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50] },
       {
         id: 'mina', name: 'Mina', spriteKey: 'mina', x: 38.4, y: 37.4, facing: 'left', job: 'wave',
         call: 'Fresh cards, Tala! Come in!',
       },
       { // carries the bucket from the well to the stairs
-        id: 'nila', name: 'Nila', spriteKey: 'villager_plum', x: 21.4, y: 49.6, job: 'rest', scale: 0.94, pause: 7, pace: 4.5,
+        id: 'nila', name: 'Nila', spriteKey: 'banaue_nila', x: 21.4, y: 49.6, job: 'rest', scale: 0.94, pause: 7, pace: 4.5,
         route: [[21.4, 49.6], [30.4, 45.7]],
         lines: ['Forty steps, one full bucket, and not a drop on my shoes. Yet.', 'The well hums along when the big bell rings.'],
         load: {
@@ -852,17 +852,17 @@ export const BANAUE_AERIE = {
         },
       },
       { // two old friends in front of the inn, with the doves between them
-        id: 'bayani', name: 'Bayani', spriteKey: 'townsman_green', x: 22.4, y: 32.8, job: 'chat', with: 'dalisay',
+        id: 'bayani', name: 'Bayani', spriteKey: 'banaue_bayani', x: 22.4, y: 32.8, job: 'chat', with: 'dalisay',
         lines: ['My corn comes up to my knee already.', 'Ask the tailor! It is a perfectly good knee.', 'Look, not one cloud on our side of the valley.'],
       },
       {
-        id: 'dalisay', name: 'Dalisay', spriteKey: 'villager_slate', x: 28.2, y: 32.6, facing: 'left', job: 'chat',
+        id: 'dalisay', name: 'Dalisay', spriteKey: 'banaue_dalisay', x: 28.2, y: 32.6, facing: 'left', job: 'chat',
         with: 'bayani', scale: 0.95,
         lines: ['You have small knees, Bayani.', 'The tailor sent me to ask you.', 'They are all below us. That is what a mountain is for.'],
       },
     ],
     children: {
-      spriteKeys: ['child_red', 'child_gold'],
+      spriteKeys: ['child_boy', 'child_girl'],
       route: [[40, 73], [52, 69], [56, 63], [51, 60.5], [45.5, 63], [44, 68], [36, 74], [30, 80], [34, 78]],
       shouts: ['Catch me!', 'No fair, you run too fast!', 'Look, it’s Tala and Haribon!', 'You’re it!'],
     },

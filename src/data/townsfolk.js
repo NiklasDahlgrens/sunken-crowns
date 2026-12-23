@@ -34,7 +34,7 @@ export const TOWNSFOLK = {
       id: 'tf_ligaya',
       name: 'Ligaya',
       role: 'Bell Keeper',
-      spriteKey: 'archivist',
+      spriteKey: 'ligaya',
       speed: 4.5,
       route: [{ x: 12.8, y: 58.2, wait: 4 }, { x: 25.9, y: 50.8, wait: 3 }],
       lines: [
@@ -59,7 +59,7 @@ export const TOWNSFOLK = {
       id: 'tf_bantay',
       name: 'Bantay',
       role: 'Bridge Watch',
-      spriteKey: 'ranger',
+      spriteKey: 'bantay',
       speed: 5.2,
       route: [{ x: 60, y: 66.5 }, { x: 58.5, y: 58, wait: 2 }, { x: 62.3, y: 55.5, wait: 4 }],
       lines: [
@@ -127,7 +127,7 @@ export const TOWNSFOLK = {
       id: 'tf_berto',
       name: 'Berto',
       role: 'Goatherd',
-      spriteKey: 'poacher',
+      spriteKey: 'berto',
       speed: 4.4,
       route: [{ x: 86, y: 50.5, wait: 3 }, { x: 91.5, y: 51.5, wait: 5 }],
       lines: [
@@ -154,7 +154,7 @@ export const TOWNSFOLK = {
       id: 'tf_pell',
       name: 'Pell',
       role: 'Card Runner',
-      spriteKey: 'fisher',
+      spriteKey: 'pell',
       speed: 5,
       route: [
         { x: 23.5, y: 60.6 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8, wait: 3 }, { x: 43, y: 51.4, wait: 3 },
@@ -182,7 +182,7 @@ export const TOWNSFOLK = {
       id: 'tf_bram',
       name: 'Bram',
       role: 'Harbor Watch',
-      spriteKey: 'storm_halberdier',
+      spriteKey: 'bram',
       speed: 4.4,
       route: [{ x: 62, y: 67.6, wait: 3 }, { x: 70.5, y: 77 }, { x: 72.8, y: 73.5, wait: 4 }, { x: 70.5, y: 77 }],
       lines: [
@@ -204,7 +204,7 @@ export const TOWNSFOLK = {
       id: 'tf_nila',
       name: 'Nila',
       role: 'Line Archer',
-      spriteKey: 'huntress',
+      spriteKey: 'nila_solis',
       speed: 5.6,
       route: [{ x: 70.6, y: 87, wait: 3 }, { x: 74, y: 79.6, wait: 4 }],
       lines: [
@@ -229,7 +229,7 @@ export const TOWNSFOLK = {
       id: 'tf_oriel',
       name: 'Oriel',
       role: 'Fruit Seller',
-      spriteKey: 'merchant',
+      spriteKey: 'oriel',
       speed: 4.2,
       route: [{ x: 36.5, y: 84.5, wait: 3 }, { x: 41.5, y: 78 }, { x: 48, y: 69.5, wait: 3 }, { x: 41.5, y: 78 }],
       lines: [
@@ -256,7 +256,7 @@ export const TOWNSFOLK = {
       id: 'tf_wick',
       name: 'Wick',
       role: 'Lamplighter',
-      spriteKey: 'arcanist',
+      spriteKey: 'wick',
       speed: 4.6,
       route: [{ x: 18, y: 94, wait: 3 }, { x: 17, y: 82 }, { x: 12, y: 70, wait: 3 }, { x: 17, y: 82 }],
       lines: [
@@ -286,7 +286,7 @@ export const TOWNSFOLK = {
       id: 'tf_maud',
       name: 'Maud',
       role: 'Bridge Sentry',
-      spriteKey: 'smith',
+      spriteKey: 'maud',
       speed: 4.8,
       route: [{ x: 41, y: 59.4, wait: 3 }, { x: 57, y: 63.8 }, { x: 72, y: 66.5, wait: 4 }, { x: 57, y: 63.8 }],
       lines: [
@@ -313,7 +313,7 @@ export const TOWNSFOLK = {
       id: 'tf_teo',
       name: 'Teo',
       role: 'Canyon Scout',
-      spriteKey: 'ranger',
+      spriteKey: 'teo',
       speed: 6,
       route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
       lines: [
@@ -341,7 +341,7 @@ export const TOWNSFOLK = {
       id: 'tf_ilse',
       name: 'Ilse',
       role: 'Field Healer',
-      spriteKey: 'archivist',
+      spriteKey: 'ilse',
       speed: 4.2,
       route: [{ x: 85, y: 82, wait: 4 }, { x: 90, y: 86.5, wait: 1 }, { x: 92.5, y: 83.5, wait: 3 }],
       lines: [
@@ -365,7 +365,7 @@ export const TOWNSFOLK = {
       id: 'tf_garrick',
       name: 'Garrick',
       role: 'Anchor Warden',
-      spriteKey: 'mist_arcanist',
+      spriteKey: 'garrick',
       speed: 4,
       route: [{ x: 56, y: 31.8, wait: 5 }, { x: 68, y: 31.7, wait: 5 }],
       lines: [
@@ -403,7 +403,7 @@ export const TOWNSFOLK = {
       id: 'tf_thessaly',
       name: 'Thessaly',
       role: 'Star-Scholar',
-      spriteKey: 'arcanist',
+      spriteKey: 'thessaly',
       speed: 4,
       route: [{ x: 41, y: 66, wait: 4 }, { x: 41.4, y: 75, wait: 3 }],
       lines: [
@@ -428,7 +428,7 @@ export const TOWNSFOLK = {
       id: 'tf_linus',
       name: 'Linus',
       role: 'Orrery Apprentice',
-      spriteKey: 'fisher',
+      spriteKey: 'linus',
       speed: 5,
       route: [{ x: 52.6, y: 72.2, wait: 4 }, { x: 60.2, y: 70.4, wait: 4 }],
       lines: [
@@ -456,7 +456,7 @@ export const TOWNSFOLK = {
       id: 'tf_emeric',
       name: 'Emeric',
       role: 'Palace Guard',
-      spriteKey: 'pikeman',
+      spriteKey: 'emeric',
       speed: 3.8,
       route: [{ x: 73, y: 57, wait: 4 }, { x: 76, y: 54.5, wait: 5 }],
       lines: [
@@ -480,7 +480,7 @@ export const TOWNSFOLK = {
       id: 'tf_celestine',
       name: 'Celestine',
       role: 'Salon Regular',
-      spriteKey: 'sorceress',
+      spriteKey: 'celestine',
       speed: 4.6,
       route: [{ x: 71, y: 75, wait: 2 }, { x: 79.5, y: 88 }, { x: 80, y: 94, wait: 4 }, { x: 79.5, y: 88 }],
       lines: [
@@ -511,7 +511,7 @@ export const TOWNSFOLK = {
       id: 'tf_suri',
       name: 'Suri',
       role: 'Lantern Keeper',
-      spriteKey: 'mist_arcanist',
+      spriteKey: 'suri',
       speed: 4,
       route: [
         { x: 69.5, y: 73.8, wait: 3 }, { x: 55, y: 70.4, wait: 3 }, { x: 40, y: 83, wait: 3 }, { x: 55, y: 70.4 },
@@ -538,7 +538,7 @@ export const TOWNSFOLK = {
       id: 'tf_oswin',
       name: 'Oswin',
       role: 'Old Pilgrim',
-      spriteKey: 'elder',
+      spriteKey: 'oswin',
       speed: 4,
       route: [{ x: 24, y: 94, wait: 4 }, { x: 36, y: 91 }, { x: 45, y: 88, wait: 4 }, { x: 36, y: 91 }],
       lines: [
@@ -564,7 +564,7 @@ export const TOWNSFOLK = {
       id: 'tf_wren',
       name: 'Wren',
       role: 'Skiff Pilot',
-      spriteKey: 'poacher',
+      spriteKey: 'wren',
       speed: 5.2,
       route: [{ x: 4.5, y: 79, wait: 4 }, { x: 8, y: 86 }, { x: 13.5, y: 92, wait: 3 }, { x: 8, y: 86 }],
       lines: [
@@ -592,7 +592,7 @@ export const TOWNSFOLK = {
       id: 'tf_torin',
       name: 'Torin',
       role: 'Turbine Machinist',
-      spriteKey: 'smith',
+      spriteKey: 'torin',
       speed: 4.5,
       route: [{ x: 46, y: 86, wait: 3 }, { x: 54, y: 86, wait: 3 }],
       lines: [
@@ -621,7 +621,7 @@ export const TOWNSFOLK = {
       id: 'tf_nora',
       name: 'Nora',
       role: 'Storm-Scout',
-      spriteKey: 'huntress',
+      spriteKey: 'nora',
       speed: 5.5,
       route: [{ x: 20, y: 88, wait: 2 }, { x: 24, y: 92, wait: 3 }],
       lines: [
@@ -650,7 +650,7 @@ export const TOWNSFOLK = {
       id: 'tf_gideon',
       name: 'Gideon',
       role: 'Anvil Quartermaster',
-      spriteKey: 'halberdier',
+      spriteKey: 'gideon',
       speed: 4.2,
       route: [{ x: 74, y: 93, wait: 3 }, { x: 82, y: 93, wait: 3 }],
       lines: [
@@ -675,7 +675,7 @@ export const TOWNSFOLK = {
       id: 'tf_lyra',
       name: 'Lyra',
       role: 'Sky-Cartographer',
-      spriteKey: 'arcanist',
+      spriteKey: 'lyra',
       speed: 4.8,
       route: [{ x: 44, y: 93, wait: 3 }, { x: 56, y: 93, wait: 3 }],
       lines: [

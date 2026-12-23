@@ -692,39 +692,38 @@ export const STORMWALL_BASTION = {
     birds: { count: 4, eagle: true, x: 40, y: [8, 24], color: [0.7, 0.66, 0.72] },
   },
   life: {
-    dress: { tf_torin: 'townsman_wine' }, // the smith's figure works at the anvil
     workers: [
       {
-        id: 'sb_osric', name: 'Forgemaster Osric', spriteKey: 'smith', x: 21, y: 71.2, facing: 'left', job: 'hammer', anvil: [19.2, 72.9],
+        id: 'sb_osric', name: 'Forgemaster Osric', spriteKey: 'osric', x: 21, y: 71.2, facing: 'left', job: 'hammer', anvil: [19.2, 72.9],
         lines: ['Hear that? The steel sings back.', 'Thunder keeps the beat. I only follow.'],
       },
       {
-        id: 'sb_signe', name: 'Valkyrie Signe', spriteKey: 'aether_valkyrie', x: 38.2, y: 73.6, facing: 'right', job: 'guard',
+        id: 'sb_signe', name: 'Valkyrie Signe', spriteKey: 'signe', x: 38.2, y: 73.6, facing: 'right', job: 'guard',
         call: 'Halt! Oh, it is you. Carry on, falconer!',
         lines: ['Let it storm. This wall has seen worse.', 'The blades turn, so all is well.'],
       },
       {
-        id: 'sb_holt', name: 'Wallguard Holt', spriteKey: 'pikeman', x: 61.8, y: 73.6, facing: 'left', job: 'guard',
+        id: 'sb_holt', name: 'Wallguard Holt', spriteKey: 'holt', x: 61.8, y: 73.6, facing: 'left', job: 'guard',
         call: 'Welcome in out of the wind!',
         lines: ['Quiet watch. Loud sky.', 'Four hours more, then soup at the inn.'],
       },
       {
-        id: 'sb_marta', name: 'Innkeeper Marta', spriteKey: 'villager_plum', x: 82.4, y: 75, facing: 'left', job: 'wave',
+        id: 'sb_marta', name: 'Innkeeper Marta', spriteKey: 'marta', x: 82.4, y: 75, facing: 'left', job: 'wave',
         call: 'In with you, dears, before the rain comes!',
         lines: ['The soup is hot and the shutters are tight.', 'One bed left, right under the roof. Best rain in town!'],
       },
       {
-        id: 'sb_ansgar', name: 'Brother Ansgar', spriteKey: 'archivist', x: 57, y: 79.6, facing: 'left', job: 'sweep',
+        id: 'sb_ansgar', name: 'Brother Ansgar', spriteKey: 'ansgar', x: 57, y: 79.6, facing: 'left', job: 'sweep',
         lines: ['I sweep them left, the wind sweeps them right.', 'Every leaf in the east comes to visit me.'],
       },
       {
-        id: 'sb_tam', name: 'Tam', spriteKey: 'townsman_green', job: 'rest', pause: 5, route: [[76.4, 74.6], [28, 75.4]],
+        id: 'sb_tam', name: 'Tam', spriteKey: 'tam', job: 'rest', pause: 5, route: [[76.4, 74.6], [28, 75.4]],
         load: { shape: [[76.7, 70.5], [77.4, 70.2], [78.1, 70.3], [78.1, 72.5], [77.4, 72.6], [76.85, 72.3]] },
         lines: ['Bread for the forge. They forget to eat, you know.', 'Hold on to your hat out here!'],
       },
     ],
     children: {
-      spriteKeys: ['child_gold', 'child_red'], names: ['Bo', 'Liv'],
+      spriteKeys: ['child_girl', 'child_boy'], names: ['Bo', 'Liv'],
       route: [[38, 87], [46, 84.6], [60, 86], [68, 90.5], [58, 94], [42, 92]],
       shouts: ['I’m a windmill! Whoosh!', 'The wind is pushing me!', 'Count! Flash… one, two, three!', 'Look, Haribon!'],
     },

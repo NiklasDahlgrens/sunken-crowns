@@ -812,21 +812,20 @@ export const WATCHTOWER_OUTPOST = {
     birds: { count: 3, eagle: true, x: 36, y: [6, 20], color: [0.62, 0.5, 0.56] },
   },
   life: {
-    dress: { tf_maud: 'pikeman' }, // the smith's figure works in the yard
     workers: [
       {
-        id: 'wt_brenna', name: 'Gate Guard Brenna', spriteKey: 'aether_valkyrie', x: 20.4, y: 54.3, facing: 'right',
+        id: 'wt_brenna', name: 'Gate Guard Brenna', spriteKey: 'brenna', x: 20.4, y: 54.3, facing: 'right',
           job: 'guard',
         call: 'All quiet at the gate, falconer!',
         lines: ['Hold on to the rope. The bridge likes to dance.', 'Nine fires, and I lit every one of them myself.'],
       },
       {
-        id: 'wt_osk', name: 'Lookout Osk', spriteKey: 'imperial_sapper', x: 90, y: 51, facing: 'right', job: 'guard',
+        id: 'wt_osk', name: 'Lookout Osk', spriteKey: 'osk', x: 90, y: 51, facing: 'right', job: 'guard',
         call: 'Best seat in the whole canyon. Good evening!',
         lines: ['Three mesas, two rivers, no riders. A good evening.', 'If you see Maud, tell her that my tea is cold.'],
       },
       {
-        id: 'wt_ansel', name: 'Archivist Ansel', spriteKey: 'hooded_sage', x: 59, y: 31.8, facing: 'right', job: 'study',
+        id: 'wt_ansel', name: 'Archivist Ansel', spriteKey: 'ansel_wt', x: 59, y: 31.8, facing: 'right', job: 'study',
         call: 'Oh! Mind the chalk marks, please.',
         lines: [
           'Three rings, and no two of them turn alike…',
@@ -835,29 +834,29 @@ export const WATCHTOWER_OUTPOST = {
         ],
       },
       {
-        id: 'wt_bram', name: 'Bram the Smith', spriteKey: 'smith', x: 87.6, y: 80.4, facing: 'left',
+        id: 'wt_bram', name: 'Bram the Smith', spriteKey: 'bram_smith', x: 87.6, y: 80.4, facing: 'left',
           job: 'hammer', anvil: [85.7, 79.9],
         lines: ['Lances, hinges, soup ladles. I mend them all.'],
       },
       {
-        id: 'wt_jory', name: 'Jory', spriteKey: 'villager_russet', job: 'rest', pause: 5,
+        id: 'wt_jory', name: 'Jory', spriteKey: 'jory', job: 'rest', pause: 5,
         route: [[84.6, 81], [79.9, 62.4]],
         load: { shape: [[84, 77], [84.6, 76.6], [85.1, 77], [85.1, 79], [84.6, 79.4], [84.1, 79.1]] },
         lines: ['One more crate, and then supper!', 'Blankets, beans, more beans…'],
       },
       {
-        id: 'wt_hale', name: 'Dragoon Hale', spriteKey: 'halberdier', x: 72.8, y: 64.9, facing: 'right',
+        id: 'wt_hale', name: 'Dragoon Hale', spriteKey: 'dragoon_hale', x: 72.8, y: 64.9, facing: 'right',
           job: 'chat', with: 'wt_senna',
         lines: ['And then I jumped.', 'From the big one. With my eyes shut.', 'Well. Mostly on my feet.'],
       },
       {
-        id: 'wt_senna', name: 'Dragoon Senna', spriteKey: 'huntress', x: 78.2, y: 64.9, facing: 'left',
+        id: 'wt_senna', name: 'Dragoon Senna', spriteKey: 'dragoon_senna', x: 78.2, y: 64.9, facing: 'left',
           job: 'chat', with: 'wt_hale',
         lines: ['From the little mesa, you mean.', 'And you landed on your feet, I suppose?', 'The goats still talk about it.'],
       },
     ],
     children: {
-      spriteKeys: ['child_gold', 'child_red'], names: ['Pip', 'Runa'],
+      spriteKeys: ['child_girl', 'child_boy'], names: ['Pip', 'Runa'],
       route: [[18, 81], [21, 82.6], [16, 87], [11, 91.6], [6, 95], [8, 91], [13, 86.6]],
       shouts: ['I’m a Dragoon! Whoosh!', 'You can’t catch me!', 'Look, Haribon!', 'Last one to the brazier washes the bowls!'],
     },

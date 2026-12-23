@@ -617,7 +617,7 @@ export const MIST_HOLLOW = {
   life: {
     workers: [
       {
-        id: 'ines', name: 'Pilgrim Ines', spriteKey: 'villager_plum', x: 23.4, y: 84.6, facing: 'left', job: 'pray', sound: false,
+        id: 'ines', name: 'Pilgrim Ines', spriteKey: 'ines', x: 23.4, y: 84.6, facing: 'left', job: 'pray', sound: false,
         lines: [
           'First Falconer, keep the ones who fly…',
           '…and the ones who wait for them.',
@@ -625,7 +625,7 @@ export const MIST_HOLLOW = {
         ],
       },
       {
-        id: 'tamsin', name: 'Sage Tamsin', spriteKey: 'hooded_sage', x: 72.6, y: 79.8, job: 'chat', with: 'pell',
+        id: 'tamsin', name: 'Sage Tamsin', spriteKey: 'tamsin', x: 72.6, y: 79.8, job: 'chat', with: 'pell',
         lines: [
           'Each lantern was lit for somebody who never came home.',
           'The gate opens for the moon, not for keys.',
@@ -633,14 +633,14 @@ export const MIST_HOLLOW = {
         ],
       },
       {
-        id: 'pell', name: 'Pell', spriteKey: 'villager_slate', x: 78.6, y: 80.2, facing: 'left', job: 'chat', with: 'tamsin',
+        id: 'pell', name: 'Pell', spriteKey: 'mist_pell', x: 78.6, y: 80.2, facing: 'left', job: 'chat', with: 'tamsin',
         lines: [
           'Then who holds them up, if nobody hung them?',
           'And if the moon forgets?',
           'I hear it! No… that was my stomach.',
         ],
       },      {
-        id: 'bram', name: 'Bram', spriteKey: 'townsman_wine', x: 81.4, y: 73.4, facing: 'left', job: 'rest',
+        id: 'bram', name: 'Bram', spriteKey: 'mist_bram', x: 81.4, y: 73.4, facing: 'left', job: 'rest',
         lines: [
           'The lantern over there is my brother’s. It burns brighter when I tell it a joke.',
           'I come at every dawn. The tree keeps me company and never interrupts.',
@@ -649,7 +649,7 @@ export const MIST_HOLLOW = {
       },
     ],
     children: {
-      spriteKeys: ['child_gold', 'child_red'],
+      spriteKeys: ['child_girl', 'child_boy'],
       names: ['Nilo', 'Wisp'],
       route: [[66, 80.4], [59, 80.6], [52, 81], [44, 83], [36, 84.4], [29, 88], [38, 86.6], [48, 82.6], [56, 78.6], [64, 76.6]],
       shouts: ['Catch a petal and make a wish!', 'Shh! The lanterns are sleeping.', 'I almost had it!', 'That one was mine!'],

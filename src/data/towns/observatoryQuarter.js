@@ -668,26 +668,26 @@ export const OBSERVATORY_QUARTER = {
   life: {
     workers: [
       {
-        id: 'ansel', name: 'Ansel', spriteKey: 'villager_slate', x: 88.4, y: 91.9, job: 'study',
+        id: 'ansel', name: 'Ansel', spriteKey: 'obs_ansel', x: 88.4, y: 91.9, job: 'study',
         call: 'Shh. The Swan is about to rise.',
         lines: ['Three new stars since supper. Or crumbs on the lens.', 'Up there, nobody is ever late.'],
       },
       {
-        id: 'odile', name: 'Odile', spriteKey: 'villager_plum', x: 44, y: 71.6, job: 'chat', with: 'bertram',
+        id: 'odile', name: 'Odile', spriteKey: 'odile', x: 44, y: 71.6, job: 'chat', with: 'bertram',
         lines: ['The moon is not round. I measured.', 'Then the moon is wrong, dear Bertram.', 'I bet you one brass planet.'],
       },
       {
-        id: 'bertram', name: 'Bertram', spriteKey: 'townsman_wine', x: 49.8, y: 72.9, facing: 'left', job: 'chat', with: 'odile',
+        id: 'bertram', name: 'Bertram', spriteKey: 'bertram', x: 49.8, y: 72.9, facing: 'left', job: 'chat', with: 'odile',
         lines: ['You measured it with a biscuit!', 'My tables say it is round.', 'Not Saturn. I only just polished him.'],
       },
       {
-        id: 'wick', name: 'Wick', spriteKey: 'townsman_green', x: 71.4, y: 69, job: 'rest', pause: 5, pace: 4,
+        id: 'wick', name: 'Wick', spriteKey: 'obs_wick', x: 71.4, y: 69, job: 'rest', pause: 5, pace: 4,
         route: [[71.4, 69], [75.4, 57.6], [71, 47], [74, 41.8]],
         load: { shape: slender(43.1, [[72.1, 0.08], [72.9, 0.18], [73.8, 0.7], [74.1, 0.52], [75.6, 0.42], [76.1, 0.22], [77, 0.4]]), width: 22 },
         lines: ['One hundred and twelve steps, ten lamps, two knees.', 'If a lamp goes out, a star has to help.'],
       },
       {
-        id: 'mirabel', name: 'Mirabel', spriteKey: 'hooded_sage', x: 82.8, y: 91.2, facing: 'left', job: 'sweep',
+        id: 'mirabel', name: 'Mirabel', spriteKey: 'mirabel', x: 82.8, y: 91.2, facing: 'left', job: 'sweep',
         lines: ['Stardust. Every single night, stardust.', 'Do not step on it, it glows for a week.'],
       },
     ],
