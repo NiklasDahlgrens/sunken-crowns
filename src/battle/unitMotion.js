@@ -25,19 +25,26 @@ export async function walkPath(fx, view, footings, { onStep } = {}) {
   if (!footings || footings.length < 2) return;
   const segments = footings.length - 1;
   const segDurations = [];
+  const segDistances = [];
   let totalTime = 0;
   for (let i = 0; i < segments; i++) {
-    const climb = Math.abs(footings[i + 1].position.y - footings[i].position.y);
+    const a = footings[i].position;
+    const b = footings[i + 1].position;
+    const climb = Math.abs(b.y - a.y);
     const dur = STEP_TIME + climb * 0.048;
     segDurations.push(dur);
+    segDistances.push(Math.hypot(b.x - a.x, b.z - a.z) + climb * 0.45);
     totalTime += dur;
   }
 
   const cumTimes = [0];
   for (const d of segDurations) cumTimes.push(cumTimes.at(-1) + d);
+  const cumDist = [0];
+  for (const d of segDistances) cumDist.push(cumDist.at(-1) + d);
 
   const { group, pose } = view;
   view.settle();
+  const baseStride = view.stridePhase ?? 0;
   let lastEnteredSeg = -1;
 
   await fx.timeline.tween(totalTime, (u) => {
@@ -86,28 +93,49 @@ export async function walkPath(fx, view, footings, { onStep } = {}) {
     pose.lift = bodyY - groundY;
     pose.stretch = 1 + air * 0.068 - (1 - air) * 0.025;
     pose.lean = 0.08 + air * 0.065;
+
+    // Advance articulated stepping stride continuously in sync with distance walked (1 full step per tile!)
+    const distWalked = cumDist[seg] + segDistances[seg] * s;
+    view.setActionState?.('walk', { stridePhase: baseStride + distWalked * Math.PI });
   });
 
   const finalFooting = footings.at(-1);
   view.standAt(finalFooting);
+  view.setActionState?.('idle');
   fx.dust(finalFooting.position, 3);
 }
 
 /** The last step of a walk settles the weight. */
 export function land(fx, view, weight = 1) {
+  view.setActionState?.('idle');
   view.pose.stretch = 1 - 0.13 * weight;
   fx.dust(view.group.position, 5 * weight);
   return view.poseTo(fx.timeline, {}, 0.2, EASE.outBack);
 }
 
 /** Gathers strength: sinks and leans away from the target. */
-export const windUp = (fx, view, seconds = 0.14) =>
-  view.poseTo(fx.timeline, { advance: -0.14, lean: -0.17, stretch: 0.9 }, seconds, EASE.out);
+export function windUp(fx, view, seconds = 0.14) {
+  view.setActionState?.('windup', { swingProgress: 0 });
+  return view.poseTo(
+    fx.timeline,
+    { advance: -0.14, lean: -0.17, stretch: 0.9 },
+    seconds,
+    EASE.out,
+    (k) => view.setActionState?.('windup', { swingProgress: k })
+  );
+}
 
 /** Shoots forward along the heading with silky motion afterimages, `reach` world units from the tile. */
 export async function dash(fx, view, reach, seconds = 0.09) {
   const ghostCount = reach >= 0.45 ? 3 : 2;
-  const promise = view.poseTo(fx.timeline, { advance: reach, lean: 0.24, lift: 0.05, stretch: 1.07 }, seconds, EASE.in);
+  view.setActionState?.('strike', { swingProgress: 0 });
+  const promise = view.poseTo(
+    fx.timeline,
+    { advance: reach, lean: 0.24, lift: 0.05, stretch: 1.07 },
+    seconds,
+    EASE.in,
+    (k) => view.setActionState?.('strike', { swingProgress: k })
+  );
   for (let i = 0; i < ghostCount; i++) {
     fx.afterimage?.(view, { opacity: 0.36 - i * 0.07, seconds: 0.22 });
     if (i < ghostCount - 1) await fx.timeline.wait(seconds / ghostCount);
@@ -116,20 +144,43 @@ export async function dash(fx, view, reach, seconds = 0.09) {
 }
 
 /** Raises staff, hand or bow while power gathers. */
-export const raise = (fx, view, seconds = 0.2) =>
-  view.poseTo(fx.timeline, { lean: -0.1, lift: 0.06, stretch: 1.07 }, seconds, EASE.out);
+export function raise(fx, view, seconds = 0.2) {
+  view.setActionState?.('cast', { swingProgress: 0 });
+  return view.poseTo(
+    fx.timeline,
+    { lean: -0.1, lift: 0.06, stretch: 1.07 },
+    seconds,
+    EASE.out,
+    (k) => view.setActionState?.('cast', { swingProgress: k })
+  );
+}
 
 /** The push of a shot or a cast that has just left the hand. */
-export const release = (fx, view, seconds = 0.08) =>
-  view.poseTo(fx.timeline, { advance: -0.1, lean: -0.12, stretch: 0.97 }, seconds, EASE.out);
+export function release(fx, view, seconds = 0.08) {
+  view.setActionState?.('strike', { swingProgress: 0 });
+  return view.poseTo(
+    fx.timeline,
+    { advance: -0.1, lean: -0.12, stretch: 0.97 },
+    seconds,
+    EASE.out,
+    (k) => view.setActionState?.('strike', { swingProgress: k })
+  );
+}
 
-export const recover = (fx, view, seconds = 0.22) => view.poseTo(fx.timeline, {}, seconds, EASE.inOut);
+export function recover(fx, view, seconds = 0.22) {
+  view.setActionState?.('idle', { swingProgress: 0 });
+  return view.poseTo(fx.timeline, {}, seconds, EASE.inOut);
+}
 
 /** A struck body jerks away from `source`, or just ducks without one. */
 export async function recoil(fx, view, source, power) {
   if (source) view.headFor(source);
   const pushed = source ? { advance: -0.2 * power, lean: -0.2 * power, stretch: 0.95 } : { stretch: 0.92 };
-  if (await view.poseTo(fx.timeline, pushed, 0.06, EASE.out)) await view.poseTo(fx.timeline, {}, 0.26, EASE.outBack);
+  view.setActionState?.('recoil', { swingProgress: 0 });
+  if (await view.poseTo(fx.timeline, pushed, 0.06, EASE.out, (k) => view.setActionState?.('recoil', { swingProgress: k }))) {
+    view.setActionState?.('idle');
+    await view.poseTo(fx.timeline, {}, 0.26, EASE.outBack);
+  }
 }
 
 /** Thrown onto a neighbouring tile, sliding the last bit. */
@@ -138,12 +189,14 @@ export async function knockBack(fx, view, to) {
   const end = to.position;
   view.settle();
   view.headFor(end);
+  view.setActionState?.('recoil', { swingProgress: 0 });
   await fx.timeline.tween(0.26, (k) => {
     const slide = EASE.outCubic(k);
     const ground = k < 0.4 ? start.y : end.y;
     view.group.position.set(lerp(start.x, end.x, slide), ground, lerp(start.z, end.z, slide));
     view.pose.lift = lerp(start.y, end.y, slide) + Math.sin(k * Math.PI) * 0.28 - ground;
     view.pose.lean = 0.3 * (1 - k);
+    view.setActionState?.('recoil', { swingProgress: Math.min(1, k * 1.4) });
   });
   view.standAt(to);
   await land(fx, view, 1.4);
@@ -155,6 +208,7 @@ export async function knockOut(fx, view, source) {
   const isBoss = view.unit.isBoss;
   const glow = view.unit.team === 'player' ? 0x8ff2ff : isBoss ? 0xffd76a : 0xff9a52;
   if (source) view.headFor(source);
+  view.setActionState?.('recoil', { swingProgress: 1 });
   view.uniforms.embers.value.setHex(glow);
   if (isBoss) {
     timeline.slowMo(0.3, 1.1);
@@ -195,6 +249,7 @@ export async function cheer(fx, view, delay) {
   await fx.timeline.wait(delay);
   for (let i = 0; i < 2; i++) {
     await view.poseTo(fx.timeline, { stretch: 0.88 }, 0.1, EASE.out);
+    view.setActionState?.('cast', { swingProgress: 0.75 });
     await view.poseTo(fx.timeline, { lift: 0.34, stretch: 1.08 }, 0.15, EASE.out);
     await view.poseTo(fx.timeline, {}, 0.14, EASE.in);
     await land(fx, view, 0.7);

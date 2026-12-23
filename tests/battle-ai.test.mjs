@@ -227,14 +227,14 @@ describe('closing in', () => {
   /** The fewest turns that can take, or null when there is no way to attack the target at all. */
   function countFewestTurns(grid, unit, target) {
     const canAttackFrom = (tile) =>
-      getUsableSkills(unit).some((skill) =>
+      getUsableSkills(unit, grid).some((skill) =>
         getSkillAffectedCoords(tile, { ...skill, linePierce: false }, target.gx, target.gz).some(
-          ([gx, gz]) => grid.isWalkable(gx, gz) && isInRange(tile, skill, gx, gz)
+          ([gx, gz]) => grid.isWalkable(gx, gz) && isInRange(tile, skill, gx, gz, grid)
         )
       );
     const paths = [...explorePaths(grid, [unit, target], unit).values()];
     const steps = paths.filter((path) => canAttackFrom(path.at(-1))).map((path) => path.length - 1);
-    return steps.length > 0 ? Math.max(1, Math.ceil(Math.min(...steps) / getMoveRange(unit))) : null;
+    return steps.length > 0 ? Math.max(1, Math.ceil(Math.min(...steps) / getMoveRange(unit, grid))) : null;
   }
 
   test('crosses the river by the bridge instead of stopping at the bank', () => {
@@ -247,8 +247,10 @@ describe('closing in', () => {
       for (const [gx, gz] of heroTiles) {
         const unit = createEnemyUnit(spawn, 0);
         const target = hero(gx, gz, { stats: { maxHp: 999 } });
-        const fewest = countFewestTurns(map(chapter), unit, target);
-        assert.equal(countTurnsToAttack(map(chapter), unit, target), fewest, `${spawn.archetype} to ${gx},${gz}`);
+        const grid = map(chapter);
+        grid.objects = [];
+        const fewest = countFewestTurns(grid, unit, target);
+        assert.equal(countTurnsToAttack(grid, unit, target), fewest, `${spawn.archetype} to ${gx},${gz}`);
       }
     }
   });
@@ -259,6 +261,7 @@ describe('closing in', () => {
     const archetypes = ['crimson_lancer', 'imperial_archer', 'imperial_mage', 'corsair_captain'];
     for (const chapter of CHAPTERS) {
       const grid = createGrid(chapter.map);
+      grid.objects = []; // pure pathfinding check without indirect keg detonations
       const tiles = chapter.map.cells.flatMap((row, gz) => row.map((_, gx) => [gx, gz]));
       const walkable = tiles.filter(([gx, gz]) => grid.isWalkable(gx, gz));
       for (let i = 0; i < 40; i++) {

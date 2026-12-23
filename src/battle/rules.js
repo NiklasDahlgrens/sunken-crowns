@@ -28,6 +28,12 @@ import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS, getHeroRole, getHeroSkills, isHero
 import { BOND_COMBAT_BONUSES } from '../data/bonds.js';
 import { getRankedSkill } from '../data/skillTrees.js';
 import { CONSUMABLES, VALOR_ORDERS } from '../data/runes.js';
+import {
+  SURFACE_META,
+  getSkillElement,
+  isBowOrHawkSkill,
+  isNonMagicRanged,
+} from '../data/battleWeather.js';
 
 export const TURN_CT = 100;
 export const TURN_MP_REGEN = 2;
@@ -35,6 +41,7 @@ export const BASIC_HIT_MP = 4;
 export const SHRINE_HEAL = 8;
 export const SHRINE_MP = 4;
 export const BURN_DAMAGE = 10;
+export const SURFACE_BURN_DAMAGE = 8;
 export const CHILL_SLOW = 2;
 export const STATUS_TURNS = 2;
 export const CRIT_MULT = 1.4;
@@ -70,20 +77,112 @@ export const parseTileKey = (key) => key.split(',').map(Number);
 /** Grid steps between two units or tiles, whatever lies between them. */
 export const getDistance = (a, b) => Math.abs(a.gx - b.gx) + Math.abs(a.gz - b.gz);
 
+/** Builds interactive battlefield objects (explosive aether kegs & supply chests) from a map definition. */
+export function createBattleObjects(mapDef) {
+  const objects = [];
+  for (const [i, keg] of (mapDef?.kegs || []).entries()) {
+    objects.push({
+      id: keg.id || `keg_${i}`,
+      kind: 'keg',
+      gx: keg.gx,
+      gz: keg.gz,
+      intact: true,
+    });
+  }
+  for (const [i, chest] of (mapDef?.chests || []).entries()) {
+    objects.push({
+      id: chest.id || `chest_${i}`,
+      kind: 'chest',
+      gx: chest.gx,
+      gz: chest.gz,
+      intact: true,
+      loot: chest.loot ? { ...chest.loot } : { gold: 45 },
+    });
+  }
+  return objects;
+}
+
+/** Returns the intact battlefield object at (gx, gz), optionally filtered by kind ('keg' | 'chest'). */
+export function getObjectAt(grid, gx, gz, kind = null) {
+  const objects = grid?.objects;
+  if (!Array.isArray(objects) || objects.length === 0) return null;
+  return (
+    objects.find((obj) => obj.intact && obj.gx === gx && obj.gz === gz && (!kind || obj.kind === kind)) || null
+  );
+}
+
+/** Opens an intact supply chest if a living hero stands on its tile. */
+export function collectChestAt(grid, unit) {
+  if (!unit?.alive || unit.team !== 'player') return null;
+  const chest = getObjectAt(grid, unit.gx, unit.gz, 'chest');
+  if (!chest) return null;
+  chest.intact = false;
+  return { type: 'chest', unit, chest, loot: chest.loot || { gold: 45 } };
+}
+
+/** Applies step-entry tile surface hazard (burning scorch) when a unit enters or is pushed onto a tile. */
+export function applyStepSurface(grid, unit, units = [unit], events = null) {
+  if (!unit?.alive || unit.effects?.burnImmune) return null;
+  const surface = grid?.surfaces?.get(tileKey(unit.gx, unit.gz));
+  if (surface?.kind !== 'burning') return null;
+  const ev = damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] });
+  if (Array.isArray(events)) {
+    events.push(ev);
+    enterDuePhases(grid, units, unit, events);
+  } else {
+    const phaseEvents = [];
+    enterDuePhases(grid, units, unit, phaseEvents);
+    if (phaseEvents.length > 0) ev.phaseEvents = phaseEvents;
+  }
+  return ev;
+}
+
+/** Decrements turns on all active elemental tile surfaces, deleting expired ones. Returns true if any changed. */
+export function tickSurfaces(grid, units = []) {
+  const surfaces = grid?.surfaces;
+  if (!(surfaces instanceof Map) || surfaces.size === 0) return false;
+  let changed = false;
+  for (const [key, entry] of [...surfaces.entries()]) {
+    entry.turns -= 1;
+    if (entry.turns <= 0) {
+      // Do not melt a frozen ice bridge out from under a living unit standing on it.
+      if (entry.kind === 'frozen' && Array.isArray(units) && units.length > 0) {
+        const [gx, gz] = parseTileKey(key);
+        if (grid.getCell?.(gx, gz)?.t === 'water' && getUnitAt(units, gx, gz)) {
+          entry.turns = 1;
+          continue;
+        }
+      }
+      surfaces.delete(key);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function createGrid(mapDef) {
   const cells = mapDef.cells.map((row, gz) =>
     row.map((cell, gx) => (cell.t === 'void' ? null : { gx, gz, ...cell }))
   );
   const getCell = (gx, gz) => cells[gz]?.[gx] || null;
-  return {
+  const surfaces = new Map();
+  const objects = createBattleObjects(mapDef);
+  const grid = {
     w: mapDef.w,
     d: mapDef.d,
+    weather: mapDef.weather || 'clear',
+    surfaces,
+    objects,
     getCell,
     isWalkable(gx, gz) {
       const cell = getCell(gx, gz);
-      return !!cell && cell.t !== 'water' && !cell.blocked;
+      if (!cell || cell.blocked) return false;
+      if (getObjectAt(grid, gx, gz, 'keg')) return false;
+      if (cell.t === 'water') return surfaces.get(tileKey(gx, gz))?.kind === 'frozen';
+      return true;
     },
   };
+  return grid;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +384,8 @@ export function startTurn(grid, unit, units = [unit]) {
   const events = [];
   const { stats, statuses } = unit;
   Object.assign(unit, { onTurn: true, moved: false, acted: false, tilesMovedThisTurn: 0 });
-  const bonusMp = (unit.effects?.turnMpRegen || 0) + (unit.captainAura?.turnMpRegen || 0);
+  const weatherMp = grid?.weather === 'eclipse' ? 2 : 0;
+  const bonusMp = (unit.effects?.turnMpRegen || 0) + (unit.captainAura?.turnMpRegen || 0) + weatherMp;
   unit.mp = Math.min(stats.maxMp, unit.mp + TURN_MP_REGEN + bonusMp);
   if (statuses.aegis > 0) statuses.aegis -= 1;
   if (statuses.taunt > 0) statuses.taunt -= 1;
@@ -315,17 +415,27 @@ export function startTurn(grid, unit, units = [unit]) {
       enterDuePhases(grid, units, unit, events);
     }
   }
+  if (unit.alive && grid?.surfaces?.get(tileKey(unit.gx, unit.gz))?.kind === 'burning' && !unit.effects?.burnImmune) {
+    events.push(damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] }));
+    enterDuePhases(grid, units, unit, events);
+  }
   return events;
 }
 
 // ---------------------------------------------------------------------------
 // Movement & targeting
 // ---------------------------------------------------------------------------
-/** How many tiles the unit can walk on its turn. Chill slows it down but never pins it. */
-export function getMoveRange(unit) {
+/** How many tiles the unit can walk on its turn. Chill & frozen ice slow it down without pinning it. */
+export function getMoveRange(unit, grid = null) {
   const { mov } = unit.stats;
-  if (unit.effects?.chillImmune) return mov;
-  return unit.statuses.chill > 0 ? Math.min(mov, Math.max(1, mov - CHILL_SLOW)) : mov;
+  let range = mov;
+  if (!unit.effects?.chillImmune && unit.statuses.chill > 0) {
+    range = Math.min(mov, Math.max(1, mov - CHILL_SLOW));
+  }
+  if (grid?.surfaces?.get(tileKey(unit.gx, unit.gz))?.kind === 'frozen' && range > 0) {
+    range = Math.max(1, range - 1);
+  }
+  return range;
 }
 
 /**
@@ -358,7 +468,7 @@ export function explorePaths(grid, units, unit, { starts, steps = Infinity } = {
 
 /** Tiles the unit can stop on, as a Map of tile key -> path (start tile included). */
 export function computeReachable(grid, units, unit) {
-  const paths = explorePaths(grid, units, unit, { steps: getMoveRange(unit) });
+  const paths = explorePaths(grid, units, unit, { steps: getMoveRange(unit, grid) });
   paths.delete(tileKey(unit.gx, unit.gz));
   units.filter((u) => u.alive).forEach((u) => paths.delete(tileKey(u.gx, u.gz)));
   return paths;
@@ -371,40 +481,71 @@ export function isOnHold(grid, units, unit) {
   return !units.some((u) => u.alive && u.team !== unit.team && nearby.has(tileKey(u.gx, u.gz)));
 }
 
-export function getEffectiveSkill(unit, skillOrId) {
+/** Effective max range of a skill under the grid's active battlefield weather. */
+export function getWeatherAdjustedMaxRange(grid, skill) {
+  if (!skill) return 0;
+  let maxRange = skill.maxRange;
+  const weather = grid?.weather;
+  if (!weather || weather === 'clear' || skill._weatherRangeApplied === weather) return maxRange;
+  if (weather === 'gale' && isBowOrHawkSkill(skill)) {
+    maxRange += 1;
+  } else if (weather === 'ashfall' && isNonMagicRanged(skill)) {
+    maxRange = Math.max(skill.minRange || 1, 2, maxRange - 1);
+  }
+  return maxRange;
+}
+
+export function getEffectiveSkill(unit, skillOrId, grid = null) {
   const base = typeof skillOrId === 'string' ? SKILLS[skillOrId] : skillOrId;
   if (!base) return null;
   const rank = unit?.skillRanks?.[base.id] || 1;
-  if (rank <= 1 && !unit?.supportId) return base;
-  return getRankedSkill(base, rank, { supportId: unit?.supportId || null });
+  let eff = rank <= 1 && !unit?.supportId ? base : getRankedSkill(base, rank, { supportId: unit?.supportId || null });
+  if (grid?.weather && grid.weather !== 'clear') {
+    const adjustedMax = getWeatherAdjustedMaxRange(grid, eff);
+    if (adjustedMax !== eff.maxRange) {
+      eff = { ...eff, maxRange: adjustedMax, _weatherRangeApplied: grid.weather };
+    }
+  }
+  return eff;
 }
 
-export function getUsableSkills(unit) {
+export function getUsableSkills(unit, grid = null) {
   return [...unit.skills, unit.basicSkill]
-    .map((id) => getEffectiveSkill(unit, id))
+    .map((id) => getEffectiveSkill(unit, id, grid))
     .filter((s) => s && unit.mp >= s.mpCost);
 }
 
 /** Skills the unit can pay for once its next turn has restored some MP. */
-export function getNextTurnSkills(unit) {
-  return getUsableSkills({ ...unit, mp: Math.min(unit.stats.maxMp, unit.mp + TURN_MP_REGEN) });
+export function getNextTurnSkills(unit, grid = null) {
+  const regen = TURN_MP_REGEN + (grid?.weather === 'eclipse' ? 2 : 0);
+  return getUsableSkills({ ...unit, mp: Math.min(unit.stats.maxMp, unit.mp + regen) }, grid);
 }
 
 /** Whether a skill used from the tile `from` could be aimed at (gx, gz), as far as distance is concerned. */
-export function isInRange(from, skill, gx, gz) {
+export function isInRange(from, skill, gx, gz, grid = null) {
   const dx = Math.abs(gx - from.gx);
   const dz = Math.abs(gz - from.gz);
+  const maxRange = grid ? getWeatherAdjustedMaxRange(grid, skill) : skill.maxRange;
   const isAligned = !skill.linePierce || dx === 0 || dz === 0;
-  return isAligned && dx + dz >= skill.minRange && dx + dz <= skill.maxRange;
+  return isAligned && dx + dz >= skill.minRange && dx + dz <= maxRange;
 }
 
 /** Tiles the skill can be aimed at from the unit's position, as a Set of tile keys. */
 export function computeSkillTiles(grid, unit, skill) {
   const tiles = new Set();
   if (!skill) return tiles;
+  const isFrost = getSkillElement(skill) === 'frost';
+  const isEnemyTarget = skill.target === 'enemy';
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
-      if (isInRange(unit, skill, gx, gz) && grid.isWalkable(gx, gz)) tiles.add(tileKey(gx, gz));
+      if (!isInRange(unit, skill, gx, gz, grid)) continue;
+      if (grid.isWalkable(gx, gz)) {
+        tiles.add(tileKey(gx, gz));
+      } else if (isFrost && grid.getCell(gx, gz)?.t === 'water') {
+        tiles.add(tileKey(gx, gz));
+      } else if (isEnemyTarget && getObjectAt(grid, gx, gz, 'keg')) {
+        tiles.add(tileKey(gx, gz));
+      }
     }
   }
   return tiles;
@@ -426,9 +567,11 @@ export function computeTeamThreat(grid, units, team) {
 
 function addThreat(grid, units, unit, threat) {
   const stops = [unit, ...Array.from(computeReachable(grid, units, unit).values(), (path) => path.at(-1))];
-  const skills = getNextTurnSkills(unit).filter((skill) => skill.target === 'enemy');
-  const reach = getMoveRange(unit) + Math.max(0, ...skills.map((skill) => skill.maxRange + (skill.aoe ? 1 : 0)));
-  const canAimAt = (skill, gx, gz) => stops.some((stop) => isInRange(stop, skill, gx, gz));
+  const skills = getNextTurnSkills(unit, grid).filter((skill) => skill.target === 'enemy');
+  const reach =
+    getMoveRange(unit, grid) +
+    Math.max(0, ...skills.map((skill) => getWeatherAdjustedMaxRange(grid, skill) + (skill.aoe ? 1 : 0)));
+  const canAimAt = (skill, gx, gz) => stops.some((stop) => isInRange(stop, skill, gx, gz, grid));
 
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
@@ -579,6 +722,43 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     tags.push('❄ DEEP FREEZE +15%');
   }
 
+  // Battlefield Weather & Elemental Tile Surface Modifiers!
+  const skillElement = getSkillElement(skill);
+  const weather = grid?.weather || 'clear';
+  const targetSurface = grid?.surfaces?.get(tileKey(target.gx, target.gz))?.kind || null;
+  if (weather === 'rain') {
+    if (skillElement === 'fire') {
+      raw *= 0.85;
+      tags.push('🌧 RAIN -15%');
+    } else if (skillElement === 'lightning') {
+      raw *= 1.2;
+      tags.push('⚡ STORM +20%');
+    }
+  } else if (weather === 'gale') {
+    if (skillElement === 'wind') {
+      raw *= 1.15;
+      tags.push('🍃 GALE +15%');
+    }
+  } else if (weather === 'ashfall') {
+    if (skillElement === 'fire') {
+      raw *= 1.15;
+      tags.push('🌋 ASHFALL +15%');
+    }
+  } else if (weather === 'eclipse') {
+    if (isMagic) {
+      raw *= 1.15;
+      tags.push('🌙 ECLIPSE +15%');
+    }
+  }
+  if (skillElement === 'lightning' && targetSurface === 'wet' && weather !== 'rain') {
+    raw *= 1.2;
+    tags.push('⚡ ELECTRO-CONDUCT +20%');
+  }
+  if (skillElement === 'fire' && targetSurface === 'frozen') {
+    raw *= 1.2;
+    tags.push('🔥 ICE SHATTER +20%');
+  }
+
   if (attacker.vengeanceBuff) {
     raw *= 1.15;
     tags.push('🔥 VENGEANCE +15%');
@@ -689,22 +869,139 @@ function inflict(unit, status) {
   return { type: 'status', unit, status, turns: STATUS_TURNS };
 }
 
-/** Pushes the target one tile away from the attacker, unless something solid or a high ledge stops it. */
-function knockBack(grid, units, attacker, target) {
-  if (target.supportId === 'iron_will') return null;
-  const from = { gx: target.gx, gz: target.gz };
-  const to = {
-    gx: from.gx + Math.sign(from.gx - attacker.gx),
-    gz: from.gz + Math.sign(from.gz - attacker.gz),
-  };
-  if (!grid.isWalkable(to.gx, to.gz) || getUnitAt(units, to.gx, to.gz)) return null;
-  if (grid.getCell(to.gx, to.gz).h > grid.getCell(from.gx, from.gz).h + 1) return null;
-  Object.assign(target, to);
-  return { type: 'knockback', unit: target, from, to };
+/** Detonates an Explosive Aether Keg in a 3×3 square, scorching units, igniting tiles, and chaining into nearby kegs. */
+export function detonateKeg({ grid, units, keg, events, visited = new Set(), surfaceChanges = [] }) {
+  if (!keg || !keg.intact || visited.has(keg.id)) return surfaceChanges;
+  visited.add(keg.id);
+  keg.intact = false;
+  events.push({ type: 'keg', id: keg.id, gx: keg.gx, gz: keg.gz });
+
+  const victims = [];
+  const chainKegs = [];
+  for (const [dx, dz] of SQUARE_AROUND) {
+    const tx = keg.gx + dx;
+    const tz = keg.gz + dz;
+    const victim = getUnitAt(units, tx, tz);
+    if (victim && victim.alive) victims.push(victim);
+    const otherKeg = getObjectAt(grid, tx, tz, 'keg');
+    if (otherKeg && !visited.has(otherKeg.id)) chainKegs.push(otherKeg);
+
+    const cell = grid.getCell(tx, tz);
+    if (cell && !cell.blocked && cell.t !== 'water' && grid.surfaces instanceof Map) {
+      const key = tileKey(tx, tz);
+      grid.surfaces.set(key, { kind: 'burning', turns: SURFACE_META.burning.turns });
+      surfaceChanges.push({ gx: tx, gz: tz, kind: 'burning', turns: SURFACE_META.burning.turns });
+    }
+  }
+  for (const victim of victims) {
+    if (!victim.alive) continue;
+    const blastDmg = Math.max(18, Math.round(victim.stats.maxHp * 0.26));
+    events.push(damage(victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }));
+    if (victim.alive) events.push(inflict(victim, 'burn'));
+    enterDuePhases(grid, units, victim, events);
+  }
+  for (const other of chainKegs) {
+    detonateKeg({ grid, units, keg: other, events, visited, surfaceChanges });
+  }
+  return surfaceChanges;
 }
 
 /**
- * Pays for and applies a skill aimed at (gx, gz). Returns { events, exp }.
+ * Pushes the target one tile away from the attacker with tactical collision, wall-crush, cliff-drop & keg physics.
+ */
+function knockBack(grid, units, attacker, target, events, kegVisited, surfaceChanges) {
+  if (!target.alive || target.supportId === 'iron_will') return;
+  const from = { gx: target.gx, gz: target.gz };
+  const dx = Math.sign(from.gx - attacker.gx);
+  const dz = Math.sign(from.gz - attacker.gz);
+  if (dx === 0 && dz === 0) return;
+  const to = { gx: from.gx + dx, gz: from.gz + dz };
+  const fromCell = grid.getCell(from.gx, from.gz);
+  const toCell = grid.getCell(to.gx, to.gz);
+
+  // Case 1: Knocked into an intact Explosive Aether Keg -> detonate immediately!
+  const keg = getObjectAt(grid, to.gx, to.gz, 'keg');
+  if (keg) {
+    detonateKeg({ grid, units, keg, events, visited: kegVisited, surfaceChanges });
+    return;
+  }
+
+  // Case 2: Knocked into another alive unit -> collision crush damage to BOTH!
+  const bumped = getUnitAt(units, to.gx, to.gz);
+  if (bumped) {
+    const targetCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
+    const bumpedCrush = Math.max(10, Math.round(bumped.stats.maxHp * 0.14));
+    events.push(damage(target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
+    enterDuePhases(grid, units, target, events);
+    if (bumped.alive) {
+      events.push(damage(bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
+      enterDuePhases(grid, units, bumped, events);
+    }
+    return;
+  }
+
+  // Case 3: Knocked against a blocked tile, wall, void/water edge, or high ledge -> wall crush!
+  const isHighLedge = !!toCell && !!fromCell && toCell.h > fromCell.h + 1;
+  if (!grid.isWalkable(to.gx, to.gz) || isHighLedge) {
+    const wallCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
+    events.push(damage(target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }));
+    enterDuePhases(grid, units, target, events);
+    return;
+  }
+
+  // Case 4: Clean push onto `to` -> check cliff drop fall damage & burning tile scorch!
+  Object.assign(target, to);
+  events.push({ type: 'knockback', unit: target, from, to });
+  const drop = (fromCell?.h ?? 0) - (toCell?.h ?? 0);
+  if (drop >= 2) {
+    const fallDmg = Math.max(12, Math.round(target.stats.maxHp * 0.12 * (drop - 1)));
+    events.push(damage(target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }));
+    enterDuePhases(grid, units, target, events);
+  }
+  if (target.alive) {
+    applyStepSurface(grid, target, units, events);
+  }
+}
+
+/** Transforms affected tiles' elemental surfaces on `grid.surfaces` without polluting `events`. */
+function applySkillSurfaces(grid, units, attacker, skill, gx, gz, surfaceChanges) {
+  if (!(grid?.surfaces instanceof Map) || skill.target !== 'enemy') return;
+  const element = getSkillElement(skill);
+  if (element !== 'fire' && element !== 'frost' && element !== 'water') return;
+  const coords = getSkillAffectedCoords(attacker, skill, gx, gz);
+  for (const [x, z] of coords) {
+    const cell = grid.getCell(x, z);
+    if (!cell || cell.blocked) continue;
+    const key = tileKey(x, z);
+    if (element === 'fire') {
+      if (cell.t === 'water') {
+        if (grid.surfaces.get(key)?.kind === 'frozen' && !getUnitAt(units, x, z)) {
+          grid.surfaces.delete(key);
+          surfaceChanges.push({ gx: x, gz: z, kind: null, turns: 0 });
+        }
+      } else if (grid.isWalkable(x, z)) {
+        const turns = grid.weather === 'rain' ? 1 : SURFACE_META.burning.turns;
+        grid.surfaces.set(key, { kind: 'burning', turns });
+        surfaceChanges.push({ gx: x, gz: z, kind: 'burning', turns });
+      }
+    } else if (element === 'frost') {
+      if (cell.t === 'water' || grid.isWalkable(x, z)) {
+        const turns = SURFACE_META.frozen.turns;
+        grid.surfaces.set(key, { kind: 'frozen', turns });
+        surfaceChanges.push({ gx: x, gz: z, kind: 'frozen', turns });
+      }
+    } else if (element === 'water') {
+      if (cell.t !== 'water' && grid.isWalkable(x, z)) {
+        const turns = SURFACE_META.wet.turns;
+        grid.surfaces.set(key, { kind: 'wet', turns });
+        surfaceChanges.push({ gx: x, gz: z, kind: 'wet', turns });
+      }
+    }
+  }
+}
+
+/**
+ * Pays for and applies a skill aimed at (gx, gz). Returns { events, exp } (plus surfaceChanges when tiles change).
  * Targets and numbers are settled before the first hit: everyone takes what the forecast showed, and nobody is
  * hit twice after being pushed into another affected tile.
  */
@@ -718,6 +1015,9 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
   attacker.acted = true;
 
   const events = [];
+  const surfaceChanges = [];
+  const kegVisited = new Set();
+
   if (skill.allySplashHeal) {
     for (const [dx, dz] of SQUARE_AROUND) {
       const ally = getUnitAt(units, attacker.gx + dx, attacker.gz + dz);
@@ -733,8 +1033,18 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
   const exp =
     skill.target === 'ally'
       ? supportAllies(attacker, skill, hits, events)
-      : strikeFoes({ grid, units, attacker, skill, rng }, hits, events);
-  return { events, exp: Math.min(MAX_ACTION_EXP, exp) };
+      : strikeFoes({ grid, units, attacker, skill, rng, kegVisited, surfaceChanges }, hits, events);
+
+  if (skill.target === 'enemy') {
+    for (const [tx, tz] of getSkillAffectedCoords(attacker, skill, gx, gz)) {
+      const keg = getObjectAt(grid, tx, tz, 'keg');
+      if (keg) detonateKeg({ grid, units, keg, events, visited: kegVisited, surfaceChanges });
+    }
+    applySkillSurfaces(grid, units, attacker, skill, gx, gz, surfaceChanges);
+  }
+
+  const cappedExp = Math.min(MAX_ACTION_EXP, exp);
+  return surfaceChanges.length > 0 ? { events, exp: cappedExp, surfaceChanges } : { events, exp: cappedExp };
 }
 
 /** Heals, cleanses and wards. Returns the EXP: nothing when nobody needed any of it. */
@@ -790,9 +1100,10 @@ function getStolenGold(attacker, skill, killed) {
 }
 
 /** Rolls and applies every hit, then what follows from the whole attack. Returns the EXP. */
-function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
+function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(), surfaceChanges = [] }, hits, events) {
   let exp = 0;
   let dealt = 0;
+  const arcedUnits = new Set();
   attacker.vengeanceBuff = false; // spent on this strike
 
   for (const { target, outcome } of hits) {
@@ -826,19 +1137,36 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
       });
     }
 
-    // Chain Lightning arc to 1 adjacent foe!
+    // Chain Lightning arc to 1 adjacent foe (or up to 2 adjacent/wet foes in storm rain or when target is soaked)!
     if ((skill.chainLightning || (!skill.aoe && attacker.effects?.chainLightning)) && dealt > 0) {
-      const arcTarget = units.find(
-        (u) =>
-          u.alive &&
-          u.team === target.team &&
-          u.id !== target.id &&
-          getDistance(u, target) === 1 &&
-          !hits.some((h) => h.target.id === u.id)
-      );
-      if (arcTarget) {
+      const isConductive =
+        grid?.weather === 'rain' || grid?.surfaces?.get(tileKey(target.gx, target.gz))?.kind === 'wet';
+      const maxArcs = isConductive ? 2 : 1;
+      const arcCandidates = units
+        .filter(
+          (u) =>
+            u.alive &&
+            u.team === target.team &&
+            u.id !== target.id &&
+            !hits.some((h) => h.target.id === u.id) &&
+            !arcedUnits.has(u.id) &&
+            (getDistance(u, target) === 1 ||
+              (isConductive &&
+                getDistance(u, target) <= 2 &&
+                grid?.surfaces?.get(tileKey(u.gx, u.gz))?.kind === 'wet'))
+        )
+        .sort((a, b) => getDistance(a, target) - getDistance(b, target));
+      let arcCount = 0;
+      for (const arcTarget of arcCandidates) {
+        if (arcCount >= maxArcs) break;
+        if (!arcTarget.alive || arcedUnits.has(arcTarget.id)) continue;
+        arcedUnits.add(arcTarget.id);
+        arcCount += 1;
         const arcDmg = Math.max(6, Math.round(hit.amount * 0.3));
-        const arcHit = damage(arcTarget, arcDmg, { tags: ['⚡ CHAIN ARC'], source: 'chain' });
+        const arcHit = damage(arcTarget, arcDmg, {
+          tags: [isConductive ? '⚡ ELECTRO-ARC' : '⚡ CHAIN ARC'],
+          source: 'chain',
+        });
         events.push(arcHit);
         if (arcHit.killed) exp += scaleActionExp(KILL_EXP, attacker.level, arcTarget.level);
         enterDuePhases(grid, units, arcTarget, events);
@@ -875,7 +1203,9 @@ function strikeFoes({ grid, units, attacker, skill, rng }, hits, events) {
     // The farthest foe moves first and so makes room for the one in front of it.
     const pushed = hits.map((hit) => hit.target).filter((target) => target.alive);
     pushed.sort((a, b) => getDistance(attacker, b) - getDistance(attacker, a));
-    events.push(...pushed.map((target) => knockBack(grid, units, attacker, target)).filter(Boolean));
+    for (const target of pushed) {
+      knockBack(grid, units, attacker, target, events, kegVisited, surfaceChanges);
+    }
   }
   const totalDrain =
     (skill.drain || 0) +

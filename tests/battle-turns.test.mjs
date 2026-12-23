@@ -135,6 +135,7 @@ describe('statuses count the unit’s own turns', () => {
   test('a burn hurts at the start of the next two turns', () => {
     const [mage, target] = foes();
     use('crimson_flare', mage, target, [mage, target]);
+    field.surfaces.clear(); // isolate the burn status ticks from the newly ignited burning ground
     const ticks = [1, 2, 3].map(() => takeTurn(target).map((e) => e.amount));
     assert.deepEqual(ticks, [[10], [10], []]);
   });

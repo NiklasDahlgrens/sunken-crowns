@@ -4,6 +4,7 @@ import { VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { CONSUMABLES, VALOR_ORDERS } from './data/runes.js';
+import { getSkillElement, getWeatherDef } from './data/battleWeather.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -187,6 +188,9 @@ export class SunkenCrownsGame {
     this.busy = false;
     this.battleEnded = false;
     this.dialogueActive = false;
+    this.formationMode = false;
+    this.formationSelectedHero = null;
+    this.roundActors = new Set();
 
     // Input
     this.raycaster = new THREE.Raycaster();
@@ -275,12 +279,19 @@ export class SunkenCrownsGame {
         this.effects.group,
         ...this.world.getNonTerrainGroups(),
       ]);
+    } else {
+      this.world.surfaces.clear();
+      this.world.objects = rules.createBattleObjects(mapDef);
+      this.world.syncObjects();
+      this.world.syncSurfaces();
+      this.world.setWeather(mapDef.weather || 'clear');
     }
     this.world.foliageGroup.visible = true;
     this.world.cloudGroup.visible = true;
     this.world.sunbeams.visible = true;
     this.world.dustGroup.visible = true;
     this.applyLighting(this.getDefaultLighting());
+    this.syncWeatherWind();
     this.stage.rig.frame(this.world);
     this.stage.rig.reset();
   }
@@ -320,9 +331,14 @@ export class SunkenCrownsGame {
     this.heldKeys.clear();
     this.pointer = null;
     this.busy = false;
+    this.formationMode = false;
+    this.formationSelectedHero = null;
+    this.roundActors.clear();
     this.ui.cutscene.cancel();
     this.dialogueActive = false;
     this.ui.hideForecast();
+    this.ui.tooltips?.hide();
+    this.ui.renderFormationBar();
   }
 
   startChapter(chapterId, { party = null } = {}) {
@@ -413,6 +429,7 @@ export class SunkenCrownsGame {
     this.units = [];
     this.loadMap(def.map);
     this.spawnUnits(encounter);
+    this.syncWeatherWind();
     this.unitsGroup.visible = true;
     this.stage.warmUp();
     this.ui.showBattleHUD(def);
@@ -426,7 +443,9 @@ export class SunkenCrownsGame {
     const startGameplay = ifCurrent(() => {
       this.dialogueActive = false;
       this.storyEndedAt = performance.now();
-      this.advanceTurn();
+      const playerCount = this.units.filter((u) => u.team === 'player' && u.alive).length;
+      if (playerCount > 1) this.enterFormationMode();
+      else this.advanceTurn();
     });
 
     // Newly joined heroes are celebrated the first time their chapter is played.
@@ -529,7 +548,140 @@ export class SunkenCrownsGame {
       scale: this.styleConfig.spriteScale,
       cameraPitch: this.stage.rig.pitch,
     });
+    unit.view.setWindStrength(this.getWeatherWindScale());
     this.unitsGroup.add(unit.view.group);
+  }
+
+  /** Scales cape/hair ripple strength on articulated battle figures to match live 3D weather. */
+  getWeatherWindScale() {
+    return { clear: 1.0, rain: 1.65, gale: 2.8, ashfall: 1.45, eclipse: 1.25 }[this.world?.weather || 'clear'] || 1.0;
+  }
+
+  syncWeatherWind() {
+    const scale = this.getWeatherWindScale();
+    for (const u of this.units) u.view?.setWindStrength(scale);
+  }
+
+  /** Pre-Battle 3D Formation Swapping: highlights hero spawn tiles so players can swap starting positions before Turn 1. */
+  enterFormationMode() {
+    this.formationMode = true;
+    this.formationSelectedHero = null;
+    this.busy = false;
+    const lead = this.units.find((u) => u.team === 'player' && u.alive) || null;
+    this.inspectedUnit = lead;
+    if (lead) this.focusCameraOnUnit(lead);
+    this.paintFormationOverlays();
+    this.ui.updateBattleHUD();
+  }
+
+  paintFormationOverlays() {
+    this.overlays.clear();
+    if (!this.formationMode) return;
+    const opacity = Math.max(0.72, this.styleConfig.gridOpacity);
+    for (const hero of this.units) {
+      if (hero.team !== 'player' || !hero.alive) continue;
+      const isSelected = hero === this.formationSelectedHero;
+      const tex = isSelected ? this.textures.uoHealTile : this.textures.uoMoveTile;
+      this.overlays.add(this.world, hero.gx, hero.gz, tex, { opacity, lift: isSelected ? 0.044 : 0.032 });
+    }
+  }
+
+  handleFormationClick(tile) {
+    if (!tile) return;
+    const clicked = this.getUnitAt(tile.gx, tile.gz);
+    if (!clicked) {
+      if (this.formationSelectedHero) {
+        this.formationSelectedHero = null;
+        this.paintFormationOverlays();
+        this.ui.renderFormationBar();
+      }
+      return;
+    }
+    if (clicked.team === 'enemy') {
+      sfx.select();
+      this.inspectedUnit = clicked;
+      this.showThreatOf(clicked);
+      this.ui.updateBattleHUD();
+      return;
+    }
+    this.showThreatOf(null);
+    if (!this.formationSelectedHero) {
+      sfx.select();
+      this.formationSelectedHero = clicked;
+      this.inspectedUnit = clicked;
+      this.paintFormationOverlays();
+      this.ui.updateBattleHUD();
+      return;
+    }
+    if (this.formationSelectedHero === clicked) {
+      sfx.undo();
+      this.formationSelectedHero = null;
+      this.paintFormationOverlays();
+      this.ui.renderFormationBar();
+      return;
+    }
+    // Swap the two heroes' starting tiles in 3D space!
+    const a = this.formationSelectedHero;
+    const b = clicked;
+    const ax = a.gx;
+    const az = a.gz;
+    a.gx = b.gx;
+    a.gz = b.gz;
+    b.gx = ax;
+    b.gz = az;
+    a.view.standAt(this.getFooting(a.gx, a.gz));
+    b.view.standAt(this.getFooting(b.gx, b.gz));
+    land(this.effects, a.view, 0.72);
+    land(this.effects, b.view, 0.72);
+    sfx.step();
+    this.formationSelectedHero = null;
+    this.inspectedUnit = a;
+    this.paintFormationOverlays();
+    this.ui.updateBattleHUD();
+  }
+
+  confirmFormation() {
+    if (!this.formationMode) return;
+    sfx.select();
+    this.formationMode = false;
+    this.formationSelectedHero = null;
+    this.overlays.clear();
+    this.showThreatOf(null);
+    this.ui.renderFormationBar();
+    this.advanceTurn();
+  }
+
+  /** Grants gold, sky-shards, or pouch consumables from a battlefield treasure chest. */
+  grantBattleChestLoot(unit, loot = {}) {
+    const parts = [];
+    if (loot.gold > 0) {
+      this.campaign.gold += loot.gold;
+      parts.push(`+${loot.gold} G`);
+    }
+    if (loot.shards > 0) {
+      this.campaign.world.shards = (this.campaign.world.shards || 0) + loot.shards;
+      parts.push(`+${loot.shards} Sky-Shard${loot.shards > 1 ? 's' : ''}`);
+    }
+    if (loot.consumable && CONSUMABLES[loot.consumable]) {
+      const item = CONSUMABLES[loot.consumable];
+      this.campaign.world.consumables ??= {};
+      const cur = this.campaign.world.consumables[loot.consumable] || 0;
+      if (cur < item.maxStack) {
+        this.campaign.world.consumables[loot.consumable] = cur + 1;
+        parts.push(`+1 ${item.name}`);
+      } else {
+        const fallbackGold = Math.round(item.price * 0.6);
+        this.campaign.gold += fallbackGold;
+        parts.push(`+${fallbackGold} G`);
+      }
+    }
+    this.campaign.save();
+    const summary = parts.join(' · ') || '+45 G';
+    sfx.coin();
+    this.effects.levelUp(unit.view);
+    this.effects.say(unit.view, summary, { tag: '🎁 CHEST', kind: 'levelup' });
+    this.ui.showToast(`Treasure Chest opened: ${summary}`);
+    this.ui.updateBattleHUD();
   }
 
   /** Where and on what a unit stands on a tile. */
@@ -569,6 +721,12 @@ export class SunkenCrownsGame {
     if (this.checkBattleOutcome()) return;
     const unit = rules.advanceClock(this.units);
     if (!unit) return;
+    // Tick dynamic elemental tile surfaces (burning/frozen/wet) once per full battle round.
+    if (this.roundActors.has(unit.id)) {
+      this.roundActors.clear();
+      if (rules.tickSurfaces(this.world, this.units)) this.world.syncSurfaces();
+    }
+    this.roundActors.add(unit.id);
     this.activeUnit = unit;
     this.inspectedUnit = unit;
     this.moveSnapshot = null;
@@ -757,7 +915,8 @@ export class SunkenCrownsGame {
   /** The hero whose turn it is, when the player may give orders right now. */
   getCommandableUnit() {
     const u = this.activeUnit;
-    const ready = u?.team === 'player' && u.alive && !this.busy && !this.dialogueActive && !this.battleEnded;
+    const ready =
+      u?.team === 'player' && u.alive && !this.busy && !this.dialogueActive && !this.battleEnded && !this.formationMode;
     return ready && this.screen === 'battle' ? u : null;
   }
 
@@ -769,7 +928,7 @@ export class SunkenCrownsGame {
       skillId = u.basicSkill;
     }
     if (mode === 'skill') {
-      const skill = rules.getEffectiveSkill(u, skillId || u.basicSkill);
+      const skill = rules.getEffectiveSkill(u, skillId || u.basicSkill, this.world);
       if (!skill || u.acted || u.mp < skill.mpCost) return;
       this.selectedSkillId = skill.id;
       this.selectedConsumableId = null;
@@ -795,7 +954,7 @@ export class SunkenCrownsGame {
   }
 
   getSelectedSkill() {
-    return rules.getEffectiveSkill(this.activeUnit, this.selectedSkillId || this.activeUnit.basicSkill);
+    return rules.getEffectiveSkill(this.activeUnit, this.selectedSkillId || this.activeUnit.basicSkill, this.world);
   }
 
   /** Uses a Shared Squad Valor Order (40/60/100 Valor) without spending the active hero's turn! */
@@ -904,11 +1063,13 @@ export class SunkenCrownsGame {
 
     if (this.commandMode === 'move' && !u.moved) {
       addKeys(this.reachableMap.keys(), tex.move, 0.026);
-      // Foes the basic attack already reaches glow too, so they can be struck without leaving move mode.
+      // Foes & explosive kegs the basic attack already reaches glow too, so they can be struck without leaving move mode.
       if (!u.acted) {
-        const strikeable = [...this.computeSkillTiles(u, SKILLS[u.basicSkill])].filter(
-          (key) => this.getUnitAt(...rules.parseTileKey(key))?.team === 'enemy'
-        );
+        const basic = rules.getEffectiveSkill(u, u.basicSkill, this.world);
+        const strikeable = [...this.computeSkillTiles(u, basic)].filter((key) => {
+          const [gx, gz] = rules.parseTileKey(key);
+          return this.getUnitAt(gx, gz)?.team === 'enemy' || !!rules.getObjectAt(this.world, gx, gz, 'keg');
+        });
         addKeys(strikeable, tex.attack, 0.034);
       }
     } else if (this.commandMode === 'item' && !u.acted) {
@@ -930,7 +1091,7 @@ export class SunkenCrownsGame {
       const hover = this.hoveredTile;
       if ((skill.aoe || skill.linePierce) && hover && this.skillTargetSet.has(rules.tileKey(hover.gx, hover.gz))) {
         for (const [gx, gz] of rules.getSkillAffectedCoords(u, skill, hover.gx, hover.gz)) {
-          if (!this.world.isWalkable(gx, gz)) continue;
+          if (!this.world.getCell(gx, gz)) continue;
           const style = { opacity: Math.min(1, opacity + 0.1), lift: 0.04 };
           this.overlays.add(this.world, gx, gz, isHeal ? tex.heal : tex.splash, style);
         }
@@ -985,6 +1146,7 @@ export class SunkenCrownsGame {
 
   /** While the player decides, the enemy under the pointer, or else the inspected one, shows its own reach. */
   updateThreat() {
+    if (this.formationMode) return;
     const { hoveredTile, inspectedUnit } = this;
     const pointedAt = hoveredTile && this.getUnitAt(hoveredTile.gx, hoveredTile.gz);
     const isAimedAt = (u) => this.commandMode === 'skill' && this.skillTargetSet.has(rules.tileKey(u.gx, u.gz));
@@ -1021,6 +1183,19 @@ export class SunkenCrownsGame {
     land(this.effects, unit.view, 0.85);
     unit.moved = true;
     unit.tilesMovedThisTurn = path.length - 1;
+    // Open battlefield Treasure Chests when a hero steps onto one.
+    const chestEv = rules.collectChestAt(this.world, unit);
+    if (chestEv) {
+      this.moveSnapshot = null; // opening a chest commits the move
+      this.world.openChestMesh(chestEv.chest);
+      this.grantBattleChestLoot(unit, chestEv.loot);
+    }
+    // Scorch units that step into active Burning ground.
+    const stepEv = rules.applyStepSurface(this.world, unit, this.units);
+    if (stepEv) {
+      this.moveSnapshot = null; // triggering a tile hazard commits the move
+      await this.playEvents([stepEv, ...(stepEv.phaseEvents || [])]);
+    }
     this.refreshDangerZone();
   }
 
@@ -1032,14 +1207,14 @@ export class SunkenCrownsGame {
     rules.faceToward(attacker, gx, gz);
     const tiles = rules
       .getSkillAffectedCoords(attacker, skill, gx, gz)
-      .filter(([x, z]) => this.world.isWalkable(x, z));
+      .filter(([x, z]) => !!this.world.getCell(x, z));
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
 
     // Freeze displayed HP bars and record tile hit order BEFORE resolving rules so nothing spoils before impact!
     this.ui.shownHp = new Map(this.units.map((u) => [u.id, u.hp]));
     const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
-    const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
+    const { events, exp, surfaceChanges } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
     const enemiesAliveAfter = this.units.filter((u) => u.alive && u.team !== attacker.team).length;
     const cutInMoment = getCutInMoment(attacker, skill, events, { enemiesAliveAfter });
 
@@ -1069,6 +1244,8 @@ export class SunkenCrownsGame {
     const earned = exp;
     const strike = () => {
       this.targetOverlays.clear();
+      this.world.scatterBirds(target);
+      if (surfaceChanges?.length > 0) this.world.syncSurfaces();
       const valorGain = rules.getValorGainFromEvents(attacker, events);
       if (valorGain > 0) this.valor = Math.min(100, this.valor + valorGain);
       return this.playEvents(events, { attacker, skill, beats, hadCutIn: Boolean(cutInMoment) });
@@ -1131,7 +1308,7 @@ export class SunkenCrownsGame {
     let running = [];
     let beat = 0;
     for (const event of events) {
-      const due = cast?.beats.get(event.unit) ?? beat;
+      const due = (event.unit ? cast?.beats.get(event.unit) : null) ?? beat;
       if (due > beat) await this.timeline.wait((due - beat) * HIT_BEAT);
       beat = Math.max(beat, due);
       if (event.type === 'phase') {
@@ -1141,7 +1318,7 @@ export class SunkenCrownsGame {
       } else {
         running.push(this.playEvent(event, cast));
       }
-      event.unit.view.showStatuses();
+      if (event.unit?.view) event.unit.view.showStatuses();
     }
     await Promise.all(running);
     if (events.length > 0) this.refreshDangerZone();
@@ -1150,6 +1327,22 @@ export class SunkenCrownsGame {
   /** Starts showing one event. The promise settles when its motion is over. */
   playEvent(event, cast) {
     const { effects } = this;
+    if (event.type === 'keg') {
+      this.world.detonateKegMesh(event.id);
+      const pos = this.world.standPosition(event.gx, event.gz);
+      this.world.scatterBirds(pos);
+      this.world.syncSurfaces();
+      sfx.crit();
+      this.stage.rig.shake(0.28);
+      effects.burst(pos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xff6a24, {
+        size: 4.2,
+        seconds: 0.46,
+        light: 1.6,
+        glow: 0.85,
+      });
+      effects.ring(pos, 0xffb342, { size: 3.9 });
+      return null;
+    }
     const { unit } = event;
     const { view } = unit;
     switch (event.type) {
@@ -1218,9 +1411,11 @@ export class SunkenCrownsGame {
   }
 
   playDamage({ unit, amount, hp, crit, tags, killed, source }, cast) {
-    const isBurn = source === 'burn';
+    const isBurn = source === 'burn' || source === 'surface';
     const isChain = source === 'chain';
     const isValor = source === 'valor';
+    const isKeg = source === 'keg';
+    const isImpactHazard = source === 'crush' || source === 'fall';
     if (cast?.attacker?.heroId && this.battleStats[cast.attacker.heroId]) {
       this.battleStats[cast.attacker.heroId].damage += amount;
       if (killed) this.battleStats[cast.attacker.heroId].kills += 1;
@@ -1230,21 +1425,25 @@ export class SunkenCrownsGame {
     }
     if (killed && unit.heroId) this.heroKoCount += 1;
     this.showHp(unit, hp);
-    if (crit || isValor) sfx.crit();
+    if (crit || isValor || isKeg) sfx.crit();
     else if (isBurn) sfx.burn();
     else sfx.impact(killed);
     if (killed) sfx.knockOut();
     this.effects.say(unit.view, `-${amount}`, {
-      tag: isBurn
+      tag: source === 'burn'
         ? 'BURN'
-        : isChain
-          ? tags?.[0] || '⚡ CHAIN LIGHTNING'
-          : isValor
-            ? tags?.[0] || '☀ SOVEREIGN UNION'
-            : crit
-              ? '★ CRITICAL!'
-              : tags[0],
-      kind: crit || isValor ? 'crit' : 'dmg',
+        : source === 'surface'
+          ? tags?.[0] || '🔥 SCORCHED'
+          : isKeg || isImpactHazard
+            ? tags?.[0] || '💥 IMPACT'
+            : isChain
+              ? tags?.[0] || '⚡ CHAIN LIGHTNING'
+              : isValor
+                ? tags?.[0] || '☀ SOVEREIGN UNION'
+                : crit
+                  ? '★ CRITICAL!'
+                  : tags?.[0],
+      kind: crit || isValor || isKeg || isImpactHazard ? 'crit' : 'dmg',
     });
     const attackerHasBank = Boolean(
       cast?.attacker?.heroId || (cast?.attacker?.isBoss && voice.hasBossBank(cast.attacker.archetype || cast.attacker.spriteKey))
@@ -1266,9 +1465,9 @@ export class SunkenCrownsGame {
       this.effects.bark(unit, 'defeat', { mood: 'surprised', cooldownMs: 1200 });
     }
     return this.effects.landHit(unit.view, {
-      source: cast?.attacker.view.group.position,
-      vfx: isBurn ? 'flare' : isChain ? 'wind_slash' : isValor ? 'holy_ray' : cast?.skill.vfx,
-      crit: crit || isValor,
+      source: cast?.attacker?.view?.group?.position || null,
+      vfx: isBurn || isKeg ? 'flare' : isChain ? 'wind_slash' : isValor ? 'holy_ray' : cast?.skill?.vfx,
+      crit: crit || isValor || isKeg,
       killed,
     });
   }
@@ -1354,6 +1553,15 @@ export class SunkenCrownsGame {
     this.focusCameraOnUnit(unit);
     this.ui.showPhaseBanner(unit, phase);
     if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
+    // Boss phase shift dynamically stirs clear skies into Highland Gale or Astral Eclipse!
+    if (this.world.weather === 'clear') {
+      const nextWeather = ['highland', 'storm', 'harbor'].includes(this.world.mapDef.theme) ? 'gale' : 'eclipse';
+      this.world.setWeather(nextWeather);
+      this.syncWeatherWind();
+      this.ui.renderWeatherBadge();
+      const wDef = getWeatherDef(nextWeather);
+      this.ui.showToast(`${wDef.icon} The sky shifts: ${wDef.name} (${wDef.shortDesc})`);
+    }
     await this.effects.surge(unit.view, 0xffc53a);
     await this.timeline.wait(PHASE_PAUSE);
   }
@@ -1411,11 +1619,16 @@ export class SunkenCrownsGame {
     const x = ((clientX - rect.left) / rect.width) * 2 - 1;
     const y = 1 - ((clientY - rect.top) / rect.height) * 2;
     this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.stage.rig.camera);
-    const ground = this.world.pickTile(this.raycaster);
+    const allowWater =
+      Boolean(this.activeUnit) &&
+      this.commandMode === 'skill' &&
+      getSkillElement(this.getSelectedSkill()) === 'frost';
+    const ground = this.world.pickTile(this.raycaster, { allowWater });
     const height = ground && this.world.getCell(ground.gx, ground.gz).h;
     const position = ground && this.world.gridToWorld(ground.gx, ground.gz, height);
     const bodies = pickBodies(this.raycaster, this.units, position);
-    const isTarget = ({ unit, isHidden }) => !isHidden && (unit.team === 'enemy' || this.canStrike(unit.gx, unit.gz));
+    const isTarget = ({ unit, isHidden }) =>
+      !isHidden && (this.formationMode || unit.team === 'enemy' || this.canStrike(unit.gx, unit.gz));
     const meant = bodies.find(isTarget) || (this.isOrder(ground) ? null : bodies[0]);
     return meant ? { gx: meant.unit.gx, gz: meant.unit.gz } : ground;
   }
@@ -1427,11 +1640,21 @@ export class SunkenCrownsGame {
     if (this.commandMode === 'item') return this.itemTargetSet.has(rules.tileKey(gx, gz));
     if (this.commandMode !== 'skill') return false;
     if (!this.skillTargetSet.has(rules.tileKey(gx, gz))) return false;
-    return rules.getSkillTargets(this.units, u, this.getSelectedSkill(), gx, gz).length > 0;
+    const skill = this.getSelectedSkill();
+    if (rules.getSkillTargets(this.units, u, skill, gx, gz).length > 0) return true;
+    if (skill.target === 'enemy') {
+      const coords = rules.getSkillAffectedCoords(u, skill, gx, gz);
+      if (coords.some(([tx, tz]) => !!rules.getObjectAt(this.world, tx, tz, 'keg'))) return true;
+      if (getSkillElement(skill) === 'frost' && coords.some(([tx, tz]) => this.world.getCell(tx, tz)?.t === 'water')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Whether a click on the tile would move or strike. */
   isOrder(tile) {
+    if (this.formationMode && tile) return this.getUnitAt(tile.gx, tile.gz)?.team === 'player';
     const u = this.getCommandableUnit();
     if (!u || !tile) return false;
     if (this.commandMode === 'skill' || this.commandMode === 'item') return this.canStrike(tile.gx, tile.gz);
@@ -1439,6 +1662,9 @@ export class SunkenCrownsGame {
   }
 
   async handleBoardClick(tile) {
+    if (this.formationMode && !this.dialogueActive && !this.battleEnded) {
+      return this.handleFormationClick(tile);
+    }
     const u = this.getCommandableUnit();
     if (!u || !tile) return;
     const key = rules.tileKey(tile.gx, tile.gz);
@@ -1448,14 +1674,24 @@ export class SunkenCrownsGame {
       return this.executeConsumable(u, this.selectedConsumableId, tile.gx, tile.gz);
     }
     if (this.canStrike(tile.gx, tile.gz)) return this.executeSkill(u, this.getSelectedSkill(), tile.gx, tile.gz);
-    // Move mode: striking a foe in reach of the basic attack needs no extra click.
-    if (this.commandMode === 'move' && !u.acted && clicked?.team === 'enemy') {
-      const basic = rules.getEffectiveSkill(u, u.basicSkill);
+    // Move mode: striking a foe or explosive keg in reach of the basic attack needs no extra click.
+    if (
+      this.commandMode === 'move' &&
+      !u.acted &&
+      (clicked?.team === 'enemy' || !!rules.getObjectAt(this.world, tile.gx, tile.gz, 'keg'))
+    ) {
+      const basic = rules.getEffectiveSkill(u, u.basicSkill, this.world);
       if (this.computeSkillTiles(u, basic).has(key)) return this.executeSkill(u, basic, tile.gx, tile.gz);
     }
     if (this.commandMode === 'move' && !u.moved && this.reachableMap.has(key)) {
       this.moveSnapshot = { gx: u.gx, gz: u.gz, dir: { ...u.dir } };
       await this.moveUnitAlongPath(u, this.reachableMap.get(key));
+      if (this.checkBattleOutcome()) return;
+      if (!u.alive) {
+        await this.timeline.wait(0.24);
+        this.advanceTurn();
+        return;
+      }
       if (u.acted) {
         this.advanceTurn();
       } else {
@@ -1473,6 +1709,13 @@ export class SunkenCrownsGame {
 
   /** Right-click and Escape: take back the move, or leave skill mode. */
   stepBack() {
+    if (this.formationMode && this.formationSelectedHero) {
+      sfx.undo();
+      this.formationSelectedHero = null;
+      this.paintFormationOverlays();
+      this.ui.renderFormationBar();
+      return;
+    }
     const u = this.getCommandableUnit();
     if (!u) return;
     if (this.moveSnapshot && !u.acted) this.undoMove();
@@ -1544,6 +1787,19 @@ export class SunkenCrownsGame {
         document.getElementById('btn-recruit-continue')?.click();
       } else {
         this.ui.advanceDialogue();
+      }
+      return;
+    }
+    if (this.formationMode) {
+      const key = e.key.toLowerCase();
+      if (PAN_KEYS[key]) this.heldKeys.add(key);
+      else if (key === 'q') this.rotateCamera(-1);
+      else if (key === 'e') this.rotateCamera(1);
+      else if (key === 't') this.toggleDangerZone();
+      else if (key === 'escape') this.stepBack();
+      else if (key === 'enter' || (key === ' ' && performance.now() - this.storyEndedAt > STORY_GRACE)) {
+        e.preventDefault();
+        this.confirmFormation();
       }
       return;
     }

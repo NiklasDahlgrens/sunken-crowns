@@ -5,13 +5,17 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { planEnemyTurn } from '../src/battle/ai.js';
+import { getSkillElement } from '../src/data/battleWeather.js';
 import {
   createEnemyUnit,
   createGrid,
   getBattleResult,
   getMoveRange,
+  getObjectAt,
+  getSkillAffectedCoords,
   getSkillTargets,
   isInRange,
+  tickSurfaces,
   tileKey,
 } from '../src/battle/rules.js';
 import { CHAPTERS } from '../src/data/chapters.js';
@@ -66,6 +70,27 @@ function createBattle(chapter, rng) {
 const takeSnapshot = (units) =>
   units.map((u) => ({ ...u, stats: { ...u.stats }, statuses: { ...u.statuses } }));
 
+function takeGridSnapshot(grid) {
+  const surfaces = new Map([...(grid.surfaces || new Map()).entries()].map(([k, v]) => [k, { ...v }]));
+  const objects = (grid.objects || []).map((o) => ({ ...o }));
+  const snap = {
+    w: grid.w,
+    d: grid.d,
+    weather: grid.weather,
+    surfaces,
+    objects,
+    getCell: grid.getCell,
+    isWalkable(gx, gz) {
+      const cell = grid.getCell(gx, gz);
+      if (!cell || cell.blocked) return false;
+      if (getObjectAt(snap, gx, gz, 'keg')) return false;
+      if (cell.t === 'water') return surfaces.get(tileKey(gx, gz))?.kind === 'frozen';
+      return true;
+    },
+  };
+  return snap;
+}
+
 function checkUnits(grid, units) {
   const standing = units.filter((u) => u.alive);
   assert.equal(new Set(standing.map((u) => tileKey(u.gx, u.gz))).size, standing.length, 'a tile is shared');
@@ -81,18 +106,18 @@ function checkUnits(grid, units) {
   }
 }
 
-/** `scene` is the battle as it was when the plan was made. */
-function checkPlan(grid, scene, { unit, plan }) {
+/** `scene` and `sceneGrid` are the battle as they were when the plan was made. */
+function checkPlan(sceneGrid, scene, { unit, plan }) {
   const actor = scene.find((u) => u.id === unit.id);
   const at = (tile) => scene.find((u) => u.alive && u.gx === tile.gx && u.gz === tile.gz);
   const [start, ...steps] = plan.path;
   assert.deepEqual(start, { gx: actor.gx, gz: actor.gz }, 'the path starts somewhere else');
-  assert.ok(steps.length <= getMoveRange(actor), 'the path is too long');
+  assert.ok(steps.length <= getMoveRange(actor, sceneGrid), 'the path is too long');
   steps.forEach((tile, i) => {
     const from = plan.path[i];
     assert.equal(Math.abs(tile.gx - from.gx) + Math.abs(tile.gz - from.gz), 1, 'the path has a gap');
-    const climb = Math.abs(grid.getCell(tile.gx, tile.gz).h - grid.getCell(from.gx, from.gz).h);
-    assert.ok(grid.isWalkable(tile.gx, tile.gz) && climb <= actor.stats.jmp, 'the path is not walkable');
+    const climb = Math.abs(sceneGrid.getCell(tile.gx, tile.gz).h - sceneGrid.getCell(from.gx, from.gz).h);
+    assert.ok(sceneGrid.isWalkable(tile.gx, tile.gz) && climb <= actor.stats.jmp, 'the path is not walkable');
     assert.ok((at(tile)?.team || actor.team) === actor.team, 'the path leads through a foe');
   });
   const stop = plan.path.at(-1);
@@ -103,10 +128,19 @@ function checkPlan(grid, scene, { unit, plan }) {
   if (!skill) return;
   assert.ok([...actor.skills, actor.basicSkill].includes(skill.id), 'does not know the skill');
   assert.ok(actor.mp >= skill.mpCost, 'cannot pay for the skill');
-  assert.ok(isInRange(stop, skill, tx, tz) && grid.isWalkable(tx, tz), 'the target is out of range');
+  const aimedKeg = !!getObjectAt(sceneGrid, tx, tz, 'keg');
+  const aimedIceWater = getSkillElement(skill) === 'frost' && sceneGrid.getCell(tx, tz)?.t === 'water';
+  assert.ok(
+    isInRange(stop, skill, tx, tz, sceneGrid) && (sceneGrid.isWalkable(tx, tz) || aimedKeg || aimedIceWater),
+    'the target is out of range'
+  );
   const ghost = { ...actor, ...stop };
   const cast = scene.map((u) => (u.id === actor.id ? ghost : u));
-  assert.ok(getSkillTargets(cast, ghost, skill, tx, tz).length > 0, 'the skill hits nobody');
+  const hitsUnit = getSkillTargets(cast, ghost, skill, tx, tz).length > 0;
+  const hitsKeg =
+    skill.target === 'enemy' &&
+    getSkillAffectedCoords(ghost, skill, tx, tz).some(([x, z]) => !!getObjectAt(sceneGrid, x, z, 'keg'));
+  assert.ok(hitsUnit || hitsKeg, 'the skill hits nobody');
 }
 
 /** `before` is the battle as it was before the turn. */
@@ -115,6 +149,7 @@ function checkEvents(before, { units, events, exp }) {
   const hp = new Map(before.map((u) => [u.id, u.hp]));
   for (const event of events) {
     const { type, unit } = event;
+    if (type === 'keg') continue;
     if (type === 'summon') {
       assert.ok(units.includes(unit) && !hp.has(unit.id), 'the summoned unit is not new');
       hp.set(unit.id, unit.hp);
@@ -137,18 +172,26 @@ describe('soak', () => {
       for (let seed = 1; seed <= 100; seed++) {
         const { grid, units, rng } = createBattle(chapter, createRng(seed));
         let scene;
+        let sceneGrid;
         const planTurn = (state) => {
           scene = takeSnapshot(units);
+          sceneGrid = takeGridSnapshot(grid);
           return planEnemyTurn(state);
         };
+        const roundActors = new Set();
         let turns = 0;
         try {
           for (; !getBattleResult(units) && turns < MAX_TURNS; turns++) {
             const before = takeSnapshot(units);
             const turn = { units, ...playTurn({ grid, units, rng, planTurn }) };
             checkUnits(grid, units);
-            if (turn.plan) checkPlan(grid, scene, turn);
+            if (turn.plan) checkPlan(sceneGrid, scene, turn);
             checkEvents(before, turn);
+            if (roundActors.has(turn.unit.id)) {
+              roundActors.clear();
+              tickSurfaces(grid, units);
+            }
+            roundActors.add(turn.unit.id);
             turn.events.forEach(({ type, source, status }) => seen.add(source || status || type));
           }
           assert.ok(turns < MAX_TURNS, 'the battle never ends');
