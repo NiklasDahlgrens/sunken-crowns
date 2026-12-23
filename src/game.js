@@ -13,7 +13,7 @@ import * as rules from './battle/rules.js';
 import { Timeline } from './battle/timeline.js';
 import { cheer, dropIn, knockBack, land, rise, walkPath } from './battle/unitMotion.js';
 import { UnitView } from './battle/unitView.js';
-import { getCutInMoment, hasPaintedCutIn, preloadCutIns } from './cutins.js';
+import { ensureCutInReady, getCutInMoment, hasPaintedCutIn, preloadCutIns } from './cutins.js';
 import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
@@ -1084,6 +1084,7 @@ export class SunkenCrownsGame {
   }
 
   async playCutIn(attacker, skill, moment = null) {
+    await ensureCutInReady(attacker.spriteKey);
     const cutIn = this.ui.showCutIn(attacker, skill, moment);
     for (let shown = 0; shown < CUTIN_TIME && !cutIn.skipped; shown += 0.05) await this.timeline.wait(0.05);
     this.ui.hideCutIn();

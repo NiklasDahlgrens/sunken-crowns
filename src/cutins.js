@@ -73,20 +73,67 @@ export function getCutInMoment(unit, skill, events = [], { enemiesAliveAfter = 1
   return null;
 }
 
-const loaded = new Map();
+const loaded = new Map(); // spriteKey -> { image, ready, blobUrl }
 
-/** Fetches the banners and voice clips of these units ahead of their first use. */
+function startLoad(spriteKey) {
+  if (!PAINTED.has(spriteKey)) return null;
+  let entry = loaded.get(spriteKey);
+  if (entry) return entry;
+  const url = getCutInUrl(spriteKey);
+  if (typeof Image !== 'function') {
+    entry = { image: null, ready: Promise.resolve(false), blobUrl: null };
+    loaded.set(spriteKey, entry);
+    return entry;
+  }
+  const image = new Image();
+  image.decoding = 'async';
+  const loadPromise = new Promise((resolve) => {
+    const finish = () => {
+      if (typeof image.decode === 'function') image.decode().then(() => resolve(true), () => resolve(image.naturalWidth > 0));
+      else resolve(image.naturalWidth > 0);
+    };
+    image.onload = finish;
+    image.onerror = () => resolve(false);
+    image.src = url;
+    if (image.complete && image.naturalWidth > 0) finish();
+  });
+  entry = { image, ready: loadPromise, blobUrl: null };
+  loaded.set(spriteKey, entry);
+
+  // Also cache as an in-memory blob URL so repeated cut-ins never re-fetch or blink under strict cache headers.
+  if (typeof fetch === 'function' && typeof URL?.createObjectURL === 'function') {
+    fetch(url)
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (blob) entry.blobUrl = URL.createObjectURL(blob);
+      })
+      .catch(() => {});
+  }
+  return entry;
+}
+
+/** Returns an in-memory blob URL when preloaded, else the canonical asset URL. */
+export const getCutInDisplaySrc = (spriteKey) => loaded.get(spriteKey)?.blobUrl || getCutInUrl(spriteKey);
+
+/** Awaits pre-decoding of the cut-in artwork (with a short timeout cap) so the banner never opens blank. */
+export function ensureCutInReady(spriteKey, timeoutMs = 280) {
+  const entry = startLoad(spriteKey);
+  if (!entry) return Promise.resolve(false);
+  if (entry.image?.complete && entry.image.naturalWidth > 0) return Promise.resolve(true);
+  return Promise.race([
+    entry.ready,
+    new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs)),
+  ]);
+}
+
+/** Fetches and pre-decodes the banners and voice clips of these units ahead of their first use. */
 export function preloadCutIns(units) {
   const voiceIds = [];
   for (const unit of units) {
     for (const skillId of unit.skills || []) {
       voiceIds.push(`cutin_${skillId}`, `cutin_${skillId}_v2`, `cutin_${skillId}_v3`);
     }
-    if (!PAINTED.has(unit.spriteKey) || loaded.has(unit.spriteKey)) continue;
-    const image = new Image();
-    image.src = getCutInUrl(unit.spriteKey);
-    image.decode?.().catch(() => {});
-    loaded.set(unit.spriteKey, image);
+    startLoad(unit.spriteKey);
   }
   voice.preload(voiceIds);
 }

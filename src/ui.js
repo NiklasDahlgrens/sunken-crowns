@@ -48,7 +48,7 @@ import {
   resolveSkill,
   tileKey,
 } from './battle/rules.js';
-import { getCutInUrl } from './cutins.js';
+import { getCutInDisplaySrc, getCutInUrl } from './cutins.js';
 import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
@@ -2340,12 +2340,22 @@ export class GameUI {
       ? picked?.text || skill?.bannerQuote || skill?.cutinQuote || unit.barks?.[0]
       : skill?.bannerQuote || picked?.text || skill?.cutinQuote || unit.barks?.[0];
     const kickerLabel = moment?.kicker || (isEnemy ? '♛ SOVEREIGN ART' : skill?.bannerQuote ? '✦ MASTER ART' : '✦ COMBAT ART');
-    document.getElementById('cutin-art').src = getCutInUrl(unit.spriteKey);
+    const art = document.getElementById('cutin-art');
+    const fallbackPortrait = this.getPortraitUrl(unit.spriteKey);
+    art.onerror = () => {
+      art.onerror = null;
+      if (fallbackPortrait && art.src !== fallbackPortrait) art.src = fallbackPortrait;
+    };
+    art.src = getCutInDisplaySrc(unit.spriteKey);
     document.getElementById('cutin-kicker').textContent = `${kickerLabel} · ${unit.name}`;
     document.getElementById('cutin-skill-name').textContent = (skill?.name || 'CRITICAL STRIKE').toUpperCase();
     document.getElementById('cutin-quote').textContent = quote ? `“${quote}”` : '';
     this.elCutIn.style.setProperty('--cutin-accent', moment?.accent || skill?.cutinColor || (isEnemy ? '#ff6257' : '#ffe066'));
     this.elCutIn.classList.toggle('enemy', isEnemy);
+    // Restart CSS entrance & art-zoom animations cleanly on every cut-in
+    clearTimeout(this.cutInHideTimer);
+    this.elCutIn.classList.remove('show', 'closing');
+    void this.elCutIn.offsetWidth;
     this.elCutIn.classList.add('show');
     sfx.cutin();
     if (picked?.clipId) voice.play(picked.clipId);
@@ -2356,7 +2366,12 @@ export class GameUI {
   }
 
   hideCutIn() {
-    this.elCutIn.classList.remove('show');
+    if (!this.elCutIn.classList.contains('show')) return;
+    this.elCutIn.classList.add('closing');
+    clearTimeout(this.cutInHideTimer);
+    this.cutInHideTimer = setTimeout(() => {
+      this.elCutIn.classList.remove('show', 'closing');
+    }, 150);
   }
 
   updateTerrainBadge(tile) {
