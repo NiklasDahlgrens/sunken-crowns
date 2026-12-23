@@ -164,7 +164,7 @@ export class TownStage {
     const below = groundPoint(50, 98.8)[2];
     const lowest = (-EYE_HEIGHT * cos - (below - eyeZ) * sin) / depthOf(below, eyeZ) / HALF_FIELD;
     const rest = (painted.y - (1 - middleY / 50)) / high;
-    const by = rest - softMax(0, ay * (lowest - now.y) + rest + 1, 0.02);
+    const by = rest - softMax(0, ay * (lowest - now.y) + rest + 1 - 2 * (this.shot.covered ?? 0), 0.02);
     const matrix = camera.projectionMatrix.elements;
     matrix[0] = ax / (HALF_FIELD * ASPECT);
     matrix[5] = ay / HALF_FIELD;

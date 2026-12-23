@@ -43,15 +43,18 @@ function settleBetween(value, low, high) {
   return middle + Math.sign(value - middle) * (away - (away - reach + soft) ** 2 / (4 * soft));
 }
 
-/** The part of the painting that a shot shows, never beyond its edge: its middle in percent, its size in shares. */
-export function frameOf({ x, y, zoom, line = PLAYER_LINE }, view) {
+/**
+ * The part of the painting that a shot shows, never beyond its edge: its middle in percent, its size in shares.
+ * `covered`: how much of the stage's height a window hides at the bottom; there the edge may come into the picture.
+ */
+export function frameOf({ x, y, zoom, line = PLAYER_LINE, covered = 0 }, view) {
   const near = Math.max(zoom, view.widest);
   const [wide, high] = [view.wide / near, view.high / near];
   return {
     wide,
     high,
     x: settleBetween(x, wide * 50, 100 - wide * 50),
-    y: settleBetween(y + (0.5 - line) * high * 100, high * 50, 100 - high * 50),
+    y: settleBetween(y + (0.5 - line) * high * 100, high * 50, 100 - (0.5 - covered) * high * 100),
   };
 }
 
@@ -60,8 +63,8 @@ export class TownCamera {
   constructor({ near = 1, far = 1.1, wide = 1 } = {}) {
     this.look = { near, far, wide };
     this.view = fitView(ASPECT, 1);
-    this.shot = { x: 50, y: 58, zoom: 1, line: PLAYER_LINE };
-    this.speed = { x: 0, y: 0, zoom: 0, line: 0 };
+    this.shot = { x: 50, y: 58, zoom: 1, line: PLAYER_LINE, covered: 0 };
+    this.speed = { x: 0, y: 0, zoom: 0, line: 0, covered: 0 };
     this.lead = { x: 0, y: 0 };
     this.mode = 'follow'; // or 'arrive' or 'rest', the two wide views
     this.pace = PACE.follow;
@@ -152,7 +155,7 @@ export class TownCamera {
 
   cut(goal) {
     for (const key of Object.keys(this.shot)) {
-      this.shot[key] = goal[key];
+      this.shot[key] = goal[key] ?? 0;
       this.speed[key] = 0;
     }
   }
@@ -160,7 +163,9 @@ export class TownCamera {
   /** Zoom changes by shares, not by amounts, so that coming closer looks equally fast all the way. */
   glide(goal, dt) {
     const { shot, speed, pace } = this;
-    for (const key of ['x', 'y', 'line']) [shot[key], speed[key]] = dampSpring(shot[key], speed[key], goal[key], pace, dt);
+    for (const key of ['x', 'y', 'line', 'covered']) {
+      [shot[key], speed[key]] = dampSpring(shot[key], speed[key], goal[key] ?? 0, pace, dt);
+    }
     const [zoom, zoomSpeed] = dampSpring(Math.log(shot.zoom), speed.zoom, Math.log(goal.zoom), pace, dt);
     shot.zoom = Math.exp(zoom);
     speed.zoom = zoomSpeed;

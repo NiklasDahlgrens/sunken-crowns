@@ -407,7 +407,8 @@ export class TownEngine extends CityWalkEngine {
     const near = clamp(zoom, ...TALK_ZOOM);
     const share = (tall / 100 / view.high) * near; // of the stage's height
     const line = Math.min(bottom - 0.03, (top + bottom) / 2 + share / 2);
-    return { x: (spot.x + target.x) / 2, y: feet, zoom: near, line, pace: 3.1 };
+    const covered = text.width > stage.width * 0.85 ? 1 - bottom : 0; // on a phone the text hides the whole lower part
+    return { x: (spot.x + target.x) / 2, y: feet, zoom: near, line, covered, pace: 3.1 };
   }
 
   /** The last steps to the place of the conversation, while the camera moves in. */
