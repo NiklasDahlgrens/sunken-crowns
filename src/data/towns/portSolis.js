@@ -901,30 +901,30 @@ export const PORT_SOLIS = {
   life: {
     workers: [
       {
-        id: 'solis_smith', name: 'Hanna', spriteKey: 'smith', x: 61.6, y: 56, facing: 'left', job: 'hammer', anvil: [59.4, 52.9],
+        id: 'solis_smith', name: 'Hanna', spriteKey: 'hanna', x: 61.6, y: 56, facing: 'left', job: 'hammer', anvil: [59.4, 52.9],
         lines: ['Hinges for the harbour. Everything here squeaks.', 'Mind the sparks. They fly further than you think.'],
       },
       {
-        id: 'solis_seller', name: 'Nando', spriteKey: 'townsman_green', x: 45.4, y: 73.6, job: 'wave',
+        id: 'solis_seller', name: 'Nando', spriteKey: 'nando', x: 45.4, y: 73.6, job: 'wave',
         call: 'Fresh from the ship! Pears, limes, and a cabbage with a past!',
         lines: ['Squeeze the limes, not the seller.', 'The evening price is the best price. For me.'],
       },
       {
-        id: 'solis_porter', name: 'Teo', spriteKey: 'townsman_wine', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
+        id: 'solis_porter', name: 'Teo', spriteKey: 'solis_porter', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
         load: { shape: CRATE, width: 30, at: [52, 66] },
         lines: ['Forty crates out, forty crates in.', 'The captain says it is feathers. Feathers do not rattle.'],
       },
       {
-        id: 'solis_buyer', name: 'Marisol', spriteKey: 'villager_plum', x: 20.4, y: 88.8, facing: 'right', job: 'haggle', with: 'solis_trader',
+        id: 'solis_buyer', name: 'Marisol', spriteKey: 'marisol', x: 20.4, y: 88.8, facing: 'right', job: 'haggle', with: 'solis_trader',
         lines: ['Nine coins for a lamp without a wick?', 'My grandmother sold this lamp to you.', 'Six, and I tell nobody.'],
       },
       {
-        id: 'solis_trader', name: 'Old Benno', spriteKey: 'villager_slate', x: 26, y: 88.2, facing: 'left', job: 'haggle', with: 'solis_buyer',
+        id: 'solis_trader', name: 'Old Benno', spriteKey: 'benno', x: 26, y: 88.2, facing: 'left', job: 'haggle', with: 'solis_buyer',
         lines: ['The wick is extra. Everybody knows that.', 'Then you know what it is worth!', 'Seven, and you tell everybody.'],
       },
     ],
     children: {
-      spriteKeys: ['child_red', 'child_gold'], names: ['Pip', 'Alma'],
+      spriteKeys: ['child_boy', 'child_girl'], names: ['Pip', 'Alma'],
       route: [[52, 57.6], [58, 60.6], [60.4, 66], [55, 67.4], [50, 66.4]],
       shouts: ['Last one to the pier is a barnacle!', 'I saw the ship move first!', 'When I am big I sail on the clouds!'],
     },

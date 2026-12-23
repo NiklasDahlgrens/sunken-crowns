@@ -1,5 +1,11 @@
 // Who is painted where: the illustrated figures on the sheets in assets/, and the cast that is made from them.
 // src/sprites.js cuts the figures out and turns them into sprites and portraits.
+import {
+  TOWNSPEOPLE_CAST,
+  TOWNSPEOPLE_FIGURES,
+  TOWNSPEOPLE_PORTRAITS,
+  TOWNSPEOPLE_SHEETS,
+} from './townspeopleArt.js';
 
 // =========================================================================
 // FIGURES ON THE SHEETS
@@ -13,6 +19,7 @@ export const SHEETS = {
   mina: 'npc_sprite_mina.jpg',
   lola_sabel: 'npc_sprite_lola_sabel.jpg',
   amihan: 'npc_sprite_amihan.jpg',
+  ...TOWNSPEOPLE_SHEETS,
   hybrid: 'spritesheet_hybrid.jpg',
   overlord: 'spritesheet_uo.jpg',
   classic: 'spritesheet.jpg',
@@ -89,6 +96,7 @@ export const FIGURES = {
   hooded_sage: { sheet: 'classic', x0: 363, x1: 685, faces: 'right', head: [440, 240, 130], feet: 504 },
   bowman: { sheet: 'classic', x0: 685, x1: 981, faces: 'right' },
   pikeman: { sheet: 'classic', x0: 981, x1: 1344, faces: 'left', head: [1104, 240, 130] },
+  ...TOWNSPEOPLE_FIGURES,
 };
 
 // Heroes, bosses and key NPCs have a painted portrait: tight face-focused framing in fractions of artwork size.
@@ -110,6 +118,7 @@ export const PAINTED_PORTRAITS = {
   mina: { art: 'portrait_mina.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
   lola_sabel: { art: 'portrait_lola_sabel.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
   amihan: { art: 'portrait_amihan.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
+  ...TOWNSPEOPLE_PORTRAITS,
 };
 
 // =========================================================================
@@ -399,6 +408,7 @@ export const CAST = {
     figure: 'knight',
     dyes: [dye([195, 262], { 25: 0x2a0c0a, 50: 0x6e1f18, 80: 0xb43a2c, 110: 0xe6725a, 150: 0xffcfc0 })],
   },
+  ...TOWNSPEOPLE_CAST,
 };
 
 /** Painted faces for the moods of a story: who -> mood -> the part of a painting, in shares of its size. */

@@ -301,6 +301,8 @@ export class WorldExplorerUI {
     this.game.spriteBank?.ensureReady?.([
       ...camp.unlockedHeroes,
       ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+      ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
+      ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
       ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
       ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
       ...(sceneLife?.children?.spriteKeys || []),
@@ -906,8 +908,18 @@ export class WorldExplorerUI {
   openModal(kind, data = {}, sound = 'open') {
     sfx[sound]();
     if (!this.modal) this.focusBeforeModal = getControlSelector(document.activeElement);
-    this.modal = { kind, data, parent: this.modal };
+    const modalRef = { kind, data, parent: this.modal };
+    this.modal = modalRef;
     this.render();
+    const key =
+      (kind === 'shop' && WORLD_SHOPS[data.shopId]?.spriteKey) ||
+      (kind === 'npc' && data.spot?.spriteKey) ||
+      (kind === 'tournament' && data.spot?.spriteKey);
+    if (key && this.game.spriteBank?.ensureReady) {
+      this.game.spriteBank.ensureReady([key]).then(() => {
+        if (this.modal === modalRef) this.renderModal();
+      });
+    }
   }
 
   updateModal(changes) {

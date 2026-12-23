@@ -3,8 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { CAST, FIGURES, PAINTED_PORTRAITS, SHEETS } from '../src/data/spriteCast.js';
+import { FIGURE_RIGS } from '../src/data/figureRigs.js';
+import { TOWNSPEOPLE_PORTRAITS, TOWNSPEOPLE_SHEETS } from '../src/data/townspeopleArt.js';
+import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { TRIAD_CHALLENGERS } from '../src/data/triad.js';
-import { WORLD_CITIES } from '../src/data/worldData.js';
+import { WORLD_CITIES, WORLD_SHOPS } from '../src/data/worldData.js';
 
 const DATA_DIR = new URL('../src/data/', import.meta.url);
 const assets = new Set(readdirSync(new URL('../assets/', import.meta.url)));
@@ -97,5 +101,60 @@ test('Step 1 bespoke townspeople (Mina, Lola Sabel, Amihan) use their own sprite
     assert.equal(CAST[key]?.figure, key);
     assert.equal(PAINTED_PORTRAITS[key]?.art, portraitFile);
     assert.ok(assets.has(portraitFile), portraitFile);
+  }
+});
+
+test('Step 2 bespoke townspeople have valid sheets, portraits, and two-leg walking rigs', () => {
+  const keys = Object.keys(TOWNSPEOPLE_SHEETS);
+  assert.ok(keys.length >= 80, `expected at least 80 Step 2 bespoke sprites, got ${keys.length}`);
+  for (const key of keys) {
+    assert.ok(assets.has(SHEETS[key]), `missing sheet file for ${key}`);
+    assert.equal(FIGURES[key]?.sheet, key);
+    assert.equal(CAST[key]?.figure, key);
+    const rig = FIGURE_RIGS[key];
+    assert.ok(rig, `missing walking rig for ${key}`);
+    assert.equal(rig.legs?.length, 2, `${key}: expected 2 legs`);
+    assert.ok(rig.legs[0].cut.length >= 4 && rig.legs[1].cut.length >= 4, `${key}: valid leg polygons`);
+    assert.ok(Math.abs(rig.legs[0].foot[0] - rig.legs[1].foot[0]) > 4, `${key}: distinct feet`);
+  }
+  assert.ok(Object.keys(TOWNSPEOPLE_PORTRAITS).length >= 47, 'expected at least 47 painted portraits');
+  for (const [key, { art }] of Object.entries(TOWNSPEOPLE_PORTRAITS)) {
+    assert.ok(assets.has(art), `missing portrait ${art} for ${key}`);
+  }
+});
+
+test('no two named people in ANY of the six towns share a base figure', () => {
+  for (const city of WORLD_CITIES) {
+    const cityId = city.id;
+    const seen = new Map(); // figure -> person label
+    const claim = (label, spriteKey) => {
+      if (!spriteKey) return;
+      const fig = CAST[spriteKey]?.figure;
+      assert.ok(fig, `${cityId} ${label}: unknown spriteKey ${spriteKey}`);
+      if (seen.has(fig)) {
+        // Same named person appearing as both shopkeeper & outdoor worker (e.g. Mina, Smith Gardo) is intentional
+        const prev = seen.get(fig);
+        assert.equal(prev.name, label.name, `${cityId}: ${label.desc} shares figure '${fig}' with ${prev.desc}`);
+      } else {
+        seen.set(fig, label);
+      }
+    };
+    for (const spot of city.spots) {
+      if (spot.spriteKey) claim({ name: spot.name, desc: `spot:${spot.id}` }, spot.spriteKey);
+      if (spot.shopId && WORLD_SHOPS[spot.shopId]) {
+        const sh = WORLD_SHOPS[spot.shopId];
+        claim({ name: sh.keeper, desc: `shop:${sh.id}(${sh.keeper})` }, sh.spriteKey);
+      }
+    }
+    for (const tf of TOWNSFOLK[cityId] || []) {
+      claim({ name: tf.name, desc: `tf:${tf.id}(${tf.name})` }, tf.spriteKey);
+    }
+    const life = TOWN_SCENES[cityId]?.life;
+    for (const w of life?.workers || []) {
+      claim({ name: w.name, desc: `worker:${w.id}(${w.name})` }, w.spriteKey);
+    }
+    for (const [idx, key] of (life?.children?.spriteKeys || []).entries()) {
+      claim({ name: `child_${idx}`, desc: `child:${idx}` }, key);
+    }
   }
 });

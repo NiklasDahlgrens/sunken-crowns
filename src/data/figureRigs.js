@@ -19,6 +19,8 @@
 //   isPixelArt, true for figures of the pixel sheet: their stairs are smoothed into brush strokes
 // }
 
+import { TOWNSPEOPLE_RIGS } from './townspeopleArt.js';
+
 const SAGE_CROOK = [
   [73, 10], [77, 2.6], [87, 2.6], [92.5, 9], [91, 17], [85, 19.8], [81, 17.4], [83.2, 22], [82.8, 27], [81.6, 33],
   [81, 38.4], [82.4, 40], [82, 46], [80, 48.6], [79.4, 58], [78.4, 66], [77, 76], [76.4, 91], [72, 92.6], [71.2, 86],
@@ -544,6 +546,7 @@ export const FIGURE_RIGS = {
       hand: [29, 57], swing: 0.02,
     },
   },
+  ...TOWNSPEOPLE_RIGS,
 };
 
 // People of the towns who put their weapon down. Sprite key -> what differs from the rig of their figure.
