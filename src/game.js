@@ -1209,6 +1209,7 @@ export class SunkenCrownsGame {
     this.ui.shownHp = new Map(this.units.map((u) => [u.id, u.hp]));
     const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
     const { events, exp, surfaceChanges } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
+    this.prepareArrivals(events); // the cut-in and the wind-up come before the blow
     const enemiesAliveAfter = this.units.filter((u) => u.alive && u.team !== attacker.team).length;
     const cutInMoment = getCutInMoment(attacker, skill, events, { enemiesAliveAfter });
 
@@ -1288,17 +1289,21 @@ export class SunkenCrownsGame {
   // =========================================================================
   // PLAYING BACK WHAT THE RULES DECIDED
   // =========================================================================
+  /** Whoever the rules call in is in `units` at once, so it needs a view before the next frame, long before it is seen. */
+  prepareArrivals(events) {
+    for (const { type, unit } of events) {
+      if (type !== 'summon' || unit.view) continue;
+      this.createView(unit);
+      unit.view.group.visible = false;
+    }
+  }
+
   /**
    * Plays a list of rule events: numbers, HP bars, pushes, knock-outs, boss phases and arrivals. For a skill, `cast`
    * is { attacker, skill, beats }, where `beats` maps its targets to the beat they are hit on.
    */
   async playEvents(events, cast = null) {
-    const arrivals = events.filter((event) => event.type === 'summon').map((event) => event.unit);
-    for (const unit of arrivals) {
-      this.createView(unit); // every unit has a view from its first frame on, even before it is seen
-      unit.view.group.visible = false;
-    }
-
+    this.prepareArrivals(events);
     let running = [];
     let beat = 0;
     for (const event of events) {
