@@ -991,11 +991,12 @@ label.set-row {
 }
 
 .dossier-portrait {
-  width: 78px;
-  height: 78px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
   border: 2.5px solid var(--gold);
-  background: radial-gradient(circle, #fff7df 0%, #c6a870 80%, #5e4422 100%);
+  background: radial-gradient(circle, #1d2c4a 0%, #0b1222 100%);
+  box-shadow: 0 0 0 1.5px rgba(8, 12, 22, 0.9), 0 6px 16px rgba(0, 0, 0, 0.58);
   object-fit: cover;
   flex-shrink: 0;
 }

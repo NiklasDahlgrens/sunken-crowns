@@ -9,6 +9,7 @@ export const SHEETS = {
   partyB: 'party_sprites_b.jpg',
   vaan: 'party_sprite_vaan.jpg',
   dorian: 'party_sprite_dorian.jpg',
+  old_tomas: 'npc_sprite_old_tomas.jpg',
   hybrid: 'spritesheet_hybrid.jpg',
   overlord: 'spritesheet_uo.jpg',
   classic: 'spritesheet.jpg',
@@ -27,7 +28,8 @@ export const FIGURES = {
   corvus: { sheet: 'partyB', x0: 0, x1: 457, faces: 'right', head: [112, 130, 220] },
   elowen: { sheet: 'partyB', x0: 457, x1: 887, faces: 'right', head: [570, 170, 180] },
   vaan: { sheet: 'vaan', x0: 336, x1: 1008, rows: [90, 706], faces: 'right', head: [584, 98, 180] },
-  dorian: { sheet: 'dorian', x0: 440, x1: 904, faces: 'right', head: [596, 148, 155], feet: 670 },
+  dorian: { sheet: 'dorian', x0: 440, x1: 904, faces: 'right', head: [580, 146, 180], feet: 664 },
+  old_tomas: { sheet: 'old_tomas', x0: 490, x1: 850, faces: 'right', head: [610, 180, 150], feet: 688 },
   alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
 
   soldier: {
@@ -83,21 +85,22 @@ export const FIGURES = {
   pikeman: { sheet: 'classic', x0: 981, x1: 1344, faces: 'left', head: [1104, 240, 130] },
 };
 
-// Heroes and Prince Alaric have a painted portrait: the part of the artwork it shows, as fractions of its size.
+// Heroes, bosses and key NPCs have a painted portrait: tight face-focused framing in fractions of artwork size.
 export const PAINTED_PORTRAITS = {
-  tala: { art: 'art_tala.jpg', left: 0.57, top: 0.02, right: 0.94, bottom: 0.54 },
-  kaelen: { art: 'art_kaelen.jpg', left: 0.58, top: 0.03, right: 0.9, bottom: 0.57 },
-  astrid: { art: 'art_astrid_lucian.jpg', left: 0.21, top: 0.06, right: 0.39, bottom: 0.38 },
-  lucian: { art: 'art_astrid_lucian.jpg', left: 0.62, top: 0.04, right: 0.8, bottom: 0.36 },
-  corvus: { art: 'art_corvus_elowen.jpg', left: 0.19, top: 0.02, right: 0.39, bottom: 0.36 },
-  elowen: { art: 'art_corvus_elowen.jpg', left: 0.61, top: 0.08, right: 0.79, bottom: 0.4 },
-  vaan: { art: 'art_vaan.jpg', left: 0.58, top: 0.03, right: 0.87, bottom: 0.54 },
-  alaric: { art: 'art_alaric.jpg', left: 0.58, top: 0.01, right: 0.89, bottom: 0.54 },
-  captain_varo: { art: 'portrait_varo.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  warden_malrik: { art: 'portrait_malrik.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  dorian: { art: 'portrait_vance.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  archon_valerius: { art: 'portrait_valerius.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  tala: { art: 'art_tala.jpg', left: 0.58, top: 0.02, right: 0.91, bottom: 0.47 },
+  kaelen: { art: 'art_kaelen.jpg', left: 0.61, top: 0.03, right: 0.87, bottom: 0.47 },
+  astrid: { art: 'art_astrid_lucian.jpg', left: 0.24, top: 0.06, right: 0.38, bottom: 0.31 },
+  lucian: { art: 'art_astrid_lucian.jpg', left: 0.64, top: 0.04, right: 0.78, bottom: 0.29 },
+  corvus: { art: 'art_corvus_elowen.jpg', left: 0.21, top: 0.03, right: 0.37, bottom: 0.31 },
+  elowen: { art: 'art_corvus_elowen.jpg', left: 0.635, top: 0.08, right: 0.765, bottom: 0.31 },
+  vaan: { art: 'art_vaan.jpg', left: 0.6, top: 0.03, right: 0.85, bottom: 0.46 },
+  alaric: { art: 'art_alaric.jpg', left: 0.61, top: 0.02, right: 0.86, bottom: 0.45 },
+  captain_varo: { art: 'portrait_varo.jpg', left: 0.16, top: 0.06, right: 0.85, bottom: 0.75 },
+  warden_malrik: { art: 'portrait_malrik.jpg', left: 0.15, top: 0.06, right: 0.85, bottom: 0.76 },
+  dorian: { art: 'portrait_vance.jpg', left: 0.12, top: 0.04, right: 0.84, bottom: 0.76 },
+  archon_valerius: { art: 'portrait_valerius.jpg', left: 0.14, top: 0.06, right: 0.84, bottom: 0.76 },
+  inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.14, top: 0.02, right: 0.84, bottom: 0.72 },
+  old_tomas: { art: 'portrait_old_tomas.jpg', left: 0.11, top: 0.02, right: 0.87, bottom: 0.78 },
 };
 
 // =========================================================================
@@ -173,12 +176,12 @@ function isMantle(x, y) {
 }
 
 /** Dorian's hair and face; dark tones there are hair, light ones skin. */
-const isHead = (x, y) => x > 620 && x < 726 && y > 140 && y < 246;
+const isHead = (x, y) => x > 576 && x < 768 && y > 140 && y < 314;
 
 /** Dorian's scarf: around the neck, but not the throat, and its loose end behind the shoulder. */
 function isScarf(x, y) {
-  if (x > 616) return x < 718 && y > 230 && y < 292 && !(x > 654 && x < 694 && y < 250);
-  return x < 592 && y > 270 && y < 376;
+  if (x > 604) return x < 730 && y > 296 && y < 358 && !(x > 658 && x < 714 && y < 314);
+  return y > 330 && y < (x < 560 ? 442 : 390);
 }
 
 // =========================================================================
@@ -198,6 +201,7 @@ export const CAST = {
   captain_varo: { figure: 'halberdier' },
   warden_malrik: { figure: 'halberdier' },
   dorian: { figure: 'dorian' },
+  old_tomas: { figure: 'old_tomas' },
   soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
   enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },
   enemy_mage: { figure: 'arcanist', classic: 'hooded_sage', grain: 62, dyes: [imperialIndigos] },
@@ -289,7 +293,7 @@ export const CAST = {
     dyes: [
       dye([330, 32], { 25: 0x2e2408, 60: 0x7a5a1c, 100: 0xc2963a, 150: 0xead08a }, { where: isScarf }),
       dye([195, 262], { 20: 0x10160f, 45: 0x27331f, 75: 0x4a5f35, 110: 0x7d9458, 160: 0xc6d2a0 }),
-      dye([8, 40], { 20: 0x0d0b0c, 60: 0x2a2524, 100: 0x51453f, 122: 0x6a5a50, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
+      dye([340, 38], { 20: 0x0d0b0c, 60: 0x2a2524, 100: 0x51453f, 122: 0x6a5a50, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
         where: isHead,
       }),
     ],
@@ -299,7 +303,7 @@ export const CAST = {
     dyes: [
       dye([330, 32], { 25: 0x15261f, 60: 0x38564a, 100: 0x6f9280, 150: 0xc0d8c6 }, { where: isScarf }),
       dye([195, 262], { 20: 0x190b0e, 45: 0x41191f, 75: 0x6f2f35, 110: 0xa55f5c, 160: 0xe0b3a4 }),
-      dye([8, 40], { 20: 0x35312e, 60: 0x77706a, 100: 0xb3aaa0, 122: 0xc8c0b6, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
+      dye([340, 38], { 20: 0x35312e, 60: 0x77706a, 100: 0xb3aaa0, 122: 0xc8c0b6, 150: 0xc98f6c, 195: 0xecb88d, 240: 0xfbe3c8 }, {
         where: isHead,
       }),
     ],

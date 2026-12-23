@@ -290,7 +290,7 @@ describe('misuse is harmless', () => {
           assert.ok(Number.isFinite(exp) && events.every((e) => Number.isFinite(e.hp ?? 0)));
           assert.ok(units[0].mp >= 0 && units[0].mp <= (skill.mpCost === 0 ? 4 : 0));
           assert.equal(new Set(units.map((u) => `${u.gx},${u.gz}`)).size, 3);
-          const hits = events.filter((e) => e.type === 'damage').map((e) => e.unit);
+          const hits = events.filter((e) => e.type === 'damage' && e.source === 'skill').map((e) => e.unit);
           assert.equal(new Set(hits).size, hits.length, 'nobody is hit twice');
         }
       }

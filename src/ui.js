@@ -43,11 +43,21 @@ import {
   SHRINE_MP,
   getEffectiveSkill,
   getMoveRange,
+  getObjectAt,
+  getSkillAffectedCoords,
   getSkillTargets,
   parseTileKey,
   resolveSkill,
   tileKey,
 } from './battle/rules.js';
+import { SURFACE_META, getSkillElement, getWeatherDef } from './data/battleWeather.js';
+import {
+  BattleTooltipController,
+  STAT_TOOLTIPS,
+  getSkillTooltipData,
+  getStatusTooltipData,
+  tipAttrs,
+} from './battle/tooltips.js';
 import { getCutInDisplaySrc, getCutInUrl } from './cutins.js';
 import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
@@ -214,10 +224,10 @@ function describeControl(el) {
 function formatStatusChips(unit) {
   return Object.entries(STATUS_META)
     .filter(([status]) => unit.statuses[status] > 0)
-    .map(([status, { icon, label, text }]) => {
+    .map(([status, { icon, label }]) => {
       const turns = unit.statuses[status];
-      const lasting = `${text}, for ${turns} more turn${turns > 1 ? 's' : ''}`;
-      return `<span class="status-chip st-${status}" title="${lasting}">${icon} ${label} ${turns}</span>`;
+      const tip = tipAttrs(getStatusTooltipData(status, turns));
+      return `<span class="status-chip st-${status}" ${tip}>${icon} ${label} ${turns}</span>`;
     })
     .join('');
 }
@@ -295,6 +305,7 @@ export class GameUI {
     this.levelsAtStart = {}; // hero id -> level when the battle began
 
     this.cacheEls();
+    this.tooltips = new BattleTooltipController(this.elHud, document.getElementById('battle-tooltip'));
     this.triad = new TriadController(this);
     this.worldUI = new WorldExplorerUI(this);
     this.cutscene = new CutsceneEngine(this);
@@ -322,6 +333,10 @@ export class GameUI {
     this.elBonusObj = document.getElementById('hud-bonus-obj');
     this.elCaptainAura = document.getElementById('hud-captain-aura');
     this.elTurnCount = document.getElementById('hud-turn-count');
+    this.elWeatherPill = document.getElementById('hud-weather-pill');
+    this.elFormationBar = document.getElementById('formation-bar');
+    this.elFormationHint = document.getElementById('formation-hint');
+    this.elBtnBeginBattle = document.getElementById('btn-begin-battle');
     this.elBossBars = document.getElementById('boss-bars');
     this.elPhaseBanner = document.getElementById('phase-banner');
     this.elCutIn = document.getElementById('cutin-stage');
@@ -705,6 +720,7 @@ export class GameUI {
     document.getElementById('btn-rot-r').addEventListener('click', () => this.game.rotateCamera(1));
     this.elBtnDanger.addEventListener('click', () => this.game.toggleDangerZone());
     this.elBtnSpeed.addEventListener('click', () => this.game.toggleBattleSpeed());
+    this.elBtnBeginBattle?.addEventListener('click', () => this.game.confirmFormation());
     settings.onChange((key) => {
       if (key === 'battleSpeed') this.updateBattleHUD();
     });
@@ -2033,6 +2049,8 @@ export class GameUI {
     this.elBtnSpeed.setAttribute('aria-pressed', speed > 1);
     this.elHudSpeed.textContent = `${speed}×`;
     this.renderTurnCount();
+    this.renderWeatherBadge();
+    this.renderFormationBar();
     this.renderBonusObjectiveStatus();
     this.renderTurnTimeline();
     this.renderUnitCard();
@@ -2061,11 +2079,49 @@ export class GameUI {
       if (aura) {
         this.elCaptainAura.hidden = false;
         this.elCaptainAura.textContent = `★ ${HERO_DEFS[capId].name.split(' ')[0]} · ${aura.name}`;
-        this.elCaptainAura.title = `Squad Captain Aura (${aura.name}): ${aura.summary}`;
+        this.elCaptainAura.dataset.tipTitle = `★ ${aura.name}`;
+        this.elCaptainAura.dataset.tipKicker = `SQUAD CAPTAIN AURA · ${HERO_DEFS[capId].name.toUpperCase()}`;
+        this.elCaptainAura.dataset.tipBody = aura.summary;
+        this.elCaptainAura.dataset.tipAccent = '#ffe066';
       } else {
         this.elCaptainAura.hidden = true;
       }
     }
+    this.renderWeatherBadge();
+  }
+
+  /** Renders the live battlefield Weather pill with hover & click-to-pin tactical explanation. */
+  renderWeatherBadge() {
+    if (!this.elWeatherPill) return;
+    const weatherId = this.game.world?.weather || 'clear';
+    const w = getWeatherDef(weatherId);
+    if (!w) {
+      this.elWeatherPill.hidden = true;
+      return;
+    }
+    this.elWeatherPill.hidden = false;
+    this.elWeatherPill.style.setProperty('--weather-accent', w.accent);
+    this.elWeatherPill.dataset.tipTitle = `${w.icon} ${w.name}`;
+    this.elWeatherPill.dataset.tipKicker = 'LIVE BATTLEFIELD WEATHER';
+    this.elWeatherPill.dataset.tipBody = w.desc;
+    this.elWeatherPill.dataset.tipMeta = w.shortDesc;
+    this.elWeatherPill.dataset.tipAccent = w.accent;
+    setHtml(
+      this.elWeatherPill,
+      `<span>${w.icon}</span><span class="wp-tag">${esc(w.name)}</span><span class="wp-sub">· ${esc(w.shortDesc)}</span>`
+    );
+  }
+
+  /** Shows or hides the Pre-Battle 3D Formation Swap bar. */
+  renderFormationBar() {
+    if (!this.elFormationBar) return;
+    const active = Boolean(this.game.formationMode && !this.game.dialogueActive && !this.game.battleEnded);
+    this.elFormationBar.hidden = !active;
+    if (!active || !this.elFormationHint) return;
+    const picked = this.game.formationSelectedHero;
+    this.elFormationHint.textContent = picked
+      ? `Click another glowing hero to swap positions with ${picked.name}`
+      : 'Click two heroes on glowing tiles to swap positions — or press Begin Battle';
   }
 
   /** Live mid-battle tracker for the active Bonus Objective (Zero KOs / Valor Order / Turn Par). */
@@ -2156,7 +2212,10 @@ export class GameUI {
           ${i === 0 ? '<span class="now-tag">NOW</span>' : `<span class="spd-tag">${u.stats.spd}</span>`}
         </button>`;
     });
-    setHtml(this.elTurnStrip, `<span class="timeline-label" title="Speed-Based Turn Order">⚡</span>${pips.join('')}`);
+    setHtml(
+      this.elTurnStrip,
+      `<span class="timeline-label" ${tipAttrs(STAT_TOOLTIPS.timeline)}>⚡</span>${pips.join('')}`
+    );
   }
 
   inspectUnit(unitId) {
@@ -2176,13 +2235,22 @@ export class GameUI {
     if (!u) return;
 
     this.elUnitCard.classList.toggle('enemy', u.team === 'enemy');
-    const moveRange = getMoveRange(u);
+    const moveRange = getMoveRange(u, this.game.world);
     const progress = u.heroId ? this.game.campaign.heroes[u.heroId] : null;
-    const skills = [u.basicSkill, ...u.skills].map((id) => SKILLS[id]);
+    const skills = [u.basicSkill, ...u.skills].map((id) => SKILLS[id]).filter(Boolean);
     const stats = ['atk', 'mag', 'def', 'res', 'spd'].map(
-      (key) => `<span><b>${key.toUpperCase()}</b> ${u.stats[key]}</span>`
+      (key) => `<span ${tipAttrs(STAT_TOOLTIPS[key])}><b>${key.toUpperCase()}</b> ${u.stats[key]}</span>`
     );
     const mpWidth = (u.mp / Math.max(1, u.stats.maxMp)) * 100;
+    const movTip = tipAttrs(STAT_TOOLTIPS.mov);
+    const passiveTip = u.passive
+      ? tipAttrs({
+          title: `✦ ${u.passive.name}`,
+          kicker: 'UNIT PASSIVE TRAIT',
+          body: u.passive.desc,
+          accent: '#7ef5e8',
+        })
+      : '';
     setHtml(
       this.elUnitCard,
       `
@@ -2225,18 +2293,18 @@ export class GameUI {
         </div>
         <div class="uc-stats-strip">
           ${stats.join('')}
-          <span class="${moveRange < u.stats.mov ? 'slowed' : ''}"><b>MOV</b> ${moveRange}</span>
+          <span class="${moveRange < u.stats.mov ? 'slowed' : ''}" ${movTip}><b>MOV</b> ${moveRange}</span>
         </div>
         ${
           u.team === 'enemy'
             ? `<div class="uc-skills">${skills
-                .map((sk) => `<span title="${esc(sk.desc)}">${esc(sk.name)} <i>${formatRange(sk)}</i></span>`)
+                .map((sk) => `<span ${tipAttrs(getSkillTooltipData(sk))}>${esc(sk.name)} <i>${formatRange(sk)}</i></span>`)
                 .join('')}</div>`
             : ''
         }
         ${
           u.passive
-            ? `<div class="uc-passive" title="${esc(u.passive.desc)}">
+            ? `<div class="uc-passive" ${passiveTip}>
                 ✦ <b>${esc(u.passive.name)}</b> — ${esc(u.passive.desc)}
               </div>`
             : ''
@@ -2253,22 +2321,63 @@ export class GameUI {
     if (u.team !== 'player' || !progress) return '';
     const chips = [];
     const rx = u.reactionId && REACTION_SKILLS[u.reactionId];
-    if (rx) chips.push(`<span class="uc-bchip rx" title="Reaction — ${esc(rx.desc)}">⚡ ${esc(rx.name)}</span>`);
+    if (rx) {
+      chips.push(
+        `<span class="uc-bchip rx" ${tipAttrs({
+          title: `⚡ ${rx.name}`,
+          kicker: 'EQUIPPED REACTION SKILL',
+          body: rx.desc,
+          accent: '#ffe066',
+        })}>⚡ ${esc(rx.name)}</span>`
+      );
+    }
     const sup = u.supportId && SUPPORT_PASSIVES[u.supportId];
-    if (sup) chips.push(`<span class="uc-bchip sup" title="Support — ${esc(sup.desc)}">✦ ${esc(sup.name)}</span>`);
+    if (sup) {
+      chips.push(
+        `<span class="uc-bchip sup" ${tipAttrs({
+          title: `✦ ${sup.name}`,
+          kicker: 'EQUIPPED SUPPORT PASSIVE',
+          body: sup.desc,
+          accent: '#7ef7b4',
+        })}>✦ ${esc(sup.name)}</span>`
+      );
+    }
     const jCard = progress.junctionCard && TRIAD_CARDS[progress.junctionCard];
     if (jCard) {
       const jb = getCardJunctionBonus(jCard.id);
-      chips.push(`<span class="uc-bchip junc" title="Card Junction (${esc(jCard.name)}): ${esc(jb?.perk || 'Stat boost')}">🃏 ${esc(jCard.name)}</span>`);
+      chips.push(
+        `<span class="uc-bchip junc" ${tipAttrs({
+          title: `🃏 ${jCard.name}`,
+          kicker: 'TRIPLE TRIAD CARD JUNCTION',
+          body: jb?.perk || 'Boosts combat attributes from your junctioned Triad card.',
+          accent: '#d8a8ff',
+        })}>🃏 ${esc(jCard.name)}</span>`
+      );
     }
     const setBonus = getHeroSetBonus(progress.equip);
-    if (setBonus) chips.push(`<span class="uc-bchip set" title="2-Piece Set — ${esc(setBonus.summary)}">◈ ${esc(setBonus.name)}</span>`);
+    if (setBonus) {
+      chips.push(
+        `<span class="uc-bchip set" ${tipAttrs({
+          title: `◈ ${setBonus.name}`,
+          kicker: '2-PIECE GEAR SET BONUS',
+          body: setBonus.summary,
+          accent: '#78d8ff',
+        })}>◈ ${esc(setBonus.name)}</span>`
+      );
+    }
     for (const slot of ['weapon', 'armor']) {
       const rid = progress.runes?.[slot];
       const r = rid && AETHER_RUNES[rid];
       if (r) {
         const perk = slot === 'weapon' ? r.weaponPerk : r.armorPerk;
-        chips.push(`<span class="uc-bchip rune" title="${slot === 'weapon' ? 'Weapon' : 'Armor'} Rune (${esc(r.name)}): ${esc(perk)}">${r.icon} ${esc(r.name.replace(' Rune', ''))}</span>`);
+        chips.push(
+          `<span class="uc-bchip rune" ${tipAttrs({
+            title: `${r.icon} ${r.name}`,
+            kicker: `${slot === 'weapon' ? 'WEAPON' : 'ARMOR'} AETHER RUNE`,
+            body: perk,
+            accent: '#ffad66',
+          })}>${r.icon} ${esc(r.name.replace(' Rune', ''))}</span>`
+        );
       }
     }
     return chips.length ? `<div class="uc-build-chips">${chips.join('')}</div>` : '';
@@ -2378,10 +2487,38 @@ export class GameUI {
   }
 
   updateTerrainBadge(tile) {
-    const cell = tile && this.game.world?.getCell(tile.gx, tile.gz);
+    const world = this.game.world;
+    const cell = tile && world?.getCell(tile.gx, tile.gz);
     if (!cell) return;
-    const info = this.game.world.getTerrainInfo(tile.gx, tile.gz);
+    const info = world.getTerrainInfo(tile.gx, tile.gz);
     const isShrine = cell.t === 'shrine';
+    const surf = world.surfaces?.get(tileKey(tile.gx, tile.gz));
+    const surfMeta = surf ? SURFACE_META[surf.kind] : null;
+    const obj = getObjectAt(world, tile.gx, tile.gz);
+
+    const tipParts = [
+      `Elevation ${cell.h}: attacking from higher ground adds +20% physical damage; low ground suffers −15%.`,
+    ];
+    if (cell.t === 'shrine') tipParts.push(`Sanctuary Shrine restores +${SHRINE_HEAL} HP & +${SHRINE_MP} MP at turn start and reduces physical damage by 10%.`);
+    else if (cell.t === 'stone') tipParts.push('Stone Cover reduces incoming physical damage by 10%.');
+    else if (cell.t === 'bridge') tipParts.push('Bridge footing reduces incoming physical damage by 5%.');
+    else if (cell.t === 'water' && surf?.kind === 'frozen') tipParts.push('Frozen Ice Bridge: temporarily walkable across water!');
+    if (surfMeta) tipParts.push(`${surfMeta.icon} ${surfMeta.label} (${surf.turns}T): ${surfMeta.desc}.`);
+    if (obj?.kind === 'keg') tipParts.push('💣 Explosive Aether Keg: attack or knock a foe into it to trigger a 3×3 Fire blast (26% max HP + Burn) and chain nearby kegs!');
+    if (obj?.kind === 'chest') tipParts.push('🎁 Battlefield Supply Chest: move any hero onto this tile to claim bonus Gold, Shards, or Battle Pouch items!');
+
+    this.elTerrainBadge.dataset.tipTitle = `${info.label} · Elev ${cell.h}`;
+    this.elTerrainBadge.dataset.tipKicker = surfMeta
+      ? `${surfMeta.icon} ${surfMeta.label.toUpperCase()} SURFACE`
+      : obj?.kind === 'keg'
+        ? '💣 INTERACTIVE HAZARD'
+        : obj?.kind === 'chest'
+          ? '🎁 INTERACTIVE TREASURE'
+          : 'BATTLEFIELD TERRAIN';
+    this.elTerrainBadge.dataset.tipBody = tipParts.join(' ');
+    this.elTerrainBadge.dataset.tipMeta = info.bonus || 'Standard tactical footing';
+    this.elTerrainBadge.dataset.tipAccent = surfMeta?.color || (obj?.kind === 'keg' ? '#ff7a3c' : obj?.kind === 'chest' ? '#ffe066' : '#7ef5e8');
+
     setHtml(
       this.elTerrainBadge,
       `<span class="tb-loc ${isShrine ? 'shrine' : ''}">${isShrine ? '✦ ' : ''}${esc(info.label)}</span>
@@ -2395,9 +2532,9 @@ export class GameUI {
   // COMMAND DOCK
   // =========================================================================
   renderCommandDock() {
-    const { activeUnit: u, battleEnded, dialogueActive, commandMode, busy, moveSnapshot, valor, selectedConsumableId } = this.game;
-    this.elCommandDock.classList.toggle('hidden', !u || battleEnded || dialogueActive);
-    if (!u) return;
+    const { activeUnit: u, battleEnded, dialogueActive, formationMode, commandMode, busy, moveSnapshot, valor, selectedConsumableId } = this.game;
+    this.elCommandDock.classList.toggle('hidden', !u || battleEnded || dialogueActive || formationMode);
+    if (!u || formationMode) return;
     if (u.team !== 'player') {
       if (this.elValorBar) setHtml(this.elValorBar, '');
       if (this.elPouchDrawer) this.elPouchDrawer.hidden = true;
@@ -2412,15 +2549,27 @@ export class GameUI {
       const orderBtns = Object.values(VALOR_ORDERS)
         .map((ord) => {
           const ready = vPct >= ord.cost && !busy;
-          return `<button class="valor-btn ${ready ? 'ready' : ''}" data-valor-order="${ord.id}" ${ready ? '' : 'disabled'}
-            title="${esc(`${ord.name} (${ord.cost} Valor): ${ord.summary}`)}">
+          const tip = tipAttrs({
+            title: `${ord.icon} ${ord.name}`,
+            kicker: `SQUAD VALOR ORDER · ${ord.cost} VALOR (FREE ACTION)`,
+            body: ord.summary,
+            meta: ready ? 'Ready to trigger without spending your hero’s turn!' : `Requires ${ord.cost} Squad Valor (currently ${vPct})`,
+            accent: '#ffe066',
+          });
+          return `<button class="valor-btn ${ready ? 'ready' : ''}" data-valor-order="${ord.id}" ${ready ? '' : 'disabled'} ${tip}>
             ${ord.icon} <span>${esc(ord.name.split(' ')[0])}</span> <b>${ord.cost}</b>
           </button>`;
         })
         .join('');
+      const meterTip = tipAttrs({
+        title: `✦ Squad Valor (${vPct}/100)`,
+        kicker: 'SHARED TACTICAL GAUGE',
+        body: 'Builds whenever heroes deal damage, land critical hits, trigger Bond Chain Assists, or heal allies. Spend 40 / 60 / 100 Valor at any time without using your action.',
+        accent: '#ffe066',
+      });
       setHtml(
         this.elValorBar,
-        `<div class="valor-meter" title="Squad Valor (${vPct}/100) — earned from attacks, crits, assists &amp; heals">
+        `<div class="valor-meter" ${meterTip}>
            <span class="vm-lbl">✦ VALOR</span>
            <div class="vm-track"><div class="vm-fill" style="width:${vPct}%"></div></div>
            <span class="vm-num">${vPct}</span>
@@ -2455,8 +2604,15 @@ export class GameUI {
           Object.values(CONSUMABLES)
             .map((c) => {
               const cnt = pouchCounts[c.id] || 0;
+              const tip = tipAttrs({
+                title: `${c.icon} ${c.name}`,
+                kicker: `BATTLE POUCH ITEM · ×${cnt} OWNED`,
+                body: c.desc,
+                meta: `Range 0–${c.maxRange} · Uses hero’s action`,
+                accent: '#7ef7b4',
+              });
               return `<button class="pouch-btn ${isItem && selectedConsumableId === c.id ? 'active' : ''}"
-                data-use-consumable="${c.id}" ${cnt > 0 ? '' : 'disabled'} title="${esc(`${c.name}: ${c.desc}`)}">
+                data-use-consumable="${c.id}" ${cnt > 0 ? '' : 'disabled'} ${tip}>
                 <span>${c.icon} ${esc(c.name)}</span>
                 <b class="pouch-cnt">×${cnt}</b>
               </button>`;
@@ -2469,18 +2625,20 @@ export class GameUI {
     const roman = ['', ' II', ' III'];
     const promo = u.heroId ? getHeroPromotion(u.heroId, u.branch || 0) : null;
     const skillButton = (skillId, i) => {
-      const skill = getEffectiveSkill(u, skillId);
+      const skill = getEffectiveSkill(u, skillId, this.game.world);
       if (!skill) return '';
       const rank = u.skillRanks?.[skillId] || 1;
       const isSupport = skill.target === 'ally';
-      const isSpecial = skillId === promo?.masterSkill || skillId === u.relicSkill;
+      const isMaster = skillId === promo?.masterSkill;
+      const isRelic = skillId === u.relicSkill;
+      const isSpecial = isMaster || isRelic;
       const lacksMp = u.mp < skill.mpCost;
       const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active'].filter(Boolean).join(' ');
+      const tip = tipAttrs(getSkillTooltipData(skill, { rank, canAfford: !lacksMp, isMaster, isRelic }));
       return `
-        <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''}
-          title="${lacksMp ? `Needs ${skill.mpCost} MP` : esc(skill.desc)}">
+        <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''} ${tip}>
           <kbd>${i + 2}</kbd>
-          <span>${skillId === u.relicSkill ? '★ ' : isSpecial ? '👑 ' : ''}${esc(skill.name)}${rank > 1 ? `<em class="cmd-rank">${roman[rank - 1]}</em>` : ''}</span>
+          <span>${isRelic ? '★ ' : isSpecial ? '👑 ' : ''}${esc(skill.name)}${rank > 1 ? `<em class="cmd-rank">${roman[rank - 1]}</em>` : ''}</span>
           <span class="cmd-mp ${lacksMp ? 'short' : ''} ${skill.mpCost ? '' : 'gain'}">${
             skill.mpCost ? `${skill.mpCost} MP` : `+${BASIC_HIT_MP} MP`
           }</span>
@@ -2490,29 +2648,43 @@ export class GameUI {
     const focusMp = u.acted ? 0 : u.moved ? FOCUS_MOVE_MP : FOCUS_STAND_MP;
     const focused = [...this.elActionRow.children].indexOf(document.activeElement);
     const activeSkillIds = [u.basicSkill, ...u.skills.slice(0, 5)];
+    const moveBtnTip = tipAttrs({
+      title: 'Move',
+      kicker: `MOV ${getMoveRange(u, this.game.world)} · JMP ${u.stats.jmp}`,
+      body: 'Click a glowing teal tile to reposition. Stepping onto a Battlefield Chest claims its treasure automatically.',
+      accent: '#56f0e4',
+    });
+    const pouchBtnTip = tipAttrs({
+      title: '🎒 Tactical Battle Pouch',
+      kicker: `${totalPouch} ITEMS AVAILABLE`,
+      body: 'Use Healing Draughts, Aether Phials, Panacea Herbs, or Phoenix Plumes to revive fallen allies mid-battle.',
+      accent: '#7ef7b4',
+    });
+    const focusBtnTip = tipAttrs({
+      title: focusMp ? `Focus (+${focusMp} MP)` : 'Wait',
+      kicker: 'END TURN',
+      body: focusMp
+        ? `End your turn without acting to recover +${focusMp} MP and keep extra Charge Time (CT) so your next turn arrives sooner.`
+        : 'Finish this unit’s turn and pass priority to the next combatant on the timeline.',
+      accent: '#78d8ff',
+    });
     setHtml(
       this.elActionRow,
       `
       <button class="cmd-btn cmd-move ${isMoving ? 'active' : ''}" data-cmd-move="1"
-        ${u.moved || busy ? 'disabled' : ''}>
+        ${u.moved || busy ? 'disabled' : ''} ${moveBtnTip}>
         <kbd>1</kbd><span>${u.moved ? 'Moved ✓' : 'Move'}</span>
       </button>
       ${activeSkillIds.map((id, i) => skillButton(id, i)).join('')}
       <button class="cmd-btn cmd-pouch ${isItem || this.pouchOpen ? 'active' : ''}" data-cmd-pouch="1"
-        ${u.acted || busy || totalPouch === 0 ? 'disabled' : ''}
-        title="Open Battle Pouch consumables (I) — ${totalPouch} items remaining">
+        ${u.acted || busy || totalPouch === 0 ? 'disabled' : ''} ${pouchBtnTip}>
         <kbd>I</kbd><span>🎒 Pouch</span><span class="cmd-mp free">${totalPouch}</span>
       </button>
       <button class="cmd-btn" data-cmd-undo="1" ${canUndo ? '' : 'disabled'}
-        title="Take back the move (Z or right-click)">
+        ${tipAttrs({ title: 'Undo Move', kicker: 'HOTKEY Z / RIGHT-CLICK', body: 'Return this hero to their starting tile before committing an action.', accent: '#c8d6ee' })}>
         <kbd>Z</kbd><span>Undo</span>
       </button>
-      <button class="cmd-btn ${focusMp ? 'cmd-focus' : ''}" data-cmd-wait="1" ${busy ? 'disabled' : ''}
-        title="${
-          focusMp
-            ? `Hold your action to Focus: restores +${focusMp} MP and speeds up your next turn`
-            : 'End the turn'
-        }">
+      <button class="cmd-btn ${focusMp ? 'cmd-focus' : ''}" data-cmd-wait="1" ${busy ? 'disabled' : ''} ${focusBtnTip}>
         <kbd>Space</kbd><span>${focusMp ? 'Focus' : 'Wait'}</span>${
           focusMp ? `<span class="cmd-mp gain">+${focusMp} MP</span>` : ''
         }
@@ -2594,33 +2766,72 @@ export class GameUI {
   }
 
   /**
-   * Plays a skill through on copies of all units and returns the events. The forecast reads them, so it knows
-   * everything the real rules do. `luck` replaces the dice: 0 makes every hit critical, 1 none.
+   * Plays a skill through on cloned units & cloned grid state (never mutating live kegs/surfaces on hover!).
+   * `luck` replaces the dice: 0 makes every hit critical, 1 none.
    */
   rehearseSkill(attacker, skill, { gx, gz }, luck) {
     const { units, world } = this.game;
     const copies = units.map((u) => ({ ...u, view: null, stats: { ...u.stats }, statuses: { ...u.statuses } }));
     const actor = copies[units.indexOf(attacker)];
-    return resolveSkill({ grid: world, units: copies, attacker: actor, skill, gx, gz, rng: () => luck }).events;
+    const simGrid = {
+      w: world.w,
+      d: world.d,
+      weather: world.weather,
+      surfaces: new Map([...(world.surfaces?.entries() || [])].map(([k, v]) => [k, { ...v }])),
+      objects: (world.objects || []).map((o) => ({ ...o })),
+      getCell: (x, z) => world.getCell(x, z),
+      isWalkable(x, z) {
+        const c = world.getCell(x, z);
+        if (!c || c.blocked) return false;
+        if (this.objects.some((o) => o.intact && o.kind === 'keg' && o.gx === x && o.gz === z)) return false;
+        if (c.t === 'water') return this.surfaces.get(tileKey(x, z))?.kind === 'frozen';
+        return true;
+      },
+    };
+    return resolveSkill({ grid: simGrid, units: copies, attacker: actor, skill, gx, gz, rng: () => luck }).events;
   }
 
   formatForecast(attacker, skill, tile) {
+    const world = this.game.world;
     const targets = getSkillTargets(this.game.units, attacker, skill, tile.gx, tile.gz);
-    if (targets.length === 0) return '';
+    const affected = getSkillAffectedCoords(attacker, skill, tile.gx, tile.gz);
+    const hitKegs = skill.target === 'enemy'
+      ? affected.map(([x, z]) => getObjectAt(world, x, z, 'keg')).filter(Boolean)
+      : [];
+    const freezesWater = getSkillElement(skill) === 'frost' &&
+      affected.some(([x, z]) => world.getCell(x, z)?.t === 'water');
+    if (targets.length === 0 && hitKegs.length === 0 && !freezesWater) return '';
+
     const events = this.rehearseSkill(attacker, skill, tile, 1);
-    const critHits = this.rehearseSkill(attacker, skill, tile, 0).filter((event) => event.type === 'damage');
+    const critHits = this.rehearseSkill(attacker, skill, tile, 0).filter(
+      (event) => event.type === 'damage' && event.source === 'skill'
+    );
     const rows = targets.map(({ unit, isSplash }) => {
       const outcome = this.game.computeCombatOutcome(attacker, skill, unit, { isSplash });
-      const own = Object.fromEntries(events.filter((e) => e.unit.id === unit.id).map((e) => [e.type, e]));
-      const critHit = critHits.find((event) => event.unit.id === unit.id);
-      return { unit, isSplash, outcome, critHit, events: own, tags: listForecastTags(skill, outcome, own) };
+      const unitEvents = events.filter((e) => e.unit?.id === unit.id);
+      const own = Object.fromEntries(unitEvents.map((e) => [e.type, e]));
+      const mainDmg = unitEvents.find((e) => e.type === 'damage' && e.source === 'skill');
+      if (mainDmg) own.damage = mainDmg;
+      const bonusDmg = unitEvents.filter((e) => e.type === 'damage' && e.source !== 'skill');
+      const critHit = critHits.find((event) => event.unit?.id === unit.id);
+      const tags = listForecastTags(skill, outcome, own);
+      for (const b of bonusDmg) {
+        if (b.tags?.[0]) tags.push(`<span class="effect">${esc(b.tags[0])} -${b.amount}</span>`);
+      }
+      return { unit, isSplash, outcome, critHit, events: own, tags };
     });
     // What holds for every target is said once, at the top.
     const shared = rows.length > 1 ? rows[0].tags.filter((tag) => rows.every((row) => row.tags.includes(tag))) : [];
     const targetIds = new Set(targets.map(({ unit }) => unit.id));
     const sideEffects = events
-      .filter((event) => !targetIds.has(event.unit.id) && ['heal', 'buff'].includes(event.type))
-      .map((event) => `${esc(event.unit.name)} ${event.type === 'heal' ? `+${event.amount} HP` : 'gains Aegis'}`);
+      .filter((event) => event.unit && !targetIds.has(event.unit.id) && ['heal', 'buff', 'damage'].includes(event.type))
+      .map((event) => {
+        if (event.type === 'heal') return `${esc(event.unit.name)} +${event.amount} HP`;
+        if (event.type === 'buff') return `${esc(event.unit.name)} gains ${event.status === 'taunt' ? 'Taunt' : 'Aegis'}`;
+        return `${esc(event.unit.name)} ${esc(event.tags?.[0] || 'Blast')} -${event.amount}`;
+      });
+    if (hitKegs.length > 0) sideEffects.unshift(`💣 Detonates ${hitKegs.length > 1 ? `${hitKegs.length} Aether Kegs` : 'Aether Keg'} (3×3 Fire Blast)`);
+    if (freezesWater) sideEffects.push('❄ Freezes water into a walkable Ice Bridge (3T)');
 
     return `
       <div class="fc-head"><span>${esc(skill.name)}</span>${skill.mpCost ? `<i>${skill.mpCost} MP</i>` : ''}</div>

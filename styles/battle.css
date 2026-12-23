@@ -308,11 +308,12 @@
 }
 
 .boss-bar img {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 2px solid var(--crimson);
-  background: radial-gradient(circle, #fff7df 0%, #c6a870 100%);
+  background: radial-gradient(circle, #2a1828 0%, #0e1424 100%);
+  box-shadow: 0 0 0 1px rgba(8, 12, 22, 0.9), 0 3px 8px rgba(0, 0, 0, 0.55);
   object-fit: cover;
 }
 
@@ -387,12 +388,13 @@
 
 .turn-pip {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: 50%;
   border: 2px solid #57b5ff;
-  background: radial-gradient(circle, #fff7df 0%, #c6a870 100%);
+  background: radial-gradient(circle, #1e2d4d 0%, #0b1222 100%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   transition: translate 0.15s;
 }
 
@@ -581,16 +583,24 @@
 }
 
 .uc-portrait {
-  width: 54px;
-  height: 54px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   border: 2px solid var(--gold);
-  background: radial-gradient(circle, #fff7df 0%, #c6a870 80%, #5e4422 100%);
+  background: radial-gradient(circle, #1c2a46 0%, #0b1222 100%);
+  box-shadow:
+    0 0 0 1px rgba(8, 12, 22, 0.92),
+    0 4px 12px rgba(0, 0, 0, 0.62),
+    0 0 12px rgba(223, 179, 90, 0.22);
   object-fit: cover;
 }
 
 .unit-card.enemy .uc-portrait {
   border-color: var(--crimson);
+  box-shadow:
+    0 0 0 1px rgba(8, 12, 22, 0.92),
+    0 4px 12px rgba(0, 0, 0, 0.62),
+    0 0 12px rgba(227, 91, 82, 0.28);
 }
 
 .uc-lvl {
@@ -1330,11 +1340,12 @@
 }
 
 #dlg-portrait {
-  width: 86px;
-  height: 86px;
+  width: 88px;
+  height: 88px;
   border-radius: 50%;
   border: 3px solid var(--gold);
-  background: radial-gradient(circle at 35% 30%, #fff7df 0%, #c6a870 78%, #5e4422 100%);
+  background: radial-gradient(circle at 35% 30%, #1d2c4a 0%, #0b1222 100%);
+  box-shadow: 0 0 0 1.5px rgba(8, 12, 22, 0.9), 0 6px 18px rgba(0, 0, 0, 0.65);
   object-fit: cover;
   flex-shrink: 0;
 }
@@ -1455,12 +1466,13 @@
 }
 
 .recruit-portrait {
-  width: 72px;
-  height: 72px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   border: 2.5px solid var(--gold);
   object-fit: cover;
-  background: radial-gradient(circle, #fff7df 0%, #c6a870 100%);
+  background: radial-gradient(circle, #1d2c4a 0%, #0b1222 100%);
+  box-shadow: 0 0 0 1.5px rgba(8, 12, 22, 0.9), 0 6px 16px rgba(0, 0, 0, 0.6);
   flex-shrink: 0;
 }
 
@@ -1832,3 +1844,167 @@
 .rmc-kicker { font-size: 10px; font-weight: 900; letter-spacing: 0.09em; color: var(--gold-bright); }
 .rmc-body strong { font-family: var(--font-serif); font-size: 16px; color: #fff6e0; }
 .rmc-body span { font-size: 11.5px; color: var(--text-muted); }
+
+/* =========================================================================
+   LIVE WEATHER PILL, PRE-BATTLE FORMATION BAR & RICH BATTLE TOOLTIPS
+   ========================================================================= */
+.hud-weather-pill {
+  --weather-accent: #ffe066;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(13, 19, 34, 0.88);
+  border: 1px solid color-mix(in srgb, var(--weather-accent) 55%, rgba(255, 255, 255, 0.18));
+  color: #f4f7ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.hud-weather-pill[hidden] { display: none; }
+.hud-weather-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--weather-accent);
+  background: rgba(20, 29, 50, 0.96);
+}
+.hud-weather-pill .wp-tag {
+  color: var(--weather-accent);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.hud-weather-pill .wp-sub {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 10px;
+  text-align: left;
+  line-height: 1.25;
+}
+
+#formation-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 14px 9px 16px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(14, 22, 38, 0.95), rgba(20, 30, 52, 0.92));
+  border: 1.5px solid rgba(246, 202, 92, 0.62);
+  box-shadow: 0 12px 32px rgba(5, 9, 18, 0.68), 0 0 18px rgba(94, 240, 224, 0.18);
+  pointer-events: auto;
+  animation: appear 0.2s ease-out;
+}
+#formation-bar[hidden] { display: none; }
+.fb-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fb-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+#formation-hint {
+  font-size: 12px;
+  color: #e6eefc;
+  font-weight: 600;
+}
+
+/* Interactive cursor & subtle highlight cues for tooltippable battle chips */
+#battle-hud [data-tip-title]:not(button) {
+  cursor: help;
+}
+.status-chip[data-tip-title],
+.uc-stats-strip span[data-tip-title],
+.uc-passive[data-tip-title],
+.uc-bchip[data-tip-title],
+.uc-skills span[data-tip-title],
+#terrain-badge[data-tip-title],
+#hud-captain-aura[data-tip-title],
+.timeline-label[data-tip-title] {
+  pointer-events: auto;
+  transition: filter 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.status-chip[data-tip-title]:hover,
+.uc-bchip[data-tip-title]:hover,
+.uc-skills span[data-tip-title]:hover {
+  filter: brightness(1.18);
+}
+.uc-stats-strip span[data-tip-title]:hover {
+  color: #fff6d8;
+  text-decoration: underline dotted rgba(255, 224, 102, 0.65);
+  text-underline-offset: 2px;
+}
+
+#battle-tooltip {
+  --tip-accent: #ffe066;
+  position: fixed;
+  z-index: 48;
+  display: none;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 9px 12px 10px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, rgba(13, 19, 34, 0.97), rgba(18, 26, 44, 0.96));
+  border: 1.5px solid color-mix(in srgb, var(--tip-accent) 62%, rgba(255, 255, 255, 0.22));
+  border-top: 3px solid var(--tip-accent);
+  box-shadow: 0 12px 30px rgba(4, 8, 18, 0.78), 0 0 16px color-mix(in srgb, var(--tip-accent) 22%, transparent);
+  color: #f3f6ff;
+  pointer-events: none;
+}
+#battle-tooltip.show {
+  display: block;
+  animation: tipPopIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#battle-tooltip.pinned {
+  pointer-events: auto;
+}
+.bt-kicker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--tip-accent);
+  margin-bottom: 2px;
+}
+.bt-title {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #fffaf0;
+  line-height: 1.15;
+}
+.bt-body {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #dce6f8;
+}
+.bt-meta {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--tip-accent);
+}
+.bt-pin-hint {
+  margin-top: 5px;
+  font-size: 9.5px;
+  color: rgba(200, 214, 240, 0.62);
+  font-style: italic;
+}
+@keyframes tipPopIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
+import { createArticulatedBattleRig } from './articulatedView.js';
 import { STATUS_ICONS } from './effectTextures.js';
 
 // On-screen body of a battle unit: sprite, foot ring, HP bar and status badges. The unit itself stays plain data
@@ -54,13 +55,14 @@ const VERTEX_DEFORM_UNIFORMS = `
 const VERTEX_DEFORM_BODY = `
   #include <begin_vertex>
   float h = clamp(position.y, 0.0, 1.0);
-  // Anchored torso breathing (feet at h == 0 stay pinned to the tile)
-  float chest = sin(h * 3.14159265);
+  // Anchored torso breathing (feet at h == 0 stay pinned; head stays steady)
+  float chest = sin(clamp(h / 0.72, 0.0, 1.0) * 3.14159265) * (1.0 - smoothstep(0.60, 0.76, h));
   transformed.x *= 1.0 + chest * uBreath;
-  transformed.y += h * uBreath * 0.38;
-  // Gentle Vanillaware wind ripple along cloaks, hair & scarves
-  float windMask = pow(h, 1.45);
-  transformed.x += sin(uTime * 3.2 + uPhase + h * 4.4 + position.x * 2.5) * windMask * uWind;
+  transformed.y += h * uBreath * 0.24;
+  // Subtle cloak/hem wind ripple ONLY on lower/outer edges (never warps the head/face above h = 0.65)
+  float edgeMask = smoothstep(0.18, 0.44, abs(position.x));
+  float cloakBand = smoothstep(0.08, 0.28, h) * (1.0 - smoothstep(0.54, 0.70, h));
+  transformed.x += sin(uTime * 3.2 + uPhase + h * 4.4 + position.x * 2.5) * edgeMask * cloakBand * uWind;
   // Velocity-driven upper-body shear / smear during lunges, jumps & recoils
   transformed.x += pow(h, 1.35) * uShear;
 `;
@@ -158,7 +160,16 @@ export class UnitView {
     this.facingInitialized = false;
     this.phase = Math.random() * 6;
     this.cameraPitch = cameraPitch;
+    this.tintHex = tint;
     this.materials = [];
+
+    this.actionState = 'idle';
+    this.stridePhase = 0;
+    this.swingProgress = 0;
+    this.windStrength = 1;
+    this.articulatedRig = null;
+    this.rigGroup = null;
+    this.rigSourceImage = null;
 
     this.pose = { ...REST_POSE };
     this.visPose = { ...REST_POSE };
@@ -354,7 +365,55 @@ export class UnitView {
   }
 
   setTint(tint) {
+    this.tintHex = tint;
     this.sprite.material.color.setHex(tint);
+    this.articulatedRig?.setTint(tint);
+  }
+
+  /** Sets the unit's articulated combat/movement pose ('idle' | 'walk' | 'windup' | 'strike' | 'cast' | 'recoil'). */
+  setActionState(state = 'idle', opts = {}) {
+    this.actionState = state || 'idle';
+    if (typeof opts.stridePhase === 'number') this.stridePhase = opts.stridePhase;
+    if (typeof opts.swingProgress === 'number') this.swingProgress = opts.swingProgress;
+    else if (this.actionState === 'idle') this.swingProgress = 0;
+  }
+
+  /** Scales cape/hair/cloak wind ripple (1 = calm breeze, 2.5+ during Highland Gale or Storm Rain). */
+  setWindStrength(strength = 1) {
+    const next = Number(strength);
+    this.windStrength = Number.isFinite(next) ? Math.max(0, next) : 1;
+  }
+
+  /** Upgrades the unit to an articulated body-part rig once its canonical sprite canvas has finished cutting. */
+  syncArticulatedRig() {
+    const rightTex = this.frames?.right?.idle0;
+    const sourceImage = rightTex?.image;
+    if (this.articulatedRig) {
+      if (sourceImage && sourceImage !== this.rigSourceImage) {
+        this.articulatedRig.setFacingTexture(rightTex, this.visualFacing);
+        if (this.articulatedRig.sourceImage === sourceImage) this.rigSourceImage = sourceImage;
+      } else {
+        this.articulatedRig.setFacing(this.visualFacing);
+      }
+      return;
+    }
+    const rig = createArticulatedBattleRig(rightTex, this.unit.spriteKey, {
+      uniforms: this.uniforms,
+      tint: this.tintHex,
+      facing: this.visualFacing,
+      phase: this.phase,
+    });
+    if (!rig) {
+      this.sprite.material.visible = true;
+      return;
+    }
+    this.articulatedRig = rig;
+    this.rigGroup = rig.group;
+    this.rigSourceImage = sourceImage;
+    this.group.add(this.rigGroup);
+    // Keep `this.sprite` visible with its `map` intact so `pickBodies` raycasting and `fx.afterimage` still work,
+    // while suppressing the flat quad's draw call via `material.visible = false`.
+    this.sprite.material.visible = false;
   }
 
   setScale(scale) {
@@ -371,6 +430,7 @@ export class UnitView {
       if (!material.map) material.needsUpdate = true;
       material.map = texture;
     }
+    this.syncArticulatedRig();
   }
 
   /** Turns the sprite the way the unit really faces. Smoothly paper-flips unless reduced motion or first frame. */
@@ -473,6 +533,8 @@ export class UnitView {
     Object.assign(this.visPose, REST_POSE);
     this.poseVel = { advance: 0, lift: 0, lean: 0, stretch: 0 };
     this.shiver = 0;
+    this.actionState = 'idle';
+    this.swingProgress = 0;
   }
 
   /** Aims the pose at a world position; `pose.advance` moves the body that way. */
@@ -482,13 +544,14 @@ export class UnitView {
   }
 
   /** Eases the body into a pose; keys that are left out go back to rest. Resolves to false if a newer pose won. */
-  async poseTo(timeline, pose, seconds, ease) {
+  async poseTo(timeline, pose, seconds, ease, onStep = null) {
     const from = { ...this.pose };
     const to = { ...REST_POSE, ...pose };
     const turn = ++this.poseTurn;
     const step = (k) => {
       if (turn !== this.poseTurn) return;
       for (const key of Object.keys(to)) this.pose[key] = from[key] + (to[key] - from[key]) * k;
+      onStep?.(k);
     };
     await timeline.tween(seconds, step, ease);
     return turn === this.poseTurn;
@@ -518,6 +581,7 @@ export class UnitView {
     this.clock += dt;
     this.realClock += motionDt;
     this.turnToCamera(rig, motionDt);
+    this.syncArticulatedRig();
     this.updateHpBar(dt);
     this.uniforms.flash.value.w *= Math.exp(-motionDt * 15);
     if (dt > 0) this.shiver *= Math.exp(-dt * 7);
@@ -559,20 +623,21 @@ export class UnitView {
     this.hasPrevPos = true;
 
     // Breathing: quicker for the acting unit, heavier when nearly beaten.
+    const reduced = prefersReducedMotion();
     const pace = isActive ? 4.4 : this.isWeary ? 5 : 2.9;
     const breath = Math.sin(this.clock * pace + this.phase);
     const depth = isResting ? (this.isWeary ? 0.032 : 0.02) : 0.007;
     const stretch = visPose.stretch * (1 + breath * depth * 0.45);
-    const sway = isResting && !prefersReducedMotion() ? Math.sin(this.clock * 1.3 + this.phase * 2) * 0.012 : 0;
+    const sway = isResting && !reduced ? Math.sin(this.clock * 1.3 + this.phase * 2) * 0.012 : 0;
     // Tremble uses realClock so hit-stop freeze frames visibly vibrate with raw impact force!
     const tremble = Math.sin(this.realClock * 112) * this.shiver;
     const flipScale = 0.06 + 0.94 * (1 - (1 - this.flipProgress) ** 2);
 
-    // Feed Vanillaware vertex deformation shader uniforms
+    // Feed Vanillaware vertex deformation shader uniforms (for unrigged fallback sprites & occluded silhouette)
     this.uniforms.uTime.value = this.clock;
-    this.uniforms.uBreath.value = prefersReducedMotion() ? 0 : breath * depth * 1.45;
-    this.uniforms.uWind.value = prefersReducedMotion() ? 0 : isActive ? 0.022 : 0.014;
-    this.uniforms.uShear.value = prefersReducedMotion() ? 0 : this.shear;
+    this.uniforms.uBreath.value = reduced ? 0 : breath * depth * 1.45;
+    this.uniforms.uWind.value = reduced ? 0 : Math.min(0.022, (isActive ? 0.015 : 0.011) * Math.min(1.5, this.windStrength));
+    this.uniforms.uShear.value = reduced ? 0 : this.shear;
 
     for (const mesh of [sprite, silhouette]) {
       mesh.position.copy(body).addScaledVector(rig.towardCamera, SPRITE_BIAS);
@@ -580,6 +645,26 @@ export class UnitView {
       mesh.position.z -= Math.sin(rig.yaw) * tremble;
       mesh.rotation.set(SPRITE_TILT, rig.yaw, -(visPose.lean * this.side + sway));
       mesh.scale.set((this.width / Math.sqrt(stretch)) * flipScale, this.height * stretch, 1);
+    }
+    if (this.rigGroup && this.articulatedRig) {
+      const rigStretch = visPose.stretch;
+      this.rigGroup.position.copy(sprite.position);
+      this.rigGroup.rotation.set(SPRITE_TILT, rig.yaw, -(visPose.lean * this.side + sway * 0.5));
+      this.rigGroup.scale.set((this.width / Math.sqrt(rigStretch)) * flipScale, this.height * rigStretch, 1);
+      this.articulatedRig.updatePose({
+        clock: this.clock,
+        dt,
+        realDt: motionDt,
+        actionState: this.actionState,
+        stridePhase: this.stridePhase,
+        swingProgress: this.swingProgress,
+        wind: this.windStrength * (isActive ? 1.18 : 1),
+        weary: this.isWeary,
+        hasAegis: (this.unit.statuses?.aegis ?? 0) > 0,
+        hasTaunt: (this.unit.statuses?.taunt ?? 0) > 0,
+        side: this.visualFacing === 'right' ? 1 : -1,
+        reduced,
+      });
     }
     silhouette.visible = this.fade === 1 && visPose.lift > -0.05;
 
@@ -708,6 +793,10 @@ export class UnitView {
   }
 
   dispose() {
+    this.articulatedRig?.dispose();
+    this.articulatedRig = null;
+    this.rigGroup = null;
+    this.rigSourceImage = null;
     this.group.removeFromParent();
     this.materials.forEach((m) => m.dispose());
     this.badgeGeometry.dispose();

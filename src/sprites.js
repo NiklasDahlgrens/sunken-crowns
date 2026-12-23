@@ -340,41 +340,314 @@ function createBank(figures, portraits) {
 // =========================================================================
 // PORTRAITS
 // =========================================================================
-/** Head and shoulders of a figure on the cream paper the heroes are painted on. */
-function drawBust(figure, dyes) {
-  const canvas = createCanvas(PORTRAIT_SIZE);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const middle = PORTRAIT_SIZE / 2;
-  const paper = ctx.createRadialGradient(middle, middle, 0, middle, middle, PORTRAIT_SIZE * 0.7);
-  paper.addColorStop(0, '#faf5e9');
-  paper.addColorStop(1, '#f5ecd9');
-  ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
-  // Slightly enlarged, so the edge of the canvas cuts the figure off, not the feathering along it.
-  if (figure.bust) ctx.drawImage(dyed(figure.bust, dyes), -2, -2, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4);
-  return canvas;
+const BACKDROP_THEMES = {
+  highland: { core: '#2b7a78', mid: '#143844', edge: '#071520', glow: '#8cf5dc', accent: '#ffe284' },
+  forge: { core: '#7e3120', mid: '#381518', edge: '#14080c', glow: '#ffa654', accent: '#ff7040' },
+  rose: { core: '#296b4e', mid: '#133229', edge: '#081514', glow: '#ffe796', accent: '#80f5ba' },
+  storm: { core: '#25568f', mid: '#12294d', edge: '#071124', glow: '#84d6ff', accent: '#c8eeff' },
+  arcane: { core: '#582982', mid: '#251142', edge: '#0d061c', glow: '#d59eff', accent: '#ff90cc' },
+  dawn: { core: '#8a6426', mid: '#3d2a12', edge: '#160e07', glow: '#fff0aa', accent: '#ffd26a' },
+  harbor: { core: '#206887', mid: '#10314a', edge: '#071626', glow: '#7cf5ec', accent: '#ffe27c' },
+  triad: { core: '#2a478c', mid: '#15224d', edge: '#080e24', glow: '#ffe17a', accent: '#82c0ff' },
+  sovereign: { core: '#8a6624', mid: '#3d2b11', edge: '#171008', glow: '#fff2b2', accent: '#ffd86b' },
+  imperial: { core: '#7a2224', mid: '#381016', edge: '#14060a', glow: '#ff8e5e', accent: '#ffd47e' },
+  synod: { core: '#5d1c3e', mid: '#2c0d24', edge: '#100511', glow: '#e48aff', accent: '#ff82a8' },
+  alchemy: { core: '#22663d', mid: '#103020', edge: '#071510', glow: '#84f5a8', accent: '#e0ff94' },
+  sea: { core: '#2b5e6e', mid: '#152d3c', edge: '#09141d', glow: '#ffc272', accent: '#8ce2dc' },
+  hearth: { core: '#35486e', mid: '#1b2640', edge: '#0c1222', glow: '#ffda88', accent: '#98c4ff' },
+};
+
+const PORTRAIT_THEME_BY_KEY = {
+  tala: 'highland',
+  kaelen: 'forge',
+  astrid: 'rose',
+  lucian: 'storm',
+  corvus: 'arcane',
+  elowen: 'dawn',
+  vaan: 'harbor',
+  dorian: 'triad',
+  alaric: 'sovereign',
+  old_tomas: 'sea',
+  captain_varo: 'imperial',
+  warden_malrik: 'imperial',
+  archon_valerius: 'storm',
+  inquisitor_vespera: 'synod',
+  sovereign_echo: 'sovereign',
+  drowned_queen: 'synod',
+  sky_queen: 'highland',
+  first_falconer: 'highland',
+  tempest_harpy: 'highland',
+  sky_alchemist: 'alchemy',
+  storm_halberdier: 'storm',
+  aether_valkyrie: 'storm',
+  chrono_monk: 'triad',
+  anchor_golem: 'sea',
+  storm_forge_captain: 'forge',
+  soldier: 'imperial',
+  enemy_archer: 'imperial',
+  halberdier: 'imperial',
+  pikeman: 'imperial',
+  imperial_sapper: 'forge',
+  reaver: 'imperial',
+  drowned_guard: 'sea',
+  enemy_mage: 'synod',
+  arcanist: 'synod',
+  mist_arcanist: 'synod',
+  sorceress: 'synod',
+  smuggler: 'arcane',
+  poacher: 'forge',
+};
+
+function getBackdropTheme(key) {
+  return BACKDROP_THEMES[PORTRAIT_THEME_BY_KEY[key] || 'hearth'];
 }
 
-/** The painted portrait, cover-fitted into the square. */
-function cropArt(art, { left, top, right, bottom }) {
+function hashKey(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967295;
+}
+
+/** Paints a luminous jewel-toned painterly crest backdrop behind a character portrait. */
+function drawPortraitBackdrop(ctx, size, key = '') {
+  const theme = getBackdropTheme(key);
+  const cx = size * 0.5;
+  const cy = size * 0.44;
+  const base = ctx.createRadialGradient(cx, cy, size * 0.06, cx, size * 0.5, size * 0.72);
+  base.addColorStop(0, theme.core);
+  base.addColorStop(0.56, theme.mid);
+  base.addColorStop(1, theme.edge);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+
+  // Warm upper-left studio rim glow so dark and light hair both separate cleanly from the backdrop
+  const rim = ctx.createRadialGradient(size * 0.3, size * 0.24, 2, size * 0.34, size * 0.3, size * 0.56);
+  rim.addColorStop(0, `${theme.glow}44`);
+  rim.addColorStop(0.55, `${theme.accent}16`);
+  rim.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rim;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle diagonal painterly light rays
+  ctx.save();
+  ctx.globalAlpha = 0.09;
+  ctx.fillStyle = theme.glow;
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.46);
+  for (const [ox, rw] of [[-size * 0.3, size * 0.14], [size * 0.02, size * 0.11], [size * 0.28, size * 0.09]]) {
+    ctx.fillRect(ox, -size, rw, size * 2);
+  }
+  ctx.restore();
+
+  // Delicate engraved halo ring behind the portrait silhouette
+  ctx.save();
+  ctx.strokeStyle = theme.accent;
+  ctx.globalAlpha = 0.16;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(cx, size * 0.5, size * 0.43, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Soft deterministic atmospheric bokeh motes
+  const seed = hashKey(key || 'portrait');
+  for (let i = 0; i < 7; i++) {
+    const a = ((i + 0.5) / 7) * Math.PI * 2 + seed * 4.2;
+    const dist = size * (0.28 + ((i * 37) % 19) * 0.011);
+    const mx = cx + Math.cos(a) * dist;
+    const my = cy + Math.sin(a) * dist * 0.85;
+    const mr = 2.2 + ((i * 13) % 5) * 0.8;
+    const mote = ctx.createRadialGradient(mx, my, 0, mx, my, mr * 2.2);
+    mote.addColorStop(0, i % 2 === 0 ? `${theme.glow}99` : `${theme.accent}88`);
+    mote.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mote;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Soft recessed vignette around the portrait edge so it sits deeply inside circular & framed medallions. */
+function drawPortraitVignette(ctx, size) {
+  const half = size / 2;
+  const vig = ctx.createRadialGradient(half, half * 0.96, size * 0.3, half, half, size * 0.56);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(0.72, 'rgba(5,9,18,0.12)');
+  vig.addColorStop(1, 'rgba(5,9,18,0.52)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, size, size);
+}
+
+/**
+ * Edge-connected flood-fill removal of warm studio paper backgrounds from painted portraits.
+ * Starts strictly at the outer border so white collars, eyes, and bright highlights inside ink outlines stay 100% intact.
+ */
+function keyWarmPaper(image) {
+  const { data, width, height } = image;
+  const n = width * height;
+  const border = [];
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let count = 0;
+  const isWarmPaperPixel = (o) => {
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    return r >= 205 && g >= 188 && b >= 152 && r >= b - 4 && r - b <= 74;
+  };
+  const checkBorder = (x, y) => {
+    const i = y * width + x;
+    const o = i * 4;
+    if (!isWarmPaperPixel(o)) return;
+    border.push(i);
+    sumR += data[o];
+    sumG += data[o + 1];
+    sumB += data[o + 2];
+    count++;
+  };
+  for (let x = 0; x < width; x++) {
+    checkBorder(x, 0);
+    checkBorder(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    checkBorder(0, y);
+    checkBorder(width - 1, y);
+  }
+  const perimeter = (width + height - 2) * 2;
+  if (count < perimeter * 0.16) return false; // already has a painted dark/colored backdrop
+
+  const pr = sumR / count;
+  const pg = sumG / count;
+  const pb = sumB / count;
+  const paperSat = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
+
+  const bg = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let tail = 0;
+  for (const i of border) {
+    const o = i * 4;
+    const diff = Math.abs(data[o] - pr) + Math.abs(data[o + 1] - pg) + Math.abs(data[o + 2] - pb);
+    if (diff < 68 && !bg[i]) {
+      bg[i] = 1;
+      queue[tail++] = i;
+    }
+  }
+  const dirs = [-1, 1, -width, width];
+  for (let head = 0; head < tail; head++) {
+    const cur = queue[head];
+    const cx = cur % width;
+    const cy = (cur - cx) / width;
+    const co = cur * 4;
+    for (let d = 0; d < 4; d++) {
+      if ((d === 0 && cx === 0) || (d === 1 && cx === width - 1) || (d === 2 && cy === 0) || (d === 3 && cy === height - 1)) {
+        continue;
+      }
+      const next = cur + dirs[d];
+      if (bg[next]) continue;
+      const o = next * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      const diffPaper = Math.abs(r - pr) + Math.abs(g - pg) + Math.abs(b - pb);
+      const stepDiff = Math.abs(r - data[co]) + Math.abs(g - data[co + 1]) + Math.abs(b - data[co + 2]);
+      if (luma > 186 && diffPaper < 64 && sat <= paperSat + 24 && stepDiff < 44) {
+        bg[next] = 1;
+        queue[tail++] = next;
+      }
+    }
+  }
+
+  // Clear background pixels, then softly feather & despill the 2-pixel fringe adjacent to the silhouette
+  for (let i = 0; i < n; i++) {
+    if (bg[i]) data[i * 4 + 3] = 0;
+  }
+  const fringe = new Uint8Array(n);
+  for (let pass = 0; pass < 2; pass++) {
+    fringe.fill(0);
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (bg[i]) continue;
+        if (bg[i - 1] || bg[i + 1] || bg[i - width] || bg[i + width]) fringe[i] = 1;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!fringe[i]) continue;
+      const o = i * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const diff = Math.abs(r - pr) + Math.abs(g - pg) + Math.abs(b - pb);
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      if (diff < 88 && sat <= paperSat + 28) {
+        const keep = Math.max(0, Math.min(1, (diff - 22) / 66));
+        const a = Math.round(data[o + 3] * keep);
+        data[o + 3] = a;
+        if (a < 18) {
+          bg[i] = 1;
+        } else if (keep < 0.92) {
+          // Un-mix warm paper halo from anti-aliased hair/outline pixels
+          const inv = 1 / Math.max(0.28, keep);
+          data[o] = Math.max(0, Math.min(255, Math.round((r - pr * (1 - keep)) * inv)));
+          data[o + 1] = Math.max(0, Math.min(255, Math.round((g - pg * (1 - keep)) * inv)));
+          data[o + 2] = Math.max(0, Math.min(255, Math.round((b - pb * (1 - keep)) * inv)));
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/** Head and shoulders of a sprite figure framed tightly over a rich faction/class backdrop. */
+function drawBust(figure, dyes, key = '') {
   const canvas = createCanvas(PORTRAIT_SIZE);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
+  drawPortraitBackdrop(ctx, PORTRAIT_SIZE, key);
+  if (figure.bust) {
+    // Zoom slightly closer onto the face & upper shoulders so busts match painted portrait scale
+    const pad = 10;
+    ctx.drawImage(dyed(figure.bust, dyes), -pad, -4, PORTRAIT_SIZE + pad * 2, PORTRAIT_SIZE + pad * 2);
+  }
+  drawPortraitVignette(ctx, PORTRAIT_SIZE);
+  return canvas;
+}
+
+/** The painted portrait, face-cropped and composited cleanly over its themed medallion backdrop. */
+function cropArt(art, { left, top, right, bottom }, key = '') {
+  const fg = createCanvas(PORTRAIT_SIZE);
+  const fgCtx = fg.getContext('2d', { willReadFrequently: true });
+  fgCtx.imageSmoothingQuality = 'high';
   const x = Math.round(left * art.width);
   const y = Math.round(top * art.height);
   const w = Math.round((right - left) * art.width);
   const h = Math.round((bottom - top) * art.height);
   const scale = Math.max(PORTRAIT_SIZE / w, PORTRAIT_SIZE / h);
   const [dw, dh] = [w * scale, h * scale];
-  ctx.drawImage(art, x, y, w, h, (PORTRAIT_SIZE - dw) / 2, (PORTRAIT_SIZE - dh) / 2, dw, dh);
+  fgCtx.drawImage(art, x, y, w, h, (PORTRAIT_SIZE - dw) / 2, (PORTRAIT_SIZE - dh) / 2, dw, dh);
+
+  const image = fgCtx.getImageData(0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
+  const keyed = keyWarmPaper(image);
+  if (keyed) fgCtx.putImageData(image, 0, 0);
+
+  const canvas = createCanvas(PORTRAIT_SIZE);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  if (keyed) drawPortraitBackdrop(ctx, PORTRAIT_SIZE, key);
+  ctx.drawImage(fg, 0, 0);
+  drawPortraitVignette(ctx, PORTRAIT_SIZE);
   return canvas;
 }
 
 /** A portrait for HTML. `url` always works: until the best picture is there it leads to the best one so far. */
 class Portrait {
-  constructor(draw, moods = {}) {
+  constructor(draw, moods = {}, key = '') {
     this.draw = draw;
     this.moods = moods; // mood -> crop of its painting
+    this.key = key;
     this.faces = {}; // mood -> Portrait
     this.image = null; // holding on to the decoded image lets re-rendered HTML show it in the same frame
   }
@@ -394,10 +667,10 @@ class Portrait {
     const crop = this.moods[mood];
     if (!crop) return this.url;
     if (!this.faces[mood]) {
-      const face = new Portrait(this.draw);
+      const face = new Portrait(this.draw, {}, this.key);
       this.faces[mood] = face;
       loadImage(crop.art).then((art) => {
-        const canvas = cropArt(art, crop);
+        const canvas = cropArt(art, crop, this.key);
         face.improve(() => canvas);
       }, (error) => {
         console.warn(error);
@@ -423,7 +696,7 @@ class Portrait {
 function createPortraits(figures) {
   const portraits = {};
   for (const [key, { figure, dyes }] of Object.entries(CAST)) {
-    const portrait = new Portrait(() => drawBust(figures[figure], dyes), PAINTED_MOODS[key]);
+    const portrait = new Portrait(() => drawBust(figures[figure], dyes, key), PAINTED_MOODS[key], key);
     figures[figure].whenCut(() => portrait.improve());
     portraits[key] = portrait;
   }
@@ -461,7 +734,7 @@ async function hangPortraits(file, portraits) {
   const art = await loadImage(file);
   for (const [key, crop] of Object.entries(PAINTED_PORTRAITS)) {
     if (crop.art !== file) continue;
-    const canvas = cropArt(art, crop);
+    const canvas = cropArt(art, crop, key);
     portraits[key].improve(() => canvas);
   }
 }
@@ -529,6 +802,8 @@ export async function loadOverlordSprites(onProgress = () => {}) {
   });
 
   const later = [
+    () => ensureSheet('old_tomas'),
+    () => ensureArt('portrait_old_tomas.jpg'),
     () => ensureSheet('hybrid'),
     () => ensureSheet('overlord'),
     () => ensureSheet('partyB'),

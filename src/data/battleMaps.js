@@ -39,6 +39,15 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'highland',
     defaultLighting: 'golden',
+    weather: 'clear',
+    kegs: [
+      { gx: 4, gz: 4 },
+      { gx: 6, gz: 2 },
+    ],
+    chests: [
+      { gx: 2, gz: 0, loot: { gold: 55, consumable: 'healing_draught' } },
+      { gx: 9, gz: 4, loot: { gold: 45, consumable: 'remedy_herb' } },
+    ],
     terrainLabels: { grass: 'Terrace Dike', stone: 'Terrace Steps', wood: 'Bamboo Plank' },
     props: {
       statue: { gx: 5, gz: 0, h: 4, kind: 'eagle' },
@@ -78,6 +87,15 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'harbor',
     defaultLighting: 'day',
+    weather: 'gale',
+    kegs: [
+      { gx: 3, gz: 4 },
+      { gx: 6, gz: 1 },
+    ],
+    chests: [
+      { gx: 0, gz: 4, loot: { gold: 70, consumable: 'aether_phial' } },
+      { gx: 9, gz: 2, loot: { gold: 85, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Harbor Green', stone: 'Dock Stone', wood: 'Cargo Planks' },
     props: {
       skiff: { gx: 5.5, gz: 4, h: 1, ox: 0, oz: 0, rot: 0 },
@@ -126,6 +144,15 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'canyon',
     defaultLighting: 'dusk',
+    weather: 'ashfall',
+    kegs: [
+      { gx: 3, gz: 3 },
+      { gx: 7, gz: 2 },
+    ],
+    chests: [
+      { gx: 1, gz: 1, loot: { gold: 85, shards: 1 } },
+      { gx: 9, gz: 4, loot: { gold: 75, consumable: 'healing_draught' } },
+    ],
     terrainLabels: { grass: 'Red Scrub', stone: 'Canyon Road' },
     props: {
       pines: [
@@ -170,6 +197,15 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'observatory',
     defaultLighting: 'starlight',
+    weather: 'eclipse',
+    kegs: [
+      { gx: 2, gz: 4 },
+      { gx: 8, gz: 4 },
+    ],
+    chests: [
+      { gx: 0, gz: 3, loot: { gold: 95, consumable: 'aether_phial' } },
+      { gx: 10, gz: 3, loot: { gold: 105, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Court Garden', stone: 'Star-Marble' },
     props: {
       orrery: { gx: 5, gz: 4, h: 2 },
@@ -216,6 +252,15 @@ export const BATTLE_MAPS = {
     d: 10,
     theme: 'mist',
     defaultLighting: 'mist',
+    weather: 'rain',
+    kegs: [
+      { gx: 4, gz: 2 },
+      { gx: 4, gz: 6 },
+    ],
+    chests: [
+      { gx: 0, gz: 6, loot: { gold: 100, consumable: 'remedy_herb' } },
+      { gx: 7, gz: 4, loot: { gold: 115, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Mossy Islet', stone: 'Old Causeway', wood: 'Drifted Planks' },
     props: {
       statue: { gx: 3.5, gz: 0, h: 3, kind: 'queen' },
@@ -258,6 +303,15 @@ export const BATTLE_MAPS = {
     d: 10,
     theme: 'drowned',
     defaultLighting: 'abyss',
+    weather: 'eclipse',
+    kegs: [
+      { gx: 4, gz: 4 },
+      { gx: 7, gz: 4 },
+    ],
+    chests: [
+      { gx: 0, gz: 3, loot: { gold: 115, consumable: 'aether_phial' } },
+      { gx: 11, gz: 3, loot: { gold: 125, shards: 1, consumable: 'phoenix_feather' } },
+    ],
     terrainLabels: { stone: 'Sunken Marble' },
     props: {
       throne: { gx: 5.5, gz: 0, h: 5 },
@@ -305,6 +359,16 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'canyon',
     defaultLighting: 'golden',
+    weather: 'rain',
+    kegs: [
+      { gx: 6, gz: 3 },
+      { gx: 8, gz: 5 },
+      { gx: 11, gz: 2 },
+    ],
+    chests: [
+      { gx: 0, gz: 3, loot: { gold: 65, consumable: 'healing_draught' } },
+      { gx: 12, gz: 1, loot: { gold: 95, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Canyon Rim', stone: 'Watchtower Stone', wood: 'Gorge Trestle' },
     props: {
       obelisk: { gx: 12, gz: 0, h: 5 },
@@ -357,6 +421,15 @@ export const BATTLE_MAPS = {
     d: 11,
     theme: 'observatory',
     defaultLighting: 'dawn',
+    weather: 'clear',
+    kegs: [
+      { gx: 2, gz: 5 },
+      { gx: 8, gz: 5 },
+    ],
+    chests: [
+      { gx: 0, gz: 2, loot: { gold: 95, consumable: 'aether_phial' } },
+      { gx: 10, gz: 2, loot: { gold: 110, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Royal Garden', stone: 'Citadel Marble', shrine: 'Sun Altar' },
     props: {
       throne: { gx: 5, gz: 0, h: 5 },
@@ -411,6 +484,16 @@ export const BATTLE_MAPS = {
     d: 8,
     theme: 'harbor',
     defaultLighting: 'golden',
+    weather: 'rain',
+    kegs: [
+      { gx: 2, gz: 5 },
+      { gx: 9, gz: 2 },
+      { gx: 10, gz: 3 },
+    ],
+    chests: [
+      { gx: 1, gz: 0, loot: { gold: 60, consumable: 'healing_draught' } },
+      { gx: 13, gz: 4, loot: { gold: 90, shards: 1 } },
+    ],
     terrainLabels: { grass: 'Harbor Quay', stone: 'Wharf Stone', wood: 'Narrow Pier' },
     props: {
       skiff: { gx: 6, gz: 2.5, h: 1, ox: 0, oz: 0, rot: 0 },
@@ -453,6 +536,16 @@ export const BATTLE_MAPS = {
     d: 12,
     theme: 'canyon',
     defaultLighting: 'dusk',
+    weather: 'ashfall',
+    kegs: [
+      { gx: 3, gz: 7 },
+      { gx: 4, gz: 5 },
+      { gx: 4, gz: 2 },
+    ],
+    chests: [
+      { gx: 0, gz: 1, loot: { gold: 105, shards: 1 } },
+      { gx: 7, gz: 4, loot: { gold: 80, consumable: 'remedy_herb' } },
+    ],
     terrainLabels: { grass: 'Ashen Scree', stone: 'Basalt Switchback', shrine: 'Ember Shrine' },
     props: {
       obelisk: { gx: 4, gz: 0, h: 5 },
@@ -498,6 +591,16 @@ export const BATTLE_MAPS = {
     d: 11,
     theme: 'mist',
     defaultLighting: 'dawn',
+    weather: 'eclipse',
+    kegs: [
+      { gx: 1, gz: 4 },
+      { gx: 4, gz: 6 },
+      { gx: 9, gz: 4 },
+    ],
+    chests: [
+      { gx: 0, gz: 5, loot: { gold: 110, consumable: 'aether_phial' } },
+      { gx: 10, gz: 5, loot: { gold: 130, shards: 1, consumable: 'phoenix_feather' } },
+    ],
     terrainLabels: { grass: 'Cloud Moss', stone: 'Sanctum Stone', wood: 'Void Sky-Span' },
     props: {
       statue: { gx: 5, gz: 0, h: 5, kind: 'eagle' },
@@ -546,6 +649,16 @@ export const BATTLE_MAPS = {
     d: 9,
     theme: 'canyon',
     defaultLighting: 'golden',
+    weather: 'gale',
+    kegs: [
+      { gx: 4, gz: 4 },
+      { gx: 9, gz: 4 },
+      { gx: 4, gz: 2 },
+    ],
+    chests: [
+      { gx: 0, gz: 2, loot: { gold: 120, consumable: 'aether_phial' } },
+      { gx: 13, gz: 2, loot: { gold: 135, shards: 1, consumable: 'phoenix_feather' } },
+    ],
     terrainLabels: { stone: 'Bastion Stone', wood: 'Turbine Catwalk', shrine: 'Aether Conduit' },
     props: {
       bridgeArch: { gx: 6.5, gz: 5, h: 2, span: 2 },
@@ -596,6 +709,16 @@ export const BATTLE_MAPS = {
     d: 12,
     theme: 'observatory',
     defaultLighting: 'abyss',
+    weather: 'eclipse',
+    kegs: [
+      { gx: 3, gz: 6 },
+      { gx: 6, gz: 6 },
+      { gx: 2, gz: 3 },
+    ],
+    chests: [
+      { gx: 0, gz: 2, loot: { gold: 125, consumable: 'aether_phial' } },
+      { gx: 9, gz: 2, loot: { gold: 140, shards: 1, consumable: 'phoenix_feather' } },
+    ],
     terrainLabels: { stone: 'Astral Marble', wood: 'Starlight Span', shrine: 'Anchor Seal' },
     props: {
       obelisk: { gx: 4.5, gz: 0, h: 5, oz: -0.45 },
@@ -641,6 +764,16 @@ export const BATTLE_MAPS = {
     d: 11,
     theme: 'highland',
     defaultLighting: 'dawn',
+    weather: 'gale',
+    kegs: [
+      { gx: 4, gz: 6 },
+      { gx: 8, gz: 6 },
+      { gx: 4, gz: 4 },
+    ],
+    chests: [
+      { gx: 0, gz: 4, loot: { gold: 130, consumable: 'remedy_herb' } },
+      { gx: 12, gz: 4, loot: { gold: 140, shards: 1, consumable: 'phoenix_feather' } },
+    ],
     terrainLabels: { stone: 'Sovereign Marble', grass: 'Dawn Terrace', shrine: 'First Anchor' },
     props: {
       throne: { gx: 6, gz: 1, h: 5 },

@@ -20,10 +20,12 @@ import {
   getHpAfter,
   getMoveRange,
   getNextTurnSkills,
+  getObjectAt,
   getSkillAffectedCoords,
   getSkillTargets,
   getUnitAt,
   getUsableSkills,
+  getWeatherAdjustedMaxRange,
   isInRange,
   isOnHold,
   tileKey,
@@ -48,6 +50,11 @@ const LETHAL_MELEE_PENALTY = 6; // avoid stepping into guaranteed KO unless the 
 const LETHAL_RANGED_PENALTY = 11;
 const SCREEN_BONUS = 1.6; // tanks prefer holding ground near fragile casters when foes close in
 const MP_GAIN_WEIGHT = 0.35; // value of recovering MP when saving for a special skill
+const BURNING_TILE_PENALTY = 9; // avoid ending a move on a scorching tile unless a lethal strike justifies it
+const KEG_ADJACENT_PENALTY = 3.5; // stay clear of intact explosive aether kegs
+const KB_KEG_BONUS = 20; // big reward for knocking a foe into an explosive keg
+const KB_CLIFF_BONUS = 12; // big reward for knocking a foe off a ≥2-elevation cliff
+const KB_CRUSH_BONUS = 8; // reward for wall crush or unit collision knockback
 
 const isAttack = (skill) => skill.target === 'enemy';
 const isHealer = (unit) => unit.skills.some((id) => SKILLS[id]?.target === 'ally' && !SKILLS[id]?.grantBuff);
@@ -117,9 +124,21 @@ function pickFacingTarget(scene, tile) {
 function surveyScene(grid, units, unit, foes) {
   const others = units.filter((u) => u.alive && u.id !== unit.id); // the unit is about to leave its tile
   const allies = others.filter((u) => u.team === unit.team);
-  const arsenal = getUsableSkills(unit).map((skill) => ({
+  const kegs = (grid.objects || []).filter((obj) => obj.intact && obj.kind === 'keg');
+  const usefulKegs = kegs.filter((keg) => {
+    let foesInBlast = 0;
+    let alliesInBlast = 0;
+    for (const u of others) {
+      if (Math.max(Math.abs(u.gx - keg.gx), Math.abs(u.gz - keg.gz)) <= 1) {
+        if (u.team !== unit.team) foesInBlast += 1;
+        else alliesInBlast += 1;
+      }
+    }
+    return foesInBlast >= 1 && alliesInBlast < foesInBlast;
+  });
+  const arsenal = getUsableSkills(unit, grid).map((skill) => ({
     skill,
-    aims: findAims(grid, skill, isAttack(skill) ? foes : allies),
+    aims: findAims(grid, skill, isAttack(skill) ? foes : allies, isAttack(skill) ? usefulKegs : []),
   }));
   const worth = new Map(); // foe id -> the most HP its next turn can deal or heal
   const danger = new Map(); // tile key -> damage the unit could take there before its next turn
@@ -127,7 +146,7 @@ function surveyScene(grid, units, unit, foes) {
   let hardest = 0;
   for (const foe of foes) {
     const best = { ally: 0, enemy: 0 };
-    const nextSkills = getNextTurnSkills(foe);
+    const nextSkills = getNextTurnSkills(foe, grid);
     let hasAoeAttack = false;
     for (const skill of nextSkills) {
       const { amount } = computeCombatOutcome(grid, units, foe, skill, unit);
@@ -149,7 +168,9 @@ function surveyScene(grid, units, unit, foes) {
     let pressure = 0;
     for (const ally of allies) {
       const dist = getDistance(ally, foe);
-      const maxReach = getMoveRange(ally) + Math.max(...getNextTurnSkills(ally).map((s) => s.maxRange));
+      const maxReach =
+        getMoveRange(ally, grid) +
+        Math.max(0, ...getNextTurnSkills(ally, grid).map((s) => getWeatherAdjustedMaxRange(grid, s)));
       if (dist <= maxReach) {
         const readiness = 0.55 + Math.min(1, ally.ct / TURN_CT) * 0.45;
         pressure += (ally.stats.atk + ally.stats.mag) * 0.3 * readiness;
@@ -170,6 +191,7 @@ function surveyScene(grid, units, unit, foes) {
     foes,
     taunters,
     allies,
+    kegs,
     arsenal,
     worth,
     danger,
@@ -232,6 +254,18 @@ function rateTile(scene, ghost) {
     if (adjacentAllies > 0) value -= adjacentAllies * AOE_CLUMP_PENALTY;
   }
 
+  // Avoid standing on scorching fire tiles (a lethal strike can still outweigh this penalty).
+  if (!ghost.effects?.burnImmune && scene.grid.surfaces?.get(tileKey(ghost.gx, ghost.gz))?.kind === 'burning') {
+    value -= BURNING_TILE_PENALTY;
+  }
+
+  // Stay clear of intact Explosive Aether Kegs (3×3 blast radius).
+  if (
+    scene.kegs.some((keg) => Math.max(Math.abs(keg.gx - ghost.gx), Math.abs(keg.gz - ghost.gz)) <= 1)
+  ) {
+    value -= KEG_ADJACENT_PENALTY;
+  }
+
   // Vanguard screening: durable melee units prefer positioning between approaching foes and fragile allies.
   if (!isRanged && ghost.stats.def >= 10 && scene.fragileAllies.length > 0) {
     for (const fragile of scene.fragileAllies) {
@@ -257,7 +291,7 @@ function weighAdvance(scene, stops, actions) {
 function createApproach(scene) {
   const { grid, units, unit, foes, taunters, allies } = scene;
   const attackTargets = taunters.length > 0 ? taunters : foes;
-  const jobs = getNextTurnSkills(unit).map((skill) => {
+  const jobs = getNextTurnSkills(unit, grid).map((skill) => {
     const isInNeed = (ally) =>
       rateCare(scene, skill, ally, computeCombatOutcome(grid, units, unit, skill, ally)) >= URGENT_CARE;
     return { skill, aims: findAims(grid, skill, isAttack(skill) ? attackTargets : allies.filter(isInNeed)) };
@@ -265,14 +299,14 @@ function createApproach(scene) {
   const posts = [];
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
-      const canDo = ({ skill, aims }) => aims.some((aim) => isInRange({ gx, gz }, skill, aim.gx, aim.gz));
+      const canDo = ({ skill, aims }) => aims.some((aim) => isInRange({ gx, gz }, skill, aim.gx, aim.gz, grid));
       if (grid.isWalkable(gx, gz) && jobs.some(canDo)) posts.push({ gx, gz });
     }
   }
   const isFree = ({ gx, gz }) => !getUnitAt(allies, gx, gz) && !getUnitAt(foes, gx, gz);
   const toFree = explorePaths(grid, units, unit, { starts: posts.filter(isFree) });
   const toTaken = explorePaths(grid, units, unit, { starts: posts });
-  const range = Math.max(1, getMoveRange(unit));
+  const range = Math.max(1, getMoveRange(unit, grid));
 
   return (tile) => {
     const key = tileKey(tile.gx, tile.gz);
@@ -290,16 +324,18 @@ function findActions(scene, stop) {
   for (const { skill, aims } of scene.arsenal) {
     const own = isAttack(skill) ? [] : findAims(scene.grid, skill, [stop.ghost]); // it may help itself as well
     for (const { gx, gz } of [...aims, ...own]) {
-      if (!isInRange(stop.ghost, skill, gx, gz)) continue;
-      const { gain, isUrgent, hitsTaunter } = rateAction(scene, stop, skill, gx, gz);
-      if (isAttack(skill) || gain > 0) options.push({ stop, skill, tx: gx, tz: gz, gain, isUrgent, hitsTaunter });
+      if (!isInRange(stop.ghost, skill, gx, gz, scene.grid)) continue;
+      const { gain, isUrgent, hitsTaunter, hasDirectTarget } = rateAction(scene, stop, skill, gx, gz);
+      if ((isAttack(skill) && (hasDirectTarget || gain > 0)) || (!isAttack(skill) && gain > 0)) {
+        options.push({ stop, skill, tx: gx, tz: gz, gain, isUrgent, hitsTaunter });
+      }
     }
   }
   return options;
 }
 
 /** Tiles to aim the skill at to affect one of the targets: their own and, for area skills, those next to them. */
-function findAims(grid, skill, targets) {
+function findAims(grid, skill, targets, kegs = []) {
   const aims = new Map();
   for (const target of targets) {
     const { gx, gz } = target;
@@ -307,7 +343,56 @@ function findAims(grid, skill, targets) {
       if (grid.isWalkable(x, z)) aims.set(tileKey(x, z), { gx: x, gz: z });
     }
   }
+  for (const keg of kegs) {
+    const { gx, gz } = keg;
+    aims.set(tileKey(gx, gz), { gx, gz });
+    if (skill.aoe) {
+      for (const [x, z] of getSkillAffectedCoords(keg, skill, gx, gz)) {
+        if (grid.isWalkable(x, z)) aims.set(tileKey(x, z), { gx: x, gz: z });
+      }
+    }
+  }
   return [...aims.values()];
+}
+
+/** Purely evaluates the 3×3 blast (including recursive chain detonations) of one or more struck kegs. */
+function scoreKegBlast(scene, ghost, cast, startKegs) {
+  const visited = new Set();
+  const queue = [...startKegs];
+  let score = 0;
+  let hitsTaunter = false;
+  let foesHit = 0;
+  let alliesHit = 0;
+
+  while (queue.length > 0) {
+    const keg = queue.shift();
+    if (!keg || !keg.intact || visited.has(keg.id)) continue;
+    visited.add(keg.id);
+    for (const u of cast) {
+      if (!u.alive) continue;
+      if (Math.max(Math.abs(u.gx - keg.gx), Math.abs(u.gz - keg.gz)) > 1) continue;
+      const dmg = Math.max(18, Math.round(u.stats.maxHp * 0.26));
+      const hpLeft = getHpAfter(u, dmg);
+      const dealt = u.hp - hpLeft;
+      const killed = hpLeft === 0 ? 1 : 0;
+      if (u.team !== ghost.team) {
+        foesHit += 1;
+        if (u.statuses?.taunt > 0) hitsTaunter = true;
+        const nextTurn = scene.worth.get(u.id) || 0;
+        const burnVal = (1 - killed) * (STATUS_TURNS - (u.statuses?.burn || 0)) * BURN_DAMAGE * 0.8;
+        score += dealt + (dealt / Math.max(1, u.hp)) * FOCUS_BONUS + killed * (KILL_BONUS + nextTurn) + burnVal;
+      } else {
+        alliesHit += 1;
+        score -= dealt * 1.45 + killed * KILL_BONUS;
+      }
+    }
+    for (const other of scene.kegs) {
+      if (!visited.has(other.id) && Math.max(Math.abs(other.gx - keg.gx), Math.abs(other.gz - keg.gz)) <= 1) {
+        queue.push(other);
+      }
+    }
+  }
+  return { score, hitsTaunter, foesHit, alliesHit };
 }
 
 /** Attacks and care for the badly hurt are urgent. A ward is not, so nobody hangs back just to raise one. */
@@ -318,7 +403,8 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
   }
   let care = 0;
   let hitsTaunter = false;
-  for (const { unit: target, isSplash } of getSkillTargets(cast, ghost, skill, gx, gz)) {
+  const targets = getSkillTargets(cast, ghost, skill, gx, gz);
+  for (const { unit: target, isSplash } of targets) {
     const outcome = computeCombatOutcome(scene.grid, cast, ghost, skill, target, { isSplash });
     if (isAttack(skill)) {
       if (target.statuses?.taunt > 0) hitsTaunter = true;
@@ -328,6 +414,20 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
     }
     if (skill.grantBuff === 'aegis') gain += rateAegis(scene, target);
     if (skill.grantTaunt && !target.statuses?.taunt) gain += 12;
+  }
+  let kegBonus = 0;
+  if (isAttack(skill) && scene.kegs.length > 0) {
+    const struckKegs = [];
+    for (const [tx, tz] of getSkillAffectedCoords(ghost, skill, gx, gz)) {
+      const keg = getObjectAt(scene.grid, tx, tz, 'keg');
+      if (keg) struckKegs.push(keg);
+    }
+    if (struckKegs.length > 0) {
+      const blast = scoreKegBlast(scene, ghost, cast, struckKegs);
+      kegBonus = blast.score;
+      gain += kegBonus;
+      if (blast.hitsTaunter) hitsTaunter = true;
+    }
   }
   if (skill.selfBuff === 'aegis') gain += rateAegis(scene, ghost);
   if (skill.allySplashHeal) {
@@ -339,23 +439,50 @@ function rateAction(scene, { ghost, cast }, skill, gx, gz) {
     );
     for (const ally of neighbours) gain += rateHeal(scene, ally, skill.allySplashHeal);
   }
-  return { gain: gain + care, isUrgent: isAttack(skill) || care >= URGENT_CARE, hitsTaunter };
+  const hasDirectTarget = targets.length > 0;
+  const isUrgent = isAttack(skill) ? hasDirectTarget || kegBonus > 0 : care >= URGENT_CARE;
+  return { gain: gain + care, isUrgent, hitsTaunter, hasDirectTarget };
 }
 
-/** Evaluates where a knockback actually pushes the target: off shrines, off ledges, or away from fragile allies. */
+/** Evaluates where a knockback pushes the target: into kegs, off cliffs, into walls/units, off shrines, or into fire. */
 function rateKnockback(scene, ghost, cast, target) {
+  if (target.supportId === 'iron_will') return 0;
   const { grid, fragileAllies } = scene;
   const fromCell = grid.getCell(target.gx, target.gz);
   const toX = target.gx + Math.sign(target.gx - ghost.gx);
   const toZ = target.gz + Math.sign(target.gz - ghost.gz);
-  if (!grid.isWalkable(toX, toZ) || getUnitAt(cast, toX, toZ)) return 0;
+  if (toX === target.gx && toZ === target.gz) return 0;
+
+  // Knocking a foe into an intact Explosive Aether Keg!
+  const keg = getObjectAt(grid, toX, toZ, 'keg');
+  if (keg) {
+    const blast = scoreKegBlast(scene, ghost, cast, [keg]);
+    return blast.alliesHit === 0 ? KB_KEG_BONUS + Math.max(0, blast.score * 0.2) : KB_KEG_BONUS + blast.score * 0.5;
+  }
+
+  // Knocking a foe into another unit -> collision crush!
+  const bumped = getUnitAt(cast, toX, toZ);
+  if (bumped) {
+    if (bumped.team !== ghost.team) return KB_CRUSH_BONUS;
+    const allyCrush = Math.max(10, Math.round(bumped.stats.maxHp * 0.14));
+    return bumped.hp > allyCrush ? 2 : -10;
+  }
+
+  // Knocking a foe against a wall, blocked tile, void/water edge, or high ledge -> wall crush!
   const toCell = grid.getCell(toX, toZ);
-  if (toCell.h > fromCell.h + 1) return 0;
+  if (!grid.isWalkable(toX, toZ) || (toCell && toCell.h > fromCell.h + 1)) {
+    return KB_CRUSH_BONUS;
+  }
 
   let bonus = 2.5;
-  if (fromCell.t === 'shrine' && toCell.t !== 'shrine') bonus += 9;
+  if (fromCell.t === 'shrine' && toCell.t !== 'shrine') bonus += 15;
   if (fromCell.t !== 'shrine' && toCell.t === 'shrine') bonus -= 7;
-  bonus += (fromCell.h - toCell.h) * 4.5; // love knocking foes off high ground, avoid pushing them up
+  const drop = fromCell.h - toCell.h;
+  if (drop >= 2) bonus += KB_CLIFF_BONUS + (drop - 2) * 4;
+  else bonus += drop * 4.5; // love knocking foes off high ground, avoid pushing them up
+  if (!target.effects?.burnImmune && grid.surfaces?.get(tileKey(toX, toZ))?.kind === 'burning') {
+    bonus += 6;
+  }
   for (const fragile of fragileAllies) {
     const before = getDistance(target, fragile);
     const after = getDistance({ gx: toX, gz: toZ }, fragile);
