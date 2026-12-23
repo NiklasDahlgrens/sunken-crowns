@@ -28,6 +28,7 @@ import { CHAPTERS } from './data/chapters.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
+import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { voice } from './voice.js';
@@ -342,8 +343,29 @@ export class WorldExplorerUI {
   }
 
   startWalking(city) {
-    this.walkEngine = new CityWalkEngine({
-      canvas: this.frame.querySelector('#city-walk-canvas'),
+    const canvas = this.frame.querySelector('#city-walk-canvas');
+    if (!this.canLiveIn(city)) {
+      this.createWalkEngine(CityWalkEngine, canvas, city);
+      return;
+    }
+    if (canvas.dataset.city) return; // its engine is on the way
+    canvas.dataset.city = city.id;
+    import('./town/townEngine.js').then(({ TownEngine }) => {
+      if (!canvas.isConnected) return; // the player left before it arrived
+      this.createWalkEngine(TownEngine, canvas, city);
+      if (this.modal) this.walkEngine.pause();
+    });
+  }
+
+  /** The living towns are a preview: they need their own data, WebGL 2 and ?preview=town_<city>. */
+  canLiveIn(city) {
+    if (!this.game.livingTowns || !Object.hasOwn(TOWN_SCENES, city.id)) return false;
+    return !!document.createElement('canvas').getContext('webgl2');
+  }
+
+  createWalkEngine(Engine, canvas, city) {
+    this.walkEngine = new Engine({
+      canvas,
       header: this.getPart('city'),
       game: this.game,
       city,
