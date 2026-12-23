@@ -38,7 +38,7 @@ test('every member of the cast has a figure, a portrait and a look in Classic mo
 });
 
 test('every sprite key in the game data is painted', async () => {
-  for (const file of readdirSync(DATA_DIR)) {
+  for (const file of readdirSync(DATA_DIR).filter((name) => name.endsWith('.js'))) {
     for (const key of collect({ ...(await import(new URL(file, DATA_DIR))) }, 'spriteKey')) {
       assert.ok(CAST[key], `${file}: unknown sprite key ${key}`);
     }
