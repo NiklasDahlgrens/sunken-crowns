@@ -160,7 +160,8 @@ export default {
     for (const kind of Object.keys(second)) {
       assert.ok(last[kind] <= second[kind], `${kind} grew from ${second[kind]} to ${last[kind]} in two more tours`);
     }
-    assert.ok((await callbacksPerFrame(page)) < 1.2, 'one loop draws the battle');
+    // The second callback is Stage.judgeFrame, which measures every frame.
+    assert.ok((await callbacksPerFrame(page)) < 2.2, 'one loop draws the battle');
 
     const visitCity = async () => {
       await page.eval(() => window.__tactics.openCamp());
