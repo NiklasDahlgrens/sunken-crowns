@@ -61,7 +61,7 @@ const rainStreakMaterial = billboardMaterial({
       float alpha = core * taper * vAlpha;
       if (alpha < 0.01) discard;
       vec3 tint = mix(vec3(0.58, 0.82, 0.98), vec3(0.92, 0.97, 1.0), core) * mix(vec3(0.85), uAmbience, 0.35);
-      gl_FragColor = vec4(tint * alpha * 1.15, alpha * 0.55);
+      gl_FragColor = vec4(tint * alpha * 0.9, alpha * 0.34);
     }
   `,
 });
@@ -98,7 +98,7 @@ const rainRippleMaterial = billboardMaterial({
       float alpha = (ring + inner + crown) * vAlpha;
       if (alpha < 0.01) discard;
       vec3 color = vec3(0.82, 0.94, 1.0);
-      gl_FragColor = vec4(color * alpha * 1.1, alpha * 0.5);
+      gl_FragColor = vec4(color * alpha * 0.85, alpha * 0.32);
     }
   `,
 });
@@ -156,7 +156,7 @@ const galeRibbonMaterial = billboardMaterial({
       float shimmer = 0.72 + 0.28 * sin(vUv.y * 8.0 - uWeatherTime * 7.0 + vPhase);
       float alpha = ribbon * along * shimmer * vAlpha;
       if (alpha < 0.01) discard;
-      gl_FragColor = vec4(vTint * alpha * 1.15, alpha * 0.42);
+      gl_FragColor = vec4(vTint * alpha * 0.85, alpha * 0.24);
     }
   `,
 });
@@ -208,7 +208,7 @@ const galeLeafMaterial = billboardMaterial({
       p.y /= vFlip;
       float leafW = 0.56 * (1.0 - p.x * p.x) * (0.78 + 0.22 * p.x);
       float mask = smoothstep(leafW, leafW - 0.18, abs(p.y)) * step(abs(p.x), 0.98);
-      float alpha = mask * vAlpha * 0.92;
+      float alpha = mask * vAlpha * 0.66;
       if (alpha < 0.02) discard;
       float vein = smoothstep(0.07, 0.0, abs(p.y)) * 0.16;
       vec3 color = (vTint + vein) * mix(vec3(0.88), uAmbience, 0.55);
@@ -267,7 +267,7 @@ const ashFlakeMaterial = billboardMaterial({
       p.y *= 1.35;
       float rough = 0.72 + 0.16 * sin(atan(p.y, p.x) * 3.0 + vPhase);
       float mask = smoothstep(rough, rough - 0.25, length(p));
-      float alpha = mask * vAlpha * 0.78;
+      float alpha = mask * vAlpha * 0.52;
       if (alpha < 0.02) discard;
       vec3 color = vTint * mix(vec3(0.9), uAmbience, 0.45);
       gl_FragColor = vec4(color * alpha, alpha * 0.85);
@@ -311,8 +311,8 @@ const ashEmberMaterial = billboardMaterial({
     varying float vGlow;
     void main() {
       float d = length(vPlace);
-      float hot = smoothstep(0.42, 0.08, d) * 1.7;
-      float halo = pow(max(0.0, 1.0 - d), 2.2) * 0.75;
+      float hot = smoothstep(0.42, 0.08, d) * 1.15;
+      float halo = pow(max(0.0, 1.0 - d), 2.2) * 0.45;
       float light = (hot + halo) * vGlow;
       if (light < 0.01) discard;
       vec3 color = mix(vTint, vec3(1.0, 0.94, 0.68), smoothstep(0.35, 0.05, d));
@@ -364,9 +364,9 @@ const eclipseMoteMaterial = billboardMaterial({
       vec2 p = vPlace;
       float d = length(p);
       vec2 crossRay = 0.045 / (abs(p) + 0.045) * max(vec2(0.0), 1.0 - abs(p.yx));
-      float star = (crossRay.x + crossRay.y) * 0.52 * max(0.0, 1.0 - d);
-      float core = smoothstep(0.28, 0.0, d) * 1.15;
-      float halo = pow(max(0.0, 1.0 - d), 2.5) * 0.45;
+      float star = (crossRay.x + crossRay.y) * 0.36 * max(0.0, 1.0 - d);
+      float core = smoothstep(0.28, 0.0, d) * 0.78;
+      float halo = pow(max(0.0, 1.0 - d), 2.5) * 0.28;
       float light = (star + core + halo) * vAlpha * vTwinkle;
       if (light < 0.01) discard;
       vec3 color = mix(vTint, vec3(1.0, 0.97, 0.88), smoothstep(0.22, 0.0, d));
@@ -480,14 +480,14 @@ export class BattleWeather3D {
 
   _populateRain(layer) {
     const { x: bx, y: by, z: bz } = this.boxSize;
-    const count = 175;
+    const count = 68;
     const streaks = { spot: [], velocity: [], look: [] };
     for (let i = 0; i < count; i++) {
       const s = i + 11;
-      const speed = 11.5 + hash2(s, 4) * 4.5;
+      const speed = 11.5 + hash2(s, 4) * 4.2;
       streaks.spot.push([hash2(s, 1) * bx, hash2(s, 2) * by, hash2(s, 3) * bz]);
-      streaks.velocity.push([1.85 + hash2(s, 5) * 0.55, -speed, 0.95 + hash2(s, 6) * 0.35]);
-      streaks.look.push([0.024 + hash2(s, 7) * 0.016, 0.58 + hash2(s, 8) * 0.38, s * 0.7, 0.38 + hash2(s, 9) * 0.28]);
+      streaks.velocity.push([1.65 + hash2(s, 5) * 0.5, -speed, 0.85 + hash2(s, 6) * 0.3]);
+      streaks.look.push([0.013 + hash2(s, 7) * 0.008, 0.4 + hash2(s, 8) * 0.26, s * 0.7, 0.18 + hash2(s, 9) * 0.14]);
     }
     const streakMesh = createBillboards(streaks, rainStreakMaterial, 7);
     if (streakMesh) layer.add(streakMesh);
@@ -499,7 +499,7 @@ export class BattleWeather3D {
     });
     if (surfaceCells.length === 0) return;
 
-    const rippleCount = Math.min(54, Math.max(20, Math.floor(surfaceCells.length * 0.65)));
+    const rippleCount = Math.min(24, Math.max(12, Math.floor(surfaceCells.length * 0.28)));
     const ripples = { spot: [], look: [] };
     for (let i = 0; i < rippleCount; i++) {
       const s = i + 101;
@@ -513,7 +513,7 @@ export class BattleWeather3D {
       const jx = (hash2(s, 2) - 0.5) * 0.58;
       const jz = (hash2(s, 3) - 0.5) * 0.58;
       ripples.spot.push([pos.x + jx, pos.y, pos.z + jz]);
-      ripples.look.push([0.2 + hash2(s, 4) * 0.14, hash2(s, 5), 1.45 + hash2(s, 6) * 1.15, 0.55 + hash2(s, 7) * 0.3]);
+      ripples.look.push([0.16 + hash2(s, 4) * 0.11, hash2(s, 5), 1.35 + hash2(s, 6) * 1.0, 0.26 + hash2(s, 7) * 0.18]);
     }
     const rippleMesh = createBillboards(ripples, rainRippleMaterial, 4);
     if (rippleMesh) layer.add(rippleMesh);
@@ -523,12 +523,12 @@ export class BattleWeather3D {
     const { x: bx, y: by, z: bz } = this.boxSize;
     const ribbonColors = [0xdffcf0, 0xfff3c8, 0xb8f2dc, 0xe8fff5];
     const ribbons = { spot: [], velocity: [], look: [], tint: [] };
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 14; i++) {
       const s = i + 211;
-      const speed = 5.6 + hash2(s, 4) * 3.4;
-      ribbons.spot.push([hash2(s, 1) * bx, (0.14 + hash2(s, 2) * 0.72) * by, hash2(s, 3) * bz]);
-      ribbons.velocity.push([speed, -0.18 + hash2(s, 5) * 0.48, speed * 0.42]);
-      ribbons.look.push([0.11 + hash2(s, 6) * 0.09, 1.85 + hash2(s, 7) * 1.4, s * 1.13, 0.3 + hash2(s, 8) * 0.22]);
+      const speed = 5.4 + hash2(s, 4) * 3.0;
+      ribbons.spot.push([hash2(s, 1) * bx, (0.18 + hash2(s, 2) * 0.7) * by, hash2(s, 3) * bz]);
+      ribbons.velocity.push([speed, -0.14 + hash2(s, 5) * 0.36, speed * 0.42]);
+      ribbons.look.push([0.045 + hash2(s, 6) * 0.032, 1.25 + hash2(s, 7) * 0.9, s * 1.13, 0.14 + hash2(s, 8) * 0.11]);
       ribbons.tint.push(toRgb(ribbonColors[i % ribbonColors.length]));
     }
     const ribbonMesh = createBillboards(ribbons, galeRibbonMaterial, 6);
@@ -536,12 +536,12 @@ export class BattleWeather3D {
 
     const leafColors = [0x5ec44e, 0x92df5c, 0xf2cf5a, 0x45a344, 0xffe48a, 0x74d47c];
     const leaves = { spot: [], velocity: [], look: [], tint: [] };
-    for (let i = 0; i < 76; i++) {
+    for (let i = 0; i < 26; i++) {
       const s = i + 307;
-      const speed = 3.8 + hash2(s, 4) * 2.8;
-      leaves.spot.push([hash2(s, 1) * bx, (0.08 + hash2(s, 2) * 0.8) * by, hash2(s, 3) * bz]);
-      leaves.velocity.push([speed, -0.55 + hash2(s, 5) * 0.95, speed * 0.44 + (hash2(s, 6) - 0.5) * 0.8]);
-      leaves.look.push([0.11 + hash2(s, 7) * 0.08, s * 0.91, 2.2 + hash2(s, 8) * 2.8, 0.25 + hash2(s, 9) * 0.32]);
+      const speed = 3.6 + hash2(s, 4) * 2.5;
+      leaves.spot.push([hash2(s, 1) * bx, (0.1 + hash2(s, 2) * 0.78) * by, hash2(s, 3) * bz]);
+      leaves.velocity.push([speed, -0.45 + hash2(s, 5) * 0.8, speed * 0.44 + (hash2(s, 6) - 0.5) * 0.7]);
+      leaves.look.push([0.075 + hash2(s, 7) * 0.055, s * 0.91, 2.0 + hash2(s, 8) * 2.4, 0.22 + hash2(s, 9) * 0.26]);
       leaves.tint.push(toRgb(leafColors[i % leafColors.length]));
     }
     const leafMesh = createBillboards(leaves, galeLeafMaterial, 7);
@@ -552,11 +552,11 @@ export class BattleWeather3D {
     const { x: bx, y: by, z: bz } = this.boxSize;
     const ashColors = [0xb2a59c, 0x857a74, 0xcab8a6, 0xd8925a, 0x6c635f];
     const flakes = { spot: [], velocity: [], look: [], tint: [] };
-    for (let i = 0; i < 95; i++) {
+    for (let i = 0; i < 42; i++) {
       const s = i + 409;
       flakes.spot.push([hash2(s, 1) * bx, hash2(s, 2) * by, hash2(s, 3) * bz]);
-      flakes.velocity.push([0.65 + hash2(s, 4) * 0.65, -(0.85 + hash2(s, 5) * 0.75), 0.3 + hash2(s, 6) * 0.45]);
-      flakes.look.push([0.075 + hash2(s, 7) * 0.075, s * 0.77, 1.1 + hash2(s, 8) * 1.9, 0.24 + hash2(s, 9) * 0.34]);
+      flakes.velocity.push([0.55 + hash2(s, 4) * 0.55, -(0.75 + hash2(s, 5) * 0.65), 0.25 + hash2(s, 6) * 0.4]);
+      flakes.look.push([0.055 + hash2(s, 7) * 0.055, s * 0.77, 1.0 + hash2(s, 8) * 1.6, 0.2 + hash2(s, 9) * 0.26]);
       flakes.tint.push(toRgb(ashColors[i % ashColors.length]));
     }
     const flakeMesh = createBillboards(flakes, ashFlakeMaterial, 6);
@@ -564,11 +564,11 @@ export class BattleWeather3D {
 
     const emberColors = [0xff4b24, 0xff822e, 0xffba48, 0xff6230];
     const embers = { spot: [], velocity: [], look: [], tint: [] };
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 26; i++) {
       const s = i + 521;
       embers.spot.push([hash2(s, 1) * bx, hash2(s, 2) * by, hash2(s, 3) * bz]);
-      embers.velocity.push([0.38 + hash2(s, 4) * 0.55, 1.35 + hash2(s, 5) * 1.25, -0.22 + hash2(s, 6) * 0.44]);
-      embers.look.push([0.11 + hash2(s, 7) * 0.1, s * 1.19, 6.5 + hash2(s, 8) * 5.0, 0.22 + hash2(s, 9) * 0.3]);
+      embers.velocity.push([0.32 + hash2(s, 4) * 0.45, 1.2 + hash2(s, 5) * 1.1, -0.2 + hash2(s, 6) * 0.36]);
+      embers.look.push([0.075 + hash2(s, 7) * 0.06, s * 1.19, 6.0 + hash2(s, 8) * 4.5, 0.2 + hash2(s, 9) * 0.24]);
       embers.tint.push(toRgb(emberColors[i % emberColors.length]));
     }
     const emberMesh = createBillboards(embers, ashEmberMaterial, 7);
@@ -579,26 +579,26 @@ export class BattleWeather3D {
     const { x: bx, y: by, z: bz } = this.boxSize;
     const moteColors = [0xffe084, 0xc79bff, 0x9b74ff, 0xfff2c2, 0xe0b4ff];
     const motes = { spot: [], velocity: [], look: [], tint: [] };
-    for (let i = 0; i < 88; i++) {
+    for (let i = 0; i < 38; i++) {
       const s = i + 631;
       motes.spot.push([hash2(s, 1) * bx, hash2(s, 2) * by, hash2(s, 3) * bz]);
-      motes.velocity.push([(hash2(s, 4) - 0.5) * 0.22, 0.42 + hash2(s, 5) * 0.56, (hash2(s, 6) - 0.5) * 0.22]);
-      motes.look.push([0.16 + hash2(s, 7) * 0.18, s * 0.93, 2.2 + hash2(s, 8) * 2.4, 0.18 + hash2(s, 9) * 0.28]);
+      motes.velocity.push([(hash2(s, 4) - 0.5) * 0.2, 0.38 + hash2(s, 5) * 0.48, (hash2(s, 6) - 0.5) * 0.2]);
+      motes.look.push([0.11 + hash2(s, 7) * 0.1, s * 0.93, 2.0 + hash2(s, 8) * 2.0, 0.16 + hash2(s, 9) * 0.22]);
       motes.tint.push(toRgb(moteColors[i % moteColors.length]));
     }
     const moteMesh = createBillboards(motes, eclipseMoteMaterial, 6);
     if (moteMesh) layer.add(moteMesh);
 
-    // Subtle luminescent sky-aura shimmer rings rising from the abyss around the island rim
+    // Subtle luminescent sky-aura shimmer rings rising strictly around the outer island rim
     const reach = Math.hypot(this.world.w, this.world.d) * 0.5;
     const ringColors = [0xc292ff, 0xffdc7e, 0xa87aff, 0xf2c9ff];
     const rings = { spot: [], look: [], tint: [] };
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 7; i++) {
       const s = i + 739;
-      const angle = (i / 12) * Math.PI * 2 + hash2(s, 1) * 0.35;
-      const dist = i < 3 ? reach * 0.35 * hash2(s, 2) : reach * (0.82 + hash2(s, 2) * 0.46);
+      const angle = (i / 7) * Math.PI * 2 + hash2(s, 1) * 0.35;
+      const dist = reach * (0.94 + hash2(s, 2) * 0.42);
       rings.spot.push([Math.cos(angle) * dist, -1.6 - hash2(s, 3) * 1.1, Math.sin(angle) * dist]);
-      rings.look.push([1.15 + hash2(s, 4) * 1.25, hash2(s, 5), 0.14 + hash2(s, 6) * 0.08, 0.22 + hash2(s, 7) * 0.14]);
+      rings.look.push([1.0 + hash2(s, 4) * 1.0, hash2(s, 5), 0.12 + hash2(s, 6) * 0.07, 0.12 + hash2(s, 7) * 0.08]);
       rings.tint.push(toRgb(ringColors[i % ringColors.length]));
     }
     const ringMesh = createBillboards(rings, eclipseRingMaterial, 5);

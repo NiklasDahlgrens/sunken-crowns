@@ -84,22 +84,22 @@ export const FIGURES = {
   pikeman: { sheet: 'classic', x0: 981, x1: 1344, faces: 'left', head: [1104, 240, 130] },
 };
 
-// Heroes and Prince Alaric have a painted portrait: the part of the artwork it shows, as fractions of its size.
+// Heroes, bosses and key NPCs have a painted portrait: tight face-focused framing in fractions of artwork size.
 export const PAINTED_PORTRAITS = {
-  tala: { art: 'art_tala.jpg', left: 0.57, top: 0.02, right: 0.94, bottom: 0.54 },
-  kaelen: { art: 'art_kaelen.jpg', left: 0.58, top: 0.03, right: 0.9, bottom: 0.57 },
-  astrid: { art: 'art_astrid_lucian.jpg', left: 0.21, top: 0.06, right: 0.39, bottom: 0.38 },
-  lucian: { art: 'art_astrid_lucian.jpg', left: 0.62, top: 0.04, right: 0.8, bottom: 0.36 },
-  corvus: { art: 'art_corvus_elowen.jpg', left: 0.19, top: 0.02, right: 0.39, bottom: 0.36 },
-  elowen: { art: 'art_corvus_elowen.jpg', left: 0.61, top: 0.08, right: 0.79, bottom: 0.4 },
-  vaan: { art: 'art_vaan.jpg', left: 0.58, top: 0.03, right: 0.87, bottom: 0.54 },
-  alaric: { art: 'art_alaric.jpg', left: 0.58, top: 0.01, right: 0.89, bottom: 0.54 },
-  captain_varo: { art: 'portrait_varo.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  warden_malrik: { art: 'portrait_malrik.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  dorian: { art: 'portrait_vance.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  archon_valerius: { art: 'portrait_valerius.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
-  old_tomas: { art: 'portrait_old_tomas.jpg', left: 0.04, top: 0.02, right: 0.96, bottom: 0.94 },
+  tala: { art: 'art_tala.jpg', left: 0.58, top: 0.02, right: 0.91, bottom: 0.47 },
+  kaelen: { art: 'art_kaelen.jpg', left: 0.61, top: 0.03, right: 0.87, bottom: 0.47 },
+  astrid: { art: 'art_astrid_lucian.jpg', left: 0.24, top: 0.06, right: 0.38, bottom: 0.31 },
+  lucian: { art: 'art_astrid_lucian.jpg', left: 0.64, top: 0.04, right: 0.78, bottom: 0.29 },
+  corvus: { art: 'art_corvus_elowen.jpg', left: 0.21, top: 0.03, right: 0.37, bottom: 0.31 },
+  elowen: { art: 'art_corvus_elowen.jpg', left: 0.635, top: 0.08, right: 0.765, bottom: 0.31 },
+  vaan: { art: 'art_vaan.jpg', left: 0.6, top: 0.03, right: 0.85, bottom: 0.46 },
+  alaric: { art: 'art_alaric.jpg', left: 0.61, top: 0.02, right: 0.86, bottom: 0.45 },
+  captain_varo: { art: 'portrait_varo.jpg', left: 0.16, top: 0.06, right: 0.85, bottom: 0.75 },
+  warden_malrik: { art: 'portrait_malrik.jpg', left: 0.15, top: 0.06, right: 0.85, bottom: 0.76 },
+  dorian: { art: 'portrait_vance.jpg', left: 0.12, top: 0.04, right: 0.84, bottom: 0.76 },
+  archon_valerius: { art: 'portrait_valerius.jpg', left: 0.14, top: 0.06, right: 0.84, bottom: 0.76 },
+  inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.14, top: 0.02, right: 0.84, bottom: 0.72 },
+  old_tomas: { art: 'portrait_old_tomas.jpg', left: 0.11, top: 0.02, right: 0.87, bottom: 0.78 },
 };
 
 // =========================================================================
