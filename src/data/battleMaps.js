@@ -366,7 +366,7 @@ export const BATTLE_MAPS = {
       { gx: 11, gz: 2 },
     ],
     chests: [
-      { gx: 0, gz: 3, loot: { gold: 65, consumable: 'healing_draught' } },
+      { gx: 0, gz: 3, loot: { gold: 65, consumable: 'gale_draught' } },
       { gx: 12, gz: 1, loot: { gold: 95, shards: 1 } },
     ],
     terrainLabels: { grass: 'Canyon Rim', stone: 'Watchtower Stone', wood: 'Gorge Trestle' },
@@ -656,7 +656,7 @@ export const BATTLE_MAPS = {
       { gx: 4, gz: 2 },
     ],
     chests: [
-      { gx: 0, gz: 2, loot: { gold: 120, consumable: 'aether_phial' } },
+      { gx: 0, gz: 2, loot: { gold: 120, consumable: 'gale_draught' } },
       { gx: 13, gz: 2, loot: { gold: 135, shards: 1, consumable: 'phoenix_feather' } },
     ],
     terrainLabels: { stone: 'Bastion Stone', wood: 'Turbine Catwalk', shrine: 'Aether Conduit' },
@@ -716,7 +716,7 @@ export const BATTLE_MAPS = {
       { gx: 2, gz: 3 },
     ],
     chests: [
-      { gx: 0, gz: 2, loot: { gold: 125, consumable: 'aether_phial' } },
+      { gx: 0, gz: 2, loot: { gold: 125, consumable: 'starlight_elixir' } },
       { gx: 9, gz: 2, loot: { gold: 140, shards: 1, consumable: 'phoenix_feather' } },
     ],
     terrainLabels: { stone: 'Astral Marble', wood: 'Starlight Span', shrine: 'Anchor Seal' },
@@ -771,7 +771,7 @@ export const BATTLE_MAPS = {
       { gx: 4, gz: 4 },
     ],
     chests: [
-      { gx: 0, gz: 4, loot: { gold: 130, consumable: 'remedy_herb' } },
+      { gx: 0, gz: 4, loot: { gold: 130, consumable: 'starlight_elixir' } },
       { gx: 12, gz: 4, loot: { gold: 140, shards: 1, consumable: 'phoenix_feather' } },
     ],
     terrainLabels: { stone: 'Sovereign Marble', grass: 'Dawn Terrace', shrine: 'First Anchor' },

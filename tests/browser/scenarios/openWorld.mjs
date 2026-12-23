@@ -11,7 +11,10 @@ export default {
     assert.equal(await page.eval(`document.querySelector('#btn-continue-campaign').disabled`), true);
 
     await page.click('#btn-new-campaign');
-    await page.waitFor(onScreen('camp'));
+    await page.waitFor(`(() => {
+      if (window.__tactics.screen === 'prologue') window.__tactics.ui.skipStory();
+      return ${onScreen('camp')};
+    })()`);
     await page.eval(() => window.__tactics.ui.skipStory());
     await page.waitFor(`!window.__tactics.dialogueActive`);
     const state = () =>

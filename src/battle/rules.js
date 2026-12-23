@@ -1356,7 +1356,7 @@ export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
   }
   if (item.grantCt) {
     target.ct = Math.min(TURN_CT - 2, target.ct + item.grantCt);
-    events.push({ type: 'passive', unit: target, tag: '💠 AETHER PHIAL', text: `+${item.grantCt} CT` });
+    events.push({ type: 'passive', unit: target, tag: `${item.icon} ${item.name.toUpperCase()}`, text: `+${item.grantCt} CT` });
   }
   return { ok: true, events };
 }

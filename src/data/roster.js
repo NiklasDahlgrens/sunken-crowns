@@ -1697,7 +1697,7 @@ export const HERO_DEFS = {
     skills: ['trigger_draw', 'concussion_shot'],
     weaponTypes: ['gunblade'],
     armorTypes: ['cloth', 'leather', 'mail'],
-    defaultEquip: { weapon: 'flintlock_saber', armor: 'wolf_fur_coat', accessory: null },
+    defaultEquip: { weapon: 'flintlock_saber', armor: 'sky_scout_tunic', accessory: null },
     barks: ['Only missed on purpose!', 'Trigger—draw!', 'Watch your footing.'],
   },
   astrid: {
@@ -1744,7 +1744,7 @@ export const HERO_DEFS = {
     skills: ['oath_cleave', 'rose_taunt'],
     weaponTypes: ['sword'],
     armorTypes: ['cloth', 'leather', 'mail', 'plate'],
-    defaultEquip: { weapon: 'knight_longsword', armor: 'rose_plate_mail', accessory: null },
+    defaultEquip: { weapon: 'knight_longsword', armor: 'vanguard_halfplate', accessory: null },
     barks: ['Hold the bridge!', 'By the Golden Rose!', 'Not one step back!'],
   },
   lucian: {
@@ -1791,7 +1791,7 @@ export const HERO_DEFS = {
     skills: ['sky_jump', 'dragon_sweep'],
     weaponTypes: ['lance'],
     armorTypes: ['cloth', 'leather', 'mail', 'plate'],
-    defaultEquip: { weapon: 'steel_dragon_lance', armor: 'dragonscale_cuirass', accessory: null },
+    defaultEquip: { weapon: 'steel_dragon_lance', armor: 'highland_chainmail', accessory: null },
     barks: ['From the skies!', 'Watch your head.', 'Piercing straight through!'],
   },
   elowen: {
@@ -1885,7 +1885,7 @@ export const HERO_DEFS = {
     skills: ['crimson_flare', 'frost_bind'],
     weaponTypes: ['staff'],
     armorTypes: ['cloth'],
-    defaultEquip: { weapon: 'charred_ruby_staff', armor: 'constellation_mantle', accessory: null },
+    defaultEquip: { weapon: 'charred_ruby_staff', armor: 'sanctuary_cloak', accessory: null },
     barks: ['Let the embers answer.', 'Ash to ash.', 'Step back—this burns.'],
   },
   vaan: {
@@ -1933,7 +1933,7 @@ export const HERO_DEFS = {
     skills: ['pilfer_strike', 'red_spiral'],
     weaponTypes: ['sword', 'blade'],
     armorTypes: ['cloth', 'leather', 'mail'],
-    defaultEquip: { weapon: 'mythril_blade', armor: 'rabanastre_vest', accessory: null },
+    defaultEquip: { weapon: 'knight_longsword', armor: 'sky_scout_tunic', accessory: null },
     barks: ['Sky-pirate coming through!', 'I’ll take that!', 'Watch this—Red Spiral!'],
   },
   dorian: {
@@ -2006,6 +2006,14 @@ export const ENEMY_ARCHETYPES = {
     stats: { maxHp: 96, maxMp: 24, atk: 24, mag: 10, def: 12, res: 8, spd: 11, mov: 3, jmp: 1, crit: 10 },
     basicSkill: 'basic_lance',
     skills: ['oath_cleave'],
+    phases: [
+      {
+        hpBelow: 0.5,
+        name: 'Iron Shield Wall',
+        line: 'Hold the arch! Not one step toward Banaue’s shrine!',
+        stats: { atk: 2, def: 1 },
+      },
+    ],
     barks: ['None cross this arch!', 'Traitor Astrid—fall!', 'Steel holds!'],
   },
   imperial_archer: {
@@ -2297,7 +2305,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'The Drowned Queen',
     spriteKey: 'drowned_queen',
     isBoss: true,
-    stats: { maxHp: 260, maxMp: 96, atk: 16, mag: 32, def: 14, res: 18, spd: 18, mov: 3, jmp: 1, crit: 12 },
+    stats: { maxHp: 220, maxMp: 96, atk: 15, mag: 29, def: 13, res: 17, spd: 17, mov: 3, jmp: 1, crit: 12 },
     basicSkill: 'basic_staff',
     skills: ['sunken_bell', 'tidal_surge', 'deep_siphon'],
     phases: [
@@ -2445,7 +2453,7 @@ export const ENEMY_ARCHETYPES = {
     role: 'Warden of the First Sky-Vault',
     spriteKey: 'inquisitor_vespera',
     isBoss: true,
-    stats: { maxHp: 245, maxMp: 86, atk: 16, mag: 32, def: 13, res: 18, spd: 17, mov: 3, jmp: 1, crit: 14 },
+    stats: { maxHp: 248, maxMp: 90, atk: 18, mag: 32, def: 14, res: 18, spd: 17, mov: 3, jmp: 1, crit: 15 },
     basicSkill: 'basic_staff',
     skills: ['eclipse_seal', 'falling_stars', 'midnight_toll'],
     passive: {

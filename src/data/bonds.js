@@ -1,4 +1,4 @@
-// Sunken Crowns — Fire Emblem–Style Hero Bonds, Camp Conversations & Chain Assist Bonuses
+// Sunken Crowns — Fire Emblem–Style Hero Bonds, Campfire Theater Conversations & Chain Assist Bonuses
 
 export const BOND_THRESHOLDS = Object.freeze({
   C: 3,
@@ -34,7 +34,7 @@ export function getBondProgress(points = 0) {
   return { rank, nextRank, current: points, needed: BOND_THRESHOLDS[nextRank] };
 }
 
-// 8 iconic camp bond arcs across the fellowship — reading a newly reached rank awards a permanent charm!
+// 11 Campfire Bond arcs across the fellowship — watching a newly reached rank awards a permanent charm to both heroes!
 export const BOND_PAIRS = {
   'kaelen+tala': {
     heroes: ['tala', 'kaelen'],
@@ -42,19 +42,25 @@ export const BOND_PAIRS = {
     charm: { C: { crit: 2 }, B: { atk: 2 }, A: { spd: 1, crit: 3 } },
     scenes: {
       C: [
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Still checking the wind-vanes before dawn, boss? You know I already oiled the trigger-blade.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Somebody has to keep watch while you hustle the dockworkers at Triple Triad, Kaelen.' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'thoughtful', line: 'Hey—that deck kept us in rations all winter. Besides… nobody else covers my blind side like you and Haribon.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Still checking the wind-vanes after midnight, boss? Sit by the kettle before your tea turns to mountain ice.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Somebody has to keep watch while you hustle half the dockworkers at Aerie Triad, Kaelen.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'thoughtful', line: 'Hey—that battered deck kept Banaue’s storehouses in salt and lamp-oil all winter. Every coin went back up the cliffs.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'I know it did. You pretend everything is a gamble, yet you’re always the first one standing between danger and home.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Don’t go ruining my roguish reputation around the campfire. Save me a cup—and wake me when Haribon spots the dawn.' },
       ],
       B: [
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'When the Imperial ships first crossed our waterfalls, I was afraid I would have to face them alone.' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'fierce', line: 'Not a chance. You stood up for a borderland village with a hand-forged kampilan and an eagle. I’m seeing this flight all the way to the Citadel.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Then stay right on my wing—no stray shots, corsair.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'Kaelen… when those crimson dreadnoughts broke through our clouds, part of me thought we were too small to stop an empire.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'thoughtful', line: 'I watched Imperial admirals crush bigger harbors than Port Solis when I was sixteen. Most captains cut their lines and ran.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'fierce', line: 'You didn’t. You walked onto that stone arch with a hand-forged kampilan and an eagle, and suddenly nobody wanted to run anymore.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Because I heard your trigger-saber cocking two paces behind me.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'And that’s right where it stays—all the way to the highest spire in the sky.' },
       ],
       A: [
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Look how far we’ve come since that foggy morning on the South Arch Bridge. Half the sky knows your name now.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Our name, Kaelen. Whenever I signal Haribon to dive, I already know your flintlock is lined up right behind me.' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'fierce', line: 'One glance, two strikes. Let’s show Alaric what real partners look like.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Look at those islands drifting under the stars. A month ago we were just two borderland kids guarding a rope bridge.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Now whenever I whistle for Haribon to dive, I don’t even need to call the flank—your shot already clears the wind.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'thoughtful', line: 'When the anchors are safe and the warships are gone… what comes next for the famous Falconer of Banaue?' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Every horizon we haven’t mapped yet. Assuming my first mate isn’t retiring to a card tavern.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'fierce', line: 'Not a chance in the clouds, partner. One glance, two strikes—wherever your wings fly, I’m in.' },
       ],
     },
   },
@@ -64,18 +70,22 @@ export const BOND_PAIRS = {
     charm: { C: { def: 1 }, B: { maxHp: 6 }, A: { atk: 2, def: 2 } },
     scenes: {
       C: [
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'thoughtful', line: 'Your footwork on stone ledges is unlike anything drilled at the Capital academy, Tala.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Try chasing mountain gusts across wet terraces since you were six! Your shield wall kept half my village alive on that bridge, Astrid.' },
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Then let my steel anchor the ground while your gale rules the heights.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'thoughtful', line: 'Your footwork along wet cliff ledges defies every manual taught at the Aurelia War College, Tala.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Try chasing mountain gusts across rice-terrace walls since you were six! Textbooks don’t help much when the clouds shift.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Perhaps not—yet when my shield locked the center of the bridge, you read the opening before I could even call it.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'fierce', line: 'Your shield kept half my village alive that morning, Astrid. Let’s trade lessons by the fire.' },
       ],
       B: [
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'Do you ever regret breaking rank with the Imperial Garrison?' },
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'Not for a single heartbeat. An oath sworn to a crown that starves the borderlands is hollow iron. Standing beside you feels like what the Golden Rose was meant to be.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'You’ll always have a hearth in Banaue, Captain.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'You’re polishing the Golden Rose crest on your pauldron again. Do you miss the knights you left behind in the Capital?' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'thoughtful', line: 'I miss what we believed we were. My mother wore this rose when the Order still carried grain to storm-struck islands.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'Turning my blade against Varo cost me my title, my barracks, and my family name—yet for the first time in years, my oath feels clean.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Titles fade, Captain. Every family in Banaue already knows what the Golden Rose truly means because of you.' },
       ],
       A: [
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'When I plant my rose shield now, I don’t even have to look over my shoulder—I can hear Haribon’s wings cutting the air.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'fierce', line: 'You hold the line, and I strike the opening. Nothing in the archipelago can break us!' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Listen to the wind over the campfire. Even on the eve of battle, your company laughs like a true hearth.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'You’re part of that hearth now, Astrid. No formality, no Imperial ranks—just friends keeping the sky aloft.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'When I plant my shield tomorrow, I need not look back. I hear Haribon’s wings overhead and know our line cannot break.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'fierce', line: 'Earthbound rose and mountain gale—let every tyrant in the clouds try to move us!' },
       ],
     },
   },
@@ -85,16 +95,22 @@ export const BOND_PAIRS = {
     charm: { C: { res: 1 }, B: { maxMp: 4 }, A: { mag: 2, maxHp: 6 } },
     scenes: {
       C: [
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Sit still for one moment, Tala—that graze on your shoulder won’t mend itself while you’re feeding Haribon.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Haha, sorry Elowen! Your lantern warmth makes every camp feel like home again.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Hold still for thirty seconds, Tala! That bowstring graze won’t mend while you’re tossing dried fish to Haribon.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Haha, sorry Elowen—if he doesn’t eat first, he steals Kaelen’s gloves!' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'thoughtful', line: 'There… warm sanctuary light. You carry everyone’s worries on your shoulders, so let someone mend yours around the fire.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal. Your lantern makes even a windswept cliff feel like home.' },
       ],
       B: [
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'fierce', line: 'Back at the Watchtower I thought my ward would shatter before anyone answered our flare. Then I saw your silhouette drop out of the dusk clouds.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'As long as your lantern stays lit, none of us will ever lose our way back.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'fierce', line: 'Back at the Weeping Watchtower, when Malrik’s siphon cracked the crystal, my hands were shaking so badly I could barely hold my staff.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'surprised', line: 'You? From the ridge, your ward shone brighter than the sunset across the entire gorge!' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'thoughtful', line: 'Only because I saw your flare rise over the southern clouds. Hope is much easier to channel when someone answers.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'As long as your lantern stays lit, Elowen, none of us will ever lose our way back through the mist.' },
       ],
       A: [
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'When this war is over, promise you’ll come see the Lantern Feast over Banaue’s waterfalls?' },
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'I wouldn’t miss it for all the gold in Port Solis. Dawn and lantern—always together.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'In Banaue, when autumn harvests end, we float hand-painted paper lanterns down the waterfalls into the cloud-sea.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'At the Sanctuary cloister we only ever read about the Lantern Feast in old hymnals. It sounds magical.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Promise me that when every Sky-Anchor is healed, you’ll light the very first lantern beside me on the high terrace.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'I wouldn’t miss it for all the stars in the Observatory. Dawn and lantern—always together.' },
       ],
     },
   },
@@ -104,16 +120,22 @@ export const BOND_PAIRS = {
     charm: { C: { atk: 1 }, B: { def: 2 }, A: { atk: 2, maxHp: 8 } },
     scenes: {
       C: [
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Never thought I’d see the famed Rose-Crest Paladin marching beside an exiled Dragoon.' },
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'You were right about the Imperial Synod years before I dared admit it, Lucian. Consider my apology overdue.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Well, paint my lance silver. The famed Rose-Crest Paladin sharing campfire stew with an exiled Sky-Dragoon.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'thoughtful', line: 'When the Synod stripped your wings three years ago, I stood at attention in the courtyard and said nothing, Lucian.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'You warned us Alaric’s siphon project would bleed the borderlands. My apology is three years overdue.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Hey, you broke your chains when it counted—right on a burning bridge. Apology accepted, Captain.' },
       ],
       B: [
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'Watch your landing zone when you dive—even dragonscale armor cracks if you leap ahead of my guard.' },
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Relax, Captain! I only leap that far because I know you’ll march straight through their spears to back me up.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'fierce', line: 'Lucian! That dive over the eastern parapet today missed two halberds by the width of a feather!' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'A Dragoon’s whole job is drawing eyes skyward so the vanguard can smash the gate!' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'thoughtful', line: 'Dragonscale armor is not invincible. If you leap beyond my shield’s reach, let me advance one pace further first.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Truth is, Astrid… I only dare jump that deep because I trust you to march straight through iron to meet me.' },
       ],
       A: [
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'Shield on the earth, lance from the storm. The old Imperial Corps never had a pair half as fierce as us.' },
-        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Then let history remember the day the Rose and the Wyvern flew free!' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'Remember our cadet trials above Aurelia? Everyone bet the shield-maiden and the reckless spearman would wash each other out.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Instead we broke the instructor’s formation in six turns—and earned a week of stable duty for improvising.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'Shield on the earth, lance from the storm. When this war ends, let’s train a free sky-watch worthy of both.' },
+        { speaker: 'Astrid', spriteKey: 'astrid', mood: 'happy', line: 'Agreed. Let history remember the day the Rose and the Wyvern flew unchained!' },
       ],
     },
   },
@@ -123,16 +145,22 @@ export const BOND_PAIRS = {
     charm: { C: { mag: 1 }, B: { maxMp: 5 }, A: { mag: 3, res: 2 } },
     scenes: {
       C: [
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Your sleeves are singed again, Corvus. Here—a quick sanctuary charm to cool the ash.' },
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Hmph. Sentimental magic… though I admit it spares my best coat from turning to cinder.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Your cuffs are smoldering again, Corvus. Give me your sleeve before your star-charts catch fire.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Hmph. A minor exothermic calculation… though I concede your sanctuary weave spares my only decent travel coat.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Even the High Black Mage of the Observatory needs a needle and warm light now and then.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Tell no one, White Mage. Kaelen would never stop gloating.' },
       ],
       B: [
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'Fire only destroys, Elowen. At the Observatory we believed pure power could mend the Sky-Anchors. Look where that hubris led Alaric.' },
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Fire also lights the hearth and shields the innocent. You aren’t Alaric—you came back to protect them.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'Look at the embers, Elowen. At the Royal Observatory, Alaric and I believed sheer arcane force could command the Sky-Anchors.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'My hands carry the ash of the first siphon test. Black magic only unravels—it cannot mend what pride has cracked.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'thoughtful', line: 'Yet tonight that same flame boils our kettle, dries wet cloaks, and drives back the cold above ten thousand feet.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'You aren’t Alaric, Corvus. You walked away from his throne to shield people you didn’t even know.' },
       ],
       A: [
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Stand beside me when the stars fall, Elowen. With your lantern steadying the weave, my flame will never stray.' },
-        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'fierce', line: 'Ash and Sanctuary—together we’ll heal the sky itself.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'I examined the resonance when our spells crossed today. Your lantern harmony stabilized my frost-and-flare matrix by forty percent.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'happy', line: 'Is that scholar-speak for saying you enjoy fighting side by side with me?' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: '…It is my precise conclusion that without your light beside me, the stars themselves look considerably dimmer.' },
+        { speaker: 'Elowen', spriteKey: 'elowen', mood: 'fierce', line: 'Then stand beside me when the final seal opens, Corvus. Ash and Sanctuary—together we’ll heal the sky.' },
       ],
     },
   },
@@ -142,16 +170,22 @@ export const BOND_PAIRS = {
     charm: { C: { crit: 2 }, B: { spd: 1 }, A: { atk: 2, crit: 4 } },
     scenes: {
       C: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Whoa—nice gun-saber! Think you can beat my pilfer count before this battle’s over?' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Kid, I was raiding Imperial cargo clippers before you learned to swing off a rigging rope. You’re on!' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Whoa—let me see that gun-saber mechanism! Does the flintlock recoil actually boost your slash speed?!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Hands off the trigger, kid! Custom Port Solis brasswork—and yes, if you time the spark on impact, armor splits like driftwood.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Awesome! Bet my pilfer count beats yours two-to-one in our next skirmish!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Ha! Loser scrubs the camp kettle for a week. You’re on, rookie!' },
       ],
       B: [
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'thoughtful', line: 'You talk big about owning your own airship someday, Vaan. Why stick around a borderland rebellion?' },
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Because a sky without free people isn’t worth flying through! Plus, Tala’s crew is the best sky-pirate company I’ve ever met.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'thoughtful', line: 'You talk nonstop about saving up for your own airship, Vaan. Why risk your neck in someone else’s archipelago?' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Back home in Rabanastre, I saw what an empire does when people think they’re powerless. Skies aren’t free if everyone below is caged.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Besides—where else do I get to raid Imperial flagships alongside a real sky-corsair crew?' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Good answer, kid. Keep your footwork tight and I’ll teach you how to steer a clipper through a gale.' },
       ],
       A: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Red Spiral into Trigger-Draw—did you see their faces?!' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Alright, rookie… you’ve officially earned first-mate privileges. Try to keep up!' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Red Spiral straight into Trigger-Draw—did you see that captain’s helmet fly off?!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Cleanest flank setup I’ve ever run. I hate to admit it, Vaan, you’ve got natural sky-pirate instincts.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'fierce', line: 'Here—spare brass compass from my first voyage. Officially promotes you to first mate whenever we board.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'First mate today, rival captains racing past the clouds tomorrow! Try to keep up, Kaelen!' },
       ],
     },
   },
@@ -161,16 +195,22 @@ export const BOND_PAIRS = {
     charm: { C: { spd: 1 }, B: { crit: 3 }, A: { atk: 2, spd: 1 } },
     scenes: {
       C: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Your eagle almost snatched my compass right out of midair! Is Haribon always that fast?' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Only when someone swings onto our dock unannounced! Welcome aboard, Vaan.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Hey, Haribon finally let me scratch under his beak without nipping my fingers!' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'That means he forgives you for swinging off that Port Solis mainmast right across his flight path.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Hey, an Imperial patrol was on my heels! Though I gotta admit, your eagle flies faster than any skiff in the harbor.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Stick close to our wing in battle and he’ll spot every ambush for you too. Welcome aboard, Vaan.' },
       ],
       B: [
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'Is Rabanastre really beyond the clouds? What does the horizon look like from there?' },
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Endless golden skies and airships everywhere—just like Banaue, only louder! Someday I’ll fly you and Haribon straight past the horizon.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'thoughtful', line: 'Tell me honestly, Vaan… beyond the eastern cloud-sea, how vast does the sky really get?' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Endless! Golden desert horizons, floating sky-continents, airships bigger than whole villages cruising through sunbeams!' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Growing up on Banaue, I used to climb the highest waterfall cliff at dawn just wondering what lay past the mist.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Once we free your six islands, you won’t have to wonder. We’ll fly straight past the edge of the map!' },
       ],
       A: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Wherever the wind carries us next, Tala, count my blade in!' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal! Two sky-dreamers against the whole Empire—they never stood a chance.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Look at that star above the crescent moon—in Ivalice, sky-pirates steer by one almost identical to it.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'We call it the Morning Star here. My grandfather said it guides travelers home no matter how wild the gale blows.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Then wherever that star points next, count my blade in, Tala!' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Two sky-dreamers against every storm in the clouds—they never stood a chance!' },
       ],
     },
   },
@@ -180,16 +220,22 @@ export const BOND_PAIRS = {
     charm: { C: { crit: 2 }, B: { atk: 1, mag: 1 }, A: { atk: 2, mag: 2 } },
     scenes: {
       C: [
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Two Imperial exiles fighting for mountain folk. Think Alaric sees the irony?' },
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Alaric never had a taste for irony. Mark my target with your spear and I shall reduce his fortifications to stardust.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'A cashiered Dragoon and a fugitive Archmage warming our boots by a borderland fire. Think Prince Alaric appreciates the irony?' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Alaric abandoned irony the day he traded astronomy for a gilded crown, Lucian.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'Good thing we kept our sense of humor—and our aim. Call your frost targets tomorrow and my spear will finish them.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'An elementary division of labor. Try not to block my line of fire on your way down.' },
       ],
       B: [
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'You strike with reckless altitude, Dragoon—yet your timing when I freeze a knight’s turn is remarkably precise.' },
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'You freeze ’em, I shatter ’em. Simple tactical math, Archmage.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'I read the sealed Synod docket before leaving Aurelia, Lucian. You didn’t disobey orders at the Gorge—you refused to bomb a stranded ferry.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'fierce', line: 'Forty families were on that deck. Letting the Synod take my silver lance was the easiest trade I ever made.' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'Would that more scholars in the Observatory had possessed half a Dragoon’s spine.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'You burned your own royal robes to bring Tala the truth, Archmage. We’re even.' },
       ],
       A: [
-        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'To the exiles who refused to kneel!' },
-        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'And to the dawn we shall carve above the clouds. Forward, Dragoon.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Your ice bridge across the water today set up my cleanest jump-strike of the entire campaign!' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'fierce', line: 'Precision altitude meets precision geometry. Even the old Imperial Vanguard never fielded a deadlier pair.' },
+        { speaker: 'Lucian', spriteKey: 'lucian', mood: 'happy', line: 'Raise a tin mug with me, Corvus—to the exiles who refused to kneel!' },
+        { speaker: 'Corvus', spriteKey: 'corvus', mood: 'happy', line: 'And to the free horizon we shall carve above their citadel. Forward, Dragoon.' },
       ],
     },
   },
@@ -199,16 +245,22 @@ export const BOND_PAIRS = {
     charm: { C: { crit: 2 }, B: { mag: 2 }, A: { spd: 2, crit: 3 } },
     scenes: {
       C: [
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Admit it, Tala—having a Circle of Four tactician covering your flank beats hauling mountain rocks.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Only if you stop trying to shuffle cards in the middle of an arrow volley, Dorian!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Care for a midnight hand by the firelight, Tala? Nine squares, Plus rules—no eagles peeking at my cards from the branches.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Haribon doesn’t need to peek when you tap your boot every time you hold a corner ten, Dorian!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Slander! A Circle of Four champion has zero tells—though I admit your read of a flank is nearly as sharp on a board as on a cliff.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal the cards, tactician. Let’s see if Port Solis finesse beats mountain patience.' },
       ],
       B: [
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'thoughtful', line: 'Back in Port Solis I thought winning tournaments was the whole sky. Watching you fight for every island… changed my hand.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Glad you sat down at our table, Dorian. Nobody reads a battlefield nine squares ahead like you do.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'thoughtful', line: 'Confession for the campfire, Falconer. Before you walked into Port Solis, I thought the whole world fit neatly inside tournament brackets.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'thoughtful', line: 'Watching you risk everything so distant islands could keep their sky… made velvet salon trophies feel remarkably small.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Yet the moment you joined our vanguard, your Trump Seals saved our front line twice in one afternoon.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Well, someone had to bring proper tactical elegance to this rebellion. Glad you saved me a seat at the table.' },
       ],
       A: [
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'You take the high ridge, I seal the corners. Best partner in the archipelago—bar none.' },
-        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal! Let’s sweep the whole board together!' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'You called every reinforcement move three turns before their horns even sounded today, Dorian.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Easy math when I know the Falconer will seize the high ridge on the exact beat my card seals their retreat.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Rivals at the card table, aces on the battlefield—best partnership across six floating islands, bar none.' },
+        { speaker: 'Tala', spriteKey: 'tala', mood: 'happy', line: 'Deal! Let’s sweep the final board together!' },
       ],
     },
   },
@@ -218,16 +270,22 @@ export const BOND_PAIRS = {
     charm: { C: { crit: 2 }, B: { atk: 1, mag: 1 }, A: { spd: 1, crit: 4 } },
     scenes: {
       C: [
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Still sore about that corner flip in Port Solis, pretty-boy?' },
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Hardly—watching a corsair try to count past ten in Plus rules was worth the entry fee!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Still nursing a grudge over that Same-Plus corner chain back in Port Solis, salon boy?' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Hardly, Vance—watching a dockside corsair count on his fingers under lantern light was worth double the purse!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'fierce', line: 'Laugh it up, Hale. Out here in the mud, fancy velvet sleeves don’t block halberds.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Good thing my silver-filigree cards cut sharper than your quips. Watch my flank tomorrow and take notes.' },
       ],
       B: [
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Mark my words, Vance: you trigger the front line, and my Trump Seal drops whoever tries to flank you.' },
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Hah! Didn’t peg a salon champ for a real fighter. Alright, Hale—I’ve got your back.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'surprised', line: 'Alright, fair’s fair—pinning that charging lancer mid-stride with a single Trump Seal saved my coat from a very ugly tear.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'And your flintlock ricochet knocked the archer off the parapet before my cast finished. Not bad for dockside improvisation.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'thoughtful', line: 'Turns out salon champions and alley smugglers read a bluff the exact same way.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'You draw their aggression, I stack the odds. Port Solis finest—from both sides of the harbor.' },
       ],
       A: [
-        { speaker: 'Kaelen', spriteKey: 'kaelen', mood: 'happy', line: 'Gun-saber and gilded cards—name a slicker duo across six floating islands.' },
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Impossible. The odds are officially stacked in our favor!' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'Trigger-blade and gilded cards—name a slicker duo anywhere from Banaue to Stormwall!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Statistically impossible. Half the Imperial vanguard folds the moment we step onto the same flank.' },
+        { speaker: 'Kaelen Vance', spriteKey: 'kaelen', mood: 'happy', line: 'When the fighting’s done, we open a high-stakes sky-tavern together. You run the tournament bracket, I run the bar.' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Fifty-fifty split—and I audit your card shuffles personally. Shake on it, partner!' },
       ],
     },
   },
@@ -237,16 +295,22 @@ export const BOND_PAIRS = {
     charm: { C: { spd: 1 }, B: { crit: 3 }, A: { atk: 2, mag: 2 } },
     scenes: {
       C: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Whoa—how do you throw cards like throwing knives without bending the corners?!' },
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Silver filigree, steady wrists, and ten thousand hours at the Gilded Lantern, kid.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Whoa—how do you hurl paper cards clean through iron shields without bending a single corner?!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Aether-tempered brass filigree, disciplined wrist snap, and ten thousand hours at the Gilded Lantern, my young friend.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Teach me! Imagine tossing an ace to cut a treasure pouch loose from thirty paces!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'First learn not to telegraph your corners in Triad, sky-pirate—then we’ll graduate to throwing aces.' },
       ],
       B: [
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'You move fast enough to make even my card-counting dizzy, sky-pirate.' },
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Hey, I draw their eyes, you drop the Royal Flush! Easy bounty!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'I must admit, Vaan, your sprint across three elevation tiers today nearly outpaced my own turn calculation.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Can’t trap what they can’t catch! When I dash behind their shield line, they turn right into your Triad Fan!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'fierce', line: 'Chaos in the front, geometry from the flank. A textbook pincer disguised as a street trick.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'Easy bounty, double payout!' },
       ],
       A: [
-        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'When I get my own airship, you’re running the lounge card table, Dorian!' },
-        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Only if you let me paint the hull gold. Deal!' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'happy', line: 'When I finally captain my own airship across the cloud-sea, you’re running the observation-deck card lounge, Dorian!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'An airborne grand salon cruising between all six floating islands? Now you’re speaking my language.' },
+        { speaker: 'Vaan', spriteKey: 'vaan', mood: 'fierce', line: 'Deal’s sealed! First voyage stops at every free harbor in the sky!' },
+        { speaker: 'Dorian Hale', spriteKey: 'dorian', mood: 'happy', line: 'Only if you let me trim the sails in gold leaf. The house—and our crew—always wins!' },
       ],
     },
   },

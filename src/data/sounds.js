@@ -379,6 +379,63 @@ export const SOUNDS = {
       tone(146.8, 146.8, 0.9, 0.12, { attack: 0.12 }),
     ],
   },
+  // Cinematic story theater stingers & dramatic foley
+  warHorn: {
+    echo: 0.5,
+    layers: [
+      tone(110, 146.8, 1.4, 0.16, { wave: 'sawtooth', attack: 0.18, vibrato: [5.5, 2.2] }),
+      tone(220, 293.7, 1.25, 0.09, { wave: 'triangle', attack: 0.22 }),
+      noise(320, 680, 1.1, 0.14, { kind: 'lowpass', attack: 0.2 }),
+    ],
+  },
+  bellToll: {
+    echo: 0.55,
+    layers: [
+      ring('bell', 196, 2.2, 0.15),
+      ring('gong', 98, 2.6, 0.14, { at: 0.03 }),
+      tone(196, 195, 1.8, 0.08, { attack: 0.02 }),
+    ],
+  },
+  crystalCrack: {
+    echo: 0.42,
+    layers: [
+      chime('glass', 'Fs6 C7 Eb6 A6', 0.035, 0.55, 0.07),
+      noise(4800, 1400, 0.18, 0.42),
+      tone(155, 62, 0.34, 0.32, { at: 0.04 }),
+    ],
+  },
+  swordDraw: {
+    echo: 0.28,
+    layers: [
+      noise(2100, 6800, 0.16, 0.28, { attack: 0.03, q: 1.3 }),
+      ring('metal', 2840, 0.38, 0.065, { at: 0.04 }),
+      ring('metal', 3780, 0.32, 0.045, { at: 0.09 }),
+    ],
+  },
+  campfireCrackle: {
+    echo: 0.2,
+    layers: [
+      noise(420, 980, 0.55, 0.13, { kind: 'lowpass', attack: 0.08 }),
+      ring('wood', 460, 0.09, 0.07, { at: 0.06 }),
+      ...crackle([0.02, 0.11, 0.21, 0.34, 0.46], 0.17),
+    ],
+  },
+  crowdCheer: {
+    echo: 0.45,
+    layers: [
+      chime('string', 'D4 A4 Fs5 A5 D6', 0.07, 0.95, 0.055),
+      chime('bell', 'A5 D6 Fs6', 0.09, 1.1, 0.038, { at: 0.18 }),
+      noise(750, 2200, 0.85, 0.12, { attack: 0.22, q: 0.8 }),
+    ],
+  },
+  dramaticBoom: {
+    echo: 0.5,
+    layers: [
+      ring('gong', 65.4, 2.4, 0.19),
+      tone(98, 36, 0.75, 0.55),
+      noise(1600, 210, 0.52, 0.48, { kind: 'lowpass' }),
+    ],
+  },
   // Syllables of someone speaking; SoundFX.speak() picks the voice and its pitch.
   voiceClear: { echo: 0.04, drift: 1.1, layers: [tone(440, 424, 0.05, 0.06)] },
   voiceWarm: { echo: 0.04, drift: 1.1, layers: [tone(440, 424, 0.05, 0.065, { wave: 'triangle' })] },

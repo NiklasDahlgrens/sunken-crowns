@@ -16,6 +16,7 @@ const MAP_BRIDGE_RUINS = {
   d: 8,
   theme: 'highland',
   defaultLighting: 'day',
+  chests: [{ gx: 1, gz: 4, loot: { gold: 45, consumable: 'remedy_herb' } }],
   props: {
     twinArch: { gx: 0, gz: 4.5, h: 2 },
     bridgeArch: { gx: 4.5, gz: 3, h: 2, span: 2 },
@@ -114,6 +115,7 @@ export const CHAPTERS = [
     summary:
       'Imperial troops blockade the borderland arch bridge to strip Banaue Aerie of its Sky-Anchor. Tala and Kaelen move to break the line—just as Knight-Captain Astrid refuses her orders and turns her blade against the Crown.',
     objective: 'Defeat Captain Varo and the Imperial Bridge Garrison',
+    musicTrack: 'battle',
     maxParty: 4,
     recommendedLevel: 1,
     map: MAP_BRIDGE_RUINS,
@@ -196,6 +198,7 @@ export const CHAPTERS = [
     summary:
       'At the golden-hour gorge of the Weeping Watchtower, Inquisitor Malrik is siphoning power from a cracked Sky-Anchor obelisk. Answering Tala’s signal flare, the exiled Dragoon Lucian and frontline White Mage Elowen rally to your banner.',
     objective: 'Defeat Warden Malrik and his siege force to secure the Sky-Anchor',
+    musicTrack: 'battle',
     maxParty: 5,
     recommendedLevel: 3,
     map: MAP_WATCHTOWER_GORGE,
@@ -268,10 +271,11 @@ export const CHAPTERS = [
       },
     ],
     rewards: {
-      gold: 290,
+      gold: 310,
       shards: 2,
-      rep: 50,
-      items: ['dragon_talon_lance', 'sun_chalice_staff'],
+      rep: 55,
+      items: ['dragon_talon_lance'],
+      consumables: { phoenix_feather: 1 },
       card: 'warden_malrik',
     },
   },
@@ -364,12 +368,13 @@ export const CHAPTERS = [
     ],
     victoryTitle: 'Dawn Over the Clouds',
     victoryNote:
-      '✦ Main Story Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Seek out Mist-Hollow Shrine for the Mythic Trial of the First Falconer & Sovereign Cup!',
+      '✦ Act I Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Act II now opens across the clouds: descend beneath Mist-Hollow Shrine for Chapter IV, and cross the eastern gale to Stormwall Bastion!',
     rewards: {
       gold: 440,
       shards: 3,
       rep: 50,
       items: ['starlight_kampilan', 'ash_sovereign_staff'],
+      consumables: { starlight_elixir: 1 },
       card: 'prince_alaric_card',
     },
   },
@@ -586,8 +591,9 @@ export const CHAPTERS = [
     summary:
       'When the first crown sank, the Sky-Queen cast her grief into the mist and never looked down again. That grief has a name, a throne and a drowned court by now—and the Sky-Queen has asked Tala to bring her home.',
     objective: 'Defeat the drowned court and free Queen Ysolde',
+    musicTrack: 'omen_crown',
     maxParty: 5,
-    recommendedLevel: 9,
+    recommendedLevel: 7,
     map: BATTLE_MAPS.drowned_throne,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
@@ -601,7 +607,7 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 8, gz: 8 },
     ],
     enemies: [
-      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 9 },
+      { archetype: 'queen_ysolde', gx: 5, gz: 1, level: 8 },
       { archetype: 'drowned_guard', gx: 5, gz: 4, level: 7 },
       { archetype: 'drowned_guard', gx: 6, gz: 4, level: 7 },
       { archetype: 'mist_arcanist', gx: 1, gz: 3, level: 7 },
@@ -678,12 +684,13 @@ export const CHAPTERS = [
     ],
     victoryTitle: 'The Other Half of the Sky',
     victoryNote:
-      '✦ Chapter IV Complete! Ysolde walks in the light again, and the sunken isles rise to meet the sky. Banaue Aerie is lighting its lanterns for a feast—go home and take your seat at the card tables!',
+      '✦ Chapter IV Complete! Queen Ysolde walks in the light again as sunken green isles rise through Mist-Hollow’s fog. Next, sail east to Stormwall Bastion to confront the wardens of the First Crown!',
     rewards: {
       gold: 620,
       shards: 4,
       rep: 120,
       items: ['haribon_talon_kampilan', 'drowned_sentinel_plate', 'tidal_pearl'],
+      consumables: { phoenix_feather: 1 },
       card: 'drowned_queen_card',
     },
   },

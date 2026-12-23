@@ -337,7 +337,7 @@ export class TownEngine extends CityWalkEngine {
     ui.playDialogue(lines, () => {
       this.game.dialogueActive = false;
       if (this.isDestroyed) return;
-      this.onInteractSpot(target.data);
+      this.onInteractSpot(target.data, { fromConverse: true });
       if (!this.paused) this.endScene(); // nothing opened
     });
     this.scripted = this.stageTalk(target);
