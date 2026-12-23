@@ -146,6 +146,16 @@ export class Stage {
     this.needsRender = true;
   }
 
+  /** Pre-compiles all active terrain, sprite, and effect shaders so the very first combat hit never stutters. */
+  warmUp() {
+    try {
+      this.renderer.compile(this.scene, this.rig.camera);
+    } catch {
+      // Safe fallback in headless or minimal WebGL contexts
+    }
+    this.needsRender = true;
+  }
+
   /** A short flash of coloured light above a tile. */
   flash(position, color, intensity) {
     this.spellLight.position.set(position.x, position.y + 0.85, position.z);

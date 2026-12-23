@@ -13,6 +13,9 @@ const SPRITES = [
 const EFFECTS = [
   'slash', 'arrow', 'bolt', 'hawk', 'wind_slash', 'gunblade', 'holy_slash', 'sanctuary', 'dragoon_jump', 'flare',
   'frost', 'holy_ray', 'solar_slash', 'tide', 'chill', 'drain', 'thunder', 'shadow_slash', 'red_spiral',
+  'card_flick', 'card_fan', 'card_seal', 'wild_joker', 'royal_flush', 'deck_buff', 'shield_bash', 'aegis_dome',
+  'valkyrie_charge', 'wyvern_sweep', 'feather_volley', 'buckshot', 'sniper_shot', 'starfall', 'chrono_seal',
+  'white_whorl', 'quake', 'alchemical',
 ];
 const PASSIVES = Object.values(HERO_DEFS).map((hero) => hero.passive.id);
 

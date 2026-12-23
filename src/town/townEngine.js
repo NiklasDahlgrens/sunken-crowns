@@ -173,8 +173,9 @@ export class TownEngine extends CityWalkEngine {
     return { x: player.x + this.ahead, y: player.y, zoom: 1 };
   }
 
-  moveCamera(ease) {
+  moveCamera(dt) {
     if (!this.stage) return;
+    const ease = Math.min(1, dt * 5);
     const { shot } = this.stage;
     const wanted = this.getWantedShot();
     const rate = this.scripted ? ease * 0.8 : ease;

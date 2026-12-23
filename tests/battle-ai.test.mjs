@@ -241,7 +241,7 @@ describe('closing in', () => {
     const cases = [
       [1, { archetype: 'crimson_lancer', gx: 7, gz: 2 }, [[7, 4], [8, 4], [7, 5]]],
       [1, { archetype: 'imperial_captain', gx: 5, gz: 0 }, [[7, 5]]],
-      [2, { archetype: 'watchtower_warden', gx: 5, gz: 1 }, [[4, 6], [4, 7]]],
+      [2, { archetype: 'watchtower_warden', gx: 10, gz: 2 }, [[2, 4], [2, 6]]],
     ];
     for (const [chapter, spawn, heroTiles] of cases) {
       for (const [gx, gz] of heroTiles) {

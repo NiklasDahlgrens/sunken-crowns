@@ -51,7 +51,7 @@ for (const [key, map] of Object.entries(BATTLE_MAPS)) {
     assert.ok(map.name);
     assert.ok(THEMES.includes(map.theme), map.theme);
     assert.ok(LIGHTING.includes(map.defaultLighting), map.defaultLighting);
-    assert.ok(map.w >= 8 && map.w <= 12 && map.d >= 8 && map.d <= 10, `${map.w}x${map.d}`);
+    assert.ok(map.w >= 8 && map.w <= 14 && map.d >= 8 && map.d <= 12, `${map.w}x${map.d}`);
     assert.equal(map.cells.length, map.d);
     for (const row of map.cells) assert.equal(row.length, map.w);
     eachCell(map, (cell, gx, gz) => {

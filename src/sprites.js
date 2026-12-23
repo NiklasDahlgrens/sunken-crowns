@@ -533,6 +533,7 @@ export async function loadOverlordSprites(onProgress = () => {}) {
     () => ensureSheet('overlord'),
     () => ensureSheet('partyB'),
     () => ensureSheet('vaan'),
+    () => ensureSheet('dorian'),
     () => ensureSheet('classic'),
     () => ensureArt('art_kaelen.jpg'),
     () => ensureArt('art_astrid_lucian.jpg'),

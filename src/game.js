@@ -11,9 +11,9 @@ import { TileOverlays } from './battle/overlays.js';
 import { pickBodies } from './battle/picking.js';
 import * as rules from './battle/rules.js';
 import { Timeline } from './battle/timeline.js';
-import { cheer, dropIn, hop, knockBack, land, rise } from './battle/unitMotion.js';
+import { cheer, dropIn, knockBack, land, rise, walkPath } from './battle/unitMotion.js';
 import { UnitView } from './battle/unitView.js';
-import { hasCutIn, preloadCutIns } from './cutins.js';
+import { ensureCutInReady, getCutInMoment, hasPaintedCutIn, preloadCutIns } from './cutins.js';
 import { LIGHTING_PRESETS } from './lighting.js';
 import { music } from './music.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
@@ -37,7 +37,10 @@ const PREVIEW_ROUTES = {
   ch6: { chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 10, open: (game) => game.startChapter(9) },
   ch7: { chapters: [1, 2, 3, 7, 8, 9], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, open: (game) => game.startChapter(10) },
   vaan: { chapters: [1], heroes: [...FULL_COMPANY, 'vaan'], level: 4, open: (game) => game.startChapter(4) },
-  dorian: { chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 7, open: (game) => game.startChapter(8) },
+  dorian: {
+    chapters: [1, 2, 3, 7], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9,
+    open: (game) => game.startChapter(8, { party: ['tala', 'dorian', 'kaelen', 'astrid', 'elowen'] }),
+  },
   bounty1: { chapters: [1], heroes: FULL_COMPANY, level: 3, open: (game) => game.startChapter(4) },
   trial: {
     chapters: [1, 2, 3], heroes: [...FULL_COMPANY, 'vaan'], level: 5, keyItems: ['mist_hollow_chart'],
@@ -411,6 +414,7 @@ export class SunkenCrownsGame {
     this.loadMap(def.map);
     this.spawnUnits(encounter);
     this.unitsGroup.visible = true;
+    this.stage.warmUp();
     this.ui.showBattleHUD(def);
     const boss = this.units.find((u) => u.isBoss);
     music.play(def.musicTrack || (boss ? 'boss' : 'battle'));
@@ -597,6 +601,13 @@ export class SunkenCrownsGame {
   }
 
   async runEnemyTurn(enemy) {
+    if (enemy.isBoss && voice.hasBossBank(enemy.archetype || enemy.spriteKey)) {
+      const isLow = enemy.hp <= enemy.stats.maxHp * 0.35;
+      this.effects.bark(enemy, isLow ? 'lowHp' : 'turnStart', {
+        mood: isLow ? 'fierce' : 'neutral',
+        cooldownMs: isLow ? 5000 : 8500,
+      });
+    }
     await this.timeline.wait(0.36);
     const plan = planEnemyTurn({ grid: this.world, units: this.units, unit: enemy });
     if (plan?.path?.length > 1) {
@@ -613,7 +624,7 @@ export class SunkenCrownsGame {
     }
     if (this.battleEnded) return;
     if (plan?.face) rules.faceToward(enemy, plan.face.gx, plan.face.gz);
-    await this.timeline.wait(0.22);
+    await this.timeline.wait(0.12);
     this.advanceTurn();
   }
 
@@ -797,6 +808,13 @@ export class SunkenCrownsGame {
     this.ui.hideForecast();
     this.valor = Math.max(0, this.valor - order.cost);
     this.valorUsedCount += 1;
+    if (orderId === 'sovereign_union' && hasPaintedCutIn(u)) {
+      await this.playCutIn(
+        u,
+        { id: 'sovereign_union', name: order.name, mpCost: 0, cutinColor: '#ffe066', bannerQuote: 'Unite the banners—Sovereign Union!!' },
+        { kind: 'valor', kicker: '☀ SOVEREIGN UNION', accent: '#ffe066', voiceCategory: 'victory' }
+      );
+    }
     sfx.levelUp();
     await this.effects.surge(u.view, orderId === 'sovereign_union' ? 0xffe066 : 0x56f0e4);
     const { events } = rules.resolveValorOrder({ grid: this.world, units: this.units, activeUnit: u, orderId });
@@ -979,17 +997,18 @@ export class SunkenCrownsGame {
     this.busy = true;
     this.overlays.clear();
     this.ui.hideForecast();
-    for (let i = 1; i < path.length; i++) {
-      const from = this.getFooting(path[i - 1].gx, path[i - 1].gz);
-      const to = this.getFooting(path[i].gx, path[i].gz);
-      rules.faceToward(unit, path[i].gx, path[i].gz);
-      sfx.step();
-      this.stage.rig.focusOn(to.position);
-      await hop(this.effects, unit.view, from, to);
-      unit.gx = path[i].gx;
-      unit.gz = path[i].gz;
-    }
-    land(this.effects, unit.view);
+    const footings = path.map((step) => this.getFooting(step.gx, step.gz));
+    await walkPath(this.effects, unit.view, footings, {
+      onStep: (idx, footing) => {
+        rules.faceToward(unit, path[idx].gx, path[idx].gz);
+        sfx.step();
+        this.stage.rig.focusOn(footing.position);
+      },
+    });
+    const dest = path.at(-1);
+    unit.gx = dest.gx;
+    unit.gz = dest.gz;
+    land(this.effects, unit.view, 0.85);
     unit.moved = true;
     unit.tilesMovedThisTurn = path.length - 1;
     this.refreshDangerZone();
@@ -1006,20 +1025,43 @@ export class SunkenCrownsGame {
       .filter(([x, z]) => this.world.isWalkable(x, z));
     const target = this.world.standPosition(gx, gz);
     this.stage.rig.focusOn(target.clone().lerp(attacker.view.group.position, 0.5));
-    if (hasCutIn(attacker, skill)) await this.playCutIn(attacker, skill);
-    else this.effects.bark(attacker, skill.target === 'ally' ? 'healCast' : 'basicAttack', { mood: 'fierce' });
+
+    // Freeze displayed HP bars and record tile hit order BEFORE resolving rules so nothing spoils before impact!
+    this.ui.shownHp = new Map(this.units.map((u) => [u.id, u.hp]));
+    const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
+    const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
+    const enemiesAliveAfter = this.units.filter((u) => u.alive && u.team !== attacker.team).length;
+    const cutInMoment = getCutInMoment(attacker, skill, events, { enemiesAliveAfter });
+
+    if (cutInMoment) {
+      this.stage.rig.dramaPush(cutInMoment.kind === 'boss_kill' ? 0.12 : 0.085);
+      await this.playCutIn(attacker, skill, cutInMoment);
+    } else if (skill.mpCost > 0) {
+      // Routine Combat Arts stay snappy & readable on-field with floating title + studio voice cry (no full-screen pause).
+      this.effects.say(attacker.view, skill.name, {
+        tag: skill.target === 'ally' ? '✦ BLESSING' : '✦ ART',
+        kind: 'buff',
+        color: skill.cutinColor || '#ffe066',
+      });
+      const voiceSkillId = skill.cutinVoiceSkill || skill.id;
+      const picked = voiceSkillId ? voice.pickSkillCutIn(voiceSkillId, skill.bannerQuote || skill.cutinQuote || '') : null;
+      if (picked?.clipId) voice.play(picked.clipId, { duckMusic: false });
+      else if (attacker.isBoss && picked?.text) {
+        this.effects.text.bark(() => attacker.view.getPoint(1.5), picked.text);
+        voice.speakReaction({ ...picked, spriteKey: attacker.spriteKey }, { mood: 'fierce', duckMusic: false });
+      } else this.effects.bark(attacker, skill.target === 'ally' ? 'healCast' : 'basicAttack', { mood: 'fierce' });
+    } else {
+      this.effects.bark(attacker, skill.target === 'ally' ? 'healCast' : 'basicAttack', { mood: 'fierce' });
+    }
     if (attacker.team === 'enemy') await this.telegraph(tiles);
 
-    // The rules speak when the blow lands and not before, so the HUD never gives a result away.
-    let earned = 0;
+    // The rules speak visually when the blow lands and not before, so HP bars & reactions fire right on impact.
+    const earned = exp;
     const strike = () => {
       this.targetOverlays.clear();
-      const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
-      const { events, exp } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
       const valorGain = rules.getValorGainFromEvents(attacker, events);
       if (valorGain > 0) this.valor = Math.min(100, this.valor + valorGain);
-      earned = exp;
-      return this.playEvents(events, { attacker, skill, beats });
+      return this.playEvents(events, { attacker, skill, beats, hadCutIn: Boolean(cutInMoment) });
     };
     let playback = null;
     const contact = () => (playback ??= strike());
@@ -1039,7 +1081,7 @@ export class SunkenCrownsGame {
     if (this.checkBattleOutcome()) return;
     if (attacker.team !== 'player') return; // runEnemyTurn() carries on
     if (attacker.moved) {
-      await this.timeline.wait(0.2);
+      await this.timeline.wait(0.08);
       this.advanceTurn();
     } else {
       this.busy = false;
@@ -1047,8 +1089,9 @@ export class SunkenCrownsGame {
     }
   }
 
-  async playCutIn(attacker, skill) {
-    const cutIn = this.ui.showCutIn(attacker, skill);
+  async playCutIn(attacker, skill, moment = null) {
+    await ensureCutInReady(attacker.spriteKey);
+    const cutIn = this.ui.showCutIn(attacker, skill, moment);
     for (let shown = 0; shown < CUTIN_TIME && !cutIn.skipped; shown += 0.05) await this.timeline.wait(0.05);
     this.ui.hideCutIn();
   }
@@ -1185,17 +1228,23 @@ export class SunkenCrownsGame {
               : tags[0],
       kind: crit || isValor ? 'crit' : 'dmg',
     });
-    if (killed && cast?.attacker?.heroId) {
-      this.effects.bark(cast.attacker, 'kill', { mood: 'happy', cooldownMs: 1400 });
-    } else if (crit && cast?.attacker?.heroId) {
+    const attackerHasBank = Boolean(
+      cast?.attacker?.heroId || (cast?.attacker?.isBoss && voice.hasBossBank(cast.attacker.archetype || cast.attacker.spriteKey))
+    );
+    const targetHasBank = Boolean(
+      unit.heroId || (unit.isBoss && voice.hasBossBank(unit.archetype || unit.spriteKey))
+    );
+    if (killed && attackerHasBank && !cast?.hadCutIn) {
+      this.effects.bark(cast.attacker, 'kill', { mood: cast.attacker.heroId ? 'happy' : 'fierce', cooldownMs: 1400 });
+    } else if (crit && attackerHasBank && !cast?.hadCutIn) {
       this.effects.bark(cast.attacker, 'crit', { mood: 'fierce', cooldownMs: 1600 });
-    } else if (unit.heroId && !killed) {
+    } else if (targetHasBank && !killed) {
       if (hp <= unit.stats.maxHp * 0.35) {
-        this.effects.bark(unit, 'lowHp', { mood: 'surprised', cooldownMs: 3500 });
+        this.effects.bark(unit, 'lowHp', { mood: unit.heroId ? 'surprised' : 'fierce', cooldownMs: 3500 });
       } else if (amount >= unit.stats.maxHp * 0.22) {
-        this.effects.bark(unit, 'hurt', { mood: 'surprised', cooldownMs: 2800 });
+        this.effects.bark(unit, 'hurt', { mood: unit.heroId ? 'surprised' : 'fierce', cooldownMs: 2800 });
       }
-    } else if (unit.heroId && killed) {
+    } else if (targetHasBank && killed) {
       this.effects.bark(unit, 'defeat', { mood: 'surprised', cooldownMs: 1200 });
     }
     return this.effects.landHit(unit.view, {
@@ -1286,6 +1335,7 @@ export class SunkenCrownsGame {
   async playPhase({ unit, phase }) {
     this.focusCameraOnUnit(unit);
     this.ui.showPhaseBanner(unit, phase);
+    if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
     await this.effects.surge(unit.view, 0xffc53a);
     await this.timeline.wait(PHASE_PAUSE);
   }
@@ -1587,9 +1637,12 @@ export class SunkenCrownsGame {
   // =========================================================================
   animate(now) {
     requestAnimationFrame((next) => this.animate(next));
-    const dt = Math.min(0.05, (now - this.lastFrameAt) / 1000);
+    const rawDt = Math.min(0.05, Math.max(0.0005, (now - this.lastFrameAt) / 1000));
     this.lastFrameAt = now;
     if (document.hidden) return; // the battle stands still until the player comes back
+    // Gentle EMA smoothing filters single-frame timer jitter while keeping fast response
+    this.smoothDt = this.smoothDt ? this.smoothDt * 0.25 + rawDt * 0.75 : rawDt;
+    const dt = Math.min(0.05, this.smoothDt);
     // The camp covers the diorama with a blurred panel, so one still frame behind it is enough.
     if (this.screen === 'camp' && !this.stage.needsRender) return;
     this.elapsed += dt;
@@ -1602,18 +1655,19 @@ export class SunkenCrownsGame {
     this.updateHover();
     this.updateThreat();
     this.tileLayers.forEach((layer) => layer.update(dt));
-    this.updateUnits(battleDt);
+    this.updateUnits(battleDt, dt);
     this.effects.update(battleDt, dt);
     this.world.update(this.elapsed, dt, this.stage.rig.yaw);
     this.stage.render();
   }
 
-  updateUnits(battleDt) {
+  updateUnits(battleDt, realDt = battleDt) {
     const { rig } = this.stage;
     const hovered = this.hoveredTile && this.getUnitAt(this.hoveredTile.gx, this.hoveredTile.gz);
     for (const unit of this.units) {
       unit.view.update(battleDt, {
         rig,
+        realDt,
         isActive: unit === this.activeUnit && !this.battleEnded,
         isHovered: unit === hovered,
         isResting: !this.busy,
