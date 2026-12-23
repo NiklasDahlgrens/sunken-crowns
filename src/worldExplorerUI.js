@@ -357,9 +357,9 @@ export class WorldExplorerUI {
     });
   }
 
-  /** The living towns are a preview: they need their own data, WebGL 2 and ?preview=town_<city>. */
+  /** Uses the living 3D town engine automatically for cities with a scene in TOWN_SCENES when WebGL 2 is available. */
   canLiveIn(city) {
-    if (!this.game.livingTowns || !Object.hasOwn(TOWN_SCENES, city.id)) return false;
+    if (!Object.hasOwn(TOWN_SCENES, city.id)) return false;
     return !!document.createElement('canvas').getContext('webgl2');
   }
 

@@ -95,6 +95,12 @@
   background: rgba(12, 18, 30, 0.74);
   border-color: rgba(223, 179, 90, 0.3);
   opacity: 0.78;
+  transition: opacity 0.18s ease;
+}
+
+body:has(#story-dialogue.show) .city-controls-bar {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* The event's text gives way before the header breaks into two rows. */
