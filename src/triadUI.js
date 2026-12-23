@@ -357,6 +357,9 @@ export class TriadController {
   }
 
   buildCardArt(card) {
+    if (card.cardArt) {
+      return `<img class="tc-art-img tc-card-illus" src="${card.cardArt}" alt="" />`;
+    }
     if (card.artType === 'portrait') {
       const url = this.getPortrait(card.spriteKey);
       return url ? `<img class="tc-art-img" src="${url}" alt="" />` : '';

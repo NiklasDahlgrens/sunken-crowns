@@ -81,7 +81,8 @@ export const TOWNSFOLK = {
       id: 'tf_amihan',
       name: 'Amihan',
       role: 'Young Scout',
-      spriteKey: 'huntress',
+      spriteKey: 'amihan',
+      scale: 0.78,
       speed: 6.5,
       route: [{ x: 62, y: 70, wait: 2 }, { x: 69, y: 73, wait: 3 }, { x: 66, y: 63.5 }, { x: 58, y: 63, wait: 1 }],
       lines: [
@@ -105,7 +106,8 @@ export const TOWNSFOLK = {
       id: 'tf_sabel',
       name: 'Lola Sabel',
       role: 'Terrace Farmer',
-      spriteKey: 'merchant',
+      spriteKey: 'lola_sabel',
+      scale: 0.86,
       speed: 4,
       route: [
         { x: 29.5, y: 45.5, wait: 4 }, { x: 30.5, y: 37.8 }, { x: 37, y: 38, wait: 4 }, { x: 30.5, y: 37.8 },

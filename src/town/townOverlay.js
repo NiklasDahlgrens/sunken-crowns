@@ -54,9 +54,13 @@ function createElement(className, parent, tag = 'div') {
   return element;
 }
 
-/** Takes an element away as soon as its CSS transition or animation has ended. */
+/** Takes an element away as soon as its CSS transition or animation has ended (with a safety timer). */
 function removeWhenDone(element) {
-  Promise.allSettled(element.getAnimations().map((animation) => animation.finished)).then(() => element.remove());
+  const timer = setTimeout(() => element.remove(), 1400);
+  Promise.allSettled(element.getAnimations().map((animation) => animation.finished)).then(() => {
+    clearTimeout(timer);
+    element.remove();
+  });
 }
 
 /** One slip of paper that hangs above a point, or below it, and gives way to the others. */
@@ -101,9 +105,18 @@ class Slip {
 }
 
 export class TownOverlay {
-  constructor(stage) {
+  constructor(stage, { onPickPin = null } = {}) {
     this.stage = stage;
+    this.onPickPin = onPickPin;
     this.root = createElement('town-overlay', stage);
+    this.pinsLayer = createElement('town-pins', this.root);
+    this.pins = new Map();
+    this.pinsLayer.addEventListener('pointerdown', (e) => {
+      const btn = e.target.closest('.town-pin');
+      if (!btn || !this.onPickPin) return;
+      e.stopPropagation();
+      this.onPickPin(btn.dataset.pinId);
+    });
     this.words = createElement('town-words', this.root);
     this.plate = new Slip('town-plate', this.words);
     this.name = createElement('town-plate-name', this.plate.root);
@@ -136,7 +149,8 @@ export class TownOverlay {
    * `label` is { key, name, role, tag, x, y } or null; `prompt` is { button, text, x, y } or null; `voices` is a list
    * of { name, speech, x, y }. Each x, y is the point a slip belongs to, in stage pixels.
    */
-  update(label, prompt, voices, dt) {
+  update(label, prompt, voices, dt, pins = []) {
+    this.updatePins(pins);
     const share = 1 - Math.exp(-14 * dt);
     const taken = [...this.fixed];
     this.bubbles.forEach((bubble, i) => {
@@ -178,8 +192,41 @@ export class TownOverlay {
     this.stage.classList.toggle('town-silent', isSilent);
   }
 
+  updatePins(pins) {
+    const active = new Set();
+    for (const pin of pins) {
+      active.add(pin.id);
+      let el = this.pins.get(pin.id);
+      const sig = `${pin.icon}|${pin.label}|${pin.tone}|${pin.title}`;
+      if (!el) {
+        el = document.createElement('button');
+        el.type = 'button';
+        el.dataset.pinId = pin.id;
+        this.pinsLayer.append(el);
+        this.pins.set(pin.id, el);
+      }
+      if (el.dataset.sig !== sig) {
+        el.dataset.sig = sig;
+        el.className = `town-pin tone-${pin.tone}${pin.label ? '' : ' icon-only'}`;
+        el.title = pin.title || pin.label;
+        el.setAttribute('aria-label', pin.title || pin.label);
+        el.innerHTML = `${pin.icon ? `<span class="tp-icon">${pin.icon}</span>` : ''}${
+          pin.label ? `<span class="tp-label">${pin.label}</span>` : ''
+        }`;
+      }
+      const x = clamp(pin.x, 34, Math.max(34, this.size.width - 34));
+      const y = clamp(pin.y, 78, Math.max(78, this.size.height - 28));
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      el.classList.add('show');
+    }
+    for (const [id, el] of this.pins) {
+      if (active.has(id)) continue;
+      el.classList.remove('show');
+    }
+  }
+
   clear() {
-    this.update(null, null, [], 1);
+    this.update(null, null, [], 1, []);
   }
 
   // =========================================================================

@@ -2,7 +2,7 @@
 
 import { CHAPTERS } from './data/chapters.js';
 import { CONTRACTS } from './data/contracts.js';
-import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
+import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { ARMOR_TYPES, ITEMS, WEAPON_TYPES, getItemTypeMeta, getUpgradedItemStats } from './data/items.js';
 import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
 import { AETHER_RUNES, CONSUMABLES, CONSUMABLE_ORDER, GEAR_SETS, RUNE_ORDER } from './data/runes.js';
@@ -261,7 +261,7 @@ export class ItemsScreenController {
         return `
           <div class="items-card rarity-${item.rarity || 'common'}">
             <div class="ic-top">
-              <div class="ic-icon">${item.icon}</div>
+              <div class="ic-icon">${renderConsumableIcon(item)}</div>
               <div class="ic-title-wrap">
                 <div class="ic-title">
                   <strong>${esc(item.name)}</strong>
@@ -502,8 +502,19 @@ export class ItemsScreenController {
       })
       .join('');
 
+    const commonJunk = camp.getSellableCommonSummary();
     return `
-      <div class="items-filter-bar">${filterPills}</div>
+      <div class="items-filter-bar">
+        ${filterPills}
+        ${
+          commonJunk.count > 0
+            ? `<button type="button" class="btn-primary btn-sm" data-satchel-sell-common="1" style="margin-left:auto;"
+                 title="Sell ${commonJunk.count} spare Common item(s) that are not upgrades">
+                 🪙 Sell Spare Common (+${commonJunk.totalGold} G)
+               </button>`
+            : ''
+        }
+      </div>
       ${
         cards
           ? `<div class="items-gear-grid">${cards}</div>`
@@ -756,7 +767,7 @@ export class ItemsScreenController {
           name: c.name,
           rarity: c.rarity || 'common',
           categoryLabel: `Battle Pouch · Tier ${c.tier || 1}`,
-          badgeHTML: `<div class="ic-icon sm">${c.icon}</div>`,
+          badgeHTML: `<div class="ic-icon sm">${renderConsumableIcon(c, 'item-icon-consumable sm')}</div>`,
           statsHTML: `<span class="stat-chip">Max ×${c.maxStack}</span><span class="stat-chip">🪙 ${c.price} G</span>`,
           desc: c.desc,
           hint: c.unlockHint,
@@ -920,16 +931,48 @@ export class ItemsScreenController {
       }
       return;
     }
-    if (d.satchelSell !== undefined) {
-      const res = camp.sellInventoryItem(Number(d.satchelSell));
+    if (d.satchelSellCommon !== undefined) {
+      const res = camp.sellAllSpareCommon();
       if (!res.ok) {
         sfx.error();
         this.ui.showToast(res.reason);
         return;
       }
       sfx.coin();
-      this.ui.showToast(`🪙 Sold ${res.item.name} for +${res.goldGain} G!`);
+      this.ui.showToast(`🪙 Sold ${res.count} spare Common ${res.count === 1 ? 'item' : 'items'} for +${res.totalGold} G!`);
       this.ui.worldUI.render();
+      return;
+    }
+    if (d.satchelSell !== undefined) {
+      const idx = Number(d.satchelSell);
+      const itemId = camp.inventory[idx];
+      const item = ITEMS[itemId];
+      if (!item) return;
+      const level = camp.getItemUpgradeLevel(itemId);
+      const sellGold = camp.getSellPrice(itemId);
+      const finishSell = () => {
+        const res = camp.sellInventoryItem(idx);
+        if (!res.ok) {
+          sfx.error();
+          this.ui.showToast(res.reason);
+          return;
+        }
+        sfx.coin();
+        this.ui.showToast(`🪙 Sold ${res.item.name} for +${res.goldGain} G!`);
+        this.ui.worldUI.render();
+      };
+      if (item.rarity !== 'common' || level > 0) {
+        this.ui
+          .confirm({
+            title: `Sell ${item.name}${level > 0 ? ` +${level}` : ''}?`,
+            text: `Sell this ${item.rarity} piece for +${sellGold} G?`,
+            confirmLabel: `🪙 Sell (+${sellGold} G)`,
+            cancelLabel: 'Keep It',
+          })
+          .then((ok) => ok && finishSell());
+        return;
+      }
+      finishSell();
       return;
     }
     if (d.itemsCraftRune) {

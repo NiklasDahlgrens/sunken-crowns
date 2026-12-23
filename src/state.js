@@ -1963,7 +1963,64 @@ export class CampaignState {
   getSellPrice(itemId) {
     const item = ITEMS[itemId];
     if (!item || item.isRelic) return 0;
-    return Math.max(15, Math.round(item.price * 0.5));
+    const lvl = this.getItemUpgradeLevel(itemId);
+    return Math.max(15, Math.round(item.price * (0.5 + lvl * 0.15)));
+  }
+
+  /** Summarizes spare unequipped Common items that are neither upgraded nor an upgrade for any unlocked hero. */
+  getSellableCommonSummary() {
+    const indices = [];
+    let totalGold = 0;
+    const upgradeCache = new Map();
+    for (let i = 0; i < this.inventory.length; i++) {
+      const itemId = this.inventory[i];
+      const item = ITEMS[itemId];
+      if (!item || item.isRelic || item.rarity !== 'common') continue;
+      if (this.getItemUpgradeLevel(itemId) > 0) continue;
+      if (!upgradeCache.has(itemId)) {
+        upgradeCache.set(itemId, this.getItemUpgradeAdvice(itemId).upgradedFor.length > 0);
+      }
+      if (upgradeCache.get(itemId)) continue;
+      indices.push(i);
+      totalGold += this.getSellPrice(itemId);
+    }
+    return { count: indices.length, totalGold, indices };
+  }
+
+  /** Bulk-sells all safe spare Common items from the satchel in one transaction. */
+  sellAllSpareCommon() {
+    const { count, totalGold, indices } = this.getSellableCommonSummary();
+    if (count === 0) return { ok: false, count: 0, totalGold: 0, reason: 'No spare Common gear to sell.' };
+    for (let k = indices.length - 1; k >= 0; k--) {
+      this.inventory.splice(indices[k], 1);
+    }
+    this.gold += totalGold;
+    this.commit();
+    return { ok: true, count, totalGold };
+  }
+
+  /** Counts how many skill unlocks, rank-ups, reactions, or support passives this hero can currently afford with SP. */
+  getHeroAffordableSkillCount(heroId) {
+    const progress = this.heroes[heroId];
+    const tree = HERO_SKILL_TREES[heroId];
+    if (!progress || !tree) return 0;
+    const sp = progress.sp || 0;
+    const available = this.getHeroAvailableActiveSkills(heroId);
+    let count = 0;
+    for (const sid of available) {
+      const rank = progress.skillRanks?.[sid] || 1;
+      if (rank < MAX_SKILL_RANK && sp >= SKILL_RANK_COSTS[rank + 1]) count += 1;
+    }
+    for (const node of tree.activeNodes) {
+      if (!available.includes(node.id) && progress.level >= node.reqLevel && sp >= node.cost) count += 1;
+    }
+    for (const rid of tree.reactions) {
+      if (!progress.unlockedReactions?.includes(rid) && sp >= (REACTION_SKILLS[rid]?.cost ?? Infinity)) count += 1;
+    }
+    for (const sid of tree.supports) {
+      if (!progress.unlockedSupports?.includes(sid) && sp >= (SUPPORT_PASSIVES[sid]?.cost ?? Infinity)) count += 1;
+    }
+    return count;
   }
 
   sellInventoryItem(invIndex) {

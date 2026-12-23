@@ -63,6 +63,7 @@ import { MIST_HOLLOW } from './towns/mistHollow.js';
 import { STORMWALL_BASTION } from './towns/stormwallBastion.js';
 import { WATCHTOWER_OUTPOST } from './towns/watchtowerOutpost.js';
 import { OBSERVATORY_QUARTER } from './towns/observatoryQuarter.js';
+import { INTERIOR_MINA_CURIOS } from './towns/interiorMinaCurios.js';
 
 export const TOWN_SCENES = {
   banaue_aerie: BANAUE_AERIE,
@@ -71,4 +72,5 @@ export const TOWN_SCENES = {
   stormwall_bastion: STORMWALL_BASTION,
   watchtower_outpost: WATCHTOWER_OUTPOST,
   observatory_quarter: OBSERVATORY_QUARTER,
+  interior_mina_curios: INTERIOR_MINA_CURIOS,
 };
