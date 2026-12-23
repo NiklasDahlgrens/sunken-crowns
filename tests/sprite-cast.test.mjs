@@ -84,3 +84,18 @@ test('Old Tomas uses his own bespoke elderly fisherman sprite and painted portra
   const tomasChallenger = TRIAD_CHALLENGERS.find((c) => c.id === 'tomas_fisher');
   assert.equal(tomasChallenger?.spriteKey, 'old_tomas');
 });
+
+test('Step 1 bespoke townspeople (Mina, Lola Sabel, Amihan) use their own sprites and painted portraits', () => {
+  for (const [key, sheetFile, portraitFile] of [
+    ['mina', 'npc_sprite_mina.jpg', 'portrait_mina.jpg'],
+    ['lola_sabel', 'npc_sprite_lola_sabel.jpg', 'portrait_lola_sabel.jpg'],
+    ['amihan', 'npc_sprite_amihan.jpg', 'portrait_amihan.jpg'],
+  ]) {
+    assert.equal(SHEETS[key], sheetFile);
+    assert.ok(assets.has(sheetFile), sheetFile);
+    assert.equal(FIGURES[key]?.sheet, key);
+    assert.equal(CAST[key]?.figure, key);
+    assert.equal(PAINTED_PORTRAITS[key]?.art, portraitFile);
+    assert.ok(assets.has(portraitFile), portraitFile);
+  }
+});

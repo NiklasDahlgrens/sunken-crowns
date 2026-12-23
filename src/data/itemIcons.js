@@ -1,6 +1,14 @@
 // Hand-crafted RPG SVG symbols for every weapon type, armor weight class, and accessory.
 // Designed to pair cleanly with the illustrated Overlord parchment-and-gold UI.
 
+// Hand-painted transparent PNG icons for weapons, armor, accessories, consumables, runes & key items.
+// Items without an entry here fall back cleanly to the RPG SVG symbols below.
+export const PAINTED_ITEM_ICONS = {
+  iron_kampilan: './assets/icons/item_iron_kampilan.png',
+  wolf_fur_coat: './assets/icons/item_wolf_fur_coat.png',
+  healing_draught: './assets/icons/item_healing_draught.png',
+};
+
 const SVG_PATHS = {
   // === 6 WEAPON TYPES ===
   blade: `<path d="M18.8 3.2c-2.6 1-5.8 3.8-8.6 7.5l-2.6 3.5 2.4 2.4 3.5-2.6c3.8-2.8 6.4-6.4 6.6-9.5l-1.3-1.3Z" fill="currentColor" opacity="0.92"/><path d="M18.5 4.2 10 13.5" stroke="#fff7dc" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/><path d="M6.4 13.4l4.2 4.2-1.4 1.4-1.5-1.5-2.8 2.8-1.6-1.6 2.8-2.8-1.1-1.1Z" fill="#e6b95c"/>`,
@@ -103,12 +111,31 @@ export function getItemIconKey(item) {
   return 'relic';
 }
 
-/** Inline SVG glyph (use inside pills, reward chips, and slot headers). */
+/** Returns the painted icon URL for an item object or id, or null if not yet painted. */
+export function getPaintedItemIcon(itemOrKey) {
+  const id = typeof itemOrKey === 'string' ? itemOrKey : itemOrKey?.id;
+  return id ? PAINTED_ITEM_ICONS[id] || null : null;
+}
+
+/** Inline icon glyph: renders painted transparent PNG when available, otherwise SVG symbol. */
 export function renderItemSvg(itemOrKey, cls = 'item-svg') {
+  const painted = getPaintedItemIcon(itemOrKey);
+  if (painted) {
+    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" draggable="false" />`;
+  }
   const key = typeof itemOrKey === 'string' ? itemOrKey : getItemIconKey(itemOrKey);
   const paths = SVG_PATHS[key] || SVG_PATHS.relic;
   const color = ICON_COLORS[key] || '#ffe27a';
   return `<svg viewBox="0 0 24 24" class="${cls}" style="color:${color}" aria-hidden="true">${paths}</svg>`;
+}
+
+/** Renders a consumable/rune icon: painted transparent PNG when available, otherwise its emoji glyph. */
+export function renderConsumableIcon(item, cls = 'item-icon-consumable') {
+  const painted = getPaintedItemIcon(item);
+  if (painted) {
+    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" draggable="false" />`;
+  }
+  return item?.icon || '🧪';
 }
 
 /** Framed RPG equipment emblem box tinted by rarity (common / rare / epic). */
@@ -117,5 +144,6 @@ export function renderItemBadge(item, size = 'md') {
     return `<span class="item-icon-box size-${size} empty">${renderItemSvg('relic')}</span>`;
   }
   const rarity = item.rarity || 'common';
-  return `<span class="item-icon-box size-${size} rarity-${rarity}">${renderItemSvg(item)}</span>`;
+  const painted = getPaintedItemIcon(item) ? 'has-art' : '';
+  return `<span class="item-icon-box size-${size} rarity-${rarity} ${painted}">${renderItemSvg(item)}</span>`;
 }

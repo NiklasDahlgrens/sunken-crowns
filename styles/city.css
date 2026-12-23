@@ -982,6 +982,133 @@ body:has(#story-dialogue.show) .city-controls-bar {
   transition: opacity 0.5s;
 }
 
+.town-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.45s;
+}
+
+.town-silent .town-pins {
+  opacity: 0;
+}
+
+.town-silent .town-pin {
+  pointer-events: none !important;
+}
+
+.town-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: rgba(14, 21, 36, 0.88);
+  border: 1.5px solid rgba(223, 179, 90, 0.78);
+  box-shadow: 0 3px 10px rgba(8, 12, 22, 0.55), inset 0 1px 0 rgba(255, 244, 210, 0.2);
+  color: #fff6de;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.2s, border-color 0.16s, background-color 0.16s, box-shadow 0.16s;
+  will-change: transform, opacity;
+}
+
+.town-pin.show {
+  opacity: 0.94;
+}
+
+.town-pin:not(.show) {
+  pointer-events: none;
+}
+
+.town-pin:hover {
+  opacity: 1;
+  background: rgba(24, 35, 58, 0.96);
+  border-color: #ffe48a;
+  box-shadow: 0 4px 14px rgba(8, 12, 22, 0.68), 0 0 10px rgba(255, 224, 102, 0.35);
+}
+
+.town-pin.icon-only {
+  padding: 4px 6px;
+}
+
+.town-pin .tp-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.town-pin.tone-shop {
+  border-color: rgba(114, 206, 255, 0.85);
+}
+
+.town-pin.tone-secret {
+  border-color: rgba(196, 132, 252, 0.9);
+  background: rgba(34, 16, 54, 0.9);
+}
+
+.town-pin.tone-urgent {
+  background: linear-gradient(180deg, #ffe270 0%, #e8ad36 100%);
+  border-color: #fff5c4;
+  color: #231507;
+  box-shadow: 0 3px 12px rgba(245, 190, 62, 0.5);
+}
+
+.town-pin.tone-urgent:hover {
+  background: linear-gradient(180deg, #ffeb94 0%, #f2ba44 100%);
+}
+
+.town-pin.tone-battle {
+  background: linear-gradient(180deg, #d9382e 0%, #991b1b 100%);
+  border-color: #ffb8b0;
+  color: #fff6f2;
+  box-shadow: 0 3px 12px rgba(217, 56, 46, 0.5);
+}
+
+.town-pin.tone-duel {
+  background: rgba(10, 48, 46, 0.92);
+  border-color: #5ef0e0;
+  color: #c8fff8;
+}
+
+.town-pin.tone-cup {
+  border-color: #ffd95c;
+  color: #ffe89e;
+}
+
+.town-pin.tone-exit {
+  border-color: #ffe066;
+  background: rgba(24, 30, 44, 0.92);
+  color: #fff1ba;
+}
+
+.town-pin.tone-examine {
+  background: rgba(14, 28, 42, 0.72);
+  border-color: rgba(94, 240, 224, 0.72);
+  color: #8df8ee;
+}
+
+.town-pin.tone-done {
+  opacity: 0.72;
+  border-color: rgba(110, 240, 172, 0.55);
+  color: #bff5d6;
+}
+
+.town-pin.tone-locked {
+  opacity: 0.68;
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #cbd5e1;
+}
+
 .town-slip {
   position: absolute;
   left: 0;

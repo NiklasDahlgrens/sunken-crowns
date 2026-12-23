@@ -131,6 +131,10 @@ button.triad-card.selected:hover {
   opacity: 1;
 }
 
+.tc-art-img.tc-card-illus {
+  object-position: center center;
+}
+
 .tc-emblem {
   display: block;
   width: 7em;

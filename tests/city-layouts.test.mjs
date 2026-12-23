@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { WORLD_CITIES } from '../src/data/worldData.js';
+import { SHOP_INTERIORS } from '../src/data/interiors.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import {
   CITY_LAYOUTS,
@@ -141,4 +142,21 @@ test('paths go around holes, and targets off the ground lead to its nearest poin
   assert.deepEqual(path.at(-1), { x: 35, y: 10 });
   const outside = findPath(layout, layout.spawn, { x: 5, y: -200 }).at(-1);
   assert.ok(isWalkable(layout, outside.x, outside.y) && outside.y < 1);
+});
+
+test('every walkable shop interior has reachable spots, a keeper, and a valid return door', () => {
+  for (const [shopId, interior] of Object.entries(SHOP_INTERIORS)) {
+    const layout = CITY_LAYOUTS[interior.id];
+    assert.ok(layout, `${shopId}: missing CITY_LAYOUTS.${interior.id}`);
+    const outerCity = WORLD_CITIES.find((c) => c.id === interior.cityId);
+    assert.ok(outerCity?.spots.some((s) => s.id === interior.returnSpotId), `${shopId}: missing returnSpotId`);
+    assert.ok(interior.spots.some((s) => s.kind === 'exit'), `${shopId}: missing exit door`);
+    assert.ok(interior.spots.some((s) => s.kind === 'npc' && s.opensShopId === shopId), `${shopId}: missing shopkeeper`);
+    for (const spot of interior.spots) {
+      const door = nearestDoorstep(layout, spot.x, spot.y);
+      const path = findPath(layout, layout.spawn, door);
+      assert.deepEqual(path.at(-1), door, `${interior.id} → ${spot.id}: must be reachable`);
+      assertPathOnGround(layout, layout.spawn, path, `${interior.id} → ${spot.id}`);
+    }
+  }
 });

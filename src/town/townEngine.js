@@ -1,3 +1,4 @@
+import { WORLD_SHOPS } from '../data/worldData.js';
 import { CityWalkEngine, Figure, Trail } from '../cityWalkEngine.js';
 import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
@@ -60,7 +61,16 @@ export class TownEngine extends CityWalkEngine {
   // CityWalkEngine calls refresh() and resize() while it is being constructed, so all state is set up here.
   openContext(canvas) {
     this.plan = TOWN_SCENES[canvas.dataset.city];
-    this.overlay = new TownOverlay(canvas.parentElement);
+    this.overlay = new TownOverlay(canvas.parentElement, {
+      onPickPin: (targetId) => {
+        if (this.paused || this.isHeld()) return;
+        const found = this.targets.find((t) => t.id === targetId);
+        if (found) {
+          this.camera.wake();
+          this.approach(found);
+        }
+      },
+    });
     loadCut(canvas.dataset.city).then((cut) => {
       this.cut = cut;
       this.resize();
@@ -148,6 +158,7 @@ export class TownEngine extends CityWalkEngine {
     super.refresh();
     this.pace = PACE;
     this.actors.push(...this.life.figures);
+    this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     for (const [figure, puppet] of this.puppets) {
       if (this.actors.includes(figure)) continue;
       puppet.dispose();
@@ -174,7 +185,13 @@ export class TownEngine extends CityWalkEngine {
   }
 
   openStage() {
-    this.stage = new TownStage(this.canvas, this.cut, this.plan);
+    try {
+      this.stage = new TownStage(this.canvas, this.cut, this.plan);
+    } catch (err) {
+      console.warn('TownStage WebGL init failed:', err);
+      this.stage = null;
+      return;
+    }
     this.stage.shot = this.camera.shot;
     this.air = new TownAir(this.stage);
     this.life.settle(this.stage);
@@ -294,8 +311,9 @@ export class TownEngine extends CityWalkEngine {
   interact(target) {
     if (this.scripted) return;
     if (target.kind === 'npc') this.converse(target);
-    else if (target.kind === 'beacon' && target.data.kind === 'shop' && !target.locked) this.enterDoor(target);
-    else super.interact(target);
+    else if (target.kind === 'beacon' && (target.data.kind === 'shop' || target.data.kind === 'exit') && !target.locked) {
+      this.enterDoor(target);
+    } else super.interact(target);
   }
 
   /** A chat in passing. If Tala stands too close she takes a step back, and companions do not stand in between. */
@@ -358,8 +376,10 @@ export class TownEngine extends CityWalkEngine {
    * Where Tala stands to talk: an arm's length to the side, where neither hides the other and nothing hides her.
    * The side she comes from is best, and a little in front or behind does no harm.
    */
-  getTalkSpot({ x, y }) {
+  getTalkSpot(target) {
     const { player, layout, depth } = this;
+    const { x, y } = target;
+    if (target.data?.talkSpot) return nearestGround(layout, target.data.talkSpot.x, target.data.talkSpot.y);
     const ownSide = player.x < x ? -1 : 1;
     const others = this.actors.filter((actor) => actor.kind === 'npc' || actor.kind === 'person');
     let best = null;
@@ -640,12 +660,75 @@ export class TownEngine extends CityWalkEngine {
         voices.push({ name: actor.name, speech: actor.speech, x, y: y - 10 });
       }
     }
-    this.overlay.update(label, prompt, voices, this.frameSeconds ?? 0);
+    const pins = [];
+    if (!this.paused && !this.isHeld() && !this.camera.isWide) {
+      for (const item of this.targets) {
+        if (item === target || item.speech) continue;
+        const pin = this.describePin(item);
+        if (!pin) continue;
+        const pos = this.aboveHead(item);
+        if (pos.x < -40 || pos.x > this.stage.width + 40 || pos.y < -40 || pos.y > this.stage.height + 40) continue;
+        pins.push({ ...pin, id: item.id, x: pos.x, y: pos.y + (item.kind === 'beacon' ? 14 : -4) });
+      }
+    }
+    this.overlay.update(label, prompt, voices, this.frameSeconds ?? 0, pins);
+  }
+
+  /** Compact storybook waypoint badge for shops, bounties, battles, cups, exits, and actionable NPCs. */
+  describePin(item) {
+    if (item.kind === 'person' || item.kind === 'secret') return null;
+    if (item.kind === 'npc') {
+      if (item.data?.opensShopId) return { icon: '🃏', label: 'Shop', title: item.data.name, tone: 'shop' };
+      if (!item.tag) return null;
+      const text = item.tag.text.replace(/^[!✓]\s*/, '');
+      const tone = item.tag.text.startsWith('!') ? 'urgent' : item.tag.text.includes('DUEL') ? 'duel' : 'done';
+      return { icon: item.tag.text.startsWith('!') ? '!' : '', label: text, title: item.data.name, tone };
+    }
+    const { data, locked, tag } = item;
+    if (data.kind === 'shop') {
+      const shop = WORLD_SHOPS[data.shopId];
+      const short = { card: 'Cards', equipment: 'Smithy', specialty: 'Curios', secret: 'Secret' }[shop?.kind] || 'Shop';
+      return {
+        icon: locked ? '🔒' : item.icon || '⚒',
+        label: locked ? 'Locked' : short,
+        title: data.name,
+        tone: locked ? 'locked' : shop?.kind === 'secret' ? 'secret' : 'shop',
+      };
+    }
+    if (data.kind === 'board') {
+      const urgent = tag?.text?.startsWith('!');
+      return {
+        icon: '📜',
+        label: urgent ? tag.text.replace(/^!\s*/, '') : 'Bounties',
+        title: data.name,
+        tone: urgent ? 'urgent' : 'board',
+      };
+    }
+    if (data.kind === 'battle') {
+      const isFresh = !locked && tag?.text === '⚔ BATTLE';
+      return {
+        icon: locked ? '🔒' : '⚔',
+        label: locked ? 'Locked' : isFresh ? 'Battle' : 'Replay',
+        title: data.name,
+        tone: locked ? 'locked' : isFresh ? 'battle' : 'done',
+      };
+    }
+    if (data.kind === 'tournament') {
+      return {
+        icon: locked ? '🔒' : '🏆',
+        label: locked ? 'Locked' : 'Cup',
+        title: data.name,
+        tone: locked ? 'locked' : 'cup',
+      };
+    }
+    if (data.kind === 'exit') return { icon: '🚪', label: 'Exit', title: `Leave to ${data.name}`, tone: 'exit' };
+    if (data.kind === 'examine') return { icon: data.icon || '✦', label: '', title: `Examine ${data.name}`, tone: 'examine' };
+    return null;
   }
 
   getPromptFor({ kind, data }) {
     if (kind === 'secret') return 'Look closer';
     if (kind === 'person' || kind === 'npc') return 'Talk';
-    return { shop: 'Enter', battle: 'March', board: 'Read' }[data.kind] || 'Join';
+    return { shop: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine' }[data.kind] || 'Join';
   }
 }

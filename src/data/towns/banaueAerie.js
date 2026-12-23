@@ -836,11 +836,10 @@ export const BANAUE_AERIE = {
   },
   title: { top: 4 }, // above the roofs
   life: {
-    dress: { tf_sabel: 'arcanist' }, // Mina wears her figure at the shop door
     workers: [
       { id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50] },
       {
-        id: 'mina', name: 'Mina', spriteKey: 'merchant', x: 38.4, y: 37.4, facing: 'left', job: 'wave',
+        id: 'mina', name: 'Mina', spriteKey: 'mina', x: 38.4, y: 37.4, facing: 'left', job: 'wave',
         call: 'Fresh cards, Tala! Come in!',
       },
       { // carries the bucket from the well to the stairs

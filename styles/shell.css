@@ -862,9 +862,9 @@ label.set-row {
 /* The columns scroll on their own, so the stats stay in view beside a long list of gear. */
 .party-layout {
   display: grid;
-  grid-template-columns: 214px minmax(0, 1fr) 404px;
+  grid-template-columns: 232px minmax(0, 1fr) 416px;
   grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
+  gap: 14px;
   height: 100%;
   min-height: 460px;
 }
@@ -1155,10 +1155,139 @@ label.set-row {
 }
 
 .dossier-bio {
-  margin: 0 0 14px;
-  font-size: 13px;
+  margin: 14px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  font-style: italic;
   line-height: 1.5;
-  color: rgba(242, 234, 216, 0.84);
+  color: rgba(242, 234, 216, 0.72);
+}
+
+.active-bonuses-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(223, 179, 90, 0.24);
+}
+
+.abc-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.abc-label {
+  flex: 0 0 124px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.abc-val {
+  flex: 1 1 180px;
+  color: rgba(235, 240, 248, 0.9);
+}
+
+.sp-bank-banner {
+  position: sticky;
+  top: -14px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -2px 0 12px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(14, 34, 48, 0.96) 0%, rgba(16, 26, 44, 0.97) 100%);
+  border: 1px solid rgba(94, 240, 224, 0.42);
+  box-shadow: 0 6px 16px rgba(5, 10, 20, 0.52);
+}
+
+.sp-bank-banner.ready {
+  border-color: rgba(114, 248, 228, 0.8);
+  box-shadow: 0 6px 18px rgba(5, 10, 20, 0.56), 0 0 12px rgba(94, 240, 224, 0.22);
+}
+
+.sbb-left {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.sbb-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.sbb-amount {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 900;
+  color: #8df8ee;
+}
+
+.sbb-note {
+  font-size: 11.5px;
+  color: rgba(230, 242, 248, 0.82);
+}
+
+.equip-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-sell-mini {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(223, 179, 90, 0.12);
+  border: 1px solid rgba(223, 179, 90, 0.36);
+  color: #ffd980;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s, border-color 0.14s;
+}
+
+.btn-sell-mini:hover {
+  background: rgba(223, 179, 90, 0.26);
+  border-color: var(--gold-bright);
+}
+
+.shop-sell-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(223, 179, 90, 0.11);
+  border: 1px solid rgba(223, 179, 90, 0.4);
+  font-size: 12.5px;
+  color: #f6e7c4;
 }
 
 .dossier-skills {
@@ -1430,6 +1559,10 @@ label.set-row {
   .inv-list {
     max-height: 420px;
   }
+
+  .sp-bank-banner {
+    top: 0;
+  }
 }
 
 /* === Bespoke RPG Equipment & Item SVG Symbols === */
@@ -1450,11 +1583,45 @@ label.set-row {
   padding: 6px;
 }
 
+.item-icon-box.size-md.has-art {
+  padding: 2px;
+}
+
 .item-icon-box.size-sm {
   width: 30px;
   height: 30px;
   padding: 4px;
   border-radius: 7px;
+}
+
+.item-icon-box.size-sm.has-art {
+  padding: 2px;
+}
+
+.item-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+.item-icon-img.item-svg-inline {
+  width: 18px;
+  height: 18px;
+  display: inline-block;
+  vertical-align: -4px;
+  flex-shrink: 0;
+}
+
+.item-icon-img.item-icon-consumable {
+  width: 34px;
+  height: 34px;
+}
+
+.item-icon-img.item-icon-consumable.sm {
+  width: 26px;
+  height: 26px;
 }
 
 .item-icon-box.empty {
@@ -1830,29 +1997,57 @@ label.set-row {
 .dossier-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 1px 0 6px; }
 .dossier-name-row .dossier-name { margin: 0; }
 .sp-pill {
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(94, 240, 224, 0.16);
-  border: 1px solid rgba(94, 240, 224, 0.45);
-  color: #8df8ee;
+  background: rgba(94, 240, 224, 0.18);
+  border: 1.5px solid rgba(94, 240, 224, 0.55);
+  color: #9dfaf0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.14s, border-color 0.14s, box-shadow 0.14s;
 }
+
+.sp-pill:hover,
+.sp-pill.ready {
+  background: rgba(94, 240, 224, 0.28);
+  border-color: #7ef7eb;
+  box-shadow: 0 0 10px rgba(94, 240, 224, 0.25);
+}
+
 .btn-mini.captain-active,
 .btn-mini.active {
   background: rgba(242, 196, 86, 0.25);
   border-color: var(--gold);
   color: var(--gold-bright);
 }
+
 .roster-sp-dot {
-  display: block;
-  margin-top: 2px;
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(94, 240, 224, 0.14);
+  border: 1px solid rgba(94, 240, 224, 0.35);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   color: #8df8ee;
   white-space: nowrap;
+}
+
+.roster-sp-dot.ready {
+  background: rgba(94, 240, 224, 0.25);
+  border-color: #7ef7eb;
+  color: #d0fff9;
+}
+
+.roster-vitals {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-style: normal;
+  color: #f4b68c;
 }
 
 .dossier-tabs {

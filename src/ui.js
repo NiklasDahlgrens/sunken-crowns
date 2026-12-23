@@ -28,7 +28,7 @@ import {
 } from './data/runes.js';
 import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, scoreItemForHero } from './data/items.js';
-import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
+import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS, VETERAN_REWARD_MULT } from './data/contracts.js';
 import { ELEMENTS, TRIAD_CARDS, TRIAD_CARD_ORDER } from './data/triad.js';
@@ -1143,12 +1143,50 @@ export class GameUI {
       sfx.equip();
       this.showToast(`✦ Auto-equipped on ${hero.name}: ${names.join(', ')}`);
       this.worldUI.render();
+    } else if (control.id === 'btn-sell-junk') {
+      const res = camp.sellAllSpareCommon();
+      if (!res.ok) {
+        sfx.error();
+        this.showToast(res.reason);
+        return;
+      }
+      sfx.coin();
+      this.showToast(`🪙 Sold ${res.count} spare Common ${res.count === 1 ? 'item' : 'items'} for +${res.totalGold} G!`);
+      this.worldUI.render();
+    } else if (d.sellPackIdx !== undefined) {
+      this.sellPackGear(rows[Number(d.sellPackIdx)]);
     } else if (d.unequip && camp.unequipSlot(heroId, d.unequip)) {
       sfx.undo();
       this.worldUI.render();
     } else if (d.equipIdx) {
       this.wearGear(rows[d.equipIdx]);
     }
+  }
+
+  async sellPackGear(row) {
+    if (!row || row.wearerId || row.index < 0 || row.item.isRelic) return;
+    const camp = this.game.campaign;
+    const { item, index } = row;
+    const level = camp.getItemUpgradeLevel(item.id);
+    const sellGold = camp.getSellPrice(item.id);
+    if (item.rarity !== 'common' || level > 0) {
+      const ok = await this.confirm({
+        title: `Sell ${item.name}${level > 0 ? ` +${level}` : ''}?`,
+        text: `Sell this ${item.rarity} piece for +${sellGold} G?`,
+        confirmLabel: `🪙 Sell (+${sellGold} G)`,
+        cancelLabel: 'Keep It',
+      });
+      if (!ok) return;
+    }
+    const res = camp.sellInventoryItem(index);
+    if (!res.ok) {
+      sfx.error();
+      this.showToast(res.reason);
+      return;
+    }
+    sfx.coin();
+    this.showToast(`🪙 Sold ${res.item.name} for +${res.goldGain} G!`);
+    this.worldUI.render();
   }
 
   wearGear({ item, index, wearerId }) {
@@ -1301,18 +1339,17 @@ export class GameUI {
     const hasPendingBond = camp.getPendingBondScenes().some(({ pair }) => pair.heroes.includes(heroId));
     const isCaptain = camp.getSquadCaptain() === heroId;
     const sp = progress.sp || 0;
+    const canSpendSp = camp.getHeroAffordableSkillCount(heroId) > 0;
     return `
       <button class="roster-card ${heroId === this.selectedHeroId ? 'selected' : ''}" data-select-hero="${heroId}">
         <img class="roster-avatar" src="${this.getPortraitUrl(def.spriteKey)}" alt="" />
         <span class="roster-info">
           <span class="roster-name">${isCaptain ? '★ ' : ''}${promoted ? '👑 ' : ''}${esc(def.name)}</span>
-          <span class="roster-sub">${esc(roleLabel)} · Lv.${progress.level}${
-            fatigued ? ` · <em class="roster-vitals">HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}</em>` : ''
-          }</span>
+          <span class="roster-sub">Lv.${progress.level} · ${esc(roleLabel)}</span>
+          ${fatigued ? `<span class="roster-vitals">HP ${vitals.hp}/${vitals.maxHp} · MP ${vitals.mp}/${vitals.maxMp}</span>` : ''}
         </span>
         <span class="roster-side">
-          ${isMaxLevel(progress) ? 'MAX' : `${progress.exp}%`}
-          ${sp >= 30 ? `<span class="roster-sp-dot" title="${sp} Skill Points available">✦ ${sp} SP</span>` : ''}
+          <span class="roster-sp-dot ${canSpendSp ? 'ready' : ''}" title="${sp} Skill Points${canSpendSp ? ' — skills ready to unlock or rank up!' : ''}">✦ ${sp} SP</span>
           ${hasPendingBond ? '<span class="roster-bond-dot" title="Bond conversation ready!">♥ Bond</span>' : ''}
           ${hasUpgrade ? '<span class="roster-upgrade" title="Better gear in the pack">▲ Gear</span>' : ''}
         </span>
@@ -1330,12 +1367,13 @@ export class GameUI {
     const isCaptain = camp.getSquadCaptain() === heroId;
     const aura = CAPTAIN_AURAS[heroId];
     const sp = progress.sp || 0;
+    const affordableSp = camp.getHeroAffordableSkillCount(heroId);
     const hasPendingBond = camp.getPendingBondScenes().some(({ pair }) => pair.heroes.includes(heroId));
     const activeSockets = (progress.junctionCard ? 1 : 0) + (progress.runes?.weapon ? 1 : 0) + (progress.runes?.armor ? 1 : 0);
 
     const tabs = [
       ['overview', '🛡 Overview'],
-      ['skills', `✦ Skills${sp >= 30 ? ` (${sp})` : ''}`],
+      ['skills', `✦ Skills · ${sp} SP${affordableSp > 0 ? ' ▲' : ''}`],
       ['junction', `🔮 Runes & Card${activeSockets ? ` (${activeSockets})` : ''}`],
       ['bonds', `♥ Bonds${hasPendingBond ? ' ✦' : ''}`],
     ];
@@ -1357,23 +1395,26 @@ export class GameUI {
           }</div>
           <div class="dossier-name-row">
             <h2 class="dossier-name">${esc(def.name)}</h2>
-            <span class="sp-pill" title="Skill Points — spend in Skills tab to unlock & rank up arts">✦ ${sp} SP</span>
+            <button type="button" class="sp-pill ${affordableSp > 0 ? 'ready' : ''}" data-dossier-tab="skills"
+              title="Skill Points — click to open Skills tab${affordableSp > 0 ? ` (${affordableSp} upgrade${affordableSp === 1 ? '' : 's'} ready!)` : ''}">
+              ✦ ${sp} SP${affordableSp > 0 ? ` · ${affordableSp} Ready` : ''}
+            </button>
             <button class="btn-mini ${isCaptain ? 'captain-active' : ''}" data-set-captain="${heroId}"
               title="${esc(aura ? `Captain Aura — ${aura.name}: ${aura.summary}` : 'Appoint as Squad Captain')}">
-              ${isCaptain ? '★ Captain' : '☆ Make Captain'}
+              ${isCaptain ? '★ Captain' : '☆ Captain'}
             </button>
           </div>
           <div class="dossier-lvl-row">
             <span class="lvl-pill ${promoted ? 'promoted' : ''}">Lv.${progress.level}${promoted ? ' · Master' : ''}</span>
             <div class="exp-track"><div class="exp-fill" style="width:${getExpShare(progress)}%"></div></div>
-            <span class="exp-label">${isMaxLevel(progress) ? 'MAX' : `${progress.exp}/100`}</span>
+            <span class="exp-label">${isMaxLevel(progress) ? 'MAX' : `${progress.exp}/100 EXP`}</span>
           </div>
           ${
             rest
               ? `<div class="dossier-vitals-row">
-                   <span>Current: <b>HP ${vitals.hp}/${vitals.maxHp}</b> · <b>MP ${vitals.mp}/${vitals.maxMp}</b></span>
+                   <span>Vitals: <b>HP ${vitals.hp}/${vitals.maxHp}</b> · <b>MP ${vitals.mp}/${vitals.maxMp}</b></span>
                    <button class="btn-mini" id="btn-party-rest" ${rest.canAfford ? '' : 'disabled'}>
-                     ⛺ Rest at ${esc(rest.name)} (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
+                     ⛺ Rest (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
                    </button>
                  </div>`
               : ''
@@ -1415,15 +1456,22 @@ export class GameUI {
       `<span class="type-pill type-acc">${renderItemSvg('ring', 'item-svg-inline')} Any Accessory</span>`,
     ];
     const roman = ['I', 'II', 'III'];
+    const activeBonusRows = [
+      promo && [
+        promoted ? '👑 Master Class' : `✦ Lv.${PROMOTION_LEVEL} Promo`,
+        `<b>${esc(promo.className)}</b> · Master Art: <b>${esc(SKILLS[promo.masterSkill]?.name || '')}</b>`,
+      ],
+      setBonus && ['🛡 2-Piece Set', `<b>${esc(setBonus.name)}</b> — ${esc(setBonus.summary)}`],
+      loadout.relicSkill &&
+        SKILLS[loadout.relicSkill] && [
+          '★ Relic Art',
+          `<b>${esc(SKILLS[loadout.relicSkill].name)}</b> — ${esc(SKILLS[loadout.relicSkill].desc)}`,
+        ],
+      (junctionChips || runeChips) && ['🔮 Junction &amp; Runes', `<span class="chip-row">${junctionChips}${runeChips}</span>`],
+      triadChips && ['🃏 Triad &amp; Elixirs', `<span class="chip-row">${triadChips}</span>`],
+      bondChips && ['♥ Bond Charms', `<span class="chip-row">${bondChips}</span>`],
+    ].filter(Boolean);
     return `
-      ${
-        promo
-          ? `<div class="promo-banner ${promoted ? 'active' : ''}">
-               <span>${promoted ? '👑 Master Class:' : `✦ Lv.${PROMOTION_LEVEL} Promotion:`} <b>${esc(promo.className)}</b></span>
-               <span class="muted">Master Art: <b>${esc(SKILLS[promo.masterSkill]?.name || '')}</b></span>
-             </div>`
-          : ''
-      }
       <div class="panel-heading">Combat Attributes <span class="muted">(point at gear to compare)</span></div>
       <div class="stats-grid">
         ${STAT_META.map(
@@ -1435,45 +1483,6 @@ export class GameUI {
             </div>`
         ).join('')}
       </div>
-      ${
-        setBonus
-          ? `<div class="triad-bonus-banner set-bonus-banner">
-              <span>🛡 2-Piece Set Active · <b>${esc(setBonus.name)}</b>:</span>
-              <span>${esc(setBonus.summary)}</span>
-            </div>`
-          : ''
-      }
-      ${
-        loadout.relicSkill && SKILLS[loadout.relicSkill]
-          ? `<div class="triad-bonus-banner relic-bonus-banner">
-              <span>★ Signature Relic Art Unlocked: <b>${esc(SKILLS[loadout.relicSkill].name)}</b></span>
-              <span class="muted">${esc(SKILLS[loadout.relicSkill].desc)}</span>
-            </div>`
-          : ''
-      }
-      ${
-        junctionChips || runeChips
-          ? `<div class="triad-bonus-banner">
-              <span>🔮 Card Junction &amp; Runes:</span>
-              <span class="chip-row">${junctionChips}${runeChips}</span>
-            </div>`
-          : ''
-      }
-      ${
-        triadChips
-          ? `<div class="triad-bonus-banner">
-              <span>🃏 Triad Mastery &amp; Elixirs:</span> <span class="chip-row">${triadChips}</span>
-            </div>`
-          : ''
-      }
-      ${
-        bondChips
-          ? `<div class="triad-bonus-banner bond-charm-banner">
-              <span>♥ Fellowship Bond Charms:</span> <span class="chip-row">${bondChips}</span>
-            </div>`
-          : ''
-      }
-      <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
       <div class="passive-card">
         <div class="pc-top">
           <span class="pc-badge">✦ PASSIVE</span> <strong>${esc(def.passive.name)}</strong>
@@ -1481,7 +1490,22 @@ export class GameUI {
         </div>
         <div class="pc-desc">${esc(def.passive.desc)}</div>
       </div>
-      <p class="dossier-bio">${esc(def.bio)}</p>
+      ${
+        activeBonusRows.length
+          ? `<div class="active-bonuses-card">
+               ${activeBonusRows
+                 .map(
+                   ([label, content]) => `
+                   <div class="abc-row">
+                     <span class="abc-label">${label}</span>
+                     <span class="abc-val">${content}</span>
+                   </div>`
+                 )
+                 .join('')}
+             </div>`
+          : ''
+      }
+      <div class="prof-bar"><span class="prof-lbl">Can Equip:</span>${typePills.join('')}</div>
       <div class="panel-heading">Active Battle Loadout <span class="muted">(customize in Skills tab)</span></div>
       ${
         loadout.reactionId || loadout.supportId
@@ -1511,7 +1535,8 @@ export class GameUI {
           })
           .filter(Boolean)
           .join('')}
-      </div>`;
+      </div>
+      <p class="dossier-bio">${esc(def.bio)}</p>`;
   }
 
   formatDossierSkills(heroId) {
@@ -1653,8 +1678,20 @@ export class GameUI {
 
     const inheritable = camp.getInheritableSkills(heroId);
     const inheritedId = progress.inheritedSkill;
+    const affordableSp = camp.getHeroAffordableSkillCount(heroId);
 
     return `
+      <div class="sp-bank-banner ${affordableSp > 0 ? 'ready' : ''}">
+        <div class="sbb-left">
+          <span class="sbb-kicker">SKILL POINTS</span>
+          <strong class="sbb-amount">✦ ${sp} SP</strong>
+        </div>
+        <span class="sbb-note">${
+          affordableSp > 0
+            ? `${affordableSp} ${affordableSp === 1 ? 'upgrade' : 'upgrades'} affordable now`
+            : 'Earned from battles, MVPs & quests'
+        }</span>
+      </div>
       <div class="panel-heading">👑 Branching Lv.${PROMOTION_LEVEL} Class Promotion <span class="muted">(switch freely at Lv.${PROMOTION_LEVEL}+)</span></div>
       <div class="promo-branch-grid">${branchCards}</div>
 
@@ -1921,11 +1958,22 @@ export class GameUI {
         `<div class="empty-note">Nothing in the pack for ${esc(name)}. The city smithies and shops sell more.</div>`
       );
     }
+    const commonJunk = camp.getSellableCommonSummary();
     return `
       <div class="equip-col-head">
         <div class="panel-heading">Equipped Gear</div>
-        <button class="btn-mini" id="btn-auto-equip"
-          title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip Best</button>
+        <div class="equip-head-actions">
+          ${
+            commonJunk.count > 0
+              ? `<button class="btn-mini" id="btn-sell-junk"
+                   title="Sell ${commonJunk.count} spare unequipped Common item(s) that are not upgrades">
+                   🪙 Sell Junk (+${commonJunk.totalGold} G)
+                 </button>`
+              : ''
+          }
+          <button class="btn-mini" id="btn-auto-equip"
+            title="Puts on the strongest weapon, armor and accessory from the pack">✦ Auto-Equip</button>
+        </div>
       </div>
       <div class="equip-slots">${slots.join('')}</div>
       <div class="locker-bar">
@@ -1959,6 +2007,7 @@ export class GameUI {
     const isUpgrade = this.isUpgradeFor(this.selectedHeroId, item.id);
     const level = formatUpgradeLevel(this.game.campaign.getItemUpgradeLevel(item.id));
     const amount = count > 1 ? ` <b class="inv-count">×${count}</b>` : '';
+    const sellGold = !wearerId && !item.isRelic ? this.game.campaign.getSellPrice(item.id) : 0;
     return `
       <div class="inv-item rarity-${item.rarity} ${isUpgrade ? 'is-upgrade' : ''}" data-row="${i}"
         title="${esc(item.desc)}">
@@ -1974,7 +2023,14 @@ export class GameUI {
             ${chips.join('') || '<span class="muted">Same stats as equipped</span>'}
           </div>
         </div>
-        <button class="btn-equip" data-equip-idx="${i}">${wearerId ? 'Take' : 'Equip'}</button>
+        <div class="inv-row-actions">
+          <button class="btn-equip" data-equip-idx="${i}">${wearerId ? 'Take' : 'Equip'}</button>
+          ${
+            sellGold > 0
+              ? `<button class="btn-sell-mini" data-sell-pack-idx="${i}" title="Sell 1 spare copy for +${sellGold} G">🪙 ${sellGold}G</button>`
+              : ''
+          }
+        </div>
       </div>`;
   }
 
@@ -2673,7 +2729,7 @@ export class GameUI {
               });
               return `<button class="pouch-btn ${isItem && selectedConsumableId === c.id ? 'active' : ''}"
                 data-use-consumable="${c.id}" ${cnt > 0 ? '' : 'disabled'} ${tip}>
-                <span>${c.icon} ${esc(c.name)}</span>
+                <span>${renderConsumableIcon(c, 'item-svg-inline')} ${esc(c.name)}</span>
                 <b class="pouch-cnt">×${cnt}</b>
               </button>`;
             })

@@ -178,6 +178,41 @@ describe('Camp consumable usage, new battle tonics, and satchel selling', () => 
     assert.equal(camp.gold, goldBefore + expected);
     assert.ok(camp.world.discoveredItems.includes('iron_kampilan'));
   });
+
+  test('sellAllSpareCommon clears only non-upgrade un-upgraded Common spare gear and preserves Rare/Epic/upgraded/upgrades', () => {
+    const camp = freshCamp();
+    // Give Tala strong equipped weapon/armor so starter Common items are not upgrades
+    camp.inventory.push('wind_kampilan', 'wolf_fur_coat');
+    camp.equipItem('tala', camp.inventory.indexOf('wind_kampilan'));
+    camp.equipItem('tala', camp.inventory.indexOf('wolf_fur_coat'));
+    // Pack now contains Tala's replaced Common starters plus a Rare item, an upgraded Common item, and a Relic
+    camp.inventory.push('sky_scout_boots', 'relic_kampilan_dawn');
+    camp.world.itemUpgrades.iron_kampilan = 1;
+    camp.inventory.push('iron_kampilan');
+
+    const summary = camp.getSellableCommonSummary();
+    assert.ok(summary.count >= 2, `expected replaced starter commons to be sellable, got ${summary.count}`);
+    camp.commit(); // settle any gear feats before measuring gold delta
+    const goldBefore = camp.gold;
+    const res = camp.sellAllSpareCommon();
+    assert.equal(res.ok, true);
+    assert.equal(res.count, summary.count);
+    assert.equal(camp.gold, goldBefore + summary.totalGold);
+    // Rare, Relic, and +1 upgraded Common gear must all survive bulk sell!
+    assert.ok(camp.inventory.includes('sky_scout_boots'));
+    assert.ok(camp.inventory.includes('relic_kampilan_dawn'));
+    assert.ok(camp.inventory.includes('iron_kampilan'));
+    // Upgraded sell price scales above base un-upgraded sell price
+    assert.ok(camp.getSellPrice('iron_kampilan') > Math.round(ITEMS.iron_kampilan.price * 0.5));
+  });
+
+  test('getHeroAffordableSkillCount tracks SP readiness accurately for Party UI', () => {
+    const camp = freshCamp();
+    camp.heroes.tala.sp = 0;
+    assert.equal(camp.getHeroAffordableSkillCount('tala'), 0);
+    camp.heroes.tala.sp = 100;
+    assert.ok(camp.getHeroAffordableSkillCount('tala') >= 1);
+  });
 });
 
 describe('End-to-end story pacing, starter gear progression, and Items Screen UI', () => {

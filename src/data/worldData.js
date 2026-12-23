@@ -51,7 +51,7 @@ export const WORLD_SHOPS = {
     kind: 'card',
     kindLabel: 'Card Shop',
     keeper: 'Mina',
-    spriteKey: 'merchant',
+    spriteKey: 'mina',
     greeting: '“Fresh hand-painted Triad cards from travelers passing the arch! Build a stronger hand before challenging Kaelen.”',
     packs: [
       { id: 'aerie_pack', minRep: 0 },

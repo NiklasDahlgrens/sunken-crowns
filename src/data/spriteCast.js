@@ -10,6 +10,9 @@ export const SHEETS = {
   vaan: 'party_sprite_vaan.jpg',
   dorian: 'party_sprite_dorian.jpg',
   old_tomas: 'npc_sprite_old_tomas.jpg',
+  mina: 'npc_sprite_mina.jpg',
+  lola_sabel: 'npc_sprite_lola_sabel.jpg',
+  amihan: 'npc_sprite_amihan.jpg',
   hybrid: 'spritesheet_hybrid.jpg',
   overlord: 'spritesheet_uo.jpg',
   classic: 'spritesheet.jpg',
@@ -30,6 +33,9 @@ export const FIGURES = {
   vaan: { sheet: 'vaan', x0: 336, x1: 1008, rows: [90, 706], faces: 'right', head: [584, 98, 180] },
   dorian: { sheet: 'dorian', x0: 440, x1: 904, faces: 'right', head: [580, 146, 180], feet: 664 },
   old_tomas: { sheet: 'old_tomas', x0: 490, x1: 850, faces: 'right', head: [610, 180, 150], feet: 688 },
+  mina: { sheet: 'mina', x0: 490, x1: 854, faces: 'right', head: [586, 178, 168], feet: 654 },
+  lola_sabel: { sheet: 'lola_sabel', x0: 480, x1: 864, faces: 'right', head: [592, 204, 176], feet: 696 },
+  amihan: { sheet: 'amihan', x0: 460, x1: 884, faces: 'right', head: [552, 210, 185], feet: 632 },
   alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
 
   soldier: {
@@ -101,6 +107,9 @@ export const PAINTED_PORTRAITS = {
   archon_valerius: { art: 'portrait_valerius.jpg', left: 0.14, top: 0.06, right: 0.84, bottom: 0.76 },
   inquisitor_vespera: { art: 'portrait_vespera.jpg', left: 0.14, top: 0.02, right: 0.84, bottom: 0.72 },
   old_tomas: { art: 'portrait_old_tomas.jpg', left: 0.11, top: 0.02, right: 0.87, bottom: 0.78 },
+  mina: { art: 'portrait_mina.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
+  lola_sabel: { art: 'portrait_lola_sabel.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
+  amihan: { art: 'portrait_amihan.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
 };
 
 // =========================================================================
@@ -202,6 +211,9 @@ export const CAST = {
   warden_malrik: { figure: 'halberdier' },
   dorian: { figure: 'dorian' },
   old_tomas: { figure: 'old_tomas' },
+  mina: { figure: 'mina' },
+  lola_sabel: { figure: 'lola_sabel' },
+  amihan: { figure: 'amihan' },
   soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
   enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },
   enemy_mage: { figure: 'arcanist', classic: 'hooded_sage', grain: 62, dyes: [imperialIndigos] },

@@ -809,6 +809,8 @@ export class CutsceneEngine {
     this.clearAutoAdvance();
     this.stopTyping();
     voice.stop();
+    if (this.curtain) this.curtain.classList.remove('active');
+    this.isCurtainMoving = false;
     if (this.ending) {
       const { resolve } = this.ending;
       this.ending = null;

@@ -817,7 +817,7 @@ export class Figure {
 class Townsperson extends Figure {
   constructor(person, layout) {
     const start = nearestGround(layout, person.route[0].x, person.route[0].y);
-    super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, scale: 0.88 });
+    super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, scale: person.scale ?? 0.88 });
     this.kind = 'person';
     this.data = person;
     this.layout = layout;
@@ -998,10 +998,16 @@ function getBeaconLook(spot, locked, city, camp) {
     const won = camp.world.tournamentsWon.includes(spot.tournamentId);
     return { icon: '🏆', color: '#ffe066', tag: locked ? TAGS.locked : won ? TAGS.cupWon : TAGS.cup };
   }
+  if (spot.kind === 'exit') {
+    return { icon: '🚪', color: '#ffe066', tag: { text: 'EXIT', bg: '#1e293b', fg: '#ffe294' } };
+  }
+  if (spot.kind === 'examine') {
+    return { icon: spot.icon || '✦', color: '#5ef0e0', tag: null };
+  }
   return { icon: '📜', color: '#ffc978', tag: getBoardTag(city.id, camp) };
 }
 
-const PROMPT_VERBS = { npc: 'Talk to', battle: 'March to', board: 'Read the' };
+const PROMPT_VERBS = { npc: 'Talk to', battle: 'March to', board: 'Read the', exit: 'Leave to', examine: 'Examine' };
 
 function getPromptText(target) {
   if (target.kind === 'secret') return `[E] Inspect ${target.data.name}`;
@@ -1194,18 +1200,21 @@ export class CityWalkEngine {
     this.hovered = null;
     this.gatherCompanions();
     this.actors = [this.player, ...this.companions, ...this.targets];
+    this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     this.arrangeSigns();
   }
 
   createSpotTarget(spot) {
     const isPerson = spot.kind === 'npc';
     const { id, x, y, name } = spot;
-    const target = isPerson ? new Figure(spot.spriteKey, x, y, { id, name, facing: 'left' }) : { id, x, y };
+    const target = isPerson
+      ? new Figure(spot.spriteKey, x, y, { id, name, facing: spot.facing || 'left', scale: spot.scale ?? 1 })
+      : { id, x, y };
     return Object.assign(target, {
       kind: isPerson ? 'npc' : 'beacon',
       data: spot,
       door: nearestDoorstep(this.layout, x, y),
-      isInFront: !isWalkable(this.layout, x, y), // someone placed in a stall or window stays visible
+      isInFront: spot.isInFront ?? !isWalkable(this.layout, x, y), // someone placed in a stall or window stays visible
     });
   }
 
@@ -1459,7 +1468,19 @@ export class CityWalkEngine {
     this.player.lookAt(target.x);
     if (target.kind === 'person') this.talkTo(target);
     else if (target.kind === 'secret') this.onInteractSecret(target.data);
+    else if (target.data?.kind === 'examine') this.examineSpot(target);
     else this.onInteractSpot(target.data);
+  }
+
+  examineSpot(target) {
+    const lines = target.data.examineLines || [];
+    if (lines.length === 0) return;
+    const { chats } = this.memory;
+    const count = chats[target.id] || 0;
+    chats[target.id] = count + 1;
+    this.hush();
+    this.player.say(lines[count % lines.length]);
+    sfx.select();
   }
 
   talkTo(person) {

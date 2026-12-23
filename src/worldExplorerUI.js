@@ -20,7 +20,7 @@ import {
   getTournamentRound,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
-import { renderItemBadge, renderItemSvg } from './data/itemIcons.js';
+import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { AETHER_RUNES, ARENA_MILESTONES, CONSUMABLES } from './data/runes.js';
@@ -29,7 +29,9 @@ import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
-import { CITY_LAYOUTS } from './data/cityLayouts.js';
+import { CITY_LAYOUTS, nearestDoorstep } from './data/cityLayouts.js';
+import { getShopInterior } from './data/interiors.js';
+import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
@@ -106,7 +108,7 @@ function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [],
     for (const [cid, qty] of Object.entries(consumables)) {
       if (CONSUMABLES[cid] && qty > 0) {
         chips.push(
-          `<span class="loot-pill rarity-${CONSUMABLES[cid].rarity || 'rare'}">${CONSUMABLES[cid].icon} ${qty > 1 ? `${qty}× ` : ''}${esc(CONSUMABLES[cid].name)}</span>`
+          `<span class="loot-pill rarity-${CONSUMABLES[cid].rarity || 'rare'}">${renderConsumableIcon(CONSUMABLES[cid], 'item-svg-inline')} ${qty > 1 ? `${qty}× ` : ''}${esc(CONSUMABLES[cid].name)}</span>`
         );
       }
     }
@@ -187,6 +189,7 @@ const CLICKS = {
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
+  'btn-exit-interior': (ui) => ui.exitInterior({ withTransition: true }),
   'btn-event-map': (ui) => ui.openMap(ui.game.campaign.getActiveWorldEvent().cityId),
   'btn-enter-current-city': (ui) => ui.enterCity(),
   'btn-close-world-modal': (ui) => ui.closeModal(),
@@ -207,6 +210,8 @@ const CLICKS = {
   featFilter: (ui, filter) => ui.switchList({ filter }),
   buyItem: (ui, itemId) => ui.buyItem(itemId),
   buyEquip: (ui, itemId, button) => ui.buyItem(itemId, button.dataset.equipHero),
+  sellShopItem: (ui, invIdx) => ui.sellShopItem(Number(invIdx)),
+  sellBulkCommon: (ui) => ui.sellBulkCommon(),
   buyConsumable: (ui, cid) => ui.buyConsumable(cid),
   craftRune: (ui, rid) => ui.craftRune(rid),
   setCaptain: (ui, heroId) => ui.setCaptain(heroId),
@@ -234,9 +239,11 @@ export class WorldExplorerUI {
     this.game = ui.game;
 
     this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'items' | 'deck'
+    this.activeInteriorId = null; // shopId while walking inside a painted shop/inn interior
     this.selectedMapCityId = 'banaue_aerie';
     this.modal = null; // { kind, data, parent }; buildModalHTML() lists the kinds
     this.walkEngine = null;
+    this.walkEpoch = 0;
 
     this.frame = null; // the explorer's own element inside the camp body
     this.shownModal = null; // the modal that is in the page right now
@@ -246,8 +253,16 @@ export class WorldExplorerUI {
   }
 
   destroyWalkEngine() {
+    this.walkEpoch += 1;
     this.walkEngine?.destroy();
     this.walkEngine = null;
+    // A WebGL2 canvas whose context was force-lost cannot be reused after a battle or tab switch:
+    // discard the stale city frame so returning to the city always builds a fresh canvas and living stage.
+    if (this.frame?.dataset.scene?.startsWith('city:')) {
+      this.frame.remove();
+      this.frame = null;
+      this.shownModal = null;
+    }
   }
 
   getPortrait(spriteKey, mood) {
@@ -261,9 +276,19 @@ export class WorldExplorerUI {
     this.ui.elHud.classList.remove('show');
     this.ui.elCamp.classList.add('show');
     this.mode = initialMode;
+    this.activeInteriorId = null;
     this.modal = null;
     this.selectedMapCityId = this.game.campaign.world.currentCityId;
     this.render();
+  }
+
+  getActiveSceneCity(camp = this.game.campaign) {
+    const city = camp.getCurrentCity();
+    if (this.mode !== 'city' || !this.activeInteriorId) return city;
+    const interior = getShopInterior(this.activeInteriorId);
+    if (interior && interior.cityId === city.id) return interior;
+    this.activeInteriorId = null;
+    return city;
   }
 
   // =========================================================================
@@ -271,15 +296,20 @@ export class WorldExplorerUI {
   // =========================================================================
   render() {
     const camp = this.game.campaign;
-    const city = camp.getCurrentCity();
+    const sceneCity = this.getActiveSceneCity(camp);
+    const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
     this.game.spriteBank?.ensureReady?.([
       ...camp.unlockedHeroes,
-      ...(city?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+      ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+      ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
+      ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
+      ...(sceneLife?.children?.spriteKeys || []),
     ]);
     this.renderShell(camp);
     if (this.mode === 'city' || this.mode === 'map') {
       this.renderExplorer(camp);
     } else {
+      this.activeInteriorId = null;
       this.destroyWalkEngine();
       if (this.mode === 'party') {
         this.ui.renderCampParty();
@@ -324,17 +354,21 @@ export class WorldExplorerUI {
 
   renderExplorer(camp) {
     const city = camp.getCurrentCity();
-    const scene = this.mode === 'city' ? `city:${city.id}` : 'map';
+    const sceneCity = this.getActiveSceneCity(camp);
+    const scene = this.mode === 'city' ? `city:${sceneCity.id}` : 'map';
     const isOtherAdventure = this.shownWorld !== camp.world;
-    if (isOtherAdventure) this.waitingNotices = [];
-    if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, city);
+    if (isOtherAdventure) {
+      this.waitingNotices = [];
+      this.activeInteriorId = null;
+    }
+    if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, sceneCity);
     this.shownWorld = camp.world;
     if (this.mode === 'map') {
       swapHTML(this.getPart('map'), this.buildMapHTML(camp));
     } else {
-      swapHTML(this.getPart('city'), this.buildCityHeaderHTML(camp, city));
+      swapHTML(this.getPart('city'), sceneCity.isInterior ? this.buildInteriorHeaderHTML(sceneCity, city) : this.buildCityHeaderHTML(camp, city));
       if (this.walkEngine) this.walkEngine.refresh();
-      else this.startWalking(city);
+      else this.startWalking(sceneCity);
     }
     this.renderModal();
   }
@@ -364,12 +398,23 @@ export class WorldExplorerUI {
       return;
     }
     if (canvas.dataset.city) return; // its engine is on the way
+    const epoch = ++this.walkEpoch;
     canvas.dataset.city = city.id;
     canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`; // until then
     import('./town/townEngine.js').then(({ TownEngine }) => {
-      if (!canvas.isConnected) return; // the player left before it arrived
-      this.createWalkEngine(TownEngine, canvas, city);
-      if (this.modal) this.walkEngine.pause();
+      if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
+      try {
+        this.createWalkEngine(TownEngine, canvas, city);
+        if (this.modal) this.walkEngine.pause();
+      } catch (err) {
+        console.warn('Living town renderer unavailable, falling back to 2D stage:', err);
+        this.hasWebGL2 = false;
+        const fresh = canvas.cloneNode(false);
+        delete fresh.dataset.city;
+        canvas.replaceWith(fresh);
+        this.createWalkEngine(CityWalkEngine, fresh, city);
+        if (this.modal) this.walkEngine.pause();
+      }
     });
   }
 
@@ -467,9 +512,65 @@ export class WorldExplorerUI {
     `;
   }
 
+  buildInteriorHeaderHTML(interior, city) {
+    return `
+      <div class="city-header-left">
+        <div class="city-quest-chip" title="${esc(interior.subtitle)}">
+          <span class="wh-kicker">INDOORS</span>
+          <span class="wh-goal">${esc(interior.name)}</span>
+        </div>
+        <span class="city-sub-meta">Talk to ${esc(WORLD_SHOPS[interior.shopId]?.keeper || 'the shopkeeper')} to browse · Examine curios around the room</span>
+      </div>
+      <div class="city-header-right">
+        <button class="hud-pill-btn" id="btn-exit-interior" title="Step back outside into ${esc(city.name)}">🚪 Step Outside</button>
+        <button class="hud-pill-btn" id="btn-goto-map" title="Open Sky World Map (M)">🗺 Map</button>
+      </div>
+    `;
+  }
+
+  enterInterior(shopId) {
+    const interior = getShopInterior(shopId);
+    if (!interior) return false;
+    this.modal = null;
+    this.activeInteriorId = shopId;
+    if (this.walkEngine?.memory) delete this.walkEngine.memory.places[interior.id];
+    this.render();
+    return true;
+  }
+
+  exitInterior({ withTransition = false } = {}) {
+    const interior = this.activeInteriorId ? getShopInterior(this.activeInteriorId) : null;
+    if (!interior) return;
+    const leave = () => {
+      const outerCity = getCity(interior.cityId);
+      const returnSpot = outerCity?.spots.find((s) => s.id === interior.returnSpotId);
+      if (returnSpot && this.walkEngine?.memory) {
+        const outerLayout = CITY_LAYOUTS[interior.cityId];
+        const doorstep = nearestDoorstep(outerLayout, returnSpot.x, returnSpot.y);
+        const existing = this.walkEngine.memory.places[interior.cityId] || {};
+        this.walkEngine.memory.places[interior.cityId] = {
+          ...existing,
+          x: doorstep.x,
+          y: doorstep.y,
+          facing: 'left',
+        };
+      }
+      this.activeInteriorId = null;
+      this.modal = null;
+      this.render();
+    };
+    if (withTransition && !this.ui.cutscene.isCurtainMoving) {
+      sfx.select();
+      this.ui.cutscene.playScreenTransition(getCity(interior.cityId)?.name || 'Outside', leave);
+    } else {
+      leave();
+    }
+  }
+
   enterCity() {
     sfx.select();
     this.mode = 'city';
+    this.activeInteriorId = null;
     this.render();
   }
 
@@ -510,9 +611,17 @@ export class WorldExplorerUI {
     }
     if (spot.kind === 'battle') {
       this.startBattle(spot.chapterId);
+    } else if (spot.kind === 'exit') {
+      this.exitInterior();
     } else if (spot.kind === 'shop') {
       if (spot.questId) this.game.campaign.acceptQuest(spot.questId);
-      this.openModal('shop', { shopId: spot.shopId, tab: 'buy' });
+      if (!options.openShopMenu && getShopInterior(spot.shopId)) {
+        this.enterInterior(spot.shopId);
+      } else {
+        this.openModal('shop', { shopId: spot.shopId, tab: 'buy' });
+      }
+    } else if (spot.kind === 'npc' && spot.opensShopId) {
+      this.openModal('shop', { shopId: spot.opensShopId, tab: 'buy' });
     } else if (spot.kind === 'tournament') {
       this.openModal('tournament', { tournamentId: spot.tournamentId });
     } else if (spot.kind === 'npc' && options.fromConverse && !this.hasNpcAction(spot)) {
@@ -745,6 +854,7 @@ export class WorldExplorerUI {
   openMap(cityId = this.game.campaign.world.currentCityId) {
     sfx.select();
     this.mode = 'map';
+    this.activeInteriorId = null;
     this.modal = null;
     this.selectedMapCityId = cityId;
     this.render();
@@ -766,6 +876,7 @@ export class WorldExplorerUI {
       const arriveLine = voice.pickCityArrival(cityId, camp.unlockedHeroes);
       if (arriveLine) this.ui.showVoiceBark(arriveLine, { mood: 'happy', durationMs: 3800 });
       this.mode = 'city';
+      this.activeInteriorId = null;
       this.render();
     });
   }
@@ -1068,13 +1179,24 @@ export class WorldExplorerUI {
   // =========================================================================
   buildShopHTML(shop, tab) {
     const camp = this.game.campaign;
-    const activeTab = tab === 'anvil' && shop.hasUpgradeAnvil ? 'anvil' : tab === 'supplies' ? 'supplies' : 'buy';
+    const sellableCount = camp.inventory.filter((id) => ITEMS[id] && !ITEMS[id].isRelic).length;
+    const activeTab =
+      tab === 'anvil' && shop.hasUpgradeAnvil
+        ? 'anvil'
+        : tab === 'supplies'
+          ? 'supplies'
+          : tab === 'sell'
+            ? 'sell'
+            : 'buy';
     const suppliesLabel = shop.kind === 'card' ? '🧪 Travel Tonics' : '🎒 Pouch &amp; Runes';
     const tabs = `
       <div class="shop-modal-tabs">
         <button class="filter-pill ${activeTab === 'buy' ? 'active' : ''}" data-shop-tab="buy">🛒 Merchant Goods</button>
         <button class="filter-pill ${activeTab === 'supplies' ? 'active' : ''}" data-shop-tab="supplies">
           ${suppliesLabel}
+        </button>
+        <button class="filter-pill ${activeTab === 'sell' ? 'active' : ''}" data-shop-tab="sell">
+          🪙 Sell Gear${sellableCount > 0 ? ` (${sellableCount})` : ''}
         </button>
         ${
           shop.hasUpgradeAnvil
@@ -1090,7 +1212,9 @@ export class WorldExplorerUI {
         ? this.buildAnvilHTML(camp)
         : activeTab === 'supplies'
           ? this.buildSuppliesHTML(camp, shop)
-          : this.buildGoodsHTML(camp, shop);
+          : activeTab === 'sell'
+            ? this.buildSellGearHTML(camp)
+            : this.buildGoodsHTML(camp, shop);
     return `
       <div class="npc-dialog-head">
         <img class="npc-dialog-portrait" src="${this.getPortrait(shop.spriteKey)}" alt="" />
@@ -1125,7 +1249,7 @@ export class WorldExplorerUI {
       const canBuy = !isFull && camp.gold >= c.price;
       return `
         <div class="shop-row-card rarity-${c.rarity || (c.revive ? 'epic' : 'rare')}">
-          <div class="sr-icon-big">${c.icon}</div>
+          <div class="sr-icon-big">${renderConsumableIcon(c)}</div>
           <div class="sr-main">
             <div class="sr-title">${esc(c.name)} <span class="badge badge-open">In Pouch: ${owned}/${c.maxStack}</span></div>
             <div class="sr-desc">${esc(c.desc)}</div>
@@ -1343,6 +1467,105 @@ export class WorldExplorerUI {
         <div class="res-actions"><button class="btn-primary" id="btn-pack-ok" data-default>Collect Cards</button></div>
       </div>
     `;
+  }
+
+  buildSellGearHTML(camp) {
+    const groups = new Map();
+    camp.inventory.forEach((itemId, invIndex) => {
+      const item = ITEMS[itemId];
+      if (!item || item.isRelic) return;
+      if (!groups.has(itemId)) groups.set(itemId, { itemId, item, count: 0, invIndex });
+      const g = groups.get(itemId);
+      g.count += 1;
+      g.invIndex = invIndex;
+    });
+    const common = camp.getSellableCommonSummary();
+    const bulkBar =
+      common.count > 0
+        ? `<div class="shop-sell-banner">
+             <span>🪙 <b>${plural(common.count, 'spare Common item')}</b> ready to clear (skips upgrades, +1 gear &amp; Rare/Epic).</span>
+             <button class="btn-primary btn-sm" data-sell-bulk-common="1">
+               Sell All Common (+${common.totalGold} G)
+             </button>
+           </div>`
+        : '';
+
+    const rarityRank = { common: 0, rare: 1, epic: 2 };
+    const rows = [...groups.values()]
+      .sort((a, b) => (rarityRank[a.item.rarity] ?? 3) - (rarityRank[b.item.rarity] ?? 3) || a.item.price - b.item.price)
+      .map(({ itemId, item, count, invIndex }) => {
+        const level = camp.getItemUpgradeLevel(itemId);
+        const sellGold = camp.getSellPrice(itemId);
+        const { label } = getItemTypeMeta(item);
+        const typeClass = { armor: `type-armor-${item.itemType}`, weapon: 'type-weapon' }[item.slot] || 'type-acc';
+        const [best] = camp.getItemUpgradeAdvice(itemId).upgradedFor;
+        return `
+          <div class="shop-row-card rarity-${item.rarity}">
+            ${renderItemBadge(item, 'md')}
+            <div class="sr-main">
+              <div class="sr-title">
+                <span>${esc(item.name)}${level > 0 ? ` +${level}` : ''}${count > 1 ? ` ×${count}` : ''}</span>
+                <span class="type-pill ${typeClass}">${renderItemSvg(item, 'item-svg-inline')} ${esc(label)}</span>
+                ${best ? `<span class="upgrade-tag">▲ Upgrade for ${esc(best.name)}</span>` : ''}
+              </div>
+              <div class="chip-row">${buildStatChips(getUpgradedItemStats(itemId, level))}</div>
+            </div>
+            <button class="btn-buy" data-sell-shop-item="${invIndex}" title="Sell 1 spare copy for ${sellGold} G">
+              🪙 Sell (+${sellGold} G)
+            </button>
+          </div>`;
+      });
+
+    if (rows.length === 0) {
+      return `
+        <div class="shop-section-title">🪙 Sell Spare Equipment</div>
+        <div class="empty-note">Your satchel has no spare unequipped gear to sell right now. Equipped gear and Legendary Hero Relics are safely protected.</div>
+      `;
+    }
+    return `
+      <div class="shop-section-title">🪙 Sell Spare Equipment <span class="muted">(Equipped gear &amp; Hero Relics are protected)</span></div>
+      ${bulkBar}
+      <div class="shop-rows">${rows.join('')}</div>
+    `;
+  }
+
+  async sellShopItem(invIndex) {
+    const camp = this.game.campaign;
+    const itemId = camp.inventory[invIndex];
+    const item = ITEMS[itemId];
+    if (!item) return;
+    const level = camp.getItemUpgradeLevel(itemId);
+    const sellGold = camp.getSellPrice(itemId);
+    if (item.rarity !== 'common' || level > 0) {
+      const ok = await this.ui.confirm({
+        title: `Sell ${item.name}${level > 0 ? ` +${level}` : ''}?`,
+        text: `Sell this ${item.rarity} piece for +${sellGold} G?`,
+        confirmLabel: `🪙 Sell (+${sellGold} G)`,
+        cancelLabel: 'Keep It',
+      });
+      if (!ok) return;
+    }
+    const res = camp.sellInventoryItem(invIndex);
+    if (!res.ok) {
+      sfx.error();
+      this.ui.showToast(res.reason);
+      return;
+    }
+    sfx.coin();
+    this.ui.showToast(`🪙 Sold ${res.item.name} for +${res.goldGain} G!`);
+    this.render();
+  }
+
+  sellBulkCommon() {
+    const res = this.game.campaign.sellAllSpareCommon();
+    if (!res.ok) {
+      sfx.error();
+      this.ui.showToast(res.reason);
+      return;
+    }
+    sfx.coin();
+    this.ui.showToast(`🪙 Sold ${plural(res.count, 'spare Common item')} for +${res.totalGold} G!`);
+    this.render();
   }
 
   buyItem(itemId, wearerId = null) {
