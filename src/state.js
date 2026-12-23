@@ -23,6 +23,8 @@ import {
   AETHER_RUNES,
   ARENA_MILESTONES,
   CONSUMABLES,
+  CONSUMABLE_ORDER,
+  RUNE_ORDER,
   getCardJunctionBonus,
   getHeroSetBonus,
 } from './data/runes.js';
@@ -197,7 +199,8 @@ function createFreshWorldState() {
     arenaTotalClears: 0,
     arenaMilestonesClaimed: [],
     ownedRunes: {},
-    consumables: { healing_draught: 2, aether_phial: 1, remedy_herb: 1, phoenix_feather: 1 },
+    consumables: { healing_draught: 2 },
+    discoveredItems: Object.values(HERO_DEFS.tala.defaultEquip).filter((id) => Object.hasOwn(ITEMS, id)),
     squadCaptain: 'tala',
     defeatedEnemies: {},
     mvpCounts: {},
@@ -424,7 +427,7 @@ function repairBonds(raw) {
   return bonds;
 }
 
-function repairWorld(raw, unlockedHeroes) {
+function repairWorld(raw, unlockedHeroes, ownedNow = []) {
   const fresh = createFreshWorldState();
   const saved = asRecord(raw);
   const completedQuests = knownOnly(saved.completedQuests, (id) => has(QUESTS, id));
@@ -480,6 +483,10 @@ function repairWorld(raw, unlockedHeroes) {
             .map(([id, n]) => [id, Math.min(CONSUMABLES[id].maxStack, asCount(n))])
         )
       : { ...fresh.consumables },
+    discoveredItems: knownOnly(
+      [...asList(saved.discoveredItems), ...ownedNow, ...fresh.discoveredItems],
+      (id) => has(ITEMS, id)
+    ),
     squadCaptain:
       typeof saved.squadCaptain === 'string' && unlockedHeroes.includes(saved.squadCaptain)
         ? saved.squadCaptain
@@ -502,16 +509,21 @@ function repairCampaign(save) {
   const isHero = (id) => has(HERO_DEFS, id);
   const unlockedHeroes = [...new Set(['tala', ...knownOnly(save.unlockedHeroes, isHero)])];
   const inventory = asList(save.inventory).filter((id) => has(ITEMS, id));
+  const heroes = Object.fromEntries(HERO_ORDER.map((id) => [id, repairHero(id, asRecord(save.heroes)[id], inventory)]));
+  const ownedNow = [
+    ...unlockedHeroes.flatMap((id) => Object.values(heroes[id].equip).filter(Boolean)),
+    ...inventory,
+  ];
   return {
     gold: asCount(save.gold, START_GOLD),
     unlockedHeroes,
     completedChapters: knownOnly(save.completedChapters, isIdIn(CHAPTERS)),
     seenRecruitChapters: knownOnly(save.seenRecruitChapters, isIdIn(CHAPTERS)),
     currentChapterId: isIdIn(CHAPTERS)(save.currentChapterId) ? save.currentChapterId : 1,
-    heroes: Object.fromEntries(HERO_ORDER.map((id) => [id, repairHero(id, asRecord(save.heroes)[id], inventory)])),
+    heroes,
     inventory,
     triad: repairTriad(save.triad),
-    world: repairWorld(save.world, unlockedHeroes),
+    world: repairWorld(save.world, unlockedHeroes, ownedNow),
   };
 }
 
@@ -645,6 +657,7 @@ export class CampaignState {
   }
 
   writeSlot(slot) {
+    this.syncDiscoveredItems();
     const { gold, unlockedHeroes, completedChapters, seenRecruitChapters, currentChapterId } = this;
     const { heroes, inventory, triad, world } = this;
     try {
@@ -734,16 +747,36 @@ export class CampaignState {
   // REWARDS: quests, feats, secrets, battles, duels and cups all pay through here
   // =========================================================================
 
+  syncDiscoveredItems(extraIds = []) {
+    if (!this.world) return;
+    const starter = Object.values(HERO_DEFS.tala.defaultEquip).filter((id) => has(ITEMS, id));
+    const ownedNow = [
+      ...(this.unlockedHeroes || []).flatMap((id) => Object.values(this.heroes?.[id]?.equip || {}).filter(Boolean)),
+      ...(this.inventory || []),
+      ...extraIds,
+      ...starter,
+    ];
+    this.world.discoveredItems = knownOnly([...(this.world.discoveredItems || []), ...ownedNow], (id) => has(ITEMS, id));
+  }
+
   /** Pays any mix of rewards at once and returns what was paid. Ids that do not exist are skipped. */
-  grantRewards({ gold = 0, shards = 0, rep = 0, item = null, items = [item], card = null }) {
+  grantRewards({ gold = 0, shards = 0, rep = 0, item = null, items = [item], consumables = null, card = null }) {
     const lootItems = items.filter((id) => has(ITEMS, id));
     const trophyCard = has(TRIAD_CARDS, card) ? card : null;
     this.gold += gold;
     this.world.shards += shards;
     this.inventory.push(...lootItems);
+    this.syncDiscoveredItems(lootItems);
+    const consumablesEarned = {};
+    if (isRecord(consumables)) {
+      for (const [cid, qty] of Object.entries(consumables)) {
+        const res = this.grantConsumable(cid, qty, { save: false });
+        if (res.added > 0) consumablesEarned[cid] = res.added;
+      }
+    }
     if (trophyCard) this.gainCard(trophyCard);
     this.addReputation(rep);
-    return { goldEarned: gold, shardsEarned: shards, repEarned: rep, lootItems, trophyCard };
+    return { goldEarned: gold, shardsEarned: shards, repEarned: rep, lootItems, consumablesEarned, trophyCard };
   }
 
   addReputation(amount) {
@@ -830,6 +863,7 @@ export class CampaignState {
   recruitHero(heroId) {
     if (!has(HERO_DEFS, heroId) || this.unlockedHeroes.includes(heroId)) return false;
     this.unlockedHeroes.push(heroId);
+    this.syncDiscoveredItems();
     this.markOldRecruitNews();
     this.pushNote(`⚔ ${HERO_DEFS[heroId].name} joined your company!`, 'unlock');
     this.commit();
@@ -953,7 +987,10 @@ export class CampaignState {
   unlockChapterHeroes(chapterId) {
     const newlyAdded = this.getChapter(chapterId).unlocksOnStart.filter((id) => !this.unlockedHeroes.includes(id));
     this.unlockedHeroes.push(...newlyAdded);
-    if (newlyAdded.length > 0) this.commit();
+    if (newlyAdded.length > 0) {
+      this.syncDiscoveredItems();
+      this.commit();
+    }
     return newlyAdded;
   }
 
@@ -1242,10 +1279,23 @@ export class CampaignState {
     return true;
   }
 
+  isRuneUnlocked(runeId) {
+    const rune = AETHER_RUNES[runeId];
+    if (!rune) return false;
+    if ((this.world.ownedRunes?.[runeId] || 0) > 0) return true;
+    if (HERO_ORDER.some((hid) => this.heroes[hid]?.runes?.weapon === runeId || this.heroes[hid]?.runes?.armor === runeId)) {
+      return true;
+    }
+    return rune.unlockCheck ? !!rune.unlockCheck(this) : true;
+  }
+
   /** Crafts 1 Aether Rune from Gold + Sky-Shards. */
-  craftRune(runeId) {
+  craftRune(runeId, { enforceUnlock = false } = {}) {
     const rune = AETHER_RUNES[runeId];
     if (!rune) return { ok: false, reason: 'Unknown rune.' };
+    if (enforceUnlock && !this.isRuneUnlocked(runeId)) {
+      return { ok: false, reason: rune.unlockHint || 'Advance the story to unlock this rune.' };
+    }
     if (this.gold < rune.cost.gold || this.world.shards < rune.cost.shards) {
       return { ok: false, reason: `Need ${rune.cost.gold} G & ${rune.cost.shards} Shard(s).` };
     }
@@ -1305,9 +1355,35 @@ export class CampaignState {
     return true;
   }
 
-  buyConsumable(consumableId) {
+  isConsumableUnlocked(consumableId) {
+    const item = CONSUMABLES[consumableId];
+    if (!item) return false;
+    if ((this.world.consumables?.[consumableId] || 0) > 0) return true;
+    return item.unlockCheck ? !!item.unlockCheck(this) : true;
+  }
+
+  grantConsumable(consumableId, qty = 1, { save = true } = {}) {
+    const item = CONSUMABLES[consumableId];
+    const count = Math.max(0, Math.floor(qty));
+    if (!item || count <= 0) return { ok: false, added: 0, overflowGold: 0 };
+    this.world.consumables ??= {};
+    const cur = this.world.consumables[consumableId] || 0;
+    const room = Math.max(0, item.maxStack - cur);
+    const added = Math.min(room, count);
+    const overflow = count - added;
+    if (added > 0) this.world.consumables[consumableId] = cur + added;
+    const overflowGold = overflow > 0 ? overflow * Math.round(item.price * 0.6) : 0;
+    if (overflowGold > 0) this.gold += overflowGold;
+    if (save) this.save();
+    return { ok: true, added, overflowGold, count: this.world.consumables[consumableId] || 0 };
+  }
+
+  buyConsumable(consumableId, { enforceUnlock = false } = {}) {
     const item = CONSUMABLES[consumableId];
     if (!item) return { ok: false, reason: 'Unknown item.' };
+    if (enforceUnlock && !this.isConsumableUnlocked(consumableId)) {
+      return { ok: false, reason: item.unlockHint || 'Advance the story to unlock this tonic.' };
+    }
     this.world.consumables ??= {};
     const cur = this.world.consumables[consumableId] || 0;
     if (cur >= item.maxStack) return { ok: false, reason: `Pouch full (max ${item.maxStack}).` };
@@ -1325,6 +1401,55 @@ export class CampaignState {
     this.world.consumables[consumableId] = cur - 1;
     this.save();
     return true;
+  }
+
+  /** Uses 1 Battle Pouch consumable out of combat to restore persistent hero HP/MP vitals without wasting full-health charges. */
+  useCampConsumable(consumableId, heroId) {
+    const item = CONSUMABLES[consumableId];
+    if (!item) return { ok: false, reason: 'Unknown tonic.' };
+    if (!this.unlockedHeroes.includes(heroId)) return { ok: false, reason: 'Choose a recruited companion.' };
+    const cur = this.world.consumables?.[consumableId] || 0;
+    if (cur <= 0) return { ok: false, reason: `No ${item.name} left in your Battle Pouch.` };
+
+    const { hp, maxHp, mp, maxMp } = this.getHeroVitals(heroId);
+    const potHp = item.healHp || 0;
+    const potMp = item.restoreMp || (item.revive ? Math.round(maxMp * 0.3) : 0);
+    const hpGain = potHp > 0 ? Math.max(0, Math.min(maxHp - hp, potHp)) : 0;
+    const mpGain = potMp > 0 ? Math.max(0, Math.min(maxMp - mp, potMp)) : 0;
+
+    if (hpGain <= 0 && mpGain <= 0) {
+      return { ok: false, reason: `${HERO_DEFS[heroId].name} is already at full readiness for ${item.name}.` };
+    }
+
+    const nextHp = hp + hpGain;
+    const nextMp = mp + mpGain;
+    this.world.heroVitals ??= {};
+    if (nextHp >= maxHp && nextMp >= maxMp) delete this.world.heroVitals[heroId];
+    else this.world.heroVitals[heroId] = { hp: nextHp, mp: nextMp };
+
+    this.world.consumables[consumableId] = cur - 1;
+    this.save();
+    return { ok: true, heroId, item, hpGain, mpGain, remaining: cur - 1 };
+  }
+
+  getItemCompendiumSummary() {
+    this.syncDiscoveredItems();
+    const equipDiscovered = (this.world.discoveredItems || []).length;
+    const equipTotal = Object.keys(ITEMS).length;
+    const pouchDiscovered = CONSUMABLE_ORDER.filter((id) => this.isConsumableUnlocked(id)).length;
+    const pouchTotal = CONSUMABLE_ORDER.length;
+    const runeDiscovered = RUNE_ORDER.filter((id) => this.isRuneUnlocked(id)).length;
+    const runeTotal = RUNE_ORDER.length;
+    const discovered = equipDiscovered + pouchDiscovered + runeDiscovered;
+    const total = equipTotal + pouchTotal + runeTotal;
+    return {
+      equipment: { discovered: equipDiscovered, total: equipTotal },
+      consumables: { discovered: pouchDiscovered, total: pouchTotal },
+      runes: { discovered: runeDiscovered, total: runeTotal },
+      discovered,
+      total,
+      pct: Math.round((discovered / Math.max(1, total)) * 100),
+    };
   }
 
   setSquadCaptain(heroId) {
@@ -1820,6 +1945,7 @@ export class CampaignState {
     this.inventory.splice(invIndex, 1);
     if (equip[slot]) this.inventory.push(equip[slot]);
     equip[slot] = itemId;
+    this.syncDiscoveredItems();
     this.commit();
     return true;
   }
@@ -1829,8 +1955,31 @@ export class CampaignState {
     if (!equip[slot] || slot === 'weapon') return false;
     this.inventory.push(equip[slot]);
     equip[slot] = null;
+    this.syncDiscoveredItems();
     this.save();
     return true;
+  }
+
+  getSellPrice(itemId) {
+    const item = ITEMS[itemId];
+    if (!item || item.isRelic) return 0;
+    return Math.max(15, Math.round(item.price * 0.5));
+  }
+
+  sellInventoryItem(invIndex) {
+    if (!Number.isInteger(invIndex) || invIndex < 0 || invIndex >= this.inventory.length) {
+      return { ok: false, reason: 'Item not found in satchel.' };
+    }
+    const itemId = this.inventory[invIndex];
+    const item = ITEMS[itemId];
+    if (!item || item.isRelic) {
+      return { ok: false, reason: 'Legendary Hero Relics cannot be sold.' };
+    }
+    const goldGain = this.getSellPrice(itemId);
+    this.inventory.splice(invIndex, 1);
+    this.gold += goldGain;
+    this.commit();
+    return { ok: true, itemId, item, goldGain };
   }
 
   // =========================================================================
@@ -1841,6 +1990,7 @@ export class CampaignState {
     if (!item || this.gold < item.price) return false;
     this.gold -= item.price;
     this.inventory.push(itemId);
+    this.syncDiscoveredItems([itemId]);
     this.commit();
     return true;
   }

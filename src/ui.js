@@ -62,6 +62,7 @@ import { getCutInDisplaySrc, getCutInUrl } from './cutins.js';
 import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
+import { ItemsScreenController } from './itemsUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { JUKEBOX_TRACKS, music } from './music.js';
@@ -307,6 +308,7 @@ export class GameUI {
     this.cacheEls();
     this.tooltips = new BattleTooltipController(this.elHud, document.getElementById('battle-tooltip'));
     this.triad = new TriadController(this);
+    this.items = new ItemsScreenController(this);
     this.worldUI = new WorldExplorerUI(this);
     this.cutscene = new CutsceneEngine(this);
     this.bindStaticEvents();
@@ -1113,7 +1115,7 @@ export class GameUI {
         this.showToast('No spare copy of that rune available. Craft one below!');
       }
     } else if (d.craftRune) {
-      const res = camp.craftRune(d.craftRune);
+      const res = camp.craftRune(d.craftRune, { enforceUnlock: true });
       if (res.ok) {
         sfx.anvil();
         this.showToast(`◈ Forged ${AETHER_RUNES[d.craftRune].name}!`);
@@ -1794,6 +1796,18 @@ export class GameUI {
       <div class="rune-forge-grid">
         ${Object.values(AETHER_RUNES)
           .map((r) => {
+            const unlocked = camp.isRuneUnlocked(r.id);
+            if (!unlocked) {
+              return `
+                <div class="rune-forge-card locked-row">
+                  <div class="rfc-head">
+                    <strong>🔒 ${esc(r.name)}</strong>
+                    <span class="badge">Tier ${r.tier || 1}</span>
+                  </div>
+                  <div class="ds-desc">${esc(r.unlockHint)}</div>
+                  <button class="btn-primary btn-sm" disabled>Locked</button>
+                </div>`;
+            }
             const canCraft = camp.gold >= r.cost.gold && camp.world.shards >= r.cost.shards;
             const owned = camp.world.ownedRunes?.[r.id] || 0;
             return `

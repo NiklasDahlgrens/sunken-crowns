@@ -91,7 +91,7 @@ function buildStatChips(stats) {
 }
 
 /** Pills for any mix of rewards that a battle, quest, cup or secret pays. */
-function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [], card, unlockCardMod, heroBlessing }) {
+function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [], consumables = null, card, unlockCardMod, heroBlessing }) {
   const chips = [];
   if (gold) chips.push(`<span class="gold-pill">🪙 ${gold} G</span>`);
   if (shards) chips.push(`<span class="loot-pill rarity-rare">💎 ${plural(shards, 'Shard')}</span>`);
@@ -100,6 +100,15 @@ function buildRewardChips({ gold, shards, rep, item, items = item ? [item] : [],
     chips.push(
       `<span class="loot-pill rarity-${ITEMS[id].rarity}">${renderItemSvg(ITEMS[id], 'item-svg-inline')} ${esc(ITEMS[id].name)}</span>`
     );
+  }
+  if (consumables && typeof consumables === 'object') {
+    for (const [cid, qty] of Object.entries(consumables)) {
+      if (CONSUMABLES[cid] && qty > 0) {
+        chips.push(
+          `<span class="loot-pill rarity-${CONSUMABLES[cid].rarity || 'rare'}">${CONSUMABLES[cid].icon} ${qty > 1 ? `${qty}× ` : ''}${esc(CONSUMABLES[cid].name)}</span>`
+        );
+      }
+    }
   }
   if (card) chips.push(`<span class="loot-pill rarity-epic">🃏 ${esc(TRIAD_CARDS[card].name)}</span>`);
   if (unlockCardMod) chips.push('<span class="loot-pill rarity-epic">✦ Card-Mod Forge unlocked</span>');
@@ -223,7 +232,7 @@ export class WorldExplorerUI {
     this.ui = ui;
     this.game = ui.game;
 
-    this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'deck'
+    this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'items' | 'deck'
     this.selectedMapCityId = 'banaue_aerie';
     this.modal = null; // { kind, data, parent }; buildModalHTML() lists the kinds
     this.walkEngine = null;
@@ -273,6 +282,8 @@ export class WorldExplorerUI {
       this.destroyWalkEngine();
       if (this.mode === 'party') {
         this.ui.renderCampParty();
+      } else if (this.mode === 'items') {
+        this.ui.items.render(this.ui.elCampBody);
       } else if (this.mode === 'deck') {
         this.ui.triad.view = 'hall';
         this.ui.triad.render(this.ui.elCampBody);
@@ -859,13 +870,26 @@ export class WorldExplorerUI {
     if (name) CLICKS[name](this, button.dataset[name], button);
   }
 
-  /** Keys of the map and the modals. The walking city listens for itself. */
+  /** Keys of the map, open-world tabs, and modals. The walking city listens for itself. */
   handleKey(e) {
-    const isMine = this.game.screen === 'camp' && !this.game.dialogueActive && this.frame?.isConnected;
-    if (!isMine || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
-    if (this.modal) {
+    const isCamp = this.game.screen === 'camp' && !this.game.dialogueActive && this.mode !== 'triad_match';
+    if (!isCamp || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
+    const tag = e.target?.tagName;
+    const isTypingField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+    if (this.modal && this.frame?.isConnected) {
       this.handleModalKey(e);
-    } else if (this.mode === 'map' && !e.repeat && ['m', 'escape'].includes(e.key.toLowerCase())) {
+      return;
+    }
+    if (!e.repeat && !isTypingField && e.key.toLowerCase() === 'i') {
+      e.preventDefault();
+      sfx.select();
+      this.destroyWalkEngine();
+      this.mode = this.mode === 'items' ? 'city' : 'items';
+      this.render();
+      return;
+    }
+    if (!this.frame?.isConnected) return;
+    if (this.mode === 'map' && !e.repeat && ['m', 'escape'].includes(e.key.toLowerCase())) {
       e.preventDefault();
       this.enterCity();
     }
@@ -1038,11 +1062,12 @@ export class WorldExplorerUI {
   buildShopHTML(shop, tab) {
     const camp = this.game.campaign;
     const activeTab = tab === 'anvil' && shop.hasUpgradeAnvil ? 'anvil' : tab === 'supplies' ? 'supplies' : 'buy';
+    const suppliesLabel = shop.kind === 'card' ? '🧪 Travel Tonics' : '🎒 Pouch &amp; Runes';
     const tabs = `
       <div class="shop-modal-tabs">
         <button class="filter-pill ${activeTab === 'buy' ? 'active' : ''}" data-shop-tab="buy">🛒 Merchant Goods</button>
         <button class="filter-pill ${activeTab === 'supplies' ? 'active' : ''}" data-shop-tab="supplies">
-          🎒 Pouch &amp; Runes
+          ${suppliesLabel}
         </button>
         ${
           shop.hasUpgradeAnvil
@@ -1057,7 +1082,7 @@ export class WorldExplorerUI {
       activeTab === 'anvil'
         ? this.buildAnvilHTML(camp)
         : activeTab === 'supplies'
-          ? this.buildSuppliesHTML(camp)
+          ? this.buildSuppliesHTML(camp, shop)
           : this.buildGoodsHTML(camp, shop);
     return `
       <div class="npc-dialog-head">
@@ -1074,13 +1099,25 @@ export class WorldExplorerUI {
     `;
   }
 
-  buildSuppliesHTML(camp) {
+  buildSuppliesHTML(camp, shop = null) {
     const pouchRows = Object.values(CONSUMABLES).map((c) => {
+      const unlocked = camp.isConsumableUnlocked(c.id);
+      if (!unlocked) {
+        return `
+          <div class="shop-row-card locked-row">
+            <div class="sr-icon-big">🔒</div>
+            <div class="sr-main">
+              <div class="sr-title">${esc(c.name)} <span class="badge">Tier ${c.tier || 2}</span></div>
+              <div class="sr-desc">🔒 ${esc(c.unlockHint)}</div>
+            </div>
+            <button class="btn-buy" disabled>Locked</button>
+          </div>`;
+      }
       const owned = camp.world.consumables?.[c.id] || 0;
       const isFull = owned >= c.maxStack;
       const canBuy = !isFull && camp.gold >= c.price;
       return `
-        <div class="shop-row-card rarity-${c.revive ? 'epic' : 'rare'}">
+        <div class="shop-row-card rarity-${c.rarity || (c.revive ? 'epic' : 'rare')}">
           <div class="sr-icon-big">${c.icon}</div>
           <div class="sr-main">
             <div class="sr-title">${esc(c.name)} <span class="badge badge-open">In Pouch: ${owned}/${c.maxStack}</span></div>
@@ -1091,11 +1128,29 @@ export class WorldExplorerUI {
           </button>
         </div>`;
     });
+    if (shop?.kind === 'card') {
+      return `
+        <div class="shop-section-title">🎒 Tactical Battle Pouch Consumables <span class="muted">(press [I] in battle or open 🎒 Items)</span></div>
+        <div class="shop-rows">${pouchRows.join('')}</div>
+      `;
+    }
     const runeRows = Object.values(AETHER_RUNES).map((r) => {
+      const unlocked = camp.isRuneUnlocked(r.id);
+      if (!unlocked) {
+        return `
+          <div class="shop-row-card locked-row">
+            <div class="sr-icon-big">🔒</div>
+            <div class="sr-main">
+              <div class="sr-title">${esc(r.name)} <span class="badge">Tier ${r.tier || 1}</span></div>
+              <div class="sr-desc">🔒 ${esc(r.unlockHint)}</div>
+            </div>
+            <button class="btn-primary btn-sm" disabled>Locked</button>
+          </div>`;
+      }
       const owned = camp.world.ownedRunes?.[r.id] || 0;
       const canCraft = camp.gold >= r.cost.gold && camp.world.shards >= r.cost.shards;
       return `
-        <div class="shop-row-card rarity-rare">
+        <div class="shop-row-card rarity-${r.tier >= 3 ? 'epic' : 'rare'}">
           <div class="sr-icon-big">${r.icon}</div>
           <div class="sr-main">
             <div class="sr-title">${esc(r.name)} ${owned > 0 ? `<span class="badge badge-clear">Owned ×${owned}</span>` : ''}</div>
@@ -1107,7 +1162,7 @@ export class WorldExplorerUI {
         </div>`;
     });
     return `
-      <div class="shop-section-title">🎒 Tactical Battle Pouch Consumables <span class="muted">(press [I] in battle)</span></div>
+      <div class="shop-section-title">🎒 Tactical Battle Pouch Consumables <span class="muted">(press [I] in battle or open 🎒 Items)</span></div>
       <div class="shop-rows">${pouchRows.join('')}</div>
       <div class="shop-section-title">◈ Aether Rune Forge <span class="muted">(💎 ${plural(camp.world.shards, 'Shard')} · socket in Party → Runes)</span></div>
       <div class="shop-rows">${runeRows.join('')}</div>
@@ -1301,7 +1356,7 @@ export class WorldExplorerUI {
   }
 
   buyConsumable(cid) {
-    const res = this.game.campaign.buyConsumable(cid);
+    const res = this.game.campaign.buyConsumable(cid, { enforceUnlock: true });
     if (!res.ok) {
       sfx.error();
       this.ui.showToast(res.reason);
@@ -1313,7 +1368,7 @@ export class WorldExplorerUI {
   }
 
   craftRune(rid) {
-    const res = this.game.campaign.craftRune(rid);
+    const res = this.game.campaign.craftRune(rid, { enforceUnlock: true });
     if (!res.ok) {
       sfx.error();
       this.ui.showToast(res.reason);

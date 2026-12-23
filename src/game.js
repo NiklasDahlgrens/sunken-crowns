@@ -290,12 +290,20 @@ export class SunkenCrownsGame {
       });
     }
     if (preview.level >= 8) {
-      camp.world.consumables = { healing_draught: 3, aether_phial: 2, remedy_herb: 2, phoenix_feather: 1 };
+      camp.world.consumables = {
+        healing_draught: 3,
+        remedy_herb: 2,
+        aether_phial: 2,
+        gale_draught: 2,
+        phoenix_feather: 1,
+        starlight_elixir: 1,
+      };
       camp.world.defeatedEnemies = { crimson_lancer: 6, imperial_archer: 4, imperial_captain: 1, watchtower_warden: 1, prince_alaric: 1 };
       camp.triad.ownedCards.sky_queen_card = 1;
       camp.triad.ownedCards.tala_card = 1;
       camp.triad.ownedCards.lucian_card = 1;
     }
+    camp.syncDiscoveredItems();
     if (preview.city) camp.world.currentCityId = preview.city;
     this.livingTowns = !!preview.livingTowns;
     if (preview.open) preview.open(this, params);
@@ -710,16 +718,13 @@ export class SunkenCrownsGame {
     }
     if (loot.consumable && CONSUMABLES[loot.consumable]) {
       const item = CONSUMABLES[loot.consumable];
-      this.campaign.world.consumables ??= {};
-      const cur = this.campaign.world.consumables[loot.consumable] || 0;
-      if (cur < item.maxStack) {
-        this.campaign.world.consumables[loot.consumable] = cur + 1;
-        parts.push(`+1 ${item.name}`);
-      } else {
-        const fallbackGold = Math.round(item.price * 0.6);
-        this.campaign.gold += fallbackGold;
-        parts.push(`+${fallbackGold} G`);
-      }
+      const res = this.campaign.grantConsumable(loot.consumable, 1, { save: false });
+      if (res.added > 0) parts.push(`+1 ${item.name}`);
+      else if (res.overflowGold > 0) parts.push(`+${res.overflowGold} G`);
+    }
+    if (loot.item) {
+      this.campaign.grantRewards({ item: loot.item });
+      parts.push(`+${loot.item}`);
     }
     this.campaign.save();
     const summary = parts.join(' · ') || '+45 G';
