@@ -652,6 +652,465 @@ async function stormLance({ fx, view, target, tiles, contact }) {
 }
 
 // ---------------------------------------------------------------------------
+// Signature & Class-Distinct Combat Animations (18 New Bespoke Stagings!)
+// ---------------------------------------------------------------------------
+
+/** Dorian's basic Card Flick: crisp wrist-snap flinging a spinning gilded Triad card. */
+async function cardFlick({ fx, view, target, contact }) {
+  await windUp(fx, view, 0.14);
+  sfx.cardPick();
+  release(fx, view, 0.14);
+  const from = view.getPoint(0.75).addScaledVector(view.heading, 0.25);
+  const to = chestOf(target);
+  const card = fx.quads.take(fx.art.triadCard, from, { width: 0.42, height: 0.56, light: 1.25, glow: 0.2, bias: 1.4 });
+  await fx.fly(from, to, { seconds: flightTime(from, to, 12), arc: 0.22 }, (point, k) => {
+    card.at.copy(point);
+    card.roll = k * 14;
+    fx.particles.emit('spark', point, { colors: [0xffe078, 0xd496ff], size: [0.06, 0.12], life: [0.16, 0.3] });
+  });
+  card.release();
+  sfx.slash();
+  fx.burst(to, 0xd496ff, { size: 1.4 });
+  fx.stage.flash(target, 0xd496ff, 2.8);
+  contact();
+  await recover(fx, view, 0.18);
+}
+
+/** Dorian's Triad Fan: 3 spinning silver-edged cards slice cleanly through a line of foes! */
+async function cardFan({ fx, view, target, tiles, contact }) {
+  await windUp(fx, view, 0.16);
+  sfx.cardPick();
+  release(fx, view, 0.16);
+  const from = view.getPoint(0.78).addScaledVector(view.heading, 0.2);
+  const end = chestOf(tiles.at(-1));
+  const flights = [-0.24, 0, 0.24].map(async (spread, i) => {
+    await fx.timeline.wait(i * 0.045);
+    const card = fx.quads.take(fx.art.triadCard, from, { width: 0.46, height: 0.62, light: 1.4, glow: 0.3, bias: 1.5 });
+    const dest = end.clone();
+    dest.y += spread * 0.5;
+    await fx.fly(from, dest, { seconds: flightTime(from, dest, 11.5), arc: 0.2 + Math.abs(spread) * 0.4 }, (pt, k) => {
+      card.at.copy(pt);
+      card.roll = k * 18 + i;
+      fx.particles.emit('star', pt, { colors: [0xe8a8ff, 0xffe488], size: [0.06, 0.12], life: [0.18, 0.32] });
+    });
+    card.release();
+  });
+  await fx.timeline.wait(0.14);
+  sfx.slash();
+  fx.streak(from, end, 0xd496ff, { height: 0.55, light: 1.4, seconds: 0.28 });
+  fx.stage.flash(target, 0xd496ff, 3.8);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(chestOf(g), 0xe8b8ff, { size: 1.7 });
+    fx.ring(g, 0xd496ff, { size: 2.0 });
+  });
+  await Promise.all(flights);
+  await recover(fx, view, 0.22);
+}
+
+/** Dorian's Trump Seal: a giant hovering glowing Ace slams down to lock the foe's timeline! */
+async function cardSeal({ fx, view, target, contact }) {
+  await chant(fx, view, [0x66d8ff, 0xffe488], 'glyph');
+  sfx.cardPick();
+  release(fx, view, 0.16);
+  const high = above(target, 2.8);
+  const flat = above(target, 0.25);
+  const ace = fx.quads.take(fx.art.triadCard, high, { width: 1.0, height: 1.35, light: 1.5, glow: 0.45, bias: 1.6 });
+  await fx.fly(high, flat, { seconds: 0.24, ease: EASE.in }, (pt, k) => {
+    ace.at.copy(pt);
+    ace.roll = (1 - k) * 3.1;
+  });
+  ace.release();
+  sfx.frost();
+  fx.rune(target, fx.textures.runeCircleTex, { size: 2.2, seconds: 0.72 });
+  fx.ring(target, 0x66d8ff, { size: 2.7 });
+  fx.burst(chestOf(target), 0x8cf4ff, { size: 2.1 });
+  fx.stage.flash(target, 0x66d8ff, 4.2);
+  fx.spray('glyph', chestOf(target), [0x66d8ff, 0xffe488, 0xffffff], 14, { gravity: 0.8, size: [0.14, 0.26] });
+  contact();
+  await recover(fx, view, 0.24);
+}
+
+/** Dorian's Wild Joker: blazing crimson-magenta card spirals the target then bursts in flame! */
+async function wildJoker({ fx, view, target, contact }) {
+  await windUp(fx, view, 0.16);
+  sfx.cardPick();
+  release(fx, view, 0.14);
+  const from = view.getPoint(0.75);
+  const to = chestOf(target);
+  const joker = fx.quads.take(fx.art.triadCard, from, {
+    width: 0.54, height: 0.72, color: 0xff88b8, light: 1.6, glow: 0.55, bias: 1.6,
+  });
+  await fx.fly(from, to, { seconds: flightTime(from, to, 10), arc: 0.55 }, (pt, k) => {
+    joker.at.set(pt.x + Math.cos(k * 12) * 0.22 * (1 - k), pt.y, pt.z + Math.sin(k * 12) * 0.22 * (1 - k));
+    joker.roll = k * 20;
+    fx.particles.emit('flame', joker.at, { colors: [0xff4888, 0xffa638, 0xffe678], size: [0.1, 0.22], life: [0.22, 0.4] });
+  });
+  joker.release();
+  sfx.fire();
+  fx.burst(to, 0xff5e9c, { size: 2.7, light: 1.8 });
+  fx.ring(target, 0xff6e9e, { size: 2.8 });
+  fx.stage.flash(target, 0xff5c94, 5.2);
+  fx.spray('flame', to, [0xff5890, 0xffa838, 0xfff0a0], 20, { gravity: -1.2, lift: [0.8, 2.8], size: [0.14, 0.28] });
+  contact();
+  await recover(fx, view, 0.24);
+}
+
+/** Dorian's Royal Flush / Grand Arcana: 5 giant floating Aces fan overhead and rain prismatic beams! */
+async function royalFlush({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0xe8a8ff, 0xffe478], 'star');
+  sfx.cardPick();
+  release(fx, view, 0.18);
+  const fanCards = [-2, -1, 0, 1, 2].map((slot) => {
+    const pos = above(target, 2.85 + (2 - Math.abs(slot)) * 0.22);
+    pos.x += slot * 0.52;
+    return fx.quads.take(fx.art.triadCard, pos, {
+      width: 0.62, height: 0.84, roll: -slot * 0.24, light: 1.65, glow: 0.5, bias: 2.0,
+    });
+  });
+  await fx.timeline.wait(0.22);
+  sfx.holy();
+  fx.stage.flash(target, 0xf2c2ff, 5.8);
+  fx.rig.shake(0.2);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.column(g, 0xd896ff, { width: 1.15, height: 5.5, seconds: 0.48, light: 1.25 });
+    fx.ring(g, 0xffe488, { size: 2.4 });
+    fx.spray('star', above(g, 0.4), [0xffe488, 0xe8a8ff, 0xffffff], 12, { lift: [1, 2.8], gravity: -0.5 });
+  });
+  await fx.timeline.wait(0.26);
+  fanCards.forEach((c) => c.release());
+  await recover(fx, view, 0.3);
+}
+
+/** Dorian's Stacked Deck / Sovereign Deal: deals orbiting golden protective cards to every ally! */
+async function deckBuff({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0xf5d26a, 0x7cf2ba], 'star');
+  sfx.cardPick();
+  release(fx, view, 0.16);
+  const from = view.getPoint(0.95);
+  const deals = tiles.map(async (ground, i) => {
+    await fx.timeline.wait(i * 0.06);
+    const dest = above(ground, 1.15);
+    const card = fx.quads.take(fx.art.triadCard, from, { width: 0.48, height: 0.64, light: 1.5, glow: 0.4, bias: 1.6 });
+    await fx.fly(from, dest, { seconds: 0.24, arc: 0.6 }, (pt, k) => {
+      card.at.copy(pt);
+      card.roll = k * 12;
+    });
+    card.release();
+    fx.rune(ground, fx.textures.sanctuaryRuneTex, { size: 1.5, seconds: 0.72 });
+    fx.column(ground, 0x7cf2ba, { width: 0.9, height: 2.4, seconds: 0.55, light: 0.65 });
+  });
+  await Promise.all(deals);
+  sfx.holy();
+  fx.stage.flash(target, 0xf5d26a, 3.6);
+  contact();
+  await recover(fx, view, 0.24);
+}
+
+/** Astrid / Lion Templar's Shield Bash: heavy armored slam with a giant Golden Rose Shield shockwave! */
+async function shieldBash({ fx, view, target, contact }) {
+  await windUp(fx, view, 0.18);
+  sfx.guard();
+  await dash(fx, view, reachTo(view, target), 0.09);
+  const impact = chestOf(target);
+  fx.show(fx.art.shieldCrest, impact, 0.36, { light: 1.5, glow: 0.45, bias: 1.6 }, (q, k) => {
+    q.width = q.height = 1.0 + EASE.outBack(Math.min(1, k * 2.5)) * 1.15;
+    q.opacity = 1 - EASE.in(Math.max(0, (k - 0.45) / 0.55));
+  });
+  sfx.land();
+  fx.cracks(target, 0xffcf6a, { size: 2.1 });
+  fx.ring(target, 0xffe084, { size: 2.7 });
+  fx.stage.flash(target, 0xffd978, 4.4);
+  fx.rig.shake(0.24);
+  contact();
+  fx.spray('spark', impact, [0xffe488, 0xffffff, 0xff9cb4], 16, { speed: [1.5, 4.2], lift: [0.6, 2.4] });
+  await recover(fx, view, 0.26);
+}
+
+/** Paladin / Sanctuary Aegis Dome: raises a luminous Golden Rose shield crest & barrier ring on allies! */
+async function aegisDome({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0xffe084, 0x8fd0ff], 'star');
+  sfx.guard();
+  release(fx, view, 0.18);
+  fx.eachTile(tiles, (g) => {
+    fx.show(fx.art.shieldCrest, above(g, 1.05), 0.58, { light: 1.4, glow: 0.4, bias: 1.5 }, (q, k) => {
+      q.width = q.height = 0.7 + EASE.outCubic(Math.min(1, k * 2.4)) * 0.75;
+      q.opacity = Math.min(1, k * 5) * (1 - EASE.in(Math.max(0, (k - 0.5) / 0.5)));
+    });
+    fx.ring(g, 0x8fd0ff, { size: 2.2, seconds: 0.55 });
+    fx.column(g, 0xffe084, { width: 1.15, height: 2.5, seconds: 0.58, light: 0.7 });
+    fx.particles.emit('petal', above(g, 1.2), {
+      colors: [0xff7ca2, 0xffd4de, 0xffe89e], count: 10, radius: 0.55, gravity: 0.4, size: [0.1, 0.18], life: [0.6, 1.1],
+    });
+  });
+  await fx.timeline.wait(0.2);
+  fx.stage.flash(target, 0xffe084, 3.8);
+  contact();
+  await recover(fx, view, 0.28);
+}
+
+/** Astrid's Valkyrie Charge / Rose Aegis Blade: golden cavalry comet lance piercing a full enemy line! */
+async function valkyrieCharge(cast) {
+  const { fx, view, target, tiles, contact } = cast;
+  sfx.charge();
+  fx.gather(view.getPoint(0.9), [0xffd86b, 0xff9cb4], { count: 16, radius: 1.0, seconds: 0.24 });
+  await windUp(fx, view, 0.22);
+  const start = view.getPoint(CHEST);
+  const end = chestOf(tiles.at(-1)).addScaledVector(view.heading, 0.55);
+  sfx.holy();
+  await dash(fx, view, reachTo(view, tiles.at(-1), 0.35), 0.1);
+  fx.streak(start, end, 0xffd25a, { height: 1.2, light: 1.5, seconds: 0.36 });
+  fx.streak(start, end, 0xfff8dc, { height: 0.42, light: 2.0, seconds: 0.28 });
+  cut(cast, 0.2, { color: 0xffb830, core: 0xffffff, size: 3.4, thickness: 0.32, seconds: 0.36 });
+  fx.stage.flash(target, 0xffe078, 5.2);
+  fx.rig.shake(0.24);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.ring(g, 0xffd25a, { size: 2.4 });
+    fx.particles.emit('petal', chestOf(g), {
+      colors: [0xff5c8a, 0xffc4d4, 0xffe89e], count: 12, speed: [1, 2.8], lift: [0.5, 2], size: [0.12, 0.2], life: [0.6, 1.1],
+    });
+  });
+  await recover(fx, view, 0.28);
+}
+
+/** Lucian's Wyvern Sweep / Wyvern Fang: wide azure dragon-wing spear crescent across multiple tiles! */
+async function wyvernSweep(cast) {
+  const { fx, view, target, tiles, contact } = cast;
+  await windUp(fx, view, 0.18);
+  sfx.wind();
+  await dash(fx, view, Math.min(0.85, reachTo(view, target)), 0.08);
+  const from = view.getPoint(CHEST);
+  const end = chestOf(tiles.at(-1)).addScaledVector(view.heading, 0.5);
+  sfx.slash();
+  fx.streak(from, end, 0x38b6ff, { height: 1.05, light: 1.3, seconds: 0.34 });
+  cut(cast, 0.15, { color: 0x2ec8ff, core: 0xe6fbff, size: 3.3, arc: 2.5, thickness: 0.34, seconds: 0.34 });
+  await fx.timeline.wait(SWING);
+  fx.stage.flash(target, 0x58d4ff, 4.2);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.ring(g, 0x48c8ff, { size: 2.2 });
+    fx.particles.emit('curl', chestOf(g), {
+      colors: [0x58d4ff, 0xd8f8ff], count: 7, radius: 0.45, lift: [0.2, 1.2], size: [0.28, 0.5], life: [0.3, 0.55], spin: [5, 11],
+    });
+  });
+  await recover(fx, view, 0.24);
+}
+
+/** Tala's Talon Barrage / Morning Star Volley: 5 rapid whistling gilded Haribon feathers rain from the sky! */
+async function featherVolley({ fx, view, target, tiles, contact }) {
+  await raise(fx, view, 0.18);
+  sfx.hawk();
+  release(fx, view, 0.16);
+  const origin = view.getPoint(1.1);
+  const volleys = [0, 1, 2, 3, 4].map(async (i) => {
+    await fx.timeline.wait(i * 0.055);
+    const destTile = tiles[i % tiles.length];
+    const dest = chestOf(destTile);
+    const start = origin.clone();
+    start.y += 0.4 + (i % 3) * 0.25;
+    sfx.wind();
+    fx.streak(start, dest, i % 2 === 0 ? 0xffe078 : 0x5ef0e0, { height: 0.36, light: 1.6, seconds: 0.22 });
+    fx.particles.emit('feather', dest, {
+      colors: [0xfff4d6, 0xffd268, 0x5ef0e0], count: 6, speed: [0.8, 2.2], lift: [0.5, 1.8], gravity: 1.2, size: [0.14, 0.24], life: [0.5, 0.9],
+    });
+  });
+  await fx.timeline.wait(0.18);
+  fx.stage.flash(target, 0xffe488, 4.5);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(chestOf(g), 0xffe078, { size: 1.9 });
+    fx.ring(g, 0x5ef0e0, { size: 2.2 });
+  });
+  await Promise.all(volleys);
+  await recover(fx, view, 0.24);
+}
+
+/** Kaelen's Cinder Buckshot / Breaker Shot / Broadside: explosive shotgun pellet cone + billowing smoke! */
+async function buckshot({ fx, view, target, tiles, contact }) {
+  sfx.charge();
+  await raise(fx, view, 0.2);
+  const muzzle = view.getPoint(0.68).addScaledVector(view.heading, 0.4);
+  sfx.gunblade();
+  view.poseTo(fx.timeline, { advance: -0.26, lean: -0.24, stretch: 0.95 }, 0.08, EASE.out);
+  fx.burst(muzzle, 0xffa838, { size: 1.8, seconds: 0.18, light: 2.4 });
+  for (let i = 0; i < 6; i++) {
+    const destTile = tiles[i % tiles.length];
+    const spread = chestOf(destTile);
+    spread.x += (Math.random() - 0.5) * 0.55;
+    spread.y += (Math.random() - 0.5) * 0.35;
+    spread.z += (Math.random() - 0.5) * 0.55;
+    fx.streak(muzzle, spread, i % 2 === 0 ? 0xffd978 : 0xff7038, { height: 0.18, light: 2.2, seconds: 0.18 });
+  }
+  await fx.timeline.wait(0.06);
+  fx.stage.flash(target, 0xff7e30, 5.0);
+  fx.rig.shake(0.24);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(chestOf(g), 0xff8c38, { size: 2.1 });
+    fx.ring(g, 0xff7038, { size: 2.3 });
+    fx.spray('puff', chestOf(g), [0x4c423d, 0x8e8078, 0xded2c2], 10, {
+      glow: 0, gravity: -0.5, size: [0.26, 0.52], grow: 1.8, alpha: 0.65, life: [0.45, 0.85],
+    });
+  });
+  await recover(fx, view, 0.26);
+}
+
+/** Kaelen's Deadeye Chamber / Phantom Ricochet: crisp golden sightline lock-on then hyper-bright rail beam! */
+async function sniperShot({ fx, view, target, tiles, contact }) {
+  sfx.charge();
+  await raise(fx, view, 0.24);
+  const muzzle = view.getPoint(0.72).addScaledVector(view.heading, 0.42);
+  const to = chestOf(target);
+  // Crisp lock-on sightline
+  fx.streak(muzzle, to, 0xff5252, { height: 0.08, light: 1.8, seconds: 0.2 });
+  fx.show(fx.art.shockRing, target, 0.2, { mode: 'ground', color: 0xffd866, light: 1.6, bias: 0.3 }, (q, k) => {
+    q.width = q.height = 2.0 - k * 1.4;
+    q.opacity = k;
+  });
+  await fx.timeline.wait(0.18);
+  sfx.gunblade();
+  view.poseTo(fx.timeline, { advance: -0.2, lean: -0.18 }, 0.07, EASE.out);
+  fx.streak(muzzle, to, 0xffe488, { height: 0.45, light: 2.4, seconds: 0.24 });
+  fx.streak(muzzle, to, 0xffffff, { height: 0.16, light: 2.6, seconds: 0.18 });
+  fx.stage.flash(target, 0xffe066, 5.2);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(chestOf(g), 0xffe066, { size: 2.3 });
+    fx.ring(g, 0xffe066, { size: 2.5 });
+  });
+  await recover(fx, view, 0.24);
+}
+
+/** Corvus's Eclipse Nova / Star-Eater / Falling Stars: burning cosmic meteor plunges from orbit! */
+async function starfall({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0x9e58ff, 0xff5e40], 'star');
+  sfx.fire();
+  release(fx, view, 0.2);
+  const start = above(target, 6.2).addScaledVector(view.heading, -2.4);
+  const impact = above(target, 0.35);
+  fx.rune(target, fx.textures.fireRuneTex, { size: 3.3, seconds: 0.9 });
+  const meteor = fx.quads.take(fx.art.boulder, start, { width: 1.25, height: 1.25, color: 0xff8c66, light: 1.6, glow: 0.6, bias: 2.2 });
+  await fx.fly(start, impact, { seconds: 0.3, ease: EASE.in }, (pt, k) => {
+    meteor.at.copy(pt);
+    meteor.roll = k * 9;
+    fx.particles.emit('flame', pt, { colors: [0x9e58ff, 0xff5238, 0xffe28a], count: 3, size: [0.18, 0.36], life: [0.25, 0.5] });
+  });
+  meteor.release();
+  sfx.land();
+  fx.stage.flash(target, 0xff5238, 6.6);
+  fx.rig.shake(0.32);
+  fx.cracks(target, 0xb85cff, { size: 3.1 });
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(above(g, 0.6), 0xff6238, { size: 2.6 });
+    fx.ring(g, 0xaa62ff, { size: 2.8, seconds: 0.5 });
+    fx.spray('flame', above(g, 0.3), [0x9e58ff, 0xff5238, 0xffe28a], 12, { gravity: -1.4, lift: [1, 3] });
+  });
+  await recover(fx, view, 0.32);
+}
+
+/** Corvus / Chrono Monk / Vespera's Chrono Seal: giant rotating Astral Clockface shatters enemy time! */
+async function chronoSeal({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0x88b8ff, 0xffe28a], 'glyph');
+  sfx.spell();
+  release(fx, view, 0.18);
+  fx.show(fx.art.chronoDial, target, 0.85, { mode: 'ground', color: 0xffe28a, light: 1.6, glow: 0.55, bias: 0.32 }, (q, k) => {
+    q.width = q.height = (tiles.length > 1 ? 3.5 : 2.3) * EASE.outBack(Math.min(1, k * 2.6));
+    q.roll = k < 0.45 ? k * 4.2 : 0.45 * 4.2; // freezes sharply at impact!
+    q.opacity = Math.min(1, k * 6) * (1 - EASE.in(Math.max(0, (k - 0.6) / 0.4)));
+  });
+  await fx.timeline.wait(0.32);
+  sfx.frost();
+  fx.stage.flash(target, 0x8cc8ff, 5.0);
+  fx.rig.shake(0.18);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.column(g, 0x7cb8ff, { width: 1.1, height: 4.5, seconds: 0.45, light: 1.1 });
+    fx.ring(g, 0xffe28a, { size: 2.4 });
+    fx.spray('shard', above(g, 0.5), [0xffe28a, 0x9fd8ff, 0xffffff], 14, { size: [0.1, 0.22], floor: g.y + 0.05 });
+  });
+  await recover(fx, view, 0.32);
+}
+
+/** Vaan's White Whorl / Luminescence: ivory-cyan spiral mist cyclone that siphons wisps back to Vaan! */
+async function whiteWhorl({ fx, view, target, tiles, contact }) {
+  await chant(fx, view, [0xd8f8ff, 0x7ef5e8], 'curl');
+  sfx.wind();
+  release(fx, view, 0.18);
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 4.5;
+    const r = 0.25 + (i / 12) * 0.9;
+    const p = above(target, 0.2 + (i / 12) * 2.1);
+    p.x += Math.cos(angle) * r;
+    p.z += Math.sin(angle) * r;
+    fx.particles.emit('curl', p, { colors: [0xffffff, 0x7ef5e8, 0xb8e4ff], count: 2, size: [0.24, 0.46], life: [0.3, 0.55], spin: [6, 12] });
+    await fx.timeline.wait(0.022);
+  }
+  sfx.holy();
+  fx.stage.flash(target, 0x9ff8ff, 5.4);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.column(g, 0x9ef6ff, { width: 1.2, height: 3.8, seconds: 0.48, light: 1.0 });
+    fx.ring(g, 0xffffff, { size: 2.3 });
+  });
+  fx.particles.emit('wisp', chestOf(target), {
+    colors: [0xffffff, 0x7ef5e8], count: 18, toward: view.getPoint(0.7), arc: 0.9, size: [0.14, 0.28], life: [0.38, 0.6],
+  });
+  await recover(fx, view, 0.28);
+}
+
+/** Anchor Sentinel's Quake Slam: seismic ground smash erupting jagged basalt boulders & radial fissures! */
+async function quake({ fx, view, target, tiles, contact }) {
+  await raise(fx, view, 0.24);
+  sfx.land();
+  await view.poseTo(fx.timeline, { lift: 0.55, lean: 0.2 }, 0.14, EASE.out);
+  await view.poseTo(fx.timeline, { lift: 0, lean: 0.1, stretch: 0.85 }, 0.08, EASE.in);
+  fx.stage.flash(target, 0xffaa48, 4.8);
+  fx.rig.shake(0.38);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.cracks(g, 0xff9a38, { size: 2.2 });
+    fx.ring(g, 0xd4a468, { size: 2.2 });
+    fx.show(fx.art.boulder, above(g, 0.2), 0.42, { width: 0.72, height: 0.72, light: 1.1, bias: 1.3 }, (q, k) => {
+      q.at.y = g.y + 0.2 + Math.sin(k * Math.PI) * 1.1;
+      q.roll = k * 5;
+      q.opacity = 1 - EASE.in(Math.max(0, (k - 0.55) / 0.45));
+    });
+    fx.spray('chip', above(g, 0.2), [0x8d7a66, 0xc8b498, 0xffa648], 12, { glow: 0, floor: g.y + 0.04 });
+  });
+  await recover(fx, view, 0.3);
+}
+
+/** Sky-Alchemist's Alchemical Bomb: high-arcing glowing volatile flask exploding into emerald-amber vapor! */
+async function alchemical({ fx, view, target, tiles, contact }) {
+  await windUp(fx, view, 0.16);
+  sfx.bow();
+  release(fx, view, 0.16);
+  const from = view.getPoint(0.85);
+  const to = chestOf(target);
+  const flask = fx.quads.take(fx.art.burst, from, { width: 0.52, height: 0.52, color: 0x76ff68, light: 1.8, bias: 1.4 });
+  await fx.fly(from, to, { seconds: flightTime(from, to, 8.5), arc: 1.35 }, (pt, k) => {
+    flask.at.copy(pt);
+    flask.roll = k * 10;
+    fx.particles.emit('puff', pt, { colors: [0x76ff68, 0xffb848], size: [0.14, 0.24], life: [0.2, 0.4], alpha: 0.65 });
+  });
+  flask.release();
+  sfx.fire();
+  fx.stage.flash(target, 0x86ff58, 4.8);
+  contact();
+  fx.eachTile(tiles, (g) => {
+    fx.burst(chestOf(g), 0x8eff58, { size: 2.1 });
+    fx.ring(g, 0xffb848, { size: 2.2 });
+    fx.spray('puff', above(g, 0.25), [0x58d84c, 0x9cf868, 0xffa038], 14, {
+      gravity: -0.4, size: [0.28, 0.56], grow: 1.7, alpha: 0.68, life: [0.5, 0.95],
+    });
+  });
+  await recover(fx, view, 0.28);
+}
+
+// ---------------------------------------------------------------------------
 // The table
 // ---------------------------------------------------------------------------
 const STEEL_SPARKS = { kind: 'spark', colors: [0xffffff, 0xffe0a0, 0xffb45a] };
@@ -678,6 +1137,25 @@ const STAGINGS = {
   tide: { stage: tide, mark: mark('drop', 0xffffff, 0x9fe2ff) },
   drain: { stage: drain, mark: mark('wisp', 0xc79aff, 0x7dffcf) },
   thunder: { stage: stormLance, mark: mark('spark', 0xffffff, 0xaebcff) },
+  // 18 New Bespoke Hero, Weapon & Boss Animations
+  card_flick: { stage: cardFlick, mark: mark('star', 0xffe488, 0xd496ff) },
+  card_fan: { stage: cardFan, mark: mark('star', 0xffffff, 0xe8a8ff, 0xffe488) },
+  card_seal: { stage: cardSeal, mark: mark('glyph', 0x66d8ff, 0xffe488) },
+  wild_joker: { stage: wildJoker, mark: mark('flame', 0xff5890, 0xffa838) },
+  royal_flush: { stage: royalFlush, mark: mark('star', 0xffe488, 0xe8a8ff, 0xffffff) },
+  deck_buff: { stage: deckBuff, mark: mark('star', 0xf5d26a, 0x7cf2ba) },
+  shield_bash: { stage: shieldBash, mark: mark('spark', 0xffe488, 0xff9cb4) },
+  aegis_dome: { stage: aegisDome, mark: mark('petal', 0xff7ca2, 0xffe488) },
+  valkyrie_charge: { stage: valkyrieCharge, mark: mark('spark', 0xffd25a, 0xffffff) },
+  wyvern_sweep: { stage: wyvernSweep, mark: mark('spark', 0x58d4ff, 0xffffff) },
+  feather_volley: { stage: featherVolley, mark: mark('feather', 0xffe078, 0x5ef0e0) },
+  buckshot: { stage: buckshot, mark: mark('spark', 0xffb848, 0xff6830) },
+  sniper_shot: { stage: sniperShot, mark: mark('spark', 0xffe488, 0xffffff) },
+  starfall: { stage: starfall, mark: mark('flame', 0x9e58ff, 0xff5238) },
+  chrono_seal: { stage: chronoSeal, mark: mark('shard', 0xffe28a, 0x8cc8ff) },
+  white_whorl: { stage: whiteWhorl, mark: mark('curl', 0xffffff, 0x7ef5e8) },
+  quake: { stage: quake, mark: mark('chip', 0xffa648, 0xc8b498) },
+  alchemical: { stage: alchemical, mark: mark('puff', 0x76ff68, 0xffb848) },
 };
 
 /** The staging of a `vfx` name. Unknown names and plain blows use the sword. */

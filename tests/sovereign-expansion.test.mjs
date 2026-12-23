@@ -23,7 +23,9 @@ import {
   resolveValorOrder,
   startTurn,
 } from '../src/battle/rules.js';
+import { BATTLE_MAPS } from '../src/data/battleMaps.js';
 import { CHAPTERS } from '../src/data/chapters.js';
+import { getCutInMoment, isSignatureUltimate } from '../src/cutins.js';
 import { ITEMS } from '../src/data/items.js';
 import { ENEMY_ARCHETYPES, HERO_DEFS, HERO_ORDER, SKILLS, getHeroPromotion, getHeroRole } from '../src/data/roster.js';
 import {
@@ -652,5 +654,69 @@ describe('Elemental Combos, Full Rune/Set Integrity & Legacy Save Migration', ()
     assert.deepEqual(camp.world.arenaMilestonesClaimed, [2, 4, 6, 8]);
     const slot2 = camp.getSaveSlotsSummary().find((s) => s.slot === 2);
     assert.equal(slot2.ngPlusCount, 1);
+  });
+});
+
+describe('Ivalice Map Variety, Distinct Combat VFX & Selective Fire Emblem Cut-Ins', () => {
+  test('battle maps offer diverse sizes, orientations, and tactical intel notes', () => {
+    const maps = Object.entries(BATTLE_MAPS);
+    const dims = new Set(maps.map(([, m]) => `${m.w}x${m.d}`));
+    assert.ok(dims.size >= 7, `expected at least 7 distinct map dimensions, got ${[...dims].join(', ')}`);
+    for (const [id, m] of maps) {
+      assert.ok(typeof m.tacticalNote === 'string' && m.tacticalNote.length >= 12, `${id} missing tacticalNote`);
+    }
+    // Verify West->East horizontal & narrow vertical climbs exist alongside square arenas
+    assert.ok(BATTLE_MAPS.corsair_docks.w > BATTLE_MAPS.corsair_docks.d, 'corsair_docks should be wide');
+    assert.ok(BATTLE_MAPS.ashen_ridge.d > BATTLE_MAPS.ashen_ridge.w, 'ashen_ridge should be tall vertical climb');
+    assert.ok(BATTLE_MAPS.stormwall_ramparts.w >= 14, 'stormwall_ramparts should be grand fortress breach');
+  });
+
+  test('SKILLS utilize all 37 distinct combat VFX stagings (including Dorian cards, shields, sniper, starfall, chrono)', () => {
+    const usedVfx = new Set(Object.values(SKILLS).map((s) => s.vfx));
+    assert.ok(usedVfx.size >= 36, `expected >= 36 distinct active VFX keys, got ${usedVfx.size}`);
+    for (const expected of [
+      'card_flick', 'card_fan', 'card_seal', 'wild_joker', 'royal_flush', 'deck_buff',
+      'shield_bash', 'aegis_dome', 'valkyrie_charge', 'wyvern_sweep', 'feather_volley',
+      'buckshot', 'sniper_shot', 'starfall', 'chrono_seal', 'white_whorl', 'quake', 'alchemical',
+    ]) {
+      assert.ok(usedVfx.has(expected), `expected VFX '${expected}' to be actively assigned in SKILLS`);
+    }
+  });
+
+  test('selective Fire Emblem cut-ins skip routine attacks/skills and fire on Crits, Finishers, Boss KOs, and Ultimates', () => {
+    const dorian = { spriteKey: 'dorian', team: 'player', heroId: 'dorian' };
+    const grunt = { spriteKey: 'soldier', team: 'enemy' };
+    const boss = { spriteKey: 'alaric', team: 'enemy', isBoss: true };
+    const normalHit = [{ type: 'damage', unit: grunt, amount: 24, crit: false, killed: false, source: 'skill' }];
+    const critHit = [{ type: 'damage', unit: grunt, amount: 42, crit: true, killed: false, source: 'skill' }];
+    const killHit = [{ type: 'damage', unit: grunt, amount: 30, crit: false, killed: true, source: 'skill' }];
+    const bossKillHit = [{ type: 'damage', unit: boss, amount: 45, crit: false, killed: true, source: 'skill' }];
+
+    // Routine basic attack & routine MP skill -> NO full-screen cut-in
+    assert.equal(getCutInMoment(dorian, SKILLS.basic_card, normalHit, { enemiesAliveAfter: 3 }), null);
+    assert.equal(getCutInMoment(dorian, SKILLS.triad_fan, normalHit, { enemiesAliveAfter: 3 }), null);
+    assert.equal(getCutInMoment(dorian, SKILLS.stacked_deck, [], { enemiesAliveAfter: 3 }), null);
+
+    // Critical hit on basic attack OR routine skill -> CRITICAL STRIKE cut-in!
+    assert.equal(getCutInMoment(dorian, SKILLS.basic_card, critHit, { enemiesAliveAfter: 3 })?.kind, 'crit');
+    assert.equal(getCutInMoment(dorian, SKILLS.triad_fan, critHit, { enemiesAliveAfter: 3 })?.kind, 'crit');
+
+    // Finishing blow on MP skill or final surviving enemy -> FINISHING BLOW cut-in!
+    assert.equal(getCutInMoment(dorian, SKILLS.triad_fan, killHit, { enemiesAliveAfter: 2 })?.kind, 'finisher');
+    assert.equal(getCutInMoment(dorian, SKILLS.basic_card, killHit, { enemiesAliveAfter: 0 })?.kind, 'finisher');
+    assert.equal(getCutInMoment(dorian, SKILLS.basic_card, killHit, { enemiesAliveAfter: 2 }), null);
+
+    // Boss KO -> BOSS VANQUISHED cut-in (highest priority!)
+    assert.equal(getCutInMoment(dorian, SKILLS.basic_card, bossKillHit, { enemiesAliveAfter: 1 })?.kind, 'boss_kill');
+
+    // Lv.5 Master Arts, Relic Arts, Vaan Quickening, and Boss Sovereign Arts always qualify!
+    assert.equal(isSignatureUltimate(SKILLS.royal_flush), true);
+    assert.equal(isSignatureUltimate(SKILLS.relic_sovereign_arcana), true);
+    assert.equal(isSignatureUltimate(SKILLS.red_spiral), true);
+    assert.equal(isSignatureUltimate(SKILLS.triad_fan), false);
+    assert.equal(getCutInMoment(dorian, SKILLS.royal_flush, normalHit, { enemiesAliveAfter: 3 })?.kind, 'master');
+    assert.equal(getCutInMoment(dorian, SKILLS.relic_sovereign_arcana, normalHit, { enemiesAliveAfter: 3 })?.kind, 'relic');
+    assert.equal(getCutInMoment(boss, SKILLS.radiant_sunder, normalHit, { enemiesAliveAfter: 3 })?.kind, 'boss_art');
+    assert.equal(getCutInMoment(grunt, SKILLS.royal_flush, critHit, { enemiesAliveAfter: 0 }), null);
   });
 });

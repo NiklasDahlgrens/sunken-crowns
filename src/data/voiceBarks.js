@@ -731,6 +731,128 @@ export const HERO_VOICE_BANKS = {
   },
 };
 
+export const BOSS_VOICE_BANKS = {
+  archon_valerius: {
+    speaker: 'Archon Valerius',
+    spriteKey: 'archon_valerius',
+    turnStart: [
+      'Stormwall has never bowed—hold the ramparts!',
+      'The eastern gale answers my banner!',
+      'Step forward and test your steel against thunder!',
+    ],
+    basicAttack: [
+      'Meet the thunder head-on!',
+      'Show me the strength of the free isles!',
+      'Iron and lightning—break their line!',
+    ],
+    crit: [
+      'Thunder strikes where discipline falters!',
+      'Feel the full weight of the Eastern Wall!',
+      'A marshal’s spear leaves no room for doubt!',
+    ],
+    kill: [
+      'Stand down—you fought with honor.',
+      'Stormwall claims this ground!',
+      'Yield before the tempest, borderlander!',
+    ],
+    hurt: [
+      'Hah! Good edge—keep pressing!',
+      'Solid steel! No wonder Alaric fell!',
+      'A worthy blow—now answer mine!',
+    ],
+    lowHp: [
+      'My armor cracks, yet Stormwall still stands!',
+      'Not one step back while the turbines turn!',
+      'Show me everything you’ve got, Falconer!',
+    ],
+    defeat: [
+      'Hah… well struck. The free skies have earned their passage.',
+      'Lower your spears, soldiers… they fight with true honor.',
+      'Stormwall yields to the brighter dawn…',
+    ],
+  },
+
+  inquisitor_vespera: {
+    speaker: 'High Inquisitor Vespera',
+    spriteKey: 'inquisitor_vespera',
+    turnStart: [
+      'Order preserves the clouds. Watch the hourglass.',
+      'Every reckless step draws closer to stasis.',
+      'The First Vault does not suffer chaos.',
+    ],
+    basicAttack: [
+      'No rebel opens the First Vault.',
+      'Silence beneath the bronze veil!',
+      'Eclipse resonance—bind their motion!',
+    ],
+    crit: [
+      'Frozen between heartbeats—precisely calculated.',
+      'Your defiance shatters against timeless law!',
+      'Witness the stillness that saved these skies!',
+    ],
+    kill: [
+      'Rest in quiet stasis.',
+      'One less spark to threaten the Anchor.',
+      'The Vault’s verdict is absolute.',
+    ],
+    hurt: [
+      'Tch—persistent embers…',
+      'You dare crack the bronze seal?!',
+      'Reckless fury—nothing more!',
+    ],
+    lowHp: [
+      'Impossible… my eclipse wards are fracturing!',
+      'You do not comprehend what you are unsealing!',
+      'Hold the gallery—the Anchor must remain locked!',
+    ],
+    defeat: [
+      'My eclipse veil… undone by lantern light and wind…',
+      'Perhaps… stillness was never true peace…',
+      'Then face the Summit—and prove me wrong…',
+    ],
+  },
+
+  sovereign_echo: {
+    speaker: 'The Sovereign Core',
+    spriteKey: 'sovereign_echo',
+    turnStart: [
+      'WEIGH THE CROWN AGAINST THE SKY.',
+      'THE FIRST ANCHOR MEASURES EVERY HEART.',
+      'SPEAK YOUR ANSWER IN STEEL AND LIGHT.',
+    ],
+    basicAttack: [
+      'WITNESS THE FIRST LIGHT.',
+      'WILL YOUR BONDS ENDURE?',
+      'THE OLD THRONE TESTS THE LIVING.',
+    ],
+    crit: [
+      'RADIANCE UNYIELDING—STAND OR FALL.',
+      'SEVEN CENTURIES OF FIRE ANSWER.',
+      'THE SKY DEMANDS UNBROKEN RESOLVE.',
+    ],
+    kill: [
+      'ONE FLAME DIMS—DO THE OTHERS HOLD?',
+      'A CROWN CANNOT REST ON FRACTURED WILL.',
+      'RISE AGAIN, OR YIELD THE SUMMIT.',
+    ],
+    hurt: [
+      'A SHARP RESONANCE—THE ANCHOR HEARS YOU.',
+      'MORTAL STEEL STRIKES TRUE.',
+      'YOUR LIGHT ANSWERS THE FIRST CROWN.',
+    ],
+    lowHp: [
+      'THE ANCIENT SEALS GIVE WAY—SHOW YOUR FINAL DAWN.',
+      'NO TYRANT EVER REACHED THIS HEIGHT.',
+      'ONE LAST RECKONING BEFORE THE SKIES GO FREE.',
+    ],
+    defeat: [
+      'ANSWER ACCEPTED. FLY FREE, HEIRS OF DAWN.',
+      'THE FIRST SKY-ANCHOR SINGS IN HARMONY.',
+      'THE CROWN IS YOURS TO SHARE—NO LONGER TO RULE.',
+    ],
+  },
+};
+
 // Multi-variant battle cries for special skills (index 0 always matches the recorded base cut-in MP3).
 export const SKILL_VOICE_VARIANTS = {
   haribon_dive: [
@@ -803,10 +925,35 @@ export const SKILL_VOICE_VARIANTS = {
     { text: 'Mist is surging—RED SPIRAL!!', clipId: 'cutin_red_spiral_v2' },
     { text: 'Catch the cyclone—RED SPIRAL!!', clipId: 'cutin_red_spiral_v3' },
   ],
+  triad_fan: [
+    { text: 'Read ’em and weep—Triad Fan!', clipId: 'cutin_triad_fan' },
+    { text: 'Silver edges, clean sweep—Triad Fan!', clipId: 'cutin_triad_fan_v2' },
+    { text: 'Check the corners—here comes the fan!', clipId: 'cutin_triad_fan_v3' },
+  ],
+  trump_seal: [
+    { text: 'Corner locked—Trump Seal!', clipId: 'cutin_trump_seal' },
+    { text: 'Ace of the Astral—hold still!', clipId: 'cutin_trump_seal_v2' },
+    { text: 'Your turn’s over—Trump Seal!', clipId: 'cutin_trump_seal_v3' },
+  ],
   radiant_sunder: [
     { text: 'Kneel before the Sun Crown!', clipId: 'cutin_radiant_sunder' },
     { text: 'Witness sovereign judgment!', clipId: 'cutin_radiant_sunder_v2' },
     { text: 'The sky bows to one throne!', clipId: 'cutin_radiant_sunder_v3' },
+  ],
+  valerius_judgment: [
+    { text: 'Stormwall obeys iron—Thunder Verdict!', clipId: 'cutin_valerius_judgment' },
+    { text: 'Turbines at full gale—Stormwall Verdict!', clipId: 'cutin_valerius_judgment_v2' },
+    { text: 'Answer the eastern lightning—strike!', clipId: 'cutin_valerius_judgment_v3' },
+  ],
+  eclipse_seal: [
+    { text: 'Silence under the Eclipse Veil!', clipId: 'cutin_eclipse_seal' },
+    { text: 'Time halts by Vault decree—Eclipse Seal!', clipId: 'cutin_eclipse_seal_v2' },
+    { text: 'Bronze shadow, freeze their dawn!', clipId: 'cutin_eclipse_seal_v3' },
+  ],
+  crown_decree: [
+    { text: 'JUDGMENT OF THE FIRST SKY-ANCHOR!', clipId: 'cutin_crown_decree' },
+    { text: 'FIRST CROWN RAY—BEHOLD THE DAWN!', clipId: 'cutin_crown_decree_v2' },
+    { text: 'ENDURE THE SOVEREIGN LIGHT!', clipId: 'cutin_crown_decree_v3' },
   ],
 };
 

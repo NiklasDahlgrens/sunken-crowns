@@ -6,7 +6,7 @@
 import { mixer } from './audio/mixer.js';
 import { settings } from './settings.js';
 import { sfx } from './sfx.js';
-import { CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_VARIANTS } from './data/voiceBarks.js';
+import { BOSS_VOICE_BANKS, CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_VARIANTS } from './data/voiceBarks.js';
 import { RECORDED_VOICE_CLIPS } from './data/voiceManifest.js';
 
 export const VOICE_CLIPS = new Set(RECORDED_VOICE_CLIPS);
@@ -95,6 +95,37 @@ class VoicePlayer {
     if (!chosen) return null;
     return {
       heroId,
+      speaker: bank.speaker,
+      spriteKey: bank.spriteKey,
+      text: chosen.text,
+      clipId: chosen.clipId,
+    };
+  }
+
+  /** True when a major boss carries a dedicated multi-category voice bark bank. */
+  hasBossBank(bossId) {
+    return Boolean(bossId && BOSS_VOICE_BANKS[bossId]);
+  }
+
+  /**
+   * Picks a non-repeating combat bark `{ text, clipId, speaker, spriteKey }` for a major boss & category.
+   * Prefers recorded MP3s when present, otherwise returns the line so `speakReaction()` uses the boss's synthesized timbre.
+   */
+  pickBossLine(bossId, category) {
+    const bank = BOSS_VOICE_BANKS[bossId];
+    const pool = bank?.[category];
+    if (!pool?.length) return null;
+    const entries = pool.map((entry, idx) => {
+      const text = typeof entry === 'string' ? entry : entry.text;
+      const clipId = typeof entry === 'string' ? `bark_${bossId}_${category}_${idx}` : entry.clipId;
+      return { text, clipId: VOICE_CLIPS.has(clipId) ? clipId : null };
+    });
+    const recorded = entries.filter((item) => item.clipId);
+    const activePool = recorded.length > 0 ? recorded : entries;
+    const chosen = this.pickFromBag(`boss:${bossId}:${category}`, activePool);
+    if (!chosen) return null;
+    return {
+      bossId,
       speaker: bank.speaker,
       spriteKey: bank.spriteKey,
       text: chosen.text,

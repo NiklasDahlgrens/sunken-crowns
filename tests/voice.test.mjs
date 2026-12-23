@@ -4,14 +4,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { STORY_CUTSCENES, CUTSCENE_ORDER } from '../src/data/cutscenes.js';
 import { HERO_ORDER, SKILLS } from '../src/data/roster.js';
-import { CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_VARIANTS } from '../src/data/voiceBarks.js';
+import { BOSS_VOICE_BANKS, CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_VARIANTS } from '../src/data/voiceBarks.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
+import { VOICES } from '../src/sfx.js';
 import { VOICE_CLIPS, voice } from '../src/voice.js';
 
 const VOICE_DIR = path.resolve(import.meta.dirname, '..', 'assets', 'voice');
 
 test('every registered voice clip exists on disk as a valid MP3', () => {
-  assert.ok(VOICE_CLIPS.size >= 200, `expected at least 200 registered studio voice clips, got ${VOICE_CLIPS.size}`);
+  assert.ok(VOICE_CLIPS.size >= 350, `expected at least 350 registered studio voice clips, got ${VOICE_CLIPS.size}`);
   for (const clipId of VOICE_CLIPS) {
     const filePath = path.join(VOICE_DIR, `${clipId}.mp3`);
     assert.ok(fs.existsSync(filePath), `missing assets/voice/${clipId}.mp3`);
@@ -68,13 +69,13 @@ test('every playable hero has 3 distinct voice lines across combat, victory, def
   }
 });
 
-test('core heroes resolve every combat, victory, defeat, exploration and Triad bark to recorded multi-variant MP3s', () => {
+test('all 8 playable heroes resolve every combat, victory, defeat, exploration and Triad bark to recorded multi-variant MP3s', () => {
   const categories = [
     'turnStart', 'basicAttack', 'crit', 'kill', 'hurt', 'lowHp', 'healed',
     'focus', 'levelUp', 'victory', 'defeat', 'cityArrive', 'rest', 'shop',
     'secret', 'triadWin', 'triadLose',
   ];
-  for (const heroId of ['tala', 'kaelen', 'astrid', 'lucian']) {
+  for (const heroId of HERO_ORDER) {
     for (const cat of categories) {
       const seen = new Set();
       for (let i = 0; i < 2; i++) {
@@ -98,4 +99,46 @@ test('shuffle bag avoids back-to-back repeats and exhausts all variants before r
     prev = picked;
   }
   assert.equal(new Set(firstCycle).size, 3, 'first 3 draws must cover every variant once');
+});
+
+test('Dorian and Act II bosses have distinct synthesized vocal timbres and complete bark banks', () => {
+  const act2Keys = ['dorian', 'archon_valerius', 'inquisitor_vespera', 'sovereign_echo'];
+  const timbres = new Set();
+  for (const key of act2Keys) {
+    assert.ok(Array.isArray(VOICES[key]) && VOICES[key].length === 2, `missing synthesized timbre for ${key}`);
+    const sig = `${VOICES[key][0]}:${VOICES[key][1]}`;
+    assert.ok(!timbres.has(sig), `duplicate synthesized timbre ${sig} for ${key}`);
+    timbres.add(sig);
+  }
+
+  const bossCategories = ['turnStart', 'basicAttack', 'crit', 'kill', 'hurt', 'lowHp', 'defeat'];
+  for (const bossId of ['archon_valerius', 'inquisitor_vespera', 'sovereign_echo']) {
+    assert.equal(voice.hasBossBank(bossId), true, `expected boss voice bank for ${bossId}`);
+    const bank = BOSS_VOICE_BANKS[bossId];
+    assert.ok(VOICES[bank.spriteKey], `boss ${bossId} spriteKey ${bank.spriteKey} missing from VOICES`);
+    for (const cat of bossCategories) {
+      assert.ok(Array.isArray(bank[cat]) && bank[cat].length >= 3, `${bossId}.${cat} needs at least 3 lines`);
+      assert.equal(new Set(bank[cat]).size, bank[cat].length, `${bossId}.${cat} has duplicate lines`);
+      const seen = new Set();
+      for (let i = 0; i < 3; i++) {
+        const picked = voice.pickBossLine(bossId, cat);
+        assert.ok(picked?.text && picked.spriteKey === bank.spriteKey, `${bossId}.${cat} failed to resolve`);
+        seen.add(picked.text);
+      }
+      assert.equal(seen.size, 3, `${bossId}.${cat} should rotate across all 3 lines without repeats`);
+    }
+  }
+
+  for (const skillId of ['valerius_judgment', 'eclipse_seal', 'crown_decree']) {
+    const variants = SKILL_VOICE_VARIANTS[skillId];
+    assert.ok(variants && variants.length >= 3, `expected 3 battle-cry variants for ${skillId}`);
+    assert.equal(new Set(variants.map((v) => v.text)).size, variants.length, `duplicate variants in ${skillId}`);
+    const seen = new Set();
+    for (let i = 0; i < 3; i++) {
+      const picked = voice.pickSkillCutIn(skillId, SKILLS[skillId].bannerQuote);
+      assert.ok(picked?.text, `missing text for ${skillId} draw ${i}`);
+      seen.add(picked.text);
+    }
+    assert.equal(seen.size, 3, `${skillId} should rotate across all 3 variants`);
+  }
 });

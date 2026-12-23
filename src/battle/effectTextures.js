@@ -833,6 +833,121 @@ function paintNoise(ctx, w) {
   ctx.putImageData(image, 0, 0);
 }
 
+/** Ornate gilded Triple Triad card for Dorian Hale's card-slinging animations. */
+function paintTriadCard(ctx, w, h) {
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  const cw = w * 0.72;
+  const ch = h * 0.82;
+  ctx.fillStyle = linear(ctx, -cw / 2, -ch / 2, cw / 2, ch / 2, [
+    [0, '#1e3568'], [0.5, '#132044'], [1, '#3b1530'],
+  ]);
+  ctx.beginPath();
+  ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#ffd978';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 245, 200, 0.78)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-cw / 2 + 10, -ch / 2 + 10, cw - 20, ch - 20);
+  // Central golden astral star crest
+  disc(ctx, 0, 0, 22, radial(ctx, 0, 0, 22, [[0, '#fffbe0'], [0.55, '#ffd466'], [1, 'rgba(255, 200, 80, 0)']]));
+  for (let i = 0; i < 4; i++) ray(ctx, (i * TAU) / 4, 34, 4.5, '#fff6c8');
+  for (let i = 0; i < 4; i++) ray(ctx, ((i + 0.5) * TAU) / 4, 20, 3.2, '#ffbe4a');
+  ctx.restore();
+}
+
+/** Luminous Golden Rose kite shield emblem for paladin shield slams and Aegis domes. */
+function paintShieldCrest(ctx, w) {
+  ctx.save();
+  ctx.translate(w / 2, w / 2);
+  ctx.fillStyle = radial(ctx, 0, -14, 108, [
+    [0, 'rgba(255, 248, 210, 0.96)'], [0.55, 'rgba(248, 198, 84, 0.88)'], [1, 'rgba(130, 208, 255, 0.45)'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(0, -104);
+  ctx.lineTo(82, -68);
+  ctx.quadraticCurveTo(86, 28, 0, 108);
+  ctx.quadraticCurveTo(-86, 28, -82, -68);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#fff4c8';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.strokeStyle = '#ff9cb4';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0, -76);
+  ctx.lineTo(0, 74);
+  ctx.moveTo(-52, -16);
+  ctx.lineTo(52, -16);
+  ctx.stroke();
+  disc(ctx, 0, -16, 18, '#ff7ca2');
+  disc(ctx, 0, -16, 8, '#fff6d0');
+  ctx.restore();
+}
+
+/** Intricate Astral Astrolabe / Chrono Clockface for time-shattering & eclipse magic. */
+function paintChronoDial(ctx, w) {
+  ctx.save();
+  ctx.translate(w / 2, w / 2);
+  ctx.strokeStyle = white(0.95);
+  ctx.lineWidth = 5;
+  for (const r of [112, 92, 62, 26]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 12; i++) {
+    ctx.save();
+    ctx.rotate((i * TAU) / 12);
+    ctx.lineWidth = i % 3 === 0 ? 6 : 3;
+    ctx.beginPath();
+    ctx.moveTo(92, 0);
+    ctx.lineTo(112, 0);
+    ctx.stroke();
+    if (i % 3 === 0) ray(ctx, 0, 58, 4, white(0.72));
+    ctx.restore();
+  }
+  // Clock hands frozen just before midnight
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-16, -84);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(48, -32);
+  ctx.stroke();
+  disc(ctx, 0, 0, 10, white(1));
+  ctx.restore();
+}
+
+/** Faceted basalt runestone / meteor boulder for seismic quakes and starfall impacts. */
+function paintBoulder(ctx, w) {
+  ctx.save();
+  ctx.translate(w / 2, w / 2);
+  polygon(ctx, [[-44, -18], [-12, -52], [36, -34], [52, 8], [26, 48], [-28, 44], [-50, 12]]);
+  ctx.fillStyle = '#483f4d';
+  ctx.fill();
+  polygon(ctx, [[-44, -18], [-12, -52], [36, -34], [6, -6]]);
+  ctx.fillStyle = '#7e7187';
+  ctx.fill();
+  polygon(ctx, [[6, -6], [36, -34], [52, 8], [26, 48]]);
+  ctx.fillStyle = '#2d2633';
+  ctx.fill();
+  ctx.strokeStyle = '#ff9f48';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-22, -28);
+  ctx.lineTo(6, -6);
+  ctx.lineTo(30, 18);
+  ctx.moveTo(6, -6);
+  ctx.lineTo(-14, 28);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function createEffectTextures() {
   return {
     particles: createParticleAtlas(),
@@ -847,6 +962,10 @@ export function createEffectTextures() {
     cracks: paint(256, 256, paintCracks),
     eagleDive: paint(256, 256, (ctx) => paintEagle(ctx, 1)),
     eagleSpread: paint(256, 256, (ctx) => paintEagle(ctx, 0)),
+    triadCard: paint(128, 176, paintTriadCard),
+    shieldCrest: paint(256, 256, paintShieldCrest),
+    chronoDial: paint(256, 256, paintChronoDial),
+    boulder: paint(128, 128, paintBoulder),
     footRing: paint(256, 256, paintFootRing),
     crest: paint(256, 256, paintCrest),
     turnMarker: paint(64, 80, paintTurnMarker),

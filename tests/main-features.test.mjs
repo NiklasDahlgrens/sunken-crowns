@@ -55,7 +55,7 @@ test('special abilities of the painted heroes have a banner that exists', () => 
   assert.ok(hasCutIn({ spriteKey: 'vaan' }, SKILLS.red_spiral));
   assert.ok(!hasCutIn({ spriteKey: 'vaan' }, SKILLS.basic_melee));
   assert.ok(!hasCutIn({ spriteKey: 'soldier' }, SKILLS.red_spiral));
-  for (const key of ['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'alaric']) {
+  for (const key of ['tala', 'vaan', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus', 'dorian', 'alaric']) {
     assert.ok(existsSync(new URL(`../${getCutInUrl(key)}`, import.meta.url)), key);
   }
 });

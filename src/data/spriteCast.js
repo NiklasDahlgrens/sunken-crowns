@@ -8,6 +8,7 @@ export const SHEETS = {
   partyA: 'party_sprites_a.jpg',
   partyB: 'party_sprites_b.jpg',
   vaan: 'party_sprite_vaan.jpg',
+  dorian: 'party_sprite_dorian.jpg',
   hybrid: 'spritesheet_hybrid.jpg',
   overlord: 'spritesheet_uo.jpg',
   classic: 'spritesheet.jpg',
@@ -25,6 +26,7 @@ export const FIGURES = {
   corvus: { sheet: 'partyB', x0: 0, x1: 457, faces: 'right', head: [112, 130, 220] },
   elowen: { sheet: 'partyB', x0: 457, x1: 887, faces: 'right', head: [570, 170, 180] },
   vaan: { sheet: 'vaan', x0: 336, x1: 1008, faces: 'right', head: [584, 98, 180] },
+  dorian: { sheet: 'dorian', x0: 440, x1: 904, faces: 'right', head: [596, 148, 155], feet: 670 },
   alaric: { sheet: 'partyB', x0: 887, x1: 1344, faces: 'left', head: [1010, 140, 190] },
 
   soldier: {
@@ -185,7 +187,7 @@ export const CAST = {
   alaric: { figure: 'alaric' },
   captain_varo: { figure: 'halberdier' },
   warden_malrik: { figure: 'halberdier' },
-  dorian: { figure: 'ranger', classic: 'bowman' },
+  dorian: { figure: 'dorian' },
   soldier: { figure: 'soldier', classic: 'pikeman', grain: 62 },
   enemy_archer: { figure: 'ranger', classic: 'bowman', grain: 62, dyes: [imperialGreens] },
   enemy_mage: { figure: 'arcanist', classic: 'hooded_sage', grain: 62, dyes: [imperialIndigos] },

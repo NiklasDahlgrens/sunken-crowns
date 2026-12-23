@@ -257,6 +257,11 @@ export class WorldExplorerUI {
   // =========================================================================
   render() {
     const camp = this.game.campaign;
+    const city = camp.getCurrentCity();
+    this.game.spriteBank?.ensureReady?.([
+      ...camp.unlockedHeroes,
+      ...(city?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+    ]);
     this.renderShell(camp);
     if (this.mode === 'city' || this.mode === 'map') {
       this.renderExplorer(camp);
@@ -1441,6 +1446,11 @@ export class WorldExplorerUI {
       <div class="contract-sheet modal-scroll">
         <section>
           <p class="npc-dialog-line">${esc(chapter.summary)}</p>
+          ${
+            chapter.map?.tacticalNote
+              ? `<p class="map-intel-line">🗺 Battlefield: <b>${esc(chapter.map.tacticalNote)}</b></p>`
+              : ''
+          }
           <p class="npc-quest-line">▸ ${esc(chapter.objective)}</p>
           ${
             chapter.bonusObjective
@@ -1548,6 +1558,11 @@ export class WorldExplorerUI {
       <div class="contract-sheet modal-scroll">
         <section>
           <p class="npc-dialog-line">${esc(contract.summary)}</p>
+          ${
+            contract.map?.tacticalNote
+              ? `<p class="map-intel-line">🗺 Battlefield: <b>${esc(contract.map.tacticalNote)}</b></p>`
+              : ''
+          }
           <p class="npc-quest-line">▸ ${esc(contract.objective)}</p>
           <div class="shop-section-title">Who waits there</div>
           <div class="foe-list">${this.buildFoeRows(contract.enemies, veteran)}</div>

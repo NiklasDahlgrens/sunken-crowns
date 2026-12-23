@@ -379,8 +379,20 @@ export class BattleEffects {
         return;
       }
     }
+    const bossKey = unit.archetype || unit.spriteKey;
+    if (bossKey && voice.hasBossBank(bossKey)) {
+      const reaction = voice.pickBossLine(bossKey, category);
+      if (reaction) {
+        this.text.bark(() => unit.view.getPoint(1.5), reaction.text);
+        if (speak) voice.speakReaction(reaction, { mood, duckMusic: false });
+        return;
+      }
+    }
     if (!unit.barks?.length) return;
     const line = voice.pickFromBag(`enemy:${unit.id}`, unit.barks);
-    if (line) this.text.bark(() => unit.view.getPoint(1.5), line);
+    if (line) {
+      this.text.bark(() => unit.view.getPoint(1.5), line);
+      if (speak && unit.spriteKey) sfx.speak(unit.spriteKey, mood);
+    }
   }
 }

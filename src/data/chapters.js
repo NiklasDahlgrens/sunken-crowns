@@ -10,6 +10,8 @@ import { BATTLE_MAPS } from './battleMaps.js';
 
 const MAP_BRIDGE_RUINS = {
   id: 'bridge_ruins',
+  name: 'Bridge of the Sunken Anchor',
+  tacticalNote: '10×8 Borderland Bridge · Narrow Stone Arch, Stepping Ford & Elev 4 High Steps',
   w: 10,
   d: 8,
   theme: 'highland',
@@ -96,447 +98,12 @@ const MAP_BRIDGE_RUINS = {
   ],
 };
 
-// Chapter 2: Golden-Hour Weeping Watchtower Gorge (twin crossings + glowing Sky-Anchor crystal obelisk!)
-const MAP_WATCHTOWER_GORGE = {
-  id: 'watchtower_gorge',
-  w: 10,
-  d: 8,
-  theme: 'canyon',
-  defaultLighting: 'golden',
-  props: {
-    twinArch: null,
-    bridgeArch: { gx: 6, gz: 4, h: 2, span: 1 },
-    trees: [
-      { gx: 1, gz: 6, h: 2, ox: -0.26, oz: 0.25, s: 1.0 },
-      { gx: 8, gz: 1, h: 4, ox: 0.24, oz: -0.24, s: 0.95 },
-      { gx: 2, gz: 0, h: 3, ox: -0.2, oz: -0.2, s: 1.1 },
-    ],
-    braziers: [
-      { gx: 2, gz: 3, h: 2, ox: -0.32, oz: 0.32 },
-      { gx: 7, gz: 2, h: 3, ox: 0.34, oz: -0.32 },
-      { gx: 5, gz: 0, h: 4, ox: 0.34, oz: -0.34 },
-    ],
-    banners: [
-      { gx: 4, gz: 0, h: 4, ox: -0.3, oz: -0.3 },
-      { gx: 8, gz: 2, h: 3, ox: 0.34, oz: 0.28 },
-    ],
-    walls: [
-      [3, 0, 4, 0, -0.4, 0.96, 1.15, 0.22],
-      [4, 0, 4, 0, -0.4, 0.96, 0.85, 0.22],
-      [6, 0, 4, 0, -0.4, 0.96, 1.15, 0.22],
-      [8, 1, 4, 0.4, 0, 0.22, 0.9, 0.9],
-      [1, 5, 2, -0.4, 0, 0.22, 0.45, 0.8],
-    ],
-    waterfalls: [
-      { gx: 0.5, gz: 4, height: 0.8, y: 0.4, edge: false },
-      { gx: 9.5, gz: 4, height: 3.9, y: -1.75, edge: true },
-    ],
-    obelisk: { gx: 5, gz: 0, h: 4 },
-  },
-  cells: [
-    // z = 0 (Watchtower Summit & Glowing Sky-Anchor Obelisk!)
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'stone' }, { h: 4, t: 'shrine', blocked: true }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 1
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
-      { h: 3, t: 'stone', stair: 'n' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 4, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 2
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'shrine' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 3 (upper canyon rim overlooking river)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 4 (deep rushing gorge with wooden plank bridge on left & stone bridge on right!)
-    [
-      { h: 1, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'bridge' }, { h: 0, t: 'water' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 5 (lower hero ridge)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'grass' }, { h: 1, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 6
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 2, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'shrine' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 7
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-  ],
-};
-
-// Chapter 3: Dawn Citadel of the Sun-Crowned (Monumental Grand Staircase & Throne Terrace!)
-const MAP_CROWN_CITADEL = {
-  id: 'crown_citadel',
-  w: 10,
-  d: 8,
-  theme: 'observatory',
-  defaultLighting: 'dawn',
-  props: {
-    twinArch: { gx: 0, gz: 4.5, h: 2 },
-    bridgeArch: null,
-    trees: [
-      { gx: 1, gz: 1, h: 3, ox: -0.25, oz: -0.22, s: 1.0 },
-      { gx: 8, gz: 1, h: 3, ox: 0.25, oz: -0.22, s: 1.0 },
-    ],
-    braziers: [
-      { gx: 3, gz: 4, h: 2, ox: -0.34, oz: 0.34 },
-      { gx: 6, gz: 4, h: 2, ox: 0.34, oz: 0.34 },
-      { gx: 3, gz: 0, h: 4, ox: -0.32, oz: -0.25 },
-      { gx: 6, gz: 0, h: 4, ox: 0.32, oz: -0.25 },
-    ],
-    banners: [
-      { gx: 3, gz: 0, h: 4, ox: 0.1, oz: -0.35 },
-      { gx: 6, gz: 0, h: 4, ox: -0.1, oz: -0.35 },
-    ],
-    walls: [
-      [3, 0, 4, 0, -0.42, 0.96, 1.25, 0.22],
-      [4, 0, 4, 0, -0.42, 0.96, 1.4, 0.22],
-      [5, 0, 4, 0, -0.42, 0.96, 1.4, 0.22],
-      [6, 0, 4, 0, -0.42, 0.96, 1.25, 0.22],
-      [1, 2, 3, -0.4, 0, 0.22, 0.72, 0.88],
-      [8, 2, 3, 0.4, 0, 0.22, 0.72, 0.88],
-    ],
-    waterfalls: [
-      { gx: 9.5, gz: 3, height: 3.9, y: -1.7, edge: true },
-    ],
-    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
-  },
-  cells: [
-    // z = 0 (Alaric's Sun-Crowned Throne Terrace)
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 1 (Upper Sanctum Platform)
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 2 (Grand Upper Steps)
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
-      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 3 (Middle Citadel Promenade & Side Cascade)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 4 (Mid-Tier Bastions & Grand Approach)
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone', stair: 'n' },
-      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'shrine' },
-      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 5 (Lower Courtyard)
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 6 (Hero Deployment Landing)
-    [
-      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' },
-      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 7
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-  ],
-};
-
-// =========================================================================
-// BOUNTY & POST-GAME 3D DIORAMA MAPS (Chapters 4, 5, 6!)
-// =========================================================================
-
-// Bounty I (Port Solis): Corsair's Cove Docks — Twin Timber Piers over Sunset Water!
-const MAP_CORSAIR_DOCKS = {
-  id: 'corsair_docks',
-  w: 10,
-  d: 8,
-  theme: 'harbor',
-  defaultLighting: 'golden',
-  props: {
-    twinArch: null,
-    bridgeArch: null,
-    trees: [
-      { gx: 1, gz: 0, h: 3, ox: -0.22, oz: -0.22, s: 0.95 },
-      { gx: 8, gz: 6, h: 2, ox: 0.24, oz: 0.2, s: 0.92 },
-    ],
-    braziers: [
-      { gx: 2, gz: 2, h: 2, ox: -0.34, oz: -0.28 },
-      { gx: 7, gz: 2, h: 2, ox: 0.34, oz: -0.28 },
-      { gx: 4, gz: 0, h: 3, ox: 0.32, oz: -0.3 },
-    ],
-    banners: [
-      { gx: 3, gz: 0, h: 3, ox: -0.28, oz: -0.3 },
-      { gx: 6, gz: 0, h: 3, ox: 0.28, oz: -0.3 },
-    ],
-    walls: [
-      [3, 0, 3, 0, -0.4, 0.96, 1.0, 0.22],
-      [5, 0, 3, 0, -0.4, 0.96, 1.0, 0.22],
-      [6, 0, 3, 0, -0.4, 0.96, 0.72, 0.22],
-    ],
-    waterfalls: [
-      { gx: 9.5, gz: 4, height: 3.9, y: -1.72, edge: true },
-    ],
-    obelisk: null,
-  },
-  cells: [
-    // z = 0 (Privateer Dock Bastion)
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'shrine' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 1
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 2 (Upper Timber Quay)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
-      { h: 2, t: 'wood' }, { h: -1, t: 'void' },
-    ],
-    // z = 3 (Twin Pier Crossings Over Harbor Channel!)
-    [
-      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 4 (Lower Harbor Channel & Timber Piers)
-    [
-      { h: 0, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
-      { h: 1, t: 'stone', ford: true }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 5 (Hero Dockside Landing)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'wood' }, { h: 2, t: 'wood' },
-      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 6
-    [
-      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'shrine' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'grass' },
-      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 7
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-  ],
-};
-
-// Bounty II (Watchtower): Ashen Ridge Hunt — Elevated Dual-Shrine Canyon Bastion!
-const MAP_ASHEN_RIDGE = {
-  id: 'ashen_ridge',
-  w: 10,
-  d: 8,
-  theme: 'canyon',
-  defaultLighting: 'golden',
-  props: {
-    twinArch: { gx: 0, gz: 4.5, h: 2 },
-    bridgeArch: null,
-    trees: [
-      { gx: 8, gz: 1, h: 3, ox: 0.24, oz: -0.22, s: 0.95 },
-    ],
-    braziers: [
-      { gx: 2, gz: 4, h: 2, ox: -0.34, oz: 0.32 },
-      { gx: 7, gz: 4, h: 2, ox: 0.34, oz: 0.32 },
-      { gx: 4, gz: 1, h: 4, ox: -0.34, oz: -0.32 },
-      { gx: 5, gz: 1, h: 4, ox: 0.34, oz: -0.32 },
-    ],
-    banners: [
-      { gx: 3, gz: 0, h: 4, ox: -0.25, oz: -0.34 },
-      { gx: 6, gz: 0, h: 4, ox: 0.25, oz: -0.34 },
-    ],
-    walls: [
-      [3, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
-      [4, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
-      [5, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
-      [6, 0, 4, 0, -0.4, 0.96, 1.2, 0.22],
-    ],
-    waterfalls: [
-      { gx: 9.5, gz: 3, height: 3.8, y: -1.7, edge: true },
-    ],
-    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
-  },
-  cells: [
-    // z = 0
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 1
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone' },
-      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 2
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
-      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 3
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 3, t: 'stone' }, { h: 2, t: 'stone', stair: 'n' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 4 (Twin Flanking Sanctuary Shrines!)
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' },
-      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 5
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 6
-    [
-      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 7
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-  ],
-};
-
-// Mythic Post-Game Boss Diorama (Mist-Hollow): Sanctum of the First Falconer!
-const MAP_MIST_SANCTUM = {
-  id: 'mist_sanctum',
-  w: 10,
-  d: 8,
-  theme: 'mist',
-  defaultLighting: 'dawn',
-  props: {
-    twinArch: { gx: 0, gz: 4.5, h: 2 },
-    bridgeArch: { gx: 4.5, gz: 3, h: 2, span: 2 },
-    trees: [
-      { gx: 2, gz: 0, h: 4, ox: -0.22, oz: -0.22, s: 1.08 },
-      { gx: 7, gz: 0, h: 4, ox: 0.22, oz: -0.22, s: 1.08 },
-      { gx: 1, gz: 6, h: 1, ox: -0.2, oz: 0.2, s: 0.9 },
-    ],
-    braziers: [
-      { gx: 3, gz: 1, h: 4, ox: -0.34, oz: -0.28 },
-      { gx: 6, gz: 1, h: 4, ox: 0.34, oz: -0.28 },
-      { gx: 3, gz: 5, h: 2, ox: -0.34, oz: 0.32 },
-      { gx: 6, gz: 5, h: 2, ox: 0.34, oz: 0.32 },
-    ],
-    banners: [
-      { gx: 3, gz: 0, h: 4, ox: -0.2, oz: -0.35 },
-      { gx: 6, gz: 0, h: 4, ox: 0.2, oz: -0.35 },
-    ],
-    walls: [
-      [3, 0, 4, 0, -0.42, 0.96, 1.3, 0.22],
-      [4, 0, 4, 0, -0.42, 0.96, 1.45, 0.22],
-      [5, 0, 4, 0, -0.42, 0.96, 1.45, 0.22],
-      [6, 0, 4, 0, -0.42, 0.96, 1.3, 0.22],
-    ],
-    waterfalls: [
-      { gx: 0.5, gz: 3, height: 0.75, y: 0.38, edge: false },
-      { gx: 9.5, gz: 3, height: 4.0, y: -1.75, edge: true },
-    ],
-    obelisk: { gx: 4.5, gz: 0, h: 4, oz: -0.46 },
-  },
-  cells: [
-    // z = 0 (Altar of the First Falconer)
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 4, t: 'grass' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'shrine' }, { h: 4, t: 'shrine' }, { h: 4, t: 'stone' }, { h: 4, t: 'grass' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 1
-    [
-      { h: -1, t: 'void' }, { h: 3, t: 'grass' }, { h: 3, t: 'stone', stair: 'n' }, { h: 4, t: 'stone' },
-      { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 4, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
-      { h: 3, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 2 (Sacred Upper Crossing)
-    [
-      { h: -1, t: 'void' }, { h: 2, t: 'grass' }, { h: 3, t: 'stone' }, { h: 3, t: 'stone', stair: 'n' },
-      { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone', stair: 'n' }, { h: 3, t: 'stone' },
-      { h: 2, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 3 (Mist Cascade & Twin Crossings)
-    [
-      { h: 1, t: 'water' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' }, { h: 0, t: 'water' },
-      { h: 2, t: 'bridge' }, { h: 2, t: 'bridge' }, { h: 0, t: 'water' }, { h: 2, t: 'wood' },
-      { h: 0, t: 'water' }, { h: 0, t: 'water' },
-    ],
-    // z = 4 (Lower Shrine Courtyard)
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'shrine' },
-      { h: 2, t: 'stone' }, { h: -1, t: 'void' },
-    ],
-    // z = 5
-    [
-      { h: 2, t: 'grass', blocked: true }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' }, { h: 2, t: 'stone' },
-      { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-    ],
-    // z = 6
-    [
-      { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' },
-      { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'stone', stair: 'n' }, { h: 1, t: 'grass' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-    // z = 7
-    [
-      { h: -1, t: 'void' }, { h: -1, t: 'void' }, { h: 1, t: 'grass' }, { h: 1, t: 'stone' },
-      { h: 1, t: 'stone' }, { h: 1, t: 'stone' }, { h: 1, t: 'grass' }, { h: -1, t: 'void' },
-      { h: -1, t: 'void' }, { h: -1, t: 'void' },
-    ],
-  ],
-};
+// Chapters II–VII & Bounties use the distinct FFT-inspired Ivalice maps from battleMaps.js!
+const MAP_WATCHTOWER_GORGE = BATTLE_MAPS.watchtower_gorge;
+const MAP_CROWN_CITADEL = BATTLE_MAPS.crown_citadel;
+const MAP_CORSAIR_DOCKS = BATTLE_MAPS.corsair_docks;
+const MAP_ASHEN_RIDGE = BATTLE_MAPS.ashen_ridge;
+const MAP_MIST_SANCTUM = BATTLE_MAPS.mist_sanctum;
 
 export const CHAPTERS = [
   {
@@ -638,20 +205,21 @@ export const CHAPTERS = [
       { id: 'elowen', note: 'Sanctuary White Mage keeping the frontline alive with lantern light.' },
     ],
     heroSpawns: [
-      { id: 'tala', gx: 3, gz: 5 },
-      { id: 'kaelen', gx: 6, gz: 6 },
-      { id: 'astrid', gx: 6, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 5 },
-      { id: 'elowen', gx: 4, gz: 6 },
-      { id: 'vaan', gx: 5, gz: 6 },
+      { id: 'tala', gx: 2, gz: 4 },
+      { id: 'kaelen', gx: 2, gz: 6 },
+      { id: 'astrid', gx: 3, gz: 3 },
+      { id: 'lucian', gx: 3, gz: 2 },
+      { id: 'elowen', gx: 1, gz: 5 },
+      { id: 'vaan', gx: 2, gz: 2 },
+      { id: 'dorian', gx: 1, gz: 6 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 2, gz: 3, level: 4 },
-      { archetype: 'storm_halberdier', gx: 6, gz: 3, level: 4 },
-      { archetype: 'imperial_archer', gx: 3, gz: 1, level: 4 },
-      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 4 },
-      { archetype: 'synod_acolyte', gx: 4, gz: 1, level: 4 },
-      { archetype: 'watchtower_warden', gx: 5, gz: 1, level: 5 },
+      { archetype: 'crimson_lancer', gx: 7, gz: 2, level: 4 },
+      { archetype: 'storm_halberdier', gx: 8, gz: 6, level: 4 },
+      { archetype: 'imperial_archer', gx: 11, gz: 0, level: 4 },
+      { archetype: 'imperial_mage', gx: 9, gz: 3, level: 4 },
+      { archetype: 'synod_acolyte', gx: 10, gz: 1, level: 4 },
+      { archetype: 'watchtower_warden', gx: 10, gz: 2, level: 5 },
     ],
     introDialogue: [
       {
@@ -724,21 +292,22 @@ export const CHAPTERS = [
       { id: 'corvus', note: 'Exiled High Black Mage wielding scorched observatory flame & frost.' },
     ],
     heroSpawns: [
-      { id: 'tala', gx: 4, gz: 6 },
-      { id: 'astrid', gx: 5, gz: 5 },
-      { id: 'corvus', gx: 5, gz: 6 },
-      { id: 'elowen', gx: 3, gz: 6 },
-      { id: 'lucian', gx: 2, gz: 6 },
-      { id: 'kaelen', gx: 6, gz: 6 },
-      { id: 'vaan', gx: 4, gz: 5 },
+      { id: 'tala', gx: 5, gz: 9 },
+      { id: 'astrid', gx: 5, gz: 8 },
+      { id: 'corvus', gx: 6, gz: 9 },
+      { id: 'elowen', gx: 4, gz: 9 },
+      { id: 'lucian', gx: 2, gz: 9 },
+      { id: 'kaelen', gx: 8, gz: 9 },
+      { id: 'vaan', gx: 4, gz: 8 },
+      { id: 'dorian', gx: 6, gz: 8 },
     ],
     enemies: [
-      { archetype: 'crimson_lancer', gx: 3, gz: 3, level: 5 },
-      { archetype: 'lion_templar', gx: 5, gz: 2, level: 6 },
-      { archetype: 'imperial_archer', gx: 2, gz: 1, level: 5 },
-      { archetype: 'imperial_mage', gx: 7, gz: 1, level: 5 },
+      { archetype: 'crimson_lancer', gx: 4, gz: 3, level: 5 },
+      { archetype: 'lion_templar', gx: 6, gz: 3, level: 6 },
+      { archetype: 'imperial_archer', gx: 0, gz: 4, level: 5 },
+      { archetype: 'imperial_mage', gx: 10, gz: 4, level: 5 },
       { archetype: 'synod_acolyte', gx: 6, gz: 1, level: 5 },
-      { archetype: 'prince_alaric', gx: 5, gz: 0, level: 7 },
+      { archetype: 'prince_alaric', gx: 5, gz: 1, level: 7 },
     ],
     introDialogue: [
       {
@@ -821,20 +390,21 @@ export const CHAPTERS = [
     unlocksOnStart: [],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 3, gz: 6 },
-      { id: 'kaelen', gx: 5, gz: 6 },
-      { id: 'astrid', gx: 4, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 5 },
-      { id: 'elowen', gx: 4, gz: 6 },
-      { id: 'corvus', gx: 6, gz: 5 },
-      { id: 'vaan', gx: 3, gz: 5 },
+      { id: 'tala', gx: 2, gz: 4 },
+      { id: 'kaelen', gx: 2, gz: 6 },
+      { id: 'astrid', gx: 2, gz: 1 },
+      { id: 'lucian', gx: 1, gz: 2 },
+      { id: 'elowen', gx: 1, gz: 4 },
+      { id: 'corvus', gx: 1, gz: 5 },
+      { id: 'vaan', gx: 2, gz: 3 },
+      { id: 'dorian', gx: 1, gz: 6 },
     ],
     enemies: [
-      { archetype: 'dock_reaver', gx: 2, gz: 2, level: 2 },
-      { archetype: 'dock_reaver', gx: 6, gz: 2, level: 2 },
-      { archetype: 'sky_poacher', gx: 3, gz: 1, level: 2 },
-      { archetype: 'sky_poacher', gx: 7, gz: 1, level: 2 },
-      { archetype: 'corsair_captain', gx: 4, gz: 0, level: 3 },
+      { archetype: 'dock_reaver', gx: 9, gz: 1, level: 2 },
+      { archetype: 'dock_reaver', gx: 9, gz: 6, level: 2 },
+      { archetype: 'sky_poacher', gx: 11, gz: 2, level: 2 },
+      { archetype: 'sky_poacher', gx: 11, gz: 5, level: 2 },
+      { archetype: 'corsair_captain', gx: 12, gz: 0, level: 3 },
     ],
     introDialogue: [
       {
@@ -886,21 +456,22 @@ export const CHAPTERS = [
     unlocksOnStart: [],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 4, gz: 6 },
-      { id: 'kaelen', gx: 5, gz: 6 },
-      { id: 'astrid', gx: 4, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 5 },
-      { id: 'elowen', gx: 3, gz: 6 },
-      { id: 'corvus', gx: 6, gz: 5 },
-      { id: 'vaan', gx: 6, gz: 6 },
+      { id: 'tala', gx: 4, gz: 10 },
+      { id: 'kaelen', gx: 5, gz: 10 },
+      { id: 'astrid', gx: 5, gz: 9 },
+      { id: 'lucian', gx: 3, gz: 10 },
+      { id: 'elowen', gx: 4, gz: 11 },
+      { id: 'corvus', gx: 2, gz: 10 },
+      { id: 'vaan', gx: 6, gz: 10 },
+      { id: 'dorian', gx: 3, gz: 11 },
     ],
     enemies: [
-      { archetype: 'storm_halberdier', gx: 3, gz: 3, level: 5 },
-      { archetype: 'storm_halberdier', gx: 6, gz: 3, level: 5 },
-      { archetype: 'imperial_mage', gx: 2, gz: 2, level: 5 },
-      { archetype: 'imperial_mage', gx: 7, gz: 2, level: 5 },
-      { archetype: 'synod_acolyte', gx: 5, gz: 1, level: 5 },
-      { archetype: 'synod_archmage', gx: 4, gz: 0, level: 6 },
+      { archetype: 'storm_halberdier', gx: 2, gz: 6, level: 5 },
+      { archetype: 'storm_halberdier', gx: 6, gz: 5, level: 5 },
+      { archetype: 'imperial_mage', gx: 1, gz: 3, level: 5 },
+      { archetype: 'imperial_mage', gx: 6, gz: 2, level: 5 },
+      { archetype: 'synod_acolyte', gx: 3, gz: 1, level: 5 },
+      { archetype: 'synod_archmage', gx: 5, gz: 1, level: 6 },
     ],
     introDialogue: [
       {
@@ -952,21 +523,22 @@ export const CHAPTERS = [
     unlocksOnStart: [],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 4, gz: 6 },
-      { id: 'kaelen', gx: 5, gz: 6 },
-      { id: 'astrid', gx: 4, gz: 5 },
-      { id: 'lucian', gx: 2, gz: 5 },
-      { id: 'elowen', gx: 3, gz: 6 },
-      { id: 'corvus', gx: 6, gz: 5 },
-      { id: 'vaan', gx: 6, gz: 6 },
+      { id: 'tala', gx: 5, gz: 8 },
+      { id: 'kaelen', gx: 6, gz: 8 },
+      { id: 'astrid', gx: 4, gz: 8 },
+      { id: 'lucian', gx: 2, gz: 8 },
+      { id: 'elowen', gx: 5, gz: 9 },
+      { id: 'corvus', gx: 8, gz: 8 },
+      { id: 'vaan', gx: 4, gz: 9 },
+      { id: 'dorian', gx: 6, gz: 9 },
     ],
     enemies: [
-      { archetype: 'lion_templar', gx: 3, gz: 2, level: 7 },
-      { archetype: 'lion_templar', gx: 6, gz: 2, level: 7 },
-      { archetype: 'sky_poacher', gx: 2, gz: 1, level: 7 },
-      { archetype: 'mist_arcanist', gx: 7, gz: 1, level: 7 },
-      { archetype: 'synod_acolyte', gx: 3, gz: 1, level: 7 },
-      { archetype: 'sky_sovereign_boss', gx: 4, gz: 0, level: 8 },
+      { archetype: 'lion_templar', gx: 4, gz: 4, level: 7 },
+      { archetype: 'lion_templar', gx: 6, gz: 4, level: 7 },
+      { archetype: 'sky_poacher', gx: 1, gz: 5, level: 7 },
+      { archetype: 'mist_arcanist', gx: 9, gz: 5, level: 7 },
+      { archetype: 'synod_acolyte', gx: 4, gz: 1, level: 7 },
+      { archetype: 'sky_sovereign_boss', gx: 5, gz: 1, level: 8 },
     ],
     introDialogue: [
       {
@@ -1140,23 +712,23 @@ export const CHAPTERS = [
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 5, gz: 8 },
-      { id: 'astrid', gx: 6, gz: 8 },
-      { id: 'kaelen', gx: 4, gz: 8 },
-      { id: 'lucian', gx: 7, gz: 8 },
-      { id: 'elowen', gx: 5, gz: 9 },
-      { id: 'corvus', gx: 6, gz: 9 },
-      { id: 'vaan', gx: 3, gz: 8 },
-      { id: 'dorian', gx: 8, gz: 8 },
+      { id: 'tala', gx: 6, gz: 7 },
+      { id: 'astrid', gx: 7, gz: 7 },
+      { id: 'kaelen', gx: 5, gz: 7 },
+      { id: 'lucian', gx: 8, gz: 7 },
+      { id: 'elowen', gx: 6, gz: 8 },
+      { id: 'corvus', gx: 7, gz: 8 },
+      { id: 'vaan', gx: 4, gz: 7 },
+      { id: 'dorian', gx: 9, gz: 7 },
     ],
     enemies: [
-      { archetype: 'archon_valerius', gx: 5, gz: 0, level: 9 },
-      { archetype: 'storm_forge_captain', gx: 4, gz: 3, level: 8 },
-      { archetype: 'storm_forge_captain', gx: 7, gz: 3, level: 8 },
-      { archetype: 'imperial_sapper', gx: 2, gz: 3, level: 8 },
-      { archetype: 'aether_valkyrie', gx: 9, gz: 3, level: 8 },
-      { archetype: 'sky_alchemist', gx: 6, gz: 1, level: 8 },
-      { archetype: 'tempest_harpy', gx: 2, gz: 1, level: 8 },
+      { archetype: 'archon_valerius', gx: 6, gz: 1, level: 9 },
+      { archetype: 'storm_forge_captain', gx: 5, gz: 3, level: 8 },
+      { archetype: 'storm_forge_captain', gx: 8, gz: 3, level: 8 },
+      { archetype: 'imperial_sapper', gx: 2, gz: 1, level: 8 },
+      { archetype: 'aether_valkyrie', gx: 11, gz: 1, level: 8 },
+      { archetype: 'sky_alchemist', gx: 8, gz: 1, level: 8 },
+      { archetype: 'tempest_harpy', gx: 1, gz: 2, level: 8 },
     ],
     introDialogue: [
       {
@@ -1233,23 +805,23 @@ export const CHAPTERS = [
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 5, gz: 8 },
-      { id: 'corvus', gx: 6, gz: 8 },
-      { id: 'elowen', gx: 4, gz: 8 },
-      { id: 'astrid', gx: 5, gz: 7 },
-      { id: 'lucian', gx: 7, gz: 8 },
-      { id: 'kaelen', gx: 3, gz: 8 },
-      { id: 'vaan', gx: 8, gz: 8 },
-      { id: 'dorian', gx: 4, gz: 9 },
+      { id: 'tala', gx: 4, gz: 10 },
+      { id: 'corvus', gx: 5, gz: 10 },
+      { id: 'elowen', gx: 3, gz: 10 },
+      { id: 'astrid', gx: 4, gz: 9 },
+      { id: 'lucian', gx: 6, gz: 10 },
+      { id: 'kaelen', gx: 2, gz: 10 },
+      { id: 'vaan', gx: 7, gz: 10 },
+      { id: 'dorian', gx: 5, gz: 11 },
     ],
     enemies: [
-      { archetype: 'inquisitor_vespera', gx: 5, gz: 0, level: 10 },
-      { archetype: 'anchor_golem', gx: 4, gz: 4, level: 9 },
-      { archetype: 'anchor_golem', gx: 7, gz: 4, level: 9 },
-      { archetype: 'chrono_monk', gx: 2, gz: 2, level: 9 },
-      { archetype: 'chrono_monk', gx: 9, gz: 2, level: 9 },
-      { archetype: 'aether_valkyrie', gx: 6, gz: 2, level: 9 },
-      { archetype: 'sky_alchemist', gx: 5, gz: 1, level: 9 },
+      { archetype: 'inquisitor_vespera', gx: 4, gz: 1, level: 10 },
+      { archetype: 'anchor_golem', gx: 4, gz: 5, level: 9 },
+      { archetype: 'anchor_golem', gx: 5, gz: 5, level: 9 },
+      { archetype: 'chrono_monk', gx: 1, gz: 4, level: 9 },
+      { archetype: 'chrono_monk', gx: 8, gz: 4, level: 9 },
+      { archetype: 'aether_valkyrie', gx: 5, gz: 2, level: 9 },
+      { archetype: 'sky_alchemist', gx: 4, gz: 2, level: 9 },
     ],
     introDialogue: [
       {
@@ -1326,23 +898,23 @@ export const CHAPTERS = [
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
     heroSpawns: [
-      { id: 'tala', gx: 5, gz: 8 },
+      { id: 'tala', gx: 6, gz: 9 },
       { id: 'astrid', gx: 6, gz: 8 },
-      { id: 'kaelen', gx: 4, gz: 8 },
-      { id: 'elowen', gx: 5, gz: 9 },
-      { id: 'corvus', gx: 6, gz: 9 },
-      { id: 'lucian', gx: 7, gz: 8 },
-      { id: 'vaan', gx: 3, gz: 8 },
-      { id: 'dorian', gx: 8, gz: 8 },
+      { id: 'kaelen', gx: 5, gz: 9 },
+      { id: 'elowen', gx: 5, gz: 10 },
+      { id: 'corvus', gx: 7, gz: 10 },
+      { id: 'lucian', gx: 7, gz: 9 },
+      { id: 'vaan', gx: 4, gz: 9 },
+      { id: 'dorian', gx: 8, gz: 9 },
     ],
     enemies: [
-      { archetype: 'sovereign_echo', gx: 5, gz: 1, level: 11 },
-      { archetype: 'anchor_golem', gx: 4, gz: 3, level: 10 },
-      { archetype: 'anchor_golem', gx: 7, gz: 3, level: 10 },
-      { archetype: 'aether_valkyrie', gx: 2, gz: 3, level: 10 },
-      { archetype: 'aether_valkyrie', gx: 9, gz: 3, level: 10 },
-      { archetype: 'chrono_monk', gx: 3, gz: 1, level: 10 },
-      { archetype: 'sky_alchemist', gx: 8, gz: 1, level: 10 },
+      { archetype: 'sovereign_echo', gx: 6, gz: 2, level: 11 },
+      { archetype: 'anchor_golem', gx: 5, gz: 5, level: 10 },
+      { archetype: 'anchor_golem', gx: 7, gz: 5, level: 10 },
+      { archetype: 'aether_valkyrie', gx: 1, gz: 5, level: 10 },
+      { archetype: 'aether_valkyrie', gx: 11, gz: 5, level: 10 },
+      { archetype: 'chrono_monk', gx: 5, gz: 2, level: 10 },
+      { archetype: 'sky_alchemist', gx: 7, gz: 2, level: 10 },
     ],
     introDialogue: [
       {

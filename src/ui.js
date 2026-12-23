@@ -2318,19 +2318,33 @@ export class GameUI {
     this.elPhaseBanner.classList.remove('show');
   }
 
-  /** The painted banner of a special ability. A click or tap sets `skipped`; the battle decides when it ends. */
-  showCutIn(unit, skill) {
+  /** The painted Fire Emblem banner for high-impact moments (Crits, Finishers, Boss Kills, Master/Relic Arts). */
+  showCutIn(unit, skill, moment = null) {
     const isEnemy = unit.team === 'enemy';
-    const voiceSkillId = skill?.cutinVoiceSkill || skill?.id;
-    const picked = voiceSkillId ? voice.pickSkillCutIn(voiceSkillId, skill.bannerQuote || skill.cutinQuote || unit.barks?.[0]) : null;
-    const quote = skill.bannerQuote || picked?.text || skill.cutinQuote || unit.barks?.[0];
+    const useHeroMomentLine =
+      Boolean(unit.heroId && moment?.voiceCategory) &&
+      (!skill?.mpCost || moment.kind === 'valor' || (!skill.cutinVoiceSkill && !skill.cutinQuote));
+    let picked = null;
+    if (useHeroMomentLine) {
+      picked = voice.pickHeroLine(unit.heroId, moment.voiceCategory);
+    } else {
+      const voiceSkillId = skill?.cutinVoiceSkill || skill?.id;
+      picked = voiceSkillId
+        ? voice.pickSkillCutIn(voiceSkillId, skill.bannerQuote || skill.cutinQuote || unit.barks?.[0])
+        : null;
+      if (!picked?.clipId && unit.heroId && moment?.voiceCategory) {
+        picked = voice.pickHeroLine(unit.heroId, moment.voiceCategory) || picked;
+      }
+    }
+    const quote = useHeroMomentLine
+      ? picked?.text || skill?.bannerQuote || skill?.cutinQuote || unit.barks?.[0]
+      : skill?.bannerQuote || picked?.text || skill?.cutinQuote || unit.barks?.[0];
+    const kickerLabel = moment?.kicker || (isEnemy ? '♛ SOVEREIGN ART' : skill?.bannerQuote ? '✦ MASTER ART' : '✦ COMBAT ART');
     document.getElementById('cutin-art').src = getCutInUrl(unit.spriteKey);
-    document.getElementById('cutin-kicker').textContent = `${
-      isEnemy ? 'SOVEREIGN ART' : skill.bannerQuote ? 'MASTER ART' : 'COMBAT ART'
-    } · ${unit.name}`;
-    document.getElementById('cutin-skill-name').textContent = skill.name.toUpperCase();
+    document.getElementById('cutin-kicker').textContent = `${kickerLabel} · ${unit.name}`;
+    document.getElementById('cutin-skill-name').textContent = (skill?.name || 'CRITICAL STRIKE').toUpperCase();
     document.getElementById('cutin-quote').textContent = quote ? `“${quote}”` : '';
-    this.elCutIn.style.setProperty('--cutin-accent', skill.cutinColor || (isEnemy ? '#ff6257' : '#ffe066'));
+    this.elCutIn.style.setProperty('--cutin-accent', moment?.accent || skill?.cutinColor || (isEnemy ? '#ff6257' : '#ffe066'));
     this.elCutIn.classList.toggle('enemy', isEnemy);
     this.elCutIn.classList.add('show');
     sfx.cutin();
