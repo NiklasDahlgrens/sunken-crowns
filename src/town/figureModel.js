@@ -405,6 +405,11 @@ const FIGURE_FRAGMENT = /* glsl */ `
   uniform float uFade;
   uniform vec3 uSun;
   uniform vec3 uShade;
+  uniform vec3 uFaceLit;     // the light of the hour, a little kinder to people than to houses
+  uniform vec3 uFaceDim;
+  uniform float uFaceVivid;
+  uniform vec3 uLamp;        // what the lamps around throw on this person, see lamplight.js
+  uniform float uLamplight;
   varying vec2 vUv;
   varying float vHeight;
   void main() {
@@ -412,7 +417,10 @@ const FIGURE_FRAGMENT = /* glsl */ `
     if (paint.a < 0.02) discard;
     // The low sun stands in the upper left and catches the edges on that side.
     float open = 1.0 - texture2D(uSheet, vUv + vec2(uTurn > 0.0 ? -0.0043 : 0.0043, -0.0055)).a;
-    vec3 color = paint.rgb;
+    float light = dot(paint.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 color = max(vec3(0.0), mix(vec3(light), paint.rgb, uFaceVivid));
+    color *= mix(uFaceDim, uFaceLit, smoothstep(0.1, 0.7, light / paint.a));
+    color += paint.rgb * uLamp * uLamplight * (0.55 + 0.45 * smoothstep(0.0, 0.5, vHeight));
     color *= mix(uShade, vec3(1.0), smoothstep(-0.05, 0.55, vHeight));
     color += uSun * open * paint.a * (0.35 + 0.4 * smoothstep(0.2, 0.9, vHeight));
     color += vec3(1.0, 0.86, 0.5) * uGlow * paint.a;
@@ -492,6 +500,7 @@ export class Puppet {
       ...light,
       uSheet: { value: sheet },
       uSize: { value: size },
+      uLamp: { value: new THREE.Vector3() },
       uPhase: { value: 0 },
       uWalk: { value: 0 },
       uStride: { value: new THREE.Vector2() },

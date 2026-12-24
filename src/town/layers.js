@@ -2,19 +2,21 @@ import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
 import { enhance } from './enhance.js';
 import { createCanvas, fillHoles, rasterize } from './fill.js';
+import { lampAt } from './lamplight.js';
 import {
-  FLAT_VERTEX, FLOW_FRAGMENT, LAND_FRAGMENT, MIST_FRAGMENT, MIST_VERTEX, PAINTED, SHADE_FRAGMENT, SHADE_VERTEX,
+  FLAT_VERTEX, FLOW_FRAGMENT, LAND_FRAGMENT, LAND_VERTEX, MIST_FRAGMENT, MIST_VERTEX, PAINTED, SHADE_FRAGMENT, SHADE_VERTEX,
   THING_FRAGMENT, THING_VERTEX,
 } from './layerShaders.js';
 import { ASPECT, groundPoint, heightAlong, paintedSky, uprightPoint } from './perspective.js';
 import { MARGIN, SPAN, asList, continued, toPercent, toSheet } from './sheet.js';
 
-export { LAND, PAINTED } from './layerShaders.js';
+export { LAND, PAINTED, RELIGHT_SKY } from './layerShaders.js';
 
 // Sets a town up in space from the pieces its painting was cut into (tools/cut-town.mjs): the sky far away, the land,
 // and on it everything that stands upright, each at its own depth.
 
 const FAR_AWAY = 10; // things standing further up the painting than this belong to the sky
+const CELLS = [14, 48, 100]; // of a thing's grid: at least, at most, and for the whole sheet
 const NO_SHADOW = 96; // the shadow of what stands this near falls out of the picture
 
 /** The pictures of a cut town, and where each piece lies on them. */
@@ -34,12 +36,13 @@ export async function loadCut(cityId) {
 
 /**
  * A grid over the box [x, y, w, h] of a sheet; `place(x, y)` tells where each painted spot lies in space, `source` is
- * its box on a picture of `size` pixels.
+ * its box on a picture of `size` pixels. `lamps` shine on it; see lamplight.js.
  */
-function createGrid([x, y, w, h], [width, height], [columns, rows], place, source, size, foot = () => 100) {
+function createGrid([x, y, w, h], [width, height], [columns, rows], place, source, size, { foot = () => 100, lamps } = {}) {
   const position = [];
   const uv = [];
   const local = [];
+  const lamp = [];
   const index = [];
   const top = toPercent(y, height);
   for (let r = 0; r <= rows; r++) {
@@ -48,7 +51,9 @@ function createGrid([x, y, w, h], [width, height], [columns, rows], place, sourc
       const px = toPercent(x + w * across, width);
       const py = toPercent(y + h * down, height);
       const base = foot(px);
-      position.push(...place(px, py));
+      const spot = place(px, py);
+      position.push(...spot);
+      if (lamps) lamp.push(...lampAt(lamps, spot));
       uv.push((source[0] + source[2] * across) / size[0], (source[1] + source[3] * down) / size[1]);
       local.push(across, down, Math.min(1, Math.max(0, (base - py) / Math.max(1, base - top))));
       if (r === rows || c === columns) continue;
@@ -60,6 +65,7 @@ function createGrid([x, y, w, h], [width, height], [columns, rows], place, sourc
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setAttribute('local', new THREE.Float32BufferAttribute(local, 3));
+  if (lamps) geometry.setAttribute('lamp', new THREE.Float32BufferAttribute(lamp, 3));
   geometry.setIndex(index);
   return geometry;
 }
@@ -142,18 +148,14 @@ function paintBank() {
 }
 
 /** Banks of cloud that drift past the cliffs, each at its own depth. */
-function addMist({ mist, evening }, light, addMesh, disposables) {
+function addMist({ mist }, light, addMesh, disposables) {
   const texture = new THREE.CanvasTexture(paintBank());
   texture.premultiplyAlpha = true;
   texture.colorSpace = THREE.NoColorSpace;
   texture.flipY = false;
   disposables.push(texture);
-  const [top, bottom] = evening.mist ?? [[1, 0.93, 0.82], [0.93, 0.8, 0.8]];
   mist.forEach(({ x, y, size, base, dense = 0.62 }, i) => {
-    const uniforms = {
-      ...light, uPaint: { value: texture }, uTop: { value: new THREE.Vector3(...top) },
-      uBottom: { value: new THREE.Vector3(...bottom) }, uDense: { value: dense },
-    };
+    const uniforms = { ...light, uPaint: { value: texture }, uDense: { value: dense } };
     const material = new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader: MIST_VERTEX, fragmentShader: MIST_FRAGMENT });
     const geometry = new THREE.BufferGeometry();
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -168,7 +170,7 @@ function addMist({ mist, evening }, light, addMesh, disposables) {
 }
 
 /** Builds all pieces of a town into `scene`. `light` holds the uniforms the whole town shares. */
-export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
+export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy) {
   const { sheet, size, pieces } = cut.map;
   const disposables = [];
   const clock = prefersReducedMotion() ? { value: 0 } : light.uTime;
@@ -184,8 +186,8 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     scene.add(mesh);
     disposables.push(geometry, material);
   };
-  const createMaterial = (uniforms, vertexShader, fragmentShader) =>
-    new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader, fragmentShader });
+  const createMaterial = (uniforms, vertexShader, fragmentShader, defines = {}) =>
+    new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader, fragmentShader, defines });
   const whole = [0, 0, ...sheet];
 
   // The sky. Its clouds drift, hardly noticeable.
@@ -198,7 +200,8 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     uHaze: { value: plan.sky?.haze ?? 0.12 },
     uSkyline: { value: toSheet([0, plan.sky?.line ?? 34])[1] / 100 },
   };
-  addMesh(createGrid(whole, sheet, [1, 1], paintedSky, whole, sheet), createMaterial(skyUniforms, FLAT_VERTEX, FLOW_FRAGMENT), 0);
+  addMesh(createGrid(whole, sheet, [1, 1], paintedSky, whole, sheet), createMaterial(skyUniforms, FLAT_VERTEX, FLOW_FRAGMENT, { SKY: 1 }), 0);
+  light.uSky.value = skyUniforms.uPaint.value;
 
   // The land: flat up to its rim, a cliff below it.
   const landPoint = (x, y) => {
@@ -208,8 +211,8 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
   light.uLand.value = toTexture(cut.land, 2);
   light.uLandBox.value.set(-MARGIN, -MARGIN, SPAN, SPAN);
   addMesh(
-    createGrid(whole, sheet, [116, 116], landPoint, whole, sheet),
-    createMaterial({ uPaint: light.uLand }, FLAT_VERTEX, LAND_FRAGMENT), 1
+    createGrid(whole, sheet, [116, 116], landPoint, whole, sheet, { lamps }),
+    createMaterial({ ...light, uPaint: light.uLand }, LAND_VERTEX, LAND_FRAGMENT), 1
   );
   for (const { shape, flow, speed, glint = 1 } of plan.waters ?? []) {
     const { box, image } = scoop(cut.land, shape, sheet);
@@ -232,6 +235,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
 
   // Whatever stands upright.
   const paint = { value: toTexture(cut.pieces, 2) };
+  const texel = { value: new THREE.Vector2(1 / size[0], 1 / size[1]) };
   plan.things.forEach((thing, i) => {
     const { base, foot, spin, repeat = 1, shadow = true } = thing;
     const [ax, ay, w, h, x, y] = pieces[i];
@@ -243,13 +247,16 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
       uTime: clock,
       uClock: light.uTime,
       uPaint: paint,
+      uTexel: texel,
+      uShines: { value: thing.glow ? 1 : 0 },
       uHaze: { value: thing.haze ?? Math.min(0.3, Math.max(0, (62 - base) / 62) * 0.2) },
     };
     const isFar = base < FAR_AWAY;
     const material = createMaterial(uniforms, THING_VERTEX, THING_FRAGMENT);
     for (let turn = 0; turn < repeat; turn++) {
       const place = turn ? turnAround(spin, (turn * 2 * Math.PI) / repeat, stand) : stand;
-      const grid = createGrid([x, y, w, h], sheet, [14, 14], place, [ax, ay, w, h], size, footAt);
+      const cells = [w / sheet[0], h / sheet[1]].map((share) => Math.min(CELLS[1], Math.max(CELLS[0], Math.ceil(share * CELLS[2]))));
+      const grid = createGrid([x, y, w, h], sheet, cells, place, [ax, ay, w, h], size, { foot: footAt, lamps });
       addMesh(grid, material, isFar ? 0.5 + base / 1000 : base);
       if (shadow && !isFar && base <= NO_SHADOW) addMesh(grid, createMaterial(uniforms, SHADE_VERTEX, SHADE_FRAGMENT), 3);
     }

@@ -587,8 +587,8 @@ export const MIST_HOLLOW = {
   ],
   windows: [
     { x: 52.1, y: 54, w: 1.6, base: 69.4, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
-    { x: 57.4, y: 44.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52] },
-    { x: 71.3, y: 46.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52] },
+    { x: 57.4, y: 44.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52] },
+    { x: 71.3, y: 46.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52] },
     { x: 88.4, y: 52, w: 1.6, base: 71, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
     { x: 92.6, y: 42.6, w: 1.6, base: 48, kind: 'lantern', color: [1, 0.86, 0.52] },
   ],

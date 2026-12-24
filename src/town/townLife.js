@@ -1,5 +1,6 @@
 import { Figure } from '../cityWalkEngine.js';
 import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
+import { HOME_AT_NIGHT, atHour } from '../data/routines.js';
 import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
 import { createCanvas } from './fill.js';
@@ -9,6 +10,7 @@ import { groundPoint } from './perspective.js';
 
 // What goes on in a living town besides the townsfolk and their errands: people at work, children at play, and birds
 // that take off when somebody comes too close. A town describes it in its scene, as `life`. Everything is optional.
+// Workers and children may have `hours` as in data/routines.js; children are in bed at night, and birds sleep then.
 //
 // life = {
 //   dress,    { personId: spriteKey } somebody of data/townsfolk.js wears another figure of data/spriteCast.js here
@@ -386,17 +388,33 @@ export class TownLife {
   /** `people` is the scene's size curve, see getPeopleFactor(). */
   constructor(plan = {}, layout, people = null) {
     const { workers = [], children, flocks = [] } = plan;
-    Object.assign(this, { layout, people, flockPlans: flocks, shouts: children?.shouts ?? [] });
-    this.workers = workers.map((worker) => new Worker(worker, layout));
-    this.children = (children?.spriteKeys ?? []).slice(0, 2).map((_, i) => new Child(children, i, layout));
-    this.children[0]?.run(CHILD_GAP * 1.5);
+    Object.assign(this, { layout, people, flockPlans: flocks, workerPlans: workers, childrenPlan: children });
+    this.workers = [];
+    this.children = [];
     this.shoutIn = 5;
     this.flocks = [];
+  }
+
+  /** Who works and plays at an hour, see data/routines.js. Whoever does the same as before simply goes on. */
+  gather(hour) {
+    const { layout } = this;
+    const known = new Map(this.workers.map((worker) => [worker.id, worker]));
+    this.workers = this.workerPlans.filter((plan) => atHour(plan, hour)).map((plan) => {
+      const change = plan.hours?.[hour];
+      const worker = known.get(plan.id);
+      return worker && worker.change === change ? worker : Object.assign(new Worker(atHour(plan, hour), layout), { change });
+    });
     this.workers.forEach((worker, i) => {
       worker.friend = this.workers.find(({ id }) => id === worker.plan.with);
       worker.leads = this.workers.indexOf(worker.friend) > i;
-      if (worker.plan.load) cutLoad(layout.image, worker.plan.load).then((load) => (worker.load = load), () => {});
+      if (worker.plan.load && !worker.load) cutLoad(layout.image, worker.plan.load).then((load) => (worker.load = load), () => {});
     });
+    const play = this.childrenPlan && atHour({ hours: HOME_AT_NIGHT, ...this.childrenPlan }, hour);
+    if (!play) this.children = [];
+    else if (this.children.length === 0) {
+      this.children = play.spriteKeys.slice(0, 2).map((_, i) => new Child(play, i, layout));
+      this.children[0]?.run(CHILD_GAP * 1.5);
+    }
   }
 
   get figures() {
@@ -408,15 +426,20 @@ export class TownLife {
     this.flocks = this.flockPlans.map((flock) => new Flock(flock, this.layout, stage, this.people));
   }
 
-  update(dt, tala, companions, air, isQuiet) {
+  /** `birds`: 0..1, how many of them are awake. */
+  update(dt, tala, companions, air, isQuiet, birds) {
     const scene = { tala, air, isQuiet, people: this.people, isCalm: prefersReducedMotion() };
     for (const worker of this.workers) worker.update(dt, { ...scene, friend: worker.friend });
     this.children.forEach((child, i) => child.update(dt, scene, this.children[1 - i]));
     const walkers = [tala, ...companions, ...this.children];
-    for (const flock of this.flocks) flock.update(dt, walkers);
+    for (const flock of this.flocks) {
+      flock.group.setLevel(birds);
+      if (birds > 0) flock.update(dt, walkers);
+    }
+    const shouts = this.childrenPlan?.shouts ?? [];
     this.shoutIn -= dt;
-    if (this.shoutIn > 0 || !isQuiet || this.shouts.length === 0) return;
+    if (this.shoutIn > 0 || !isQuiet || shouts.length === 0) return;
     this.shoutIn = random(9, 16);
-    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(this.shouts));
+    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
   }
 }

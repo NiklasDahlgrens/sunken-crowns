@@ -233,10 +233,12 @@ export class TownOverlay {
   // ARRIVAL
   // =========================================================================
   /** Covers the stage with the painting itself, exactly where `frame` shows it (see frameOf in townCamera.js). */
-  showPainting(url, { x, y, wide, high }) {
+  /** `picture` is the address of a painting, a canvas, or null for a plain dark cover. */
+  showPainting(picture, { x, y, wide, high }) {
     this.cover ??= createElement('town-cover', this.root);
+    if (picture instanceof HTMLCanvasElement) this.cover.replaceChildren(picture);
     Object.assign(this.cover.style, {
-      backgroundImage: `url("${url}")`,
+      backgroundImage: typeof picture === 'string' ? `url("${picture}")` : '',
       width: `${100 / wide}%`,
       height: `${100 / high}%`,
       left: `${(50 - x / wide)}%`,

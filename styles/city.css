@@ -75,6 +75,16 @@
   white-space: nowrap;
 }
 
+.city-hour {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(12, 18, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10.5px;
+  color: #ffe9b8;
+  white-space: nowrap;
+}
+
 .city-header-left {
   display: flex;
   align-items: center;
@@ -1249,8 +1259,15 @@ body:has(#story-dialogue.show) .city-controls-bar {
 
 .town-cover {
   position: absolute;
+  background: #10162a;
   background-size: 100% 100%;
   transition: opacity 1.1s ease-in-out;
+}
+
+.town-cover canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .town-cover.fading {

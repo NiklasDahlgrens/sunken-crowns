@@ -70,6 +70,7 @@ export class TownCamera {
     this.pace = PACE.follow;
     this.idle = 0;
     this.clock = 0;
+    this.restsFor = Infinity; // seconds, of the wide view 'rest'
   }
 
   get isWide() {
@@ -79,6 +80,11 @@ export class TownCamera {
   arrive() {
     this.mode = 'arrive';
     this.clock = 0;
+  }
+
+  /** Steps back to show the whole town for some seconds: something goes on that is larger than Tala. */
+  watch(seconds) {
+    Object.assign(this, { mode: 'rest', pace: PACE.rest, clock: 0, idle: 0, restsFor: seconds });
   }
 
   /** The player did something: whatever wide view there is ends at once. */
@@ -118,13 +124,11 @@ export class TownCamera {
       if (this.clock > FIRST_SIGHT) this.leaveWideView(PACE.land);
     } else if (this.mode === 'rest') {
       this.clock += dt;
+      if (this.clock > this.restsFor) this.leaveWideView(PACE.land);
     } else {
       this.idle = isIdle ? this.idle + dt : 0;
       if (this.idle < REST_AFTER || !isQuiet || isCalm) return;
-      this.mode = 'rest';
-      this.pace = PACE.rest;
-      this.clock = 0;
-      this.idle = 0;
+      this.watch(Infinity);
     }
   }
 

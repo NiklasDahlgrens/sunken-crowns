@@ -30,6 +30,8 @@ import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } fr
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { CITY_LAYOUTS, nearestDoorstep } from './data/cityLayouts.js';
+import { HOURS, getHourLook, getNextHour } from './data/townHours.js';
+import { getHoursOf } from './town/hourLight.js';
 import { getShopInterior } from './data/interiors.js';
 import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
@@ -185,7 +187,6 @@ const CLICKS = {
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
   'btn-rest-city': (ui) => ui.restAtCurrentCity(),
-  'btn-inn-rest': (ui) => ui.restAtCurrentCity(),
   'btn-enter-arena': (ui) => ui.enterSkyArena(),
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
@@ -197,6 +198,7 @@ const CLICKS = {
   'btn-secret-ok': (ui) => ui.closeModal(),
   'btn-pack-ok': (ui) => ui.closeModal(),
   closeModal: (ui) => ui.closeModal(),
+  restUntil: (ui, hour) => ui.restAtCurrentCity(hour),
   watchScene: (ui, sceneId) => ui.watchScene(sceneId),
   watchBond: (ui, spec) => ui.watchBondFromChronicle(spec),
   watchEnding: (ui) => ui.watchEndingFromChronicle(),
@@ -403,7 +405,10 @@ export class WorldExplorerUI {
     if (canvas.dataset.city) return; // its engine is on the way
     const epoch = ++this.walkEpoch;
     canvas.dataset.city = city.id;
-    canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`; // until then
+    // Until then: the painting, or the dark of the evening it does not know.
+    const isPaintedHour = this.game.campaign.world.hour === getHoursOf(city.id).painted;
+    if (isPaintedHour) canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`;
+    else canvas.style.backgroundColor = `rgb(${CITY_LAYOUTS[city.id].shade})`;
     import('./town/townEngine.js').then(({ TownEngine }) => {
       if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
       try {
@@ -479,14 +484,16 @@ export class WorldExplorerUI {
     const run = camp.getTournamentRun();
     const rest = camp.getRestInfo(city.id);
     const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
+    const hour = getHourLook(city.id, camp.world.hour);
+    const later = esc(getHourLook(city.id, getNextHour(camp.world.hour)).name);
     const restBtn = rest.needed
       ? `<button class="hud-pill-btn rest-pill needs-rest" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}
-           title="Restore full HP & MP for your entire company at ${esc(rest.name)}">
+           title="Restore full HP & MP for your entire company at ${esc(rest.name)}. Then it is ${later}">
            ⛺ Rest · ${restPrice}
          </button>`
-      : `<button class="hud-pill-btn rest-pill" id="btn-rest-city" disabled
-           title="${esc(rest.name)} — Company is at full HP & MP">
-           ⛺ Rested
+      : `<button class="hud-pill-btn rest-pill" id="btn-rest-city"
+           title="Your company is at full HP & MP. Sit down at ${esc(rest.name)} until it is ${later}">
+           ⛺ Wait
          </button>`;
     return `
       <div class="city-header-left">
@@ -495,6 +502,7 @@ export class WorldExplorerUI {
           <span class="wh-goal">${esc(goalText)}</span>
         </button>
         <span class="city-sub-meta" title="Triad Regional Rules: ${esc(city.regionRules)}">🃏 ${esc(city.regionRules)} · ✦ ${secrets}</span>
+        <span class="city-hour" title="Time passes when you travel, win a battle or rest">${hour.icon} ${esc(hour.name)}</span>
       </div>
       <div class="city-header-right">
         ${
@@ -582,9 +590,11 @@ export class WorldExplorerUI {
     this.render();
   }
 
-  restAtCurrentCity() {
+  /** `until`: one of HOURS, for an inn; left out, a short rest of one hour. */
+  restAtCurrentCity(until = null) {
     const camp = this.game.campaign;
-    const res = camp.restAtCity(camp.world.currentCityId);
+    const wasTired = camp.needsRest();
+    const res = camp.restAtCity(camp.world.currentCityId, { until: until ?? getNextHour(camp.world.hour) });
     if (!res.ok) {
       sfx.error();
       this.ui.showToast(res.reason);
@@ -592,7 +602,13 @@ export class WorldExplorerUI {
     }
     sfx.heal();
     const fee = res.cost > 0 ? ` (−${res.cost} G)` : ' (Free)';
-    this.ui.showToast(`⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`);
+    const hour = getHourLook(camp.world.currentCityId, camp.world.hour);
+    this.ui.showToast(
+      wasTired
+        ? `⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`
+        : `${hour.icon} A quiet while at ${res.innName}. Now it is ${hour.name}.`
+    );
+    if (until) this.modal = null; // back into the room, to see the light change
     const restLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'rest');
     if (restLine) this.ui.showVoiceBark(restLine, { mood: 'happy' });
     this.render();
@@ -1293,16 +1309,26 @@ export class WorldExplorerUI {
         <div class="shop-rows">${rows.join('')}</div>
       </div>
       <div class="npc-dialog-actions">
-        ${
-          rest.needed
-            ? `<button class="btn-primary" id="btn-inn-rest" data-default="1" ${rest.canAfford ? '' : 'disabled'}>
-                 🛏 Rest Until Morning (${feeLabel})
-               </button>`
-            : `<button class="btn-ghost" disabled>✓ Full HP &amp; MP — Company Already Rested</button>`
-        }
+        ${this.buildHourButtons(cityId, rest)}
         <button class="btn-secondary" data-close-modal="1">Stay by the Hearth</button>
       </div>
     `;
+  }
+
+  /** One button for each of the hours ahead. A company that is not tired may wait for the light it likes. */
+  buildHourButtons(cityId, rest) {
+    const { hour } = this.game.campaign.world;
+    const fee = !rest.needed || rest.cost === 0 ? 'Free' : `${rest.cost} G`;
+    const isClosed = rest.needed && !rest.canAfford;
+    return HOURS.filter((name) => name !== hour).map((name) => {
+      const look = getHourLook(cityId, name);
+      const isMorning = name === 'morning' || (hour === 'morning' && name === 'day');
+      return `
+        <button class="${isMorning ? 'btn-primary' : 'btn-secondary'}" data-rest-until="${name}"
+          ${isMorning ? 'data-default="1"' : ''} ${isClosed ? 'disabled' : ''}>
+          ${look.icon} ${rest.needed ? 'Rest' : 'Stay'} Until ${esc(look.name)} (${fee})
+        </button>`;
+    }).join('');
   }
 
   // =========================================================================
