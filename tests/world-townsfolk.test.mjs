@@ -8,6 +8,7 @@ import { CHAPTERS } from '../src/data/chapters.js';
 import { CONTRACTS } from '../src/data/contracts.js';
 import { HERO_ORDER } from '../src/data/roster.js';
 import { COMPANION_BANTER, TOWNSFOLK, getAllTownsfolk, getTownsfolkLines } from '../src/data/townsfolk.js';
+import { HOURS } from '../src/data/townHours.js';
 import { TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS } from '../src/data/triad.js';
 import { WORLD_CITIES, WORLD_EVENTS } from '../src/data/worldData.js';
 import { installStorage } from './helpers/browserless.mjs';
@@ -34,6 +35,7 @@ function forEveryStage(visit) {
     ...CHAPTERS.slice(3).map(({ id }) => () => camp.completeChapter(id)),
     () => camp.world.keyItems.push('mist_hollow_chart'),
     ...TRIAD_TOURNAMENTS.map(({ id }) => () => camp.world.tournamentsWon.push(id)),
+    ...HOURS.map((hour) => () => camp.passTime(hour)),
     ...WORLD_EVENTS.map(({ id }) => () => Object.assign(camp.world, { activeEventId: id })),
   ];
   for (const step of steps) {

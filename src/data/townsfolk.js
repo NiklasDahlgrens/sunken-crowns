@@ -6,6 +6,7 @@
 //   spriteKey,     an illustrated figure that nobody else in the streets of that city wears
 //   speed,         walking speed in stage % per second (4 to 8 looks natural)
 //   route,         [{ x, y, wait? }] waypoints in stage % that they stroll between, in order, forever
+//   hours,         { night: null } when they are at home, or somewhere else: see routines.js
 //   lines,         [{ text, when?(campaign) }]; the lines whose `when` passes are cycled through on each chat,
 //                  so news comes first and everyday talk last
 // }]
@@ -16,12 +17,15 @@
 //   text, when?(campaign)
 // }]
 
+import { HOME_AT_NIGHT } from './routines.js';
+
 const cleared = (chapterId) => (camp) => camp.completedChapters.includes(chapterId);
 const contractDone = (contractId) => (camp) => camp.isContractCleared(contractId);
 const eventIs = (eventId) => (camp) => camp.getActiveWorldEvent().id === eventId;
 const hasBeaten = (challengerId) => (camp) => camp.triad.beatenChallengers.includes(challengerId);
 const hasFound = (secretId) => (camp) => camp.world.discoveredSecrets.includes(secretId);
 const hasWon = (tournamentId) => (camp) => camp.world.tournamentsWon.includes(tournamentId);
+const isHour = (hour) => (camp) => camp.world.hour === hour;
 const not = (condition) => (camp) => !condition(camp);
 const both = (first, second) => (camp) => first(camp) && second(camp);
 
@@ -36,6 +40,7 @@ export const TOWNSFOLK = {
       role: 'Bell Keeper',
       spriteKey: 'ligaya',
       speed: 4.5,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 12.8, y: 58.2, wait: 4 }, { x: 25.9, y: 50.8, wait: 3 }],
       lines: [
         {
@@ -50,7 +55,8 @@ export const TOWNSFOLK = {
           text: 'So you found the pouch in the cedar bell. I had wondered why it sang so flat.',
           when: hasFound('secret_wind_bell'),
         },
-        { text: 'Quiet morning above the clouds!' },
+        { text: 'I ring the small bell at sundown, so that the goats know it is late.', when: isHour('evening') },
+        { text: 'How quiet it is above the clouds!' },
         { text: 'Mina has fresh Triad cards today.' },
         { text: 'Haribon is soaring high!' },
       ],
@@ -72,6 +78,8 @@ export const TOWNSFOLK = {
           text: 'Not one red cloak on the bridge since you swept it. I have taken up whittling.',
           when: contractDone('ctr_bridge_remnants'),
         },
+        { text: 'Mind the bridge, Tala. In the dark it looks shorter than it is.', when: isHour('night') },
+        { text: 'First light, and nobody on the bridge but you and me.', when: isHour('morning') },
         { text: 'Keeping watch on the South Arch.' },
         { text: 'Stay sharp near the bridge!' },
         { text: 'The Aerie stands with you, Tala!' },
@@ -84,6 +92,7 @@ export const TOWNSFOLK = {
       spriteKey: 'amihan',
       scale: 0.78,
       speed: 6.5,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 62, y: 70, wait: 2 }, { x: 69, y: 73, wait: 3 }, { x: 66, y: 63.5 }, { x: 58, y: 63, wait: 1 }],
       lines: [
         {
@@ -109,6 +118,7 @@ export const TOWNSFOLK = {
       spriteKey: 'lola_sabel',
       scale: 0.86,
       speed: 4,
+      hours: HOME_AT_NIGHT,
       route: [
         { x: 29.5, y: 45.5, wait: 4 }, { x: 30.5, y: 37.8 }, { x: 37, y: 38, wait: 4 }, { x: 30.5, y: 37.8 },
       ],
@@ -129,6 +139,7 @@ export const TOWNSFOLK = {
       role: 'Goatherd',
       spriteKey: 'berto',
       speed: 4.4,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 86, y: 50.5, wait: 3 }, { x: 91.5, y: 51.5, wait: 5 }],
       lines: [
         {
@@ -156,6 +167,7 @@ export const TOWNSFOLK = {
       role: 'Card Runner',
       spriteKey: 'pell',
       speed: 5,
+      hours: HOME_AT_NIGHT,
       route: [
         { x: 23.5, y: 60.6 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8, wait: 3 }, { x: 43, y: 51.4, wait: 3 },
         { x: 35, y: 48.8 }, { x: 31.3, y: 53.4 },
@@ -174,6 +186,7 @@ export const TOWNSFOLK = {
           when: hasBeaten('dorian_rival_1'),
         },
         { text: 'Watch out for Dorian’s deck!', when: not(hasBeaten('dorian_rival_1')) },
+        { text: 'Up before the gulls! Whoever comes first gets the uncreased cards.', when: isHour('morning') },
         { text: 'Gilded Lantern Cup is heating up!' },
         { text: 'Ever played Same + Combo?' },
       ],
@@ -196,6 +209,7 @@ export const TOWNSFOLK = {
           text: 'Captain Reyna pays for her drinks now. The innkeeper had to sit down.',
           when: contractDone('ctr_reyna'),
         },
+        { text: 'All’s well on the piers. Only the ships are talking in their sleep.', when: isHour('night') },
         { text: 'Master Ren’s +3 anvil works wonders.' },
         { text: 'Airships inbound from Aurelia!' },
       ],
@@ -206,6 +220,7 @@ export const TOWNSFOLK = {
       role: 'Line Archer',
       spriteKey: 'nila_solis',
       speed: 5.6,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 70.6, y: 87, wait: 3 }, { x: 74, y: 79.6, wait: 4 }],
       lines: [
         { text: 'New islands on the chart, green ones! I’m going to need longer arrows.', when: cleared(7) },
@@ -231,6 +246,7 @@ export const TOWNSFOLK = {
       role: 'Fruit Seller',
       spriteKey: 'oriel',
       speed: 4.2,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 36.5, y: 84.5, wait: 3 }, { x: 41.5, y: 78 }, { x: 48, y: 69.5, wait: 3 }, { x: 41.5, y: 78 }],
       lines: [
         {
@@ -258,6 +274,7 @@ export const TOWNSFOLK = {
       role: 'Lamplighter',
       spriteKey: 'wick',
       speed: 4.6,
+      hours: { day: null },
       route: [{ x: 18, y: 94, wait: 3 }, { x: 17, y: 82 }, { x: 13.5, y: 76.5, wait: 3 }, { x: 17, y: 82 }],
       lines: [
         {
@@ -272,6 +289,7 @@ export const TOWNSFOLK = {
           text: 'So you know the door behind the crates. Then you never heard of it from me.',
           when: hasFound('secret_dock_crate'),
         },
+        { text: 'Forty lamps, and not one of them went out. Good night, Falconer!', when: isHour('night') },
         { text: 'I light forty lamps every evening. Your eagle always picks the tallest one to sit on.' },
         { text: 'Dusk is the best hour in Port Solis. Everybody looks up, if only to see whether I’m late.' },
       ],
@@ -305,6 +323,7 @@ export const TOWNSFOLK = {
           text: 'Warlord Hadrik drinks his tea with us now. He holds the cup like a halberd.',
           when: contractDone('ctr_hadrik'),
         },
+        { text: 'Nothing crosses the canyon at night but owls. I count them.', when: isHour('night') },
         { text: 'The Sky-Anchor hums louder at dusk.' },
         { text: 'Eleven planks of this bridge creak. I know them all by name.' },
       ],
@@ -315,6 +334,7 @@ export const TOWNSFOLK = {
       role: 'Canyon Scout',
       spriteKey: 'teo',
       speed: 6,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
       lines: [
         {
@@ -343,6 +363,7 @@ export const TOWNSFOLK = {
       role: 'Field Healer',
       spriteKey: 'ilse',
       speed: 4.2,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 85, y: 82, wait: 4 }, { x: 90, y: 86.5, wait: 1 }, { x: 92.5, y: 83.5, wait: 3 }],
       lines: [
         {
@@ -354,7 +375,7 @@ export const TOWNSFOLK = {
           when: both(cleared(2), not(cleared(5))),
         },
         {
-          text: 'My last patient went home this morning. I don’t know what to do with my hands.',
+          text: 'My last patient has gone home. I don’t know what to do with my hands.',
           when: cleared(5),
         },
         { text: 'Dusk-Bloom for sleep, sage for fever, and soup for everything else.' },
@@ -390,6 +411,7 @@ export const TOWNSFOLK = {
           text: 'Cards into elixirs! Forty years I have swept around those runes, and nobody told me.',
           when: hasFound('secret_obelisk_vault'),
         },
+        { text: 'The Anchor sings a little lower after dark. I believe it is a lullaby.', when: isHour('night') },
         { text: 'Three steps to the left, please. You are standing in its light.' },
       ],
     },
@@ -405,6 +427,7 @@ export const TOWNSFOLK = {
       role: 'Star-Scholar',
       spriteKey: 'thessaly',
       speed: 4,
+      hours: { day: null },
       route: [{ x: 41, y: 66, wait: 4 }, { x: 41.4, y: 75, wait: 3 }],
       lines: [
         {
@@ -448,6 +471,7 @@ export const TOWNSFOLK = {
           text: 'Seven new islands, and I have to add them to the model. With a very small hammer.',
           when: cleared(7),
         },
+        { text: 'Somebody has to wind the orrery before breakfast. Somebody is me.', when: isHour('morning') },
         { text: 'I polish nineteen planets a day. Nobody polishes me.' },
         { text: 'Careful, that moon comes around every eleven minutes. Ask me how I know.' },
       ],
@@ -473,6 +497,7 @@ export const TOWNSFOLK = {
           when: cleared(3),
         },
         { text: 'I kept the armor. My mother says that red suits me.', when: cleared(3) },
+        { text: 'They call this the Blue Hour. It never gets any brighter up here.', when: isHour('day') },
         { text: 'One hundred and twelve steps. I count them when it rains.' },
       ],
     },
@@ -482,6 +507,7 @@ export const TOWNSFOLK = {
       role: 'Salon Regular',
       spriteKey: 'celestine',
       speed: 4.6,
+      hours: { morning: null },
       route: [{ x: 71, y: 75, wait: 2 }, { x: 79.5, y: 88 }, { x: 80, y: 94, wait: 4 }, { x: 79.5, y: 88 }],
       lines: [
         { text: 'No curfew, no crown guard, and dancing until dawn! Thank you, Falconer.', when: cleared(3) },
@@ -513,6 +539,7 @@ export const TOWNSFOLK = {
       role: 'Lantern Keeper',
       spriteKey: 'suri',
       speed: 4,
+      hours: { day: null },
       route: [
         { x: 69.5, y: 73.8, wait: 3 }, { x: 55, y: 70.4, wait: 3 }, { x: 40, y: 83, wait: 3 }, { x: 55, y: 70.4 },
       ],
@@ -530,6 +557,7 @@ export const TOWNSFOLK = {
           text: 'The causeway lanterns burn warm again. Whatever you said to that old watchman, thank you.',
           when: contractDone('ctr_mist_causeway'),
         },
+        { text: 'Now you can see what the lanterns are for. Each of them knows a name.', when: isHour('night') },
         { text: 'Every lantern keeps a name. When one goes out, I say it aloud until it catches again.' },
         { text: 'Walk slowly. The mist only hides things from people in a hurry.' },
       ],
@@ -540,6 +568,7 @@ export const TOWNSFOLK = {
       role: 'Old Pilgrim',
       spriteKey: 'oswin',
       speed: 4,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 24, y: 94, wait: 4 }, { x: 36, y: 91 }, { x: 45, y: 88, wait: 4 }, { x: 36, y: 91 }],
       lines: [
         {
@@ -566,6 +595,7 @@ export const TOWNSFOLK = {
       role: 'Skiff Pilot',
       spriteKey: 'wren',
       speed: 5.2,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 4.5, y: 79, wait: 4 }, { x: 8, y: 86 }, { x: 13.5, y: 92, wait: 3 }, { x: 8, y: 86 }],
       lines: [
         { text: 'Passage to the new islands, ten coins! Five, if you tell me what is on them.', when: cleared(7) },
@@ -594,6 +624,7 @@ export const TOWNSFOLK = {
       role: 'Turbine Machinist',
       spriteKey: 'torin',
       speed: 4.5,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 46, y: 86, wait: 3 }, { x: 54, y: 86, wait: 3 }],
       lines: [
         {
@@ -641,6 +672,7 @@ export const TOWNSFOLK = {
           text: 'You really unsealed the First Sky-Vault?! The whole cloud-sea glowed golden from here!',
           when: cleared(10),
         },
+        { text: 'You hear a storm before you see it. At night you hear it twice as far.', when: isHour('night') },
         { text: 'Haribon flies higher than our best lookout hawks—impressive partner you’ve got!' },
         { text: 'Keep your boots dry and your eyes on the eastern cloud-bank.' },
         { text: 'Stormwall tea is brewed twice as strong as Port Solis cider. Fair warning.' },
@@ -652,6 +684,7 @@ export const TOWNSFOLK = {
       role: 'Anvil Quartermaster',
       spriteKey: 'gideon',
       speed: 4.2,
+      hours: HOME_AT_NIGHT,
       route: [{ x: 74, y: 93, wait: 3 }, { x: 82, y: 93, wait: 3 }],
       lines: [
         {
@@ -691,6 +724,7 @@ export const TOWNSFOLK = {
           text: 'All six floating islands singing in tune—my star-charts have never looked this bright!',
           when: cleared(10),
         },
+        { text: 'Clear stars tonight! I am drawing the whole eastern sky before it moves.', when: isHour('night') },
         { text: 'Six floating islands mapped, and rumor says even more drift past the eastern storms.' },
         { text: 'Triple Triad cards carry genuine aether resonance—try Junctioning your rarest ones!' },
         { text: 'Mind the compass needles near the brass arch; the turbines pull them sideways.' },

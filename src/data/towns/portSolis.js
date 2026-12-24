@@ -64,6 +64,8 @@ const CRATE = [[65.05, 78.5], [66.3, 76.9], [68.25, 77.5], [68.25, 80.4], [67.1,
 
 const EMPORIUM_GLASS = [1, 0.7, 0.5];
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 export const PORT_SOLIS = {
   title: { top: 5 }, // above the dome
   people: [[41, 0.62], [48, 0.72], [57, 0.8], [66, 0.87], [80, 0.94], [96, 1]],
@@ -902,24 +904,29 @@ export const PORT_SOLIS = {
     workers: [
       {
         id: 'solis_smith', name: 'Hanna', spriteKey: 'hanna', x: 61.6, y: 56, facing: 'left', job: 'hammer', anvil: [59.4, 52.9],
+        hours: { night: { job: 'rest', lines: ['The neighbors asked me to hammer more quietly. So I sit.', 'Hear that? The harbor squeaks. My hinges do not.'] } },
         lines: ['Hinges for the harbour. Everything here squeaks.', 'Mind the sparks. They fly further than you think.'],
       },
       {
         id: 'solis_seller', name: 'Nando', spriteKey: 'nando', x: 45.4, y: 73.6, job: 'wave',
+        hours: HOME_AT_NIGHT,
         call: 'Fresh from the ship! Pears, limes, and a cabbage with a past!',
         lines: ['Squeeze the limes, not the seller.', 'The evening price is the best price. For me.'],
       },
       {
         id: 'solis_porter', name: 'Teo', spriteKey: 'solis_porter', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
+        hours: HOME_AT_NIGHT,
         load: { shape: CRATE, width: 30, at: [52, 66] },
         lines: ['Forty crates out, forty crates in.', 'The captain says it is feathers. Feathers do not rattle.'],
       },
       {
         id: 'solis_buyer', name: 'Marisol', spriteKey: 'marisol', x: 20.4, y: 88.8, facing: 'right', job: 'haggle', with: 'solis_trader',
+        hours: HOME_AT_NIGHT,
         lines: ['Nine coins for a lamp without a wick?', 'My grandmother sold this lamp to you.', 'Six, and I tell nobody.'],
       },
       {
         id: 'solis_trader', name: 'Old Benno', spriteKey: 'benno', x: 26, y: 88.2, facing: 'left', job: 'haggle', with: 'solis_buyer',
+        hours: HOME_AT_NIGHT,
         lines: ['The wick is extra. Everybody knows that.', 'Then you know what it is worth!', 'Seven, and you tell everybody.'],
       },
     ],
