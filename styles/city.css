@@ -1418,7 +1418,7 @@ body:has(#story-dialogue.show) .city-controls-bar {
   box-shadow: 0 9px 20px rgba(60, 36, 12, 0.45);
 }
 
-.plan-card:disabled { cursor: default; }
+.plan-card:disabled { cursor: default; opacity: 1; }
 .plan-card.here { border: 2px solid #c98a1e; }
 
 .plan-picture {
