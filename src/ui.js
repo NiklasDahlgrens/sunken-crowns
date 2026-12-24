@@ -417,6 +417,7 @@ export class GameUI {
 
   /** Moods without a painting of their own show the usual face. */
   getPortraitUrl(spriteKey, mood = 'neutral') {
+    this.game.spriteBank?.ensureKey?.(spriteKey);
     return this.game.spriteBank?.[spriteKey]?.getPortraitUrl(mood) || '';
   }
 

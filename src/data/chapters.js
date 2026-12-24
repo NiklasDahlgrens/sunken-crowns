@@ -186,7 +186,7 @@ export const CHAPTERS = [
       shards: 1,
       rep: 50,
       items: ['iron_kampilan', 'aegis_signet'],
-      card: 'captain_varo',
+      card: 'watchtower_anchor',
     },
   },
   {
@@ -441,7 +441,7 @@ export const CHAPTERS = [
       shards: 2,
       rep: 60,
       items: ['gale_ranger_jerkin'],
-      card: 'corsair_flagship',
+      card: 'dock_reaver',
     },
   },
   {

@@ -793,12 +793,14 @@ export async function loadOverlordSprites(onProgress = () => {}) {
     return artJobs.get(file);
   };
 
+  const requestedKeys = new Set();
   /** Immediately prepares the sheets & painted portraits for the given sprite keys before showing dialogue or combat. */
   Object.defineProperty(bank, 'ensureReady', {
     value: async (spriteKeys = []) => {
       const sheets = new Set();
       const arts = new Set();
       for (const key of spriteKeys) {
+        requestedKeys.add(key);
         const figName = CAST[key]?.figure;
         const sheetName = figName && FIGURES[figName]?.sheet;
         if (sheetName) sheets.add(sheetName);
@@ -808,6 +810,17 @@ export async function loadOverlordSprites(onProgress = () => {}) {
         ...[...sheets].map((s) => ensureSheet(s).catch(() => {})),
         ...[...arts].map((f) => ensureArt(f).catch(() => {})),
       ]);
+    },
+  });
+  Object.defineProperty(bank, 'ensureKey', {
+    value: (key) => {
+      if (!key || requestedKeys.has(key) || !CAST[key]) return;
+      requestedKeys.add(key);
+      const figName = CAST[key].figure;
+      const sheetName = figName && FIGURES[figName]?.sheet;
+      if (sheetName && !sheetJobs.has(sheetName)) ensureSheet(sheetName).catch(() => {});
+      const art = PAINTED_PORTRAITS[key]?.art;
+      if (art && !artJobs.has(art)) ensureArt(art).catch(() => {});
     },
   });
 

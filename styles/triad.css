@@ -1312,6 +1312,191 @@ button.triad-card.selected:hover {
   border-radius: 99px;
 }
 
+.deck-stars-pill {
+  margin-left: 8px;
+  padding: 2px 9px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #ffe8a3;
+  background: rgba(223, 179, 90, 0.22);
+  border: 1px solid rgba(223, 179, 90, 0.45);
+  border-radius: 99px;
+}
+
+.deck-stars-pill.over {
+  color: #ffd3c4;
+  background: rgba(220, 74, 58, 0.24);
+  border-color: rgba(242, 107, 91, 0.65);
+}
+
+.deck-loadout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(223, 179, 90, 0.18);
+}
+
+.loadout-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  font: 600 12.5px/1.2 var(--font-sans);
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.loadout-tab:hover {
+  color: var(--text-light);
+  border-color: var(--gold-dim);
+}
+
+.loadout-tab.active {
+  color: #fff6e0;
+  background: rgba(223, 179, 90, 0.18);
+  border-color: var(--gold);
+}
+
+.loadout-tab .lt-stars {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.deck-format-strip {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b7e8df;
+}
+
+.deck-target-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(223, 179, 90, 0.5);
+  background: rgba(223, 179, 90, 0.13);
+}
+
+.deck-target-banner.legal {
+  border-color: rgba(77, 224, 148, 0.55);
+  background: rgba(54, 176, 114, 0.14);
+}
+
+.deck-target-banner.over {
+  border-color: rgba(242, 128, 91, 0.6);
+  background: rgba(196, 68, 48, 0.16);
+}
+
+.dtb-info strong {
+  display: block;
+  font-size: 13.5px;
+  color: #fff6e0;
+}
+
+.dtb-info span {
+  font-size: 12px;
+  color: var(--text-light);
+}
+
+.dtb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.album-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+
+.rule-chip.cap-chip {
+  color: #ffe8a3;
+  background: rgba(223, 179, 90, 0.16);
+  border-color: rgba(223, 179, 90, 0.42);
+}
+
+.rule-chip.cap-chip.open {
+  color: #d6e4f5;
+  background: rgba(130, 165, 210, 0.14);
+  border-color: rgba(150, 185, 230, 0.3);
+}
+
+.duel-loadout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.duel-loadout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font: 600 11.5px/1.2 var(--font-sans);
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.duel-loadout-pill:hover {
+  color: #fff6e0;
+  border-color: var(--gold-dim);
+}
+
+.duel-loadout-pill.active {
+  color: #fff6e0;
+  background: rgba(223, 179, 90, 0.2);
+  border-color: var(--gold);
+}
+
+.duel-loadout-pill.over span {
+  color: #ff9d8a;
+}
+
+.duel-loadout-pill span {
+  color: var(--gold-bright);
+  font-weight: 700;
+}
+
+.duel-cap-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ffd3c4;
+}
+
+.duel-edit-row {
+  margin-top: 8px;
+}
+
+.btn-xs {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.loot-pill.cap-warn {
+  color: #ffd3c4;
+  background: rgba(214, 72, 54, 0.25);
+  border-color: rgba(242, 114, 96, 0.55);
+}
+
 .deck-hint {
   font-size: 12px;
   line-height: 1.45;

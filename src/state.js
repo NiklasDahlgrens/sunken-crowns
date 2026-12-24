@@ -40,6 +40,7 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  isDeckLegalForCap,
   isUniqueTriadCard,
   rollBoosterPack,
 } from './data/triad.js';
@@ -155,10 +156,14 @@ function createFreshHeroProgress(heroId) {
   };
 }
 
+const TRIAD_DECK_SLOT_NAMES = ['Main Hand', 'Commoner Hand', 'Tactician Hand'];
+
 function createFreshTriadState() {
   return {
     ownedCards: Object.fromEntries(STARTER_TRIAD_CARDS.map((id) => [id, 1])),
     deck: [...DEFAULT_TRIAD_DECK],
+    activeDeckSlot: 0,
+    deckSlots: TRIAD_DECK_SLOT_NAMES.map((name) => ({ name, cards: [...DEFAULT_TRIAD_DECK] })),
     beatenChallengers: [],
     wins: 0,
     losses: 0,
@@ -354,6 +359,22 @@ function repairDeck(deck, ownedCards) {
   return kept.map((cardId) => cardId ?? takeStrongest());
 }
 
+/** Keeps every deck card the player still owns and fills the gaps with the lightest spare cards (for secondary slots). */
+function repairLightDeck(deck, ownedCards) {
+  const spare = { ...ownedCards };
+  const take = (cardId) => {
+    if (!has(spare, cardId) || spare[cardId] < 1) return null;
+    spare[cardId] -= 1;
+    return cardId;
+  };
+  const takeLightest = () => {
+    const free = Object.keys(spare).filter((id) => spare[id] > 0);
+    return take(free.sort((a, b) => TRIAD_CARDS[a].level - TRIAD_CARDS[b].level || cardStrength(a) - cardStrength(b))[0]);
+  };
+  const kept = Array.from({ length: DECK_SIZE }, (_, i) => take(asList(deck)[i]));
+  return kept.map((cardId) => cardId ?? takeLightest());
+}
+
 function getMasteryTiers(ownedCards) {
   const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
   return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
@@ -375,9 +396,31 @@ function repairTriad(raw) {
       .filter(([stat, amount]) => has(emptyStats(), stat) && amount > 0);
     if (stats.length > 0) heroStatBonuses[heroId] = Object.fromEntries(stats);
   }
+  const repairedDeck = repairDeck(Array.isArray(saved.deck) ? saved.deck : DEFAULT_TRIAD_DECK, ownedCards);
+  const rawSlots = Array.isArray(saved.deckSlots) ? saved.deckSlots : null;
+  const activeDeckSlot =
+    Number.isInteger(saved.activeDeckSlot) && saved.activeDeckSlot >= 0 && saved.activeDeckSlot < TRIAD_DECK_SLOT_NAMES.length
+      ? saved.activeDeckSlot
+      : 0;
+  const deckSlots = TRIAD_DECK_SLOT_NAMES.map((defaultName, idx) => {
+    const entry = rawSlots && isRecord(rawSlots[idx]) ? rawSlots[idx] : null;
+    const name = typeof entry?.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 24) : defaultName;
+    if (entry && Array.isArray(entry.cards)) {
+      return { name, cards: repairDeck(entry.cards, ownedCards) };
+    }
+    return {
+      name,
+      cards: idx === activeDeckSlot ? [...repairedDeck] : repairLightDeck(DEFAULT_TRIAD_DECK, ownedCards),
+    };
+  });
+  // Keep deck and active slot strictly synced (legacy saves without deckSlots preserve saved.deck verbatim).
+  const deck = [...repairedDeck];
+  deckSlots[activeDeckSlot].cards = [...deck];
   return {
     ownedCards,
-    deck: repairDeck(saved.deck, ownedCards),
+    deck,
+    activeDeckSlot,
+    deckSlots,
     beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
     wins: asCount(saved.wins),
     losses: asCount(saved.losses),
@@ -2147,6 +2190,21 @@ export class CampaignState {
     const copiesUsed = (id) => cardIds.filter((other) => other === id).length;
     if (!cardIds.every((id) => has(TRIAD_CARDS, id) && this.triad.ownedCards[id] >= copiesUsed(id))) return false;
     this.triad.deck = [...cardIds];
+    if (Array.isArray(this.triad.deckSlots) && this.triad.deckSlots[this.triad.activeDeckSlot]) {
+      this.triad.deckSlots[this.triad.activeDeckSlot].cards = [...cardIds];
+    }
+    this.save();
+    return true;
+  }
+
+  /** Switches between the 3 manually-built deck loadout slots without altering the cards inside them. */
+  selectTriadDeckSlot(slotIdx) {
+    const slots = this.triad.deckSlots;
+    if (!Array.isArray(slots) || !Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= slots.length) return false;
+    const repaired = repairDeck(slots[slotIdx].cards, this.triad.ownedCards);
+    slots[slotIdx].cards = repaired;
+    this.triad.activeDeckSlot = slotIdx;
+    this.triad.deck = [...repaired];
     this.save();
     return true;
   }
@@ -2199,8 +2257,13 @@ export class CampaignState {
     const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
     if (!t || (t.isUnlocked && !t.isUnlocked(this))) return { ok: false, reason: 'locked' };
     const run = this.getTournamentRun();
-    if (run) return run.tournament.id === t.id ? { ok: true } : { ok: false, reason: 'busy' };
+    if (run) {
+      if (run.tournament.id !== t.id) return { ok: false, reason: 'busy' };
+      if (!isDeckLegalForCap(this.triad.deck, t.maxStars)) return { ok: false, reason: 'star_cap', maxStars: t.maxStars };
+      return { ok: true };
+    }
     if (this.world.reputation < t.minRep) return { ok: false, reason: 'rep' };
+    if (!isDeckLegalForCap(this.triad.deck, t.maxStars)) return { ok: false, reason: 'star_cap', maxStars: t.maxStars };
     if (this.gold < t.entryFee) return { ok: false, reason: 'gold' };
     this.gold -= t.entryFee;
     this.world.tournamentRun = { id: t.id, round: 0 };
@@ -2284,6 +2347,11 @@ export class CampaignState {
     const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
     const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
     this.triad.deck = deck;
+    if (Array.isArray(this.triad.deckSlots)) {
+      this.triad.deckSlots.forEach((slot, idx) => {
+        slot.cards = idx === this.triad.activeDeckSlot ? [...deck] : repairDeck(slot.cards, this.triad.ownedCards);
+      });
+    }
     if (substitute) {
       const [refined, next] = [TRIAD_CARDS[cardId].name, TRIAD_CARDS[substitute].name];
       this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your deck.`);

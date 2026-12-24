@@ -17,7 +17,10 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  getDeckFormatLabel,
+  getDeckStars,
   getTournamentRound,
+  isDeckLegalForCap,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
 import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
@@ -207,6 +210,8 @@ const CLICKS = {
   recruitHero: (ui, heroId) => ui.recruitHero(heroId),
   acceptQuest: (ui, questId) => ui.acceptQuest(questId),
   duelNpc: (ui, challengerId) => ui.startDuel(challengerId),
+  pickLoadout: (ui, slotIdx) => ui.selectTriadLoadout(Number(slotIdx)),
+  editDeckFor: (ui, targetKey) => ui.openDeckBuilderForTable(targetKey),
   shopTab: (ui, tab) => ui.switchList({ tab }),
   logTab: (ui, tab) => ui.switchList({ tab }),
   featFilter: (ui, filter) => ui.switchList({ filter }),
@@ -1268,6 +1273,8 @@ export class WorldExplorerUI {
     const canRecruit = isRecruit && (!spot.recruitRequires || spot.recruitRequires(camp));
     const challenger = getChallenger(spot.challengerId);
     const canDuel = challenger && (!spot.challengerRequires || spot.challengerRequires(camp));
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = !challenger || isDeckLegalForCap(camp.triad.deck, challenger.maxStars);
     const isBeaten = challenger && camp.triad.beatenChallengers.includes(challenger.id);
     const mood = isBeaten || canRecruit ? 'happy' : 'neutral';
     return `
@@ -1280,7 +1287,7 @@ export class WorldExplorerUI {
       </div>
       ${fromConverse ? '' : `<p class="npc-dialog-line">${esc(spot.getDialogue(camp))}</p>`}
       ${isQuestActive ? `<p class="npc-quest-line">📜 ${esc(quest.title)}: <b>${esc(quest.objectiveText)}</b></p>` : ''}
-      ${challenger ? this.buildDuelHTML(camp, challenger) : ''}
+      ${challenger ? this.buildDuelHTML(camp, challenger, spot) : ''}
       <div class="npc-dialog-actions">
         ${
           canRecruit
@@ -1299,8 +1306,14 @@ export class WorldExplorerUI {
             : ''
         }
         ${
-          canDuel
+          canDuel && deckLegal
             ? `<button class="btn-primary" data-duel-npc="${challenger.id}">🃏 Challenge to Aerie Triad</button>`
+            : ''
+        }
+        ${
+          canDuel && !deckLegal
+            ? `<button class="btn-primary" data-edit-deck-for="npc:${spot.id}">🃏 Build ≤★${challenger.maxStars} Hand in Deck Hall</button>
+               <button class="btn-ghost" disabled>⚖ Active Hand ★${deckStars} exceeds ★${challenger.maxStars} Cap</button>`
             : ''
         }
         ${
@@ -1312,9 +1325,34 @@ export class WorldExplorerUI {
     `;
   }
 
-  buildDuelHTML(camp, challenger) {
+  buildLoadoutStripHTML(camp, maxStars) {
+    const slots = camp.triad.deckSlots || [];
+    if (slots.length === 0) return '';
+    const active = camp.triad.activeDeckSlot || 0;
+    const pills = slots
+      .map((slot, idx) => {
+        const stars = getDeckStars(slot.cards);
+        const legal = isDeckLegalForCap(slot.cards, maxStars);
+        const mark = maxStars ? (legal ? ' ✓' : ' ⚠') : '';
+        return `
+          <button type="button" class="duel-loadout-pill ${idx === active ? 'active' : ''} ${legal ? '' : 'over'}"
+            data-pick-loadout="${idx}" aria-pressed="${idx === active}">
+            ${esc(slot.name)} <span>★${stars}${mark}</span>
+          </button>
+        `;
+      })
+      .join('');
+    return `<div class="duel-loadout-bar" role="group" aria-label="Choose your hand">${pills}</div>`;
+  }
+
+  buildDuelHTML(camp, challenger, spot = null) {
     const isBeaten = camp.triad.beatenChallengers.includes(challenger.id);
     const pay = camp.getMatchRewards(challenger, 'win', !isBeaten, camp.world.currentCityId);
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = isDeckLegalForCap(camp.triad.deck, challenger.maxStars);
+    const capPill = challenger.maxStars
+      ? `<span class="loot-pill ${deckLegal ? '' : 'cap-warn'}">⚖ ${getDeckFormatLabel(challenger.maxStars)} · Your Hand ★${deckStars}</span>`
+      : `<span class="loot-pill">★ Open · Your Hand ★${deckStars}</span>`;
     const deck = challenger.deck
       .map((cardId) => {
         const [state, mark] = camp.triad.ownedCards[cardId] > 0 ? ['owned', ''] : ['new', '✦ '];
@@ -1327,9 +1365,17 @@ export class WorldExplorerUI {
           <strong>🃏 Aerie Triad Challenge · ${buildStars(challenger.difficulty, 4)}</strong>
           <span class="ndb-rules">${esc(challenger.rulesLabel)}</span>
         </div>
-        <div class="ndb-rewards">${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
+        <div class="ndb-rewards">${capPill}${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
         ${buildEventNote(camp, 'duels')}
         <div class="chip-row">${deck}</div>
+        ${this.buildLoadoutStripHTML(camp, challenger.maxStars)}
+        ${
+          !deckLegal
+            ? `<p class="duel-cap-note">Your current hand weighs <b>★${deckStars}</b> (limit: <b>★${challenger.maxStars}</b>). Pick a lighter loadout above or edit your cards by hand in the Deck Hall.</p>`
+            : spot
+              ? `<div class="duel-edit-row"><button type="button" class="btn-ghost btn-xs" data-edit-deck-for="npc:${spot.id}">🛠 Adjust Hand in Deck Hall</button></div>`
+              : ''
+        }
       </div>
     `;
   }
@@ -2276,14 +2322,65 @@ export class WorldExplorerUI {
     this.ui.triad.startMatch(challengerId, { cityId: this.game.campaign.world.currentCityId, cup });
   }
 
+  selectTriadLoadout(slotIdx) {
+    if (!this.game.campaign.selectTriadDeckSlot(slotIdx)) return;
+    sfx.cardPick();
+    this.render();
+  }
+
+  openDeckBuilderForTable(targetKey) {
+    const [kind, id] = String(targetKey || '').split(':');
+    const camp = this.game.campaign;
+    let targetTable = null;
+    if (kind === 'npc') {
+      const spot = camp.getCurrentCity()?.spots.find((s) => s.id === id);
+      const ch = spot && getChallenger(spot.challengerId);
+      if (spot && ch) {
+        targetTable = {
+          label: ch.name,
+          maxStars: ch.maxStars || null,
+          returnModal: { kind: 'npc', data: { spot } },
+        };
+      }
+    } else if (kind === 'cup') {
+      const t = TRIAD_TOURNAMENTS.find((c) => c.id === id);
+      if (t) {
+        targetTable = {
+          label: t.name,
+          maxStars: t.maxStars || null,
+          returnModal: { kind: 'tournament', data: { tournamentId: t.id } },
+        };
+      }
+    }
+    sfx.select();
+    this.modal = null;
+    this.ui.triad.hallTab = 'deck';
+    this.ui.triad.targetTable = targetTable;
+    this.mode = 'deck';
+    this.render();
+  }
+
   startDuel(challengerId) {
+    const ch = getChallenger(challengerId);
+    if (ch?.maxStars && !isDeckLegalForCap(this.game.campaign.triad.deck, ch.maxStars)) {
+      sfx.error();
+      this.ui.showToast(`Hand exceeds ${ch.name}’s ★${ch.maxStars} Cap. Switch loadout or adjust cards in Deck Hall!`);
+      return;
+    }
     sfx.cardPick();
     this.launchTriadFromWorld(challengerId);
   }
 
   playCupRound() {
     const run = this.game.campaign.getTournamentRun();
-    if (run) this.launchTriadFromWorld(getTournamentRound(run.tournament, run.round).challenger, run);
+    if (!run) return;
+    const round = getTournamentRound(run.tournament, run.round);
+    if (round.maxStars && !isDeckLegalForCap(this.game.campaign.triad.deck, round.maxStars)) {
+      sfx.error();
+      this.ui.showToast(`Hand exceeds the ${run.tournament.name} ★${round.maxStars} Cap!`);
+      return;
+    }
+    this.launchTriadFromWorld(round.challenger, run);
   }
 
   continueTournament() {
@@ -2355,8 +2452,10 @@ export class WorldExplorerUI {
         ${news ? `<p class="cup-news">${esc(news)}</p>` : ''}
         <div class="tourney-bracket modal-scroll">${rounds.join('')}</div>
         <div class="tr-claimed-summary">
+          ${t.maxStars ? `<span class="loot-pill ${isDeckLegalForCap(camp.triad.deck, t.maxStars) ? '' : 'cap-warn'}">⚖ ${getDeckFormatLabel(t.maxStars)} · Hand ★${getDeckStars(camp.triad.deck)}</span>` : ''}
           ${buildRewardChips(prize)}<span class="loot-pill rarity-rare">🎴 Booster Pack</span>
         </div>
+        ${this.buildLoadoutStripHTML(camp, t.maxStars)}
         <div class="res-actions">${this.buildCupAction(camp, t, run)}</div>
         ${isWon ? '<p class="muted">✓ You hold this trophy. The cup can be won again.</p>' : ''}
       </div>
@@ -2370,6 +2469,14 @@ export class WorldExplorerUI {
     if (run && camp.world.currentCityId !== t.cityId) {
       const { name } = getCity(t.cityId);
       return `<button class="btn-primary" data-show-island="${t.cityId}">🗺 Your table is waiting in ${esc(name)}</button>`;
+    }
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = isDeckLegalForCap(camp.triad.deck, t.maxStars);
+    if (!deckLegal) {
+      return `
+        <button class="btn-primary" data-edit-deck-for="cup:${t.id}">🃏 Build ≤★${t.maxStars} Hand in Deck Hall</button>
+        <button class="btn-ghost" disabled>⚖ Hand ★${deckStars} exceeds ★${t.maxStars} Cap</button>
+      `;
     }
     if (run) {
       const { name } = getChallenger(getTournamentRound(t, run.round).challenger);
