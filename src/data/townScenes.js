@@ -57,6 +57,7 @@
 //   life,     what goes on besides the townsfolk, all optional: workers, children, birds. See town/townLife.js
 // }
 
+import { collectFromAreas } from './areas.js';
 import { BANAUE_AERIE } from './towns/banaueAerie.js';
 import { PORT_SOLIS } from './towns/portSolis.js';
 import { MIST_HOLLOW } from './towns/mistHollow.js';
@@ -75,4 +76,5 @@ export const TOWN_SCENES = {
   observatory_quarter: OBSERVATORY_QUARTER,
   interior_mina_curios: INTERIOR_MINA_CURIOS,
   ...EXTRA_INTERIOR_SCENES,
+  ...collectFromAreas('scene'),
 };

@@ -12,9 +12,11 @@
 //
 // COMPANION_BANTER = [{
 //   id, speakerId, Tala, or a hero who must be walking with her for the line to play
-//   cityId?,       only in this city (omit for any city)
+//   cityId?,       only in this city or area (omit for any)
 //   text, when?(campaign)
 // }]
+
+import { AREAS, collectFromAreas } from './areas.js';
 
 const cleared = (chapterId) => (camp) => camp.completedChapters.includes(chapterId);
 const contractDone = (contractId) => (camp) => camp.isContractCleared(contractId);
@@ -26,6 +28,7 @@ const not = (condition) => (camp) => !condition(camp);
 const both = (first, second) => (camp) => first(camp) && second(camp);
 
 export const TOWNSFOLK = {
+  ...collectFromAreas('people'),
   // =========================================================================
   // BANAUE AERIE
   // =========================================================================
@@ -700,6 +703,7 @@ export const TOWNSFOLK = {
 };
 
 export const COMPANION_BANTER = [
+  ...Object.values(AREAS).flatMap(({ id, banter = [] }) => banter.map((line) => ({ ...line, cityId: id }))),
   // === TALA, TO HARIBON ===
   {
     id: 'bt_tala_banaue',

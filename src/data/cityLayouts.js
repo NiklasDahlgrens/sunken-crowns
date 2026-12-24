@@ -19,10 +19,13 @@
 //   emitters,   [{ kind, ... }] particles, see PARTICLES in cityWalkEngine.js
 // }
 
+import { collectFromAreas } from './areas.js';
+
 /** How many percent across cost as much walking as one percent down. */
 export const DEPTH_STRETCH = 1.3;
 
 export const CITY_LAYOUTS = {
+  ...collectFromAreas('layout'),
   // =========================================================================
   // BANAUE AERIE: road and meadows, bell terrace, inn yard, bridge, far meadow
   // =========================================================================

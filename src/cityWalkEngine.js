@@ -40,6 +40,8 @@ const LOOK_AHEAD_MAX_X = 7.2;
 const LOOK_AHEAD_MAX_Y = 3.8;
 const REACH = 11;
 const TALK_REACH = 8;
+const PATH_END = 2.4; // this close to its end, a path is taken
+const PATH_LEFT = 7; // and from here on it can be taken by whoever arrived along it
 const COMPANION_GAPS = [8.5, 16];
 const COMPANION_OMEGA = 11.5;
 const TRAIL_SPACING = 0.3;
@@ -161,10 +163,10 @@ function getOpenNotices(campaign, cityId) {
 /** Keyed by the campaign's world state, so a new game or another save slot starts with a clean memory. */
 const memories = new WeakMap();
 
-function getMemory(campaign) {
+export function getMemory(campaign) {
   let memory = memories.get(campaign.world);
   if (!memory) {
-    memory = { places: {}, chats: {}, heardBanter: new Set() };
+    memory = { places: {}, chats: {}, heardBanter: new Set(), seen: new Set() };
     memories.set(campaign.world, memory);
   }
   return memory;
@@ -966,6 +968,13 @@ const SHOP_LOOKS = {
   specialty: { icon: '✦', color: '#6bc4ff' },
 };
 
+/** Where a path leaves the painting, as an arrow. */
+export function getPathArrow({ x, y }) {
+  if (x < 22) return '←';
+  if (x > 78) return '→';
+  return y < 62 ? '↑' : '↓';
+}
+
 function getNpcTag(spot, camp) {
   const canJoin = !spot.recruitRequires || spot.recruitRequires(camp);
   if (spot.recruitHeroId && canJoin && !camp.unlockedHeroes.includes(spot.recruitHeroId)) return TAGS.join;
@@ -1007,10 +1016,15 @@ function getBeaconLook(spot, locked, city, camp) {
   if (spot.kind === 'examine') {
     return { icon: spot.icon || '✦', color: '#5ef0e0', tag: null };
   }
-  return { icon: '📜', color: '#ffc978', tag: getBoardTag(city.id, camp) };
+  if (spot.kind === 'path') {
+    return { icon: getPathArrow(spot), color: '#ffe066', tag: locked ? TAGS.locked : null };
+  }
+  return { icon: '📜', color: '#ffc978', tag: getBoardTag(city.cityId ?? city.id, camp) };
 }
 
-const PROMPT_VERBS = { npc: 'Talk to', battle: 'March to', board: 'Read the', exit: 'Leave to', examine: 'Examine' };
+const PROMPT_VERBS = {
+  npc: 'Talk to', battle: 'March to', board: 'Read the', exit: 'Leave to', examine: 'Examine', path: 'Walk to',
+};
 
 function getPromptText(target) {
   if (target.kind === 'secret') return `[E] Inspect ${target.data.name}`;
@@ -1192,7 +1206,7 @@ export class CityWalkEngine {
         return target;
       });
     const secrets = camp
-      .getCitySecrets(this.city.id)
+      .getSceneSecrets(this.city.id)
       .filter((secret) => !camp.world.discoveredSecrets.includes(secret.id))
       .map((secret) => known.get(secret.id) || {
         kind: 'secret', id: secret.id, data: secret, x: secret.x, y: secret.y,
@@ -1539,6 +1553,7 @@ export class CityWalkEngine {
     this.moveCamera(dt);
     if (this.awaited.some((figure) => this.getSprite(figure))) this.arrangeSigns(); // plates hang above the heads
     if (isHeld) return;
+    this.watchPaths();
     this.updateNear();
     this.updateVoices(dt);
     this.updateHover();
@@ -1712,6 +1727,20 @@ export class CityWalkEngine {
     }
 
     if (companion.animate(dt, companion.x - fromX, companion.y - fromY)) this.raiseDust(companion);
+  }
+
+  /** Whoever walks up to the end of a path goes on along it, unless she has only just come from there. */
+  watchPaths() {
+    const { x, y } = this.player;
+    for (const target of this.targets) {
+      if (target.data.kind !== 'path') continue;
+      const distance = groundDistance(x, y, target.door.x, target.door.y);
+      if (distance > PATH_LEFT) target.isAwaited = true;
+      if (!target.isAwaited || target.locked || distance > PATH_END || !this.player.moving) continue;
+      target.isAwaited = false;
+      this.interact(target);
+      return;
+    }
   }
 
   updateNear() {

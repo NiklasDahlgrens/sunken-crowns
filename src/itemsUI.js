@@ -1,5 +1,6 @@
 // Sunken Crowns — Dedicated Open-World Items & Compendium Screen (Battle Pouch · Equipment Satchel · Runes & Relics · Compendium)
 
+import { getCityAreas } from './data/areas.js';
 import { CHAPTERS } from './data/chapters.js';
 import { CONTRACTS } from './data/contracts.js';
 import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
@@ -82,7 +83,8 @@ function buildItemHintIndex() {
     }
   }
   for (const city of WORLD_CITIES) {
-    for (const sec of [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean)) {
+    const hidden = [city.secretSpot, ...city.extraSecrets, ...getCityAreas(city.id).flatMap((area) => area.secrets ?? [])];
+    for (const sec of hidden) {
       if (sec.rewards?.item) add(sec.rewards.item, `Hidden discovery in ${city.name}`);
     }
   }

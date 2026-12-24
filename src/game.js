@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AREAS } from './data/areas.js';
 import { CHAPTERS } from './data/chapters.js';
 import { BOND_THRESHOLDS } from './data/bonds.js';
 import { findRivalClash, getBossPhaseMoment } from './data/rivalDialogues.js';
@@ -96,6 +97,16 @@ const PREVIEW_ROUTES = {
       game.startContract(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
   },
   world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
+  // ?preview=area&id=<areaId>
+  area: {
+    chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, gold: 980, shards: 9, reputation: 520,
+    keyItems: ['mist_hollow_chart'],
+    open: (game, params) => {
+      const area = AREAS[params.get('id')];
+      if (area) Object.assign(game.campaign.world, { currentCityId: area.cityId, currentAreaId: area.id, visitedAreas: [area.id] });
+      game.openCamp('city');
+    },
+  },
   interior_mina: {
     city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120,
     open: (game) => {

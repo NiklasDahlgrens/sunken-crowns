@@ -1,5 +1,5 @@
 import { WORLD_SHOPS } from '../data/worldData.js';
-import { CityWalkEngine, Figure, Trail } from '../cityWalkEngine.js';
+import { CityWalkEngine, Figure, Trail, getPathArrow } from '../cityWalkEngine.js';
 import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
 import { CAST } from '../data/spriteCast.js';
@@ -27,6 +27,7 @@ const DOOR_REACH = 20;
 const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
+const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4] }; // the last steps along a path, in percent
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
@@ -100,12 +101,14 @@ export class TownEngine extends CityWalkEngine {
     this.enterTown();
   }
 
-  /** The first sight of a town is the whole of it, with its name. Coming back from a menu or a battle is no arrival. */
+  /** The first sight of a town or an area is the whole of it, with its name; coming back on the same visit is not. */
   enterTown() {
     const { memory, camera, overlay } = this;
     const { travelCount } = this.game.campaign.world;
-    if (memory.journey !== travelCount) camera.arrive();
+    if (memory.journey !== travelCount) memory.seen.clear();
     memory.journey = travelCount;
+    if (!this.city.isInterior && !memory.seen.has(this.city.id)) camera.arrive();
+    memory.seen.add(this.city.id);
     this.pointerRest = Infinity;
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
     camera.view = fitView(Math.max(1, width), Math.max(1, height));
@@ -317,7 +320,8 @@ export class TownEngine extends CityWalkEngine {
       !target.locked
     ) {
       this.enterDoor(target);
-    } else super.interact(target);
+    } else if (target.data?.kind === 'path' && !target.locked) this.leaveBy(target);
+    else super.interact(target);
   }
 
   /** A chat in passing. If Tala stands too close she takes a step back, and companions do not stand in between. */
@@ -485,6 +489,37 @@ export class TownEngine extends CityWalkEngine {
     sfx.select();
   }
 
+  /** Tala walks on out of the picture, and the next area opens behind the curtain. */
+  leaveBy(target) {
+    this.keys.clear();
+    this.walk = null;
+    this.hush();
+    const [right, down] = OUTWARD[getPathArrow(target)];
+    const { x, y } = this.player;
+    this.scripted = { kind: 'path', target, age: 0, from: { x, y }, to: { x: target.x + right, y: target.y + down } };
+    sfx.select();
+  }
+
+  updateLeaving(dt) {
+    const { scripted, player } = this;
+    if (scripted?.kind !== 'path' || scripted.isOpen) return;
+    const { from, to, target } = scripted;
+    scripted.age += (dt * PACE.walk) / Math.max(4, groundDistance(from.x, from.y, to.x, to.y));
+    const share = Math.min(1, scripted.age);
+    const [fromX, fromY] = [player.x, player.y];
+    player.x = approach(from.x, to.x, share);
+    player.y = approach(from.y, to.y, share);
+    player.animate(dt, player.x - fromX, player.y - fromY);
+    if (share < 1) return;
+    scripted.isOpen = true;
+    const open = () => {
+      if (!this.isDestroyed) this.onInteractSpot(target.data);
+    };
+    const { cutscene } = this.game.ui;
+    if (cutscene.isCurtainMoving) open();
+    else cutscene.playScreenTransition(target.data.name, open);
+  }
+
   updateDoor(dt) {
     const { scripted, player } = this;
     if (scripted?.kind !== 'door' || scripted.isOpen) return;
@@ -520,6 +555,7 @@ export class TownEngine extends CityWalkEngine {
     super.update(dt);
     if (!this.stage) return;
     this.updateDoor(dt);
+    this.updateLeaving(dt);
     this.updateTalk(dt);
     this.updateChat();
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
@@ -734,6 +770,14 @@ export class TownEngine extends CityWalkEngine {
         tone: locked ? 'locked' : 'shop',
       };
     }
+    if (data.kind === 'path') {
+      return {
+        icon: locked ? '🔒' : item.icon,
+        label: data.name,
+        title: locked ? data.lockText : `Walk to ${data.name}`,
+        tone: locked ? 'locked' : 'path',
+      };
+    }
     if (data.kind === 'exit') return { icon: '🚪', label: 'Exit', title: `Leave to ${data.name}`, tone: 'exit' };
     if (data.kind === 'examine') return { icon: data.icon || '✦', label: '', title: `Examine ${data.name}`, tone: 'examine' };
     return null;
@@ -742,6 +786,6 @@ export class TownEngine extends CityWalkEngine {
   getPromptFor({ kind, data }) {
     if (kind === 'secret') return 'Look closer';
     if (kind === 'person' || kind === 'npc') return 'Talk';
-    return { shop: 'Enter', inn: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine' }[data.kind] || 'Join';
+    return { shop: 'Enter', inn: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine', path: 'Go' }[data.kind] || 'Join';
   }
 }

@@ -28,8 +28,10 @@ import { CHAPTERS } from './data/chapters.js';
 import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
-import { CityWalkEngine } from './cityWalkEngine.js';
+import { CityWalkEngine, getMemory } from './cityWalkEngine.js';
+import { getCityAreas, getPaths } from './data/areas.js';
 import { CITY_LAYOUTS, nearestDoorstep } from './data/cityLayouts.js';
+import { getCityScenes, getCitySpots, getWalkScene } from './data/cityScenes.js';
 import { getShopInterior } from './data/interiors.js';
 import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
@@ -40,6 +42,7 @@ import { voice } from './voice.js';
 const MAX_UPGRADE_LEVEL = 3;
 const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_VISIBLE_NOTICES = 3;
+const CITY_ON_PLAN = { x: 50, y: 58 }; // where a city's first painting hangs on its plan, in percent
 
 // Sky-lanes drawn between the islands of the world map.
 const SKY_LANES = [
@@ -133,7 +136,7 @@ const isVisibleSpot = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(
 
 /** Battles, duels and secrets of a city as { done, total }. What the player cannot know about yet is not counted. */
 function getCityProgress(camp, cityId) {
-  const spots = getCity(cityId).spots.filter((spot) => isVisibleSpot(spot, camp));
+  const spots = getCitySpots(cityId).filter((spot) => isVisibleSpot(spot, camp));
   const chapters = spots.filter((spot) => spot.kind === 'battle').map((spot) => spot.chapterId);
   const contracts = getCityContracts(cityId);
   const duels = spots.filter((spot) => spot.challengerId).map((spot) => spot.challengerId);
@@ -191,6 +194,7 @@ const CLICKS = {
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
   'btn-exit-interior': (ui) => ui.exitInterior({ withTransition: true }),
+  'btn-city-plan': (ui) => ui.openModal('plan'),
   'btn-event-map': (ui) => ui.openMap(ui.game.campaign.getActiveWorldEvent().cityId),
   'btn-enter-current-city': (ui) => ui.enterCity(),
   'btn-close-world-modal': (ui) => ui.closeModal(),
@@ -200,6 +204,7 @@ const CLICKS = {
   watchScene: (ui, sceneId) => ui.watchScene(sceneId),
   watchBond: (ui, spec) => ui.watchBondFromChronicle(spec),
   watchEnding: (ui) => ui.watchEndingFromChronicle(),
+  walkTo: (ui, sceneId) => ui.strollTo(sceneId),
   mapCity: (ui, cityId) => ui.selectIsland(cityId),
   travelTo: (ui, cityId) => ui.travelTo(cityId),
   showIsland: (ui, cityId) => ui.openMap(cityId),
@@ -284,12 +289,12 @@ export class WorldExplorerUI {
   }
 
   getActiveSceneCity(camp = this.game.campaign) {
-    const city = camp.getCurrentCity();
-    if (this.mode !== 'city' || !this.activeInteriorId) return city;
+    const scene = getWalkScene(camp.getCurrentScene().id);
+    if (this.mode !== 'city' || !this.activeInteriorId) return scene;
     const interior = getShopInterior(this.activeInteriorId);
-    if (interior && interior.cityId === city.id) return interior;
+    if (interior && interior.cityId === camp.world.currentCityId) return interior;
     this.activeInteriorId = null;
-    return city;
+    return scene;
   }
 
   // =========================================================================
@@ -337,7 +342,7 @@ export class WorldExplorerUI {
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
     this.ui.elCampGold.textContent = `${gold} G`;
-    if (this.ui.elCampCityName) this.ui.elCampCityName.textContent = city.name;
+    if (this.ui.elCampCityName) this.ui.elCampCityName.textContent = camp.getCurrentScene().name;
     this.ui.elCampProgress.textContent = `💎 ${world.shards} · 🃏 ${camp.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length}`;
     this.ui.elCampProgress.title = `${city.name} · ${rank.title} (${world.reputation} Rep) · ${plural(world.shards, 'Shard')}`;
     const questBadge = document.getElementById('badge-quests');
@@ -510,8 +515,79 @@ export class WorldExplorerUI {
             : `<button class="event-pill" id="btn-event-map" title="${news}">✦ ${esc(evt.title)} ▸</button>`
         }
         ${restBtn}
+        ${
+          getCityAreas(city.id).length > 0
+            ? '<button class="hud-pill-btn" id="btn-city-plan" title="See the parts of this city">🧭 Around town</button>'
+            : ''
+        }
         <button class="hud-pill-btn" id="btn-goto-map" title="Open Sky World Map (M)">🗺 Map</button>
       </div>
+    `;
+  }
+
+  // =========================================================================
+  // AREAS OF A CITY
+  // =========================================================================
+  /** Tala comes in where the path from the last painting ends. */
+  enterScene(sceneId) {
+    const camp = this.game.campaign;
+    const path = getPaths(camp.getCurrentScene().id).find(({ to }) => to === sceneId);
+    if (!camp.walkToScene(sceneId)) return;
+    if (path) this.placeTala(sceneId, path.arriveAt);
+    this.activeInteriorId = null;
+    this.modal = null;
+    this.render();
+  }
+
+  /** Where Tala stands when a painting opens the next time: on the ground closest to a spot, looking into the picture. */
+  placeTala(sceneId, { x, y }) {
+    const { places } = getMemory(this.game.campaign);
+    const doorstep = nearestDoorstep(CITY_LAYOUTS[sceneId], x, y);
+    places[sceneId] = { ...places[sceneId], ...doorstep, facing: doorstep.x < 50 ? 'right' : 'left' };
+  }
+
+  /** From the city plan: straight to a part of the city she has been to. */
+  strollTo(sceneId) {
+    sfx.select();
+    this.ui.cutscene.playScreenTransition(getWalkScene(sceneId).name, () => this.enterScene(sceneId));
+  }
+
+  /** The city as a handful of framed pictures, with the ways between them. */
+  buildPlanHTML() {
+    const camp = this.game.campaign;
+    const city = camp.getCurrentCity();
+    const scenes = getCityScenes(city.id);
+    const placeOf = (sceneId) => scenes.find(({ id }) => id === sceneId).plan ?? CITY_ON_PLAN;
+    const ways = scenes.flatMap(({ id }) => getPaths(id).filter(({ to }) => id < to).map(({ to, when }) => {
+      const [a, b] = [placeOf(id), placeOf(to)];
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" ${!when || when(camp) ? 'class="open"' : ''} />`;
+    }));
+    return `
+      <div class="modal-kicker">🧭 Around town</div>
+      <h2 class="npc-dialog-name" id="world-modal-title">${esc(city.name)}</h2>
+      <div class="city-plan">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${ways.join('')}</svg>
+        ${scenes.map((scene) => this.buildPlanCardHTML(camp, scene, placeOf(scene.id))).join('')}
+      </div>
+    `;
+  }
+
+  buildPlanCardHTML(camp, scene, { x, y }) {
+    const { currentCityId, visitedAreas, discoveredSecrets } = camp.world;
+    const isHere = scene.id === camp.getCurrentScene().id;
+    const isKnown = scene.id === currentCityId || visitedAreas.includes(scene.id);
+    const secrets = camp.getSceneSecrets(scene.id);
+    const found = secrets.filter(({ id }) => discoveredSecrets.includes(id)).length;
+    const summary = isKnown ? (scene.summary ?? scene.subtitle) : 'You have not been there yet. Follow the path on foot.';
+    const mark = isHere ? 'You are here' : isKnown && secrets.length > 0 ? `✦ ${found} / ${secrets.length} secrets` : '';
+    return `
+      <button class="plan-card ${isHere ? 'here' : ''} ${isKnown ? '' : 'unknown'}" style="left:${x}%; top:${y}%"
+        data-walk-to="${scene.id}" ${isHere || !isKnown ? 'disabled' : ''}>
+        <span class="plan-picture" style="background-image:url('${CITY_LAYOUTS[scene.id].image}')"></span>
+        <strong>${esc(scene.name)}</strong>
+        <small>${esc(summary)}</small>
+        ${mark ? `<em>${mark}</em>` : ''}
+      </button>
     `;
   }
 
@@ -550,26 +626,16 @@ export class WorldExplorerUI {
     const interior = this.activeInteriorId ? getShopInterior(this.activeInteriorId) : null;
     if (!interior) return;
     const leave = () => {
-      const outerCity = getCity(interior.cityId);
-      const returnSpot = outerCity?.spots.find((s) => s.id === interior.returnSpotId);
-      if (returnSpot && this.walkEngine?.memory) {
-        const outerLayout = CITY_LAYOUTS[interior.cityId];
-        const doorstep = nearestDoorstep(outerLayout, returnSpot.x, returnSpot.y);
-        const existing = this.walkEngine.memory.places[interior.cityId] || {};
-        this.walkEngine.memory.places[interior.cityId] = {
-          ...existing,
-          x: doorstep.x,
-          y: doorstep.y,
-          facing: 'left',
-        };
-      }
+      const outside = this.game.campaign.getCurrentScene();
+      const returnSpot = outside.spots.find((s) => s.id === interior.returnSpotId);
+      if (returnSpot) this.placeTala(outside.id, returnSpot);
       this.activeInteriorId = null;
       this.modal = null;
       this.render();
     };
     if (withTransition && !this.ui.cutscene.isCurtainMoving) {
       sfx.select();
-      this.ui.cutscene.playScreenTransition(getCity(interior.cityId)?.name || 'Outside', leave);
+      this.ui.cutscene.playScreenTransition(this.game.campaign.getCurrentScene().name, leave);
     } else {
       leave();
     }
@@ -619,6 +685,8 @@ export class WorldExplorerUI {
     }
     if (spot.kind === 'battle') {
       this.startBattle(spot.chapterId);
+    } else if (spot.kind === 'path') {
+      this.enterScene(spot.to);
     } else if (spot.kind === 'exit') {
       this.exitInterior();
     } else if (spot.kind === 'shop') {
@@ -742,7 +810,7 @@ export class WorldExplorerUI {
       (camp.world.activeQuests || []).some((qid) => QUESTS[qid]?.cityId === city.id);
     const hasBattle =
       isOpen &&
-      city.spots.some(
+      getCitySpots(city.id).some(
         (s) =>
           s.kind === 'battle' &&
           (!s.isHiddenUntil || s.isHiddenUntil(camp)) &&
@@ -1034,6 +1102,7 @@ export class WorldExplorerUI {
       npc: () => this.buildNpcHTML(data.spot, data),
       shop: () => this.buildShopHTML(WORLD_SHOPS[data.shopId], data.tab),
       inn: () => this.buildInnHTML(data.cityId, data.spot),
+      plan: () => this.buildPlanHTML(),
       secret: () => this.buildSecretHTML(data.sec),
       pack: () => this.buildPackHTML(data),
       board: () => this.buildBoardHTML(),

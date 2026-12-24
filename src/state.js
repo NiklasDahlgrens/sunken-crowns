@@ -45,6 +45,7 @@ import {
 } from './data/triad.js';
 import { STORY_CUTSCENES } from './data/cutscenes.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
+import { AREAS, getCityAreas } from './data/areas.js';
 import {
   WORLD_CITIES,
   WORLD_SHOPS,
@@ -171,6 +172,8 @@ function createFreshWorldState() {
   return {
     currentCityId: 'banaue_aerie',
     visitedCities: ['banaue_aerie'],
+    currentAreaId: null, // the area Tala walks in, or null in the city's first painting
+    visitedAreas: [],
     reputation: 0,
     shards: 0,
     discoveredSecrets: [],
@@ -234,7 +237,8 @@ const has = (catalog, id) => typeof id === 'string' && Object.hasOwn(catalog, id
 const isIdIn = (list) => (id) => list.some((entry) => entry.id === id);
 const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
 
-const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets];
+const listAreaSecrets = (city) => getCityAreas(city.id).flatMap((area) => area.secrets ?? []);
+const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets, ...listAreaSecrets(city)];
 const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
 const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
 const isTownsperson = isIdIn(getAllTownsfolk());
@@ -442,6 +446,8 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
   return {
     currentCityId,
     visitedCities,
+    currentAreaId: has(AREAS, saved.currentAreaId) && AREAS[saved.currentAreaId].cityId === currentCityId ? saved.currentAreaId : null,
+    visitedAreas: knownOnly(saved.visitedAreas, (id) => has(AREAS, id)),
     reputation: asCount(saved.reputation),
     shards: asCount(saved.shards),
     discoveredSecrets: knownOnly(saved.discoveredSecrets, isIdIn(ALL_SECRETS)),
@@ -832,6 +838,21 @@ export class CampaignState {
     return WORLD_CITIES.find((c) => c.id === this.world.currentCityId) || WORLD_CITIES[0];
   }
 
+  /** Where Tala walks: an area of the current city, or the city itself. */
+  getCurrentScene() {
+    return AREAS[this.world.currentAreaId] ?? this.getCurrentCity();
+  }
+
+  /** Walks to another part of the current city: the id of an area, or the city's own. */
+  walkToScene(sceneId) {
+    const { currentCityId, visitedAreas } = this.world;
+    if (sceneId !== currentCityId && AREAS[sceneId]?.cityId !== currentCityId) return false;
+    this.world.currentAreaId = sceneId === currentCityId ? null : sceneId;
+    if (sceneId !== currentCityId && !visitedAreas.includes(sceneId)) visitedAreas.push(sceneId);
+    this.commit();
+    return true;
+  }
+
   isCityUnlocked(cityId) {
     const city = WORLD_CITIES.find((c) => c.id === cityId);
     return !!(city && city.isUnlocked(this));
@@ -860,6 +881,7 @@ export class CampaignState {
     if (!this.world.visitedCities.includes(cityId)) this.world.visitedCities.push(cityId);
     if (this.world.currentCityId === cityId) return true;
     this.world.currentCityId = cityId;
+    this.world.currentAreaId = null;
     this.world.travelCount += 1;
     const isEventHere = this.getEventBonus(cityId) !== null; // then it stays on for whoever flew in for it
     if (this.world.travelCount % 2 === 0 && !isEventHere) this.rotateWorldEvent();
@@ -885,10 +907,17 @@ export class CampaignState {
     }
   }
 
-  /** Every secret hidden in a city: the original `secretSpot` first, then any `extraSecrets`. */
+  /** Every secret hidden in a city: the original `secretSpot` first, then `extraSecrets`, then those of its areas. */
   getCitySecrets(cityId) {
     const city = WORLD_CITIES.find((c) => c.id === cityId);
     return city ? listSecrets(city) : [];
+  }
+
+  /** The secrets hidden in one painting: a city without its areas, or one area. A room has none. */
+  getSceneSecrets(sceneId) {
+    if (has(AREAS, sceneId)) return AREAS[sceneId].secrets ?? [];
+    const city = WORLD_CITIES.find((c) => c.id === sceneId);
+    return city ? [city.secretSpot, ...city.extraSecrets] : [];
   }
 
   discoverSecret(cityId, secretId = null) {

@@ -1,6 +1,6 @@
 // Optional tool: takes pictures of a town as it looks in the game, in an installed Chrome, Edge or Chromium.
 //
-//   node tools/look-at-town.mjs <cityId> <folder> [step ...]
+//   node tools/look-at-town.mjs <city or area id> <folder> [step ...]
 //
 // Steps run one after the other; numbers are percent of the town's painting:
 //   put,<x>,<y>      places Tala there          walk,<x>,<y>    lets her walk there
@@ -39,7 +39,7 @@ const browser = await launchBrowser({ width: size[0], height: size[1] });
 try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
-  await page.goto(`${server.url}/?preview=${PREVIEWS[cityId]}`);
+  await page.goto(`${server.url}/?preview=${PREVIEWS[cityId] ?? `area&id=${cityId}`}`);
   await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.stage`, { timeout: 50000 });
   await mkdir(folder, { recursive: true });
   await page.sleep(700);
