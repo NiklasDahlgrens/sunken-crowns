@@ -246,7 +246,7 @@ export const TOWNSFOLK = {
           when: not(hasBeaten('elowen_table')),
         },
         {
-          text: 'Lysa’s whole stall smells of Dusk-Bloom. My plums do, too, by now.',
+          text: 'Lysa’s shop up the steps smells of Dusk-Bloom. Even my plums caught it.',
           when: hasBeaten('elowen_table'),
         },
         { text: 'Sun-plums, three for two coins! For you, Falconer, four for three.' },

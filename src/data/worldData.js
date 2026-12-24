@@ -1047,8 +1047,8 @@ export const WORLD_CITIES = [
         name: 'Apothecary Lysa',
         role: 'Specialty Shop',
         questId: 'sq_dusk_bloom',
-        x: 43.5,
-        y: 87,
+        x: 34.6,
+        y: 42.1,
       },
       {
         id: 'spot_vex',
