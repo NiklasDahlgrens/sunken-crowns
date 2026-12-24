@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CITY_LAYOUTS } from '../data/cityLayouts.js';
 import { prefersReducedMotion } from '../settings.js';
 import { Daylight } from './daylight.js';
 import { isIndoors } from './hourLight.js';
@@ -73,7 +74,7 @@ export class TownStage {
     this.lamps = findLamps(plan, isRoom);
     this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
     this.particles = new ParticleKit(this.light);
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom));
+    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null));
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js

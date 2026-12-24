@@ -101,9 +101,9 @@ const INDOORS = {
     air: [1, 0.88, 0.76], lamplight: 0.35, windows: 1.1, daylight: 0.55, pane: [1, 0.72, 0.52], ...paper([0.72, 0.53, 0.45]),
   },
   night: {
-    lit: [0.5, 0.52, 0.7], dim: [0.32, 0.33, 0.52], vivid: 1.08, lift: [0.01, 0.01, 0.03],
-    faceLit: [0.8, 0.8, 0.92], faceDim: [0.62, 0.62, 0.8], air: [0.6, 0.62, 0.8], shade: [0.74, 0.74, 0.88],
-    lamplight: 0.9, windows: 1.3, daylight: 0, pane: [0.2, 0.28, 0.5], motes: 0.3, beams: null, bloom: 0.95, vignette: 0.4,
+    lit: [0.33, 0.36, 0.54], dim: [0.34, 0.36, 0.55], vivid: 1.1, lift: [0.01, 0.01, 0.03],
+    faceLit: [0.68, 0.69, 0.84], faceDim: [0.52, 0.53, 0.72], air: [0.6, 0.62, 0.8], shade: [0.74, 0.74, 0.88],
+    lamplight: 1.1, windows: 1.3, daylight: 0, pane: [0.2, 0.28, 0.5], motes: 0.3, beams: null, bloom: 0.95, vignette: 0.4,
     ...paper([0.1, 0.12, 0.22]),
   },
 };
@@ -137,11 +137,42 @@ export const LIGHT_FROM = {
   },
 };
 
+// Each moon hangs near the light that is painted into the sky, so the painted clouds are lit from the right side.
 export const TOWN_HOURS = {
-  banaue_aerie: { painted: 'day', sky: [0.3, 0.72, 0.97], skyBy: [1, 0, 0], nightSky: { moon: [47, 15, 4.6], stars: { area: [16, 0, 96, 36], amount: 70 } } },
-  port_solis: { painted: 'evening', sky: [0.6, 0.8, 0.95], nightSky: { moon: [82, 15, 5], stars: { area: [0, 0, 100, 34], amount: 60 } } },
-  mist_hollow: { painted: 'morning', sky: [0.66, 0.82, 0.96], nightSky: { moon: [37, 17, 5.4], stars: { area: [0, 0, 80, 34], amount: 70 } } },
-  stormwall_bastion: { painted: 'evening', sky: [0.2, 0.5, 0.86], nightSky: { moon: [33, 16, 4.6], stars: { area: [0, 0, 100, 40], amount: 50 } } },
-  watchtower_outpost: { painted: 'evening', sky: [0.35, 0.58, 0.8], nightSky: { moon: [15, 12, 5], stars: { area: [0, 0, 100, 30], amount: 70 } } },
-  observatory_quarter: { painted: 'night', sky: [0.2, 0.5, 0.8], night: { stars: 1 } },
+  banaue_aerie: {
+    painted: 'day',
+    sky: [0.3, 0.72, 0.97],
+    skyBy: [1, 0, 0],
+    nightSky: { moon: [47, 15, 4.6], stars: { area: [16, 0, 96, 36], amount: 70, shooting: [14, 30] } },
+  },
+  port_solis: {
+    painted: 'evening',
+    sky: [0.6, 0.8, 0.95],
+    nightSky: { moon: [82, 15, 5], stars: { area: [0, 0, 100, 34], amount: 60 } },
+  },
+  mist_hollow: {
+    painted: 'morning',
+    sky: [0.66, 0.82, 0.96],
+    nightSky: { moon: [37, 17, 5.4], stars: { area: [0, 0, 80, 34], amount: 70 } },
+  },
+  stormwall_bastion: {
+    painted: 'evening',
+    sky: [0.2, 0.5, 0.86],
+    nightSky: { moon: [33, 16, 4.6], stars: { area: [0, 0, 100, 40], amount: 50 } },
+  },
+  watchtower_outpost: {
+    painted: 'evening',
+    sky: [0.35, 0.58, 0.8],
+    nightSky: { moon: [15, 13, 5], stars: { area: [0, 0, 100, 30], amount: 70, shooting: [16, 34] } },
+  },
+  // Stars, a crescent and a comet are painted into this sky. A bright noon would make them a mistake, so the brightest
+  // hour here is a blue one, in which the first stars are always out.
+  observatory_quarter: {
+    painted: 'night',
+    sky: [0.2, 0.5, 0.8],
+    names: { day: 'Blue Hour' },
+    day: { skyLow: [0.3, 0.5, 0.8], skyMiddle: [0.66, 0.78, 0.92], skyTop: [0.66, 0.78, 1], lit: [1, 1.02, 1.06], dim: [0.94, 1, 1.12], windows: 0.7, stars: 0.35, beams: null },
+    morning: { stars: 0.2 },
+    night: { stars: 1 },
+  },
 };
