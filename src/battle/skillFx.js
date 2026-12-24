@@ -202,9 +202,12 @@ async function shadowCut(cast) {
   fx.stage.flash(target, 0x8a4dff, 3.4);
   contact();
   await fx.timeline.wait(0.1);
-  fx.timeline.tween(0.3, (k) => (uniforms.dissolve.value = 0.62 * (1 - k)));
+  if (!view.unit?.alive) return;
+  fx.timeline.tween(0.3, (k) => {
+    if (view.unit?.alive) uniforms.dissolve.value = 0.62 * (1 - k);
+  });
   await recover(fx, view, 0.3);
-  uniforms.dissolve.value = 0;
+  if (view.unit?.alive) uniforms.dissolve.value = 0;
 }
 
 // ---------------------------------------------------------------------------

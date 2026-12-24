@@ -350,6 +350,17 @@ button.triad-card.selected:hover {
   transform: translate(-50%, 0);
 }
 
+.olr-rules .rule-chip:first-child .rule-tip,
+.tt-rules .rule-chip:first-child .rule-tip {
+  left: 0;
+  transform: translate(0, -4px);
+}
+
+.olr-rules .rule-chip:first-child:hover .rule-tip,
+.tt-rules .rule-chip:first-child:hover .rule-tip {
+  transform: translate(0, 0);
+}
+
 .triad-rules-dialog {
   width: min(880px, calc(100vw - 48px));
   padding: 22px 26px;
@@ -635,6 +646,9 @@ button.triad-card.selected:hover {
 
 .tt-turn i {
   font-style: normal;
+}
+
+.tt-arena[data-turn='opponent'] .opponent .tt-turn i {
   animation: tt-blink 1s infinite;
 }
 
@@ -1555,6 +1569,8 @@ button.triad-card.selected:hover {
   .mastery-panel {
     position: sticky;
     top: 0;
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
   }
 }
 

@@ -6,6 +6,8 @@
   <title>Sunken Crowns — Illustrated Tactical RPG</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141c2e'/%3E%3Cpath d='M6 22 4.5 10l6.5 5L16 7l5 8 6.5-5L26 22Z' fill='%23dfb35a' stroke='%23ffe294' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preload" as="image" href="./assets/art_tala.jpg" />
+  <link rel="modulepreload" href="./src/game.js" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./styles/shell.css" />
   <link rel="stylesheet" href="./styles/city.css" />
@@ -165,7 +167,7 @@
   <!-- Grand Finale Hero Epilogue Cards & Cinematic Rolling Credits -->
   <section id="ending-credits-stage" role="dialog" aria-label="Hero Epilogues and Credits">
     <div class="ec-backdrop">
-      <img id="ec-bg-img" src="./assets/cg_finale_free_skies.jpg" alt="" />
+      <img id="ec-bg-img" alt="" />
       <div class="ec-vignette"></div>
       <div id="ec-particles"></div>
     </div>
@@ -467,10 +469,15 @@
 
       /** `ratio` runs from 0 to 1; at 1 the game is ready and the menu takes over. */
       function progress(ratio) {
-        const percent = Math.round(ratio * 100);
+        const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+        const percent = Math.round(clamped * 100);
         bar.setAttribute('aria-valuenow', percent);
         bar.firstElementChild.style.width = `${percent}%`;
-        if (ratio >= 1) title.classList.remove('booting', 'failed');
+        if (clamped >= 1) {
+          title.classList.remove('booting', 'failed');
+          window.removeEventListener('error', onBootError, true);
+          window.removeEventListener('unhandledrejection', onBootRejection);
+        }
       }
 
       async function explain(error) {
@@ -516,10 +523,12 @@
       }
 
       // Captured, because a script that cannot be fetched reports to its own element and the event does not bubble.
-      window.addEventListener('error', (e) => {
+      const onBootError = (e) => {
         if (e.target === window || e.target.tagName === 'SCRIPT') fail(e.error || e);
-      }, true);
-      window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+      };
+      const onBootRejection = (e) => fail(e.reason);
+      window.addEventListener('error', onBootError, true);
+      window.addEventListener('unhandledrejection', onBootRejection);
       return { progress, fail };
     })();
   </script>

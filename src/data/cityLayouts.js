@@ -974,10 +974,52 @@ function isReachable(layout, x, y) {
   return isWalkable(layout, x, y) && getReachableCells(layout)[Math.floor(y) * GRID + Math.floor(x)] === 1;
 }
 
-/** The reachable ground closest to (x, y): the point itself when Tala can stand there. */
+const nearestLutCache = new WeakMap(); // layout -> Int16Array(GRID * GRID) mapping cell index -> nearest reachable cell index
+
+/** Precomputes a multi-source BFS / exact nearest-reachable cell LUT for O(1) hover queries. */
+function getNearestLut(layout) {
+  let lut = nearestLutCache.get(layout);
+  if (lut) return lut;
+  const cells = getReachableCells(layout);
+  lut = new Int16Array(GRID * GRID);
+  const reachable = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i]) {
+      lut[i] = i;
+      reachable.push([i, (i % GRID) + 0.5, Math.floor(i / GRID) + 0.5]);
+    } else {
+      lut[i] = -1;
+    }
+  }
+  nearestLutCache.set(layout, { lut, reachable });
+  return nearestLutCache.get(layout);
+}
+
+/** The reachable ground closest to (x, y): the point itself when Tala can stand there (O(1) cached per cell). */
 export function nearestGround(layout, x, y) {
   if (isReachable(layout, x, y)) return { x, y };
-  return closestCell(layout, x, y, (dx, dy) => Math.hypot(dx, dy * DEPTH_STRETCH));
+  const ix = Math.max(0, Math.min(GRID - 1, Math.floor(x)));
+  const iy = Math.max(0, Math.min(GRID - 1, Math.floor(y)));
+  const cellIdx = iy * GRID + ix;
+  const { lut, reachable } = getNearestLut(layout);
+  let bestIdx = lut[cellIdx];
+  if (bestIdx < 0) {
+    let bestDistance = Infinity;
+    const qx = ix + 0.5;
+    const qy = iy + 0.5;
+    for (let i = 0; i < reachable.length; i++) {
+      const [idx, cx, cy] = reachable[i];
+      const dx = cx - qx;
+      const dy = (cy - qy) * DEPTH_STRETCH;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDistance) {
+        bestDistance = d2;
+        bestIdx = idx;
+      }
+    }
+    lut[cellIdx] = bestIdx;
+  }
+  return bestIdx >= 0 ? { x: (bestIdx % GRID) + 0.5, y: Math.floor(bestIdx / GRID) + 0.5 } : closestCell(layout, x, y, (dx, dy) => Math.hypot(dx, dy * DEPTH_STRETCH));
 }
 
 /** Where Tala stands to use something painted at (x, y). A door high on a wall is used from the ground below it. */
@@ -998,6 +1040,14 @@ function hasClearLine(layout, a, b) {
   return true;
 }
 
+// Reusable A* scratch buffers (zero 80KB per-call GC allocations!) with binary min-heap.
+const astarCost = new Float32Array(GRID * GRID);
+const astarFrom = new Int32Array(GRID * GRID);
+const astarStamp = new Uint32Array(GRID * GRID);
+const heapNode = new Int32Array(GRID * GRID);
+const heapF = new Float32Array(GRID * GRID);
+let astarRunId = 0;
+
 /** Waypoints from `from` to the ground closest to `to`, around everything in between (A* on percent cells). */
 export function findPath(layout, from, to) {
   const start = nearestGround(layout, from.x, from.y);
@@ -1009,38 +1059,79 @@ export function findPath(layout, from, to) {
   const goalY = Math.floor(goal.y);
   const goalIndex = goalY * GRID + goalX;
   const startIndex = Math.floor(start.y) * GRID + Math.floor(start.x);
-  const cost = new Float32Array(GRID * GRID).fill(Infinity);
-  const cameFrom = new Int32Array(GRID * GRID).fill(-1);
-  const estimate = (index) => groundDistance(index % GRID, Math.floor(index / GRID), goalX, goalY);
-  const open = [startIndex];
-  cost[startIndex] = 0;
-  while (open.length > 0) {
-    let at = 0;
-    for (let i = 1; i < open.length; i++) {
-      if (cost[open[i]] + estimate(open[i]) < cost[open[at]] + estimate(open[at])) at = i;
+  const run = ++astarRunId;
+  if (run === 0xffffffff) {
+    astarStamp.fill(0);
+    astarRunId = 1;
+  }
+  const stamp = astarRunId;
+  const estimate = (cx, cy) => groundDistance(cx, cy, goalX, goalY);
+
+  astarStamp[startIndex] = stamp;
+  astarCost[startIndex] = 0;
+  astarFrom[startIndex] = -1;
+  let heapSize = 0;
+  const pushHeap = (idx, f) => {
+    let i = heapSize++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapF[p] <= f) break;
+      heapNode[i] = heapNode[p];
+      heapF[i] = heapF[p];
+      i = p;
     }
-    const index = open[at];
+    heapNode[i] = idx;
+    heapF[i] = f;
+  };
+  const popHeap = () => {
+    const top = heapNode[0];
+    const lastIdx = heapNode[--heapSize];
+    const lastF = heapF[heapSize];
+    if (heapSize > 0) {
+      let i = 0;
+      const half = heapSize >> 1;
+      while (i < half) {
+        let c = (i << 1) + 1;
+        if (c + 1 < heapSize && heapF[c + 1] < heapF[c]) c++;
+        if (lastF <= heapF[c]) break;
+        heapNode[i] = heapNode[c];
+        heapF[i] = heapF[c];
+        i = c;
+      }
+      heapNode[i] = lastIdx;
+      heapF[i] = lastF;
+    }
+    return top;
+  };
+
+  pushHeap(startIndex, estimate(startIndex % GRID, Math.floor(startIndex / GRID)));
+  while (heapSize > 0) {
+    const index = popHeap();
     if (index === goalIndex) break;
-    open[at] = open[open.length - 1];
-    open.pop();
     const cx = index % GRID;
     const cy = Math.floor(index / GRID);
-    for (const n of NEIGHBOURS) {
+    const curCost = astarCost[index];
+    for (let ni = 0; ni < NEIGHBOURS.length; ni++) {
+      const n = NEIGHBOURS[ni];
       const nx = cx + n.dx;
       const ny = cy + n.dy;
+      if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
       const next = ny * GRID + nx;
-      if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID || !cells[next]) continue;
-      const nextCost = cost[index] + n.cost;
-      if (nextCost >= cost[next]) continue;
-      if (cost[next] === Infinity) open.push(next);
-      cost[next] = nextCost;
-      cameFrom[next] = index;
+      if (!cells[next]) continue;
+      const nextCost = curCost + n.cost;
+      if (astarStamp[next] === stamp && nextCost >= astarCost[next]) continue;
+      astarStamp[next] = stamp;
+      astarCost[next] = nextCost;
+      astarFrom[next] = index;
+      pushHeap(next, nextCost + estimate(nx, ny));
     }
   }
 
   const corners = [goal];
-  for (let index = cameFrom[goalIndex]; index >= 0 && index !== startIndex; index = cameFrom[index]) {
-    corners.unshift({ x: (index % GRID) + 0.5, y: Math.floor(index / GRID) + 0.5 });
+  if (astarStamp[goalIndex] === stamp) {
+    for (let index = astarFrom[goalIndex]; index >= 0 && index !== startIndex; index = astarFrom[index]) {
+      corners.unshift({ x: (index % GRID) + 0.5, y: Math.floor(index / GRID) + 0.5 });
+    }
   }
   const path = [];
   let at = start;

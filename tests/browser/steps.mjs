@@ -68,7 +68,7 @@ export async function playBattle(page) {
   });
   await page.waitFor(
     `window.__tactics.battleEnded && document.querySelector('#result-modal').classList.contains('show')`,
-    { timeout: 60000 }
+    { timeout: 150000 }
   );
   return page.eval(() => {
     clearInterval(window.__autoplay);

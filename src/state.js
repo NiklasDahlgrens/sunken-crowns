@@ -519,6 +519,17 @@ function repairCampaign(save) {
     ...unlockedHeroes.flatMap((id) => Object.values(heroes[id].equip).filter(Boolean)),
     ...inventory,
   ];
+  const triad = repairTriad(save.triad);
+  // Enforce card ownership cap across hero Card Junction slots (e.g. after manual edits or Card-Mod).
+  const junctionUsed = {};
+  for (const hid of HERO_ORDER) {
+    const cid = heroes[hid].junctionCard;
+    if (!cid) continue;
+    const owned = triad.ownedCards[cid] || 0;
+    const used = junctionUsed[cid] || 0;
+    if (used >= owned) heroes[hid].junctionCard = null;
+    else junctionUsed[cid] = used + 1;
+  }
   return {
     gold: asCount(save.gold, START_GOLD),
     unlockedHeroes,
@@ -527,7 +538,7 @@ function repairCampaign(save) {
     currentChapterId: isIdIn(CHAPTERS)(save.currentChapterId) ? save.currentChapterId : 1,
     heroes,
     inventory,
-    triad: repairTriad(save.triad),
+    triad,
     world: repairWorld(save.world, unlockedHeroes, ownedNow),
   };
 }
@@ -610,7 +621,28 @@ export class CampaignState {
   constructor() {
     this.autosaveFailed = false;
     this.activeSlot = readActiveSlot() ?? 1;
+    this.batchDepth = 0;
+    this.batchDirty = false;
+    this.batchNeedsCommit = false;
     this.reset(false);
+  }
+
+  /** Groups multiple state updates so progression checks & localStorage writes run once at the end. */
+  batch(fn) {
+    this.batchDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0) {
+        const needsCommit = this.batchNeedsCommit;
+        const dirty = this.batchDirty;
+        this.batchNeedsCommit = false;
+        this.batchDirty = false;
+        if (needsCommit) this.commit();
+        else if (dirty) this.save();
+      }
+    }
   }
 
   // =========================================================================
@@ -644,6 +676,10 @@ export class CampaignState {
   /** Without a slot this is an autosave, which preview sessions skip. Naming a slot saves and moves play there. */
   save(slot = null) {
     if (slot === null && !this.persist) return false;
+    if (slot === null && this.batchDepth > 0) {
+      this.batchDirty = true;
+      return true;
+    }
     const target = slot ?? this.activeSlot;
     if (!this.writeSlot(target)) {
       if (slot === null) this.reportFailedAutosave();
@@ -744,6 +780,10 @@ export class CampaignState {
 
   /** Settles quests and feats after a change, then autosaves. */
   commit() {
+    if (this.batchDepth > 0) {
+      this.batchNeedsCommit = true;
+      return;
+    }
     this.evaluateProgressionEvents();
     this.save();
   }
@@ -1617,6 +1657,7 @@ export class CampaignState {
     if (!this.canStartNewGamePlus()) return false;
     const keepGold = this.gold;
     const keepTriad = structuredClone(this.triad);
+    keepTriad.beatenChallengers = []; // let challengers pay fresh first-win prizes & advance NG+ quests
     const keepBonds = { ...(this.world.bonds || {}) };
     const keepViewed = [...(this.world.viewedBondScenes || [])];
     const keepFeats = [...(this.world.achievements || [])];
@@ -1820,9 +1861,10 @@ export class CampaignState {
     if (!ch) return null;
     const firstClear = !this.completedChapters.includes(chapterId);
     if (firstClear) this.completedChapters.push(chapterId);
-    const paid = this.grantRewards(
-      firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.3), shards: 0, rep: 12 }
-    );
+    const goldMult = this.getDifficulty().goldMult;
+    const rawRewards = firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.3), shards: 0, rep: 12 };
+    const scaledRewards = { ...rawRewards, gold: Math.round((rawRewards.gold || 0) * goldMult) };
+    const paid = this.grantRewards(scaledRewards);
     const nextChapter = getNextStoryChapter(chapterId);
     if (nextChapter) this.currentChapterId = nextChapter.id;
     this.rotateWorldEvent();
@@ -1868,9 +1910,10 @@ export class CampaignState {
       : contract.repeatRewards;
     const mult = veteran ? VETERAN_REWARD_MULT : 1;
     const eventMult = this.getEventBonus(contract.cityId) === 'contract_boost' ? CONTRACT_EVENT_MULT : 1;
+    const diffGoldMult = this.getDifficulty().goldMult;
     return {
       firstClear,
-      gold: Math.round(gold * mult * eventMult),
+      gold: Math.round(gold * mult * eventMult * diffGoldMult),
       shards: Math.round(shards * mult),
       rep: Math.round(rep * mult),
       items: veteran ? [] : items,
@@ -2227,10 +2270,17 @@ export class CampaignState {
     return Math.max(0, Math.floor(ELIXIR_DOSES - taken / amount));
   }
 
-  /** Uses up one spare copy. If the deck was playing it, the strongest spare card takes the seat. */
+  /** Uses up one spare copy. If the deck or hero Card Junctions held more copies than remain, adjusts cleanly. */
   consumeDuplicate(cardId) {
     this.triad.ownedCards[cardId] -= 1;
     this.world.cardsModded += 1;
+    const remaining = this.triad.ownedCards[cardId] || 0;
+    const holders = HERO_ORDER.filter((hid) => this.heroes[hid]?.junctionCard === cardId);
+    while (holders.length > remaining) {
+      const removedHero = holders.pop();
+      this.heroes[removedHero].junctionCard = null;
+      this.pushNote(`🔮 Removed ${TRIAD_CARDS[cardId].name} Junction from ${HERO_DEFS[removedHero].name} (copy refined).`);
+    }
     const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
     const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
     this.triad.deck = deck;

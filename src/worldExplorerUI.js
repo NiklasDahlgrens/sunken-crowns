@@ -185,6 +185,7 @@ const CLICKS = {
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
   'btn-rest-city': (ui) => ui.restAtCurrentCity(),
+  'btn-modal-rest-city': (ui) => ui.restAtCurrentCity(),
   'btn-inn-rest': (ui) => ui.restAtCurrentCity(),
   'btn-enter-arena': (ui) => ui.enterSkyArena(),
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
@@ -250,6 +251,7 @@ export class WorldExplorerUI {
     this.shownModal = null; // the modal that is in the page right now
     this.focusBeforeModal = '';
     this.waitingNotices = [];
+    this.returnFromHotkey = null;
     window.addEventListener('keydown', (e) => this.handleKey(e));
   }
 
@@ -297,17 +299,21 @@ export class WorldExplorerUI {
   // =========================================================================
   render() {
     const camp = this.game.campaign;
-    const sceneCity = this.getActiveSceneCity(camp);
-    const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
-    this.game.spriteBank?.ensureReady?.([
-      ...camp.unlockedHeroes,
-      ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
-      ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
-      ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
-      ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
-      ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
-      ...(sceneLife?.children?.spriteKeys || []),
-    ]);
+    if (this.mode === 'city') {
+      const sceneCity = this.getActiveSceneCity(camp);
+      const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
+      this.game.spriteBank?.ensureReady?.([
+        ...camp.unlockedHeroes,
+        ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+        ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
+        ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
+        ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
+        ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
+        ...(sceneLife?.children?.spriteKeys || []),
+      ]);
+    } else {
+      this.game.spriteBank?.ensureReady?.(camp.unlockedHeroes);
+    }
     this.renderShell(camp);
     if (this.mode === 'city' || this.mode === 'map') {
       this.renderExplorer(camp);
@@ -333,7 +339,7 @@ export class WorldExplorerUI {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
-    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
+    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`, { preserveJukebox: true });
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
     this.ui.elCampGold.textContent = `${gold} G`;
@@ -357,13 +363,13 @@ export class WorldExplorerUI {
 
   renderExplorer(camp) {
     const city = camp.getCurrentCity();
-    const sceneCity = this.getActiveSceneCity(camp);
-    const scene = this.mode === 'city' ? `city:${sceneCity.id}` : 'map';
     const isOtherAdventure = this.shownWorld !== camp.world;
     if (isOtherAdventure) {
       this.waitingNotices = [];
       this.activeInteriorId = null;
     }
+    const sceneCity = this.getActiveSceneCity(camp);
+    const scene = this.mode === 'city' ? `city:${sceneCity.id}` : 'map';
     if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, sceneCity);
     this.shownWorld = camp.world;
     if (this.mode === 'map') {
@@ -406,17 +412,27 @@ export class WorldExplorerUI {
     canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`; // until then
     import('./town/townEngine.js').then(({ TownEngine }) => {
       if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
-      try {
-        this.createWalkEngine(TownEngine, canvas, city);
-        if (this.modal) this.walkEngine.pause();
-      } catch (err) {
+      const fallback = (err) => {
+        if (epoch !== this.walkEpoch || !canvas.isConnected) return;
         console.warn('Living town renderer unavailable, falling back to 2D stage:', err);
         this.hasWebGL2 = false;
+        this.walkEngine?.destroy();
+        this.walkEngine = null;
         const fresh = canvas.cloneNode(false);
         delete fresh.dataset.city;
         canvas.replaceWith(fresh);
         this.createWalkEngine(CityWalkEngine, fresh, city);
-        if (this.modal) this.walkEngine.pause();
+        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
+          this.walkEngine.pause({ render: false });
+        }
+      };
+      try {
+        this.createWalkEngine(TownEngine, canvas, city, { onFallback: fallback });
+        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
+          this.walkEngine.pause({ render: false });
+        }
+      } catch (err) {
+        fallback(err);
       }
     });
   }
@@ -432,7 +448,7 @@ export class WorldExplorerUI {
     return this.hasWebGL2;
   }
 
-  createWalkEngine(Engine, canvas, city) {
+  createWalkEngine(Engine, canvas, city, extra = {}) {
     this.walkEngine = new Engine({
       canvas,
       header: this.getPart('city'),
@@ -444,6 +460,7 @@ export class WorldExplorerUI {
         if (this.game.campaign.meetTownsfolk(person.id)) this.render();
       },
       onOpenMap: () => this.openMap(),
+      ...extra,
     });
   }
 
@@ -652,11 +669,15 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     const ch = camp.getChapter(chapterId);
     const cap = ch.maxParty || ch.heroSpawns.length;
-    const potentialCount = new Set([...camp.unlockedHeroes, ...(ch.unlocksOnStart || [])]).size;
-    // Open the tactical squad briefing whenever you have more heroes than seats (or >= 4 heroes for a bounty/chapter).
-    if (potentialCount > cap || (ch.isBounty && potentialCount >= 4)) {
-      camp.unlockChapterHeroes(ch.id);
-      this.openModal('deploy', { chapterId: ch.id, party: camp.getDefaultBattleParty(ch) });
+    const deployPool = [...new Set([...camp.unlockedHeroes, ...(ch.unlocksOnStart || [])])];
+    // Open the tactical squad briefing without prematurely mutating unlockedHeroes if the player cancels.
+    if (deployPool.length > cap || (ch.isBounty && deployPool.length >= 4)) {
+      const isDebut = !camp.completedChapters.includes(ch.id);
+      const debutIds = isDebut ? (ch.newlyRecruited || []).map((r) => r.id) : [];
+      const spawnOrder = ch.heroSpawns.map((s) => s.id);
+      const preferred = ['tala', ...debutIds, ...(camp.world.battleParty || []), ...spawnOrder, ...deployPool];
+      const party = [...new Set(preferred)].filter((id) => deployPool.includes(id)).slice(0, cap);
+      this.openModal('deploy', { chapterId: ch.id, party });
       return;
     }
     this.launchChapterBattle(chapterId);
@@ -742,13 +763,14 @@ export class WorldExplorerUI {
       (camp.world.activeQuests || []).some((qid) => QUESTS[qid]?.cityId === city.id);
     const hasBattle =
       isOpen &&
-      city.spots.some(
+      (city.spots.some(
         (s) =>
           s.kind === 'battle' &&
           (!s.isHiddenUntil || s.isHiddenUntil(camp)) &&
           (!s.isUnlocked || s.isUnlocked(camp)) &&
           !camp.completedChapters.includes(s.chapterId)
-      );
+      ) ||
+        getCityContracts(city.id).some((c) => camp.isContractUnlocked(c.id) && !camp.isContractCleared(c.id)));
     const stateClass = !isOpen ? 'locked' : isVisited ? 'unlocked visited' : 'unlocked available';
     const label = isOpen ? esc(city.name) : city.isSecretCity ? '??? (Shrouded Isle)' : esc(city.name);
     const badges = [];
@@ -926,12 +948,33 @@ export class WorldExplorerUI {
     this.activeInteriorId = null;
     this.modal = null;
     this.selectedMapCityId = cityId;
+    music.play('map');
     this.render();
   }
 
   selectIsland(cityId) {
     sfx.select();
+    if (this.selectedMapCityId === cityId) return;
     this.selectedMapCityId = cityId;
+    // Update active pin & inspector panel in place so drifting airships, clouds & birds never reset their CSS animations.
+    if (this.mode === 'map' && this.frame?.isConnected) {
+      const camp = this.game.campaign;
+      const selected = getCity(cityId);
+      const panel = this.frame.querySelector('.map-detail-panel');
+      if (selected && panel) {
+        this.frame.querySelectorAll('.map-island-node').forEach((node) => {
+          const isSel = node.dataset.mapCity === cityId;
+          node.classList.toggle('selected', isSel);
+          node.setAttribute('aria-pressed', String(isSel));
+        });
+        panel.innerHTML = `
+          ${camp.isCityUnlocked(selected.id) ? this.buildIslandDetailHTML(camp, selected) : this.buildLockedIslandHTML(selected)}
+          ${this.buildReputationHTML(camp)}
+        `;
+        shownHTML.delete(this.getPart('map'));
+        return;
+      }
+    }
     this.render();
   }
 
@@ -940,6 +983,7 @@ export class WorldExplorerUI {
     if (!camp.travelToCity(cityId)) return;
     sfx.hawk();
     const { name } = camp.getCurrentCity();
+    music.play(`city:${cityId}`);
     this.ui.cutscene.playScreenTransition(`Sailing to ${name}`, () => {
       this.ui.showToast(`⛵ Arrived at ${name}!`);
       const arriveLine = voice.pickCityArrival(cityId, camp.unlockedHeroes);
@@ -975,7 +1019,10 @@ export class WorldExplorerUI {
   openModal(kind, data = {}, sound = 'open') {
     sfx[sound]();
     if (!this.modal) this.focusBeforeModal = getControlSelector(document.activeElement);
-    const modalRef = { kind, data, parent: this.modal };
+    // Topbar journal modals replace each other instead of infinitely stacking on repeated clicks.
+    const isTopLevelJournal = ['quests', 'chronicle', 'saves'].includes(kind);
+    const parent = isTopLevelJournal ? null : this.modal?.kind === kind ? this.modal.parent : this.modal;
+    const modalRef = { kind, data, parent };
     this.modal = modalRef;
     this.render();
     const key =
@@ -1002,6 +1049,7 @@ export class WorldExplorerUI {
   }
 
   closeModal() {
+    if (!this.modal) return;
     sfx.close();
     this.modal = this.modal.parent || null;
     this.render();
@@ -1071,24 +1119,60 @@ export class WorldExplorerUI {
   /** Keys of the map, open-world tabs, and modals. The walking city listens for itself. */
   handleKey(e) {
     const isCamp = this.game.screen === 'camp' && !this.game.dialogueActive && this.mode !== 'triad_match';
-    if (!isCamp || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
+    if (
+      !isCamp ||
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.target.closest?.('dialog') ||
+      this.ui.openDialogCount > 0 ||
+      this.ui.cutscene?.isCurtainMoving
+    ) {
+      return;
+    }
     const tag = e.target?.tagName;
     const isTypingField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
     if (this.modal && this.frame?.isConnected) {
       this.handleModalKey(e);
       return;
     }
-    if (!e.repeat && !isTypingField && e.key.toLowerCase() === 'i') {
+    if (e.repeat || isTypingField) return;
+    const k = e.key.toLowerCase();
+    if (k === 'i') {
       e.preventDefault();
       sfx.select();
-      this.destroyWalkEngine();
-      this.mode = this.mode === 'items' ? 'city' : 'items';
+      if (this.mode === 'items') {
+        const prev = this.returnFromHotkey;
+        this.returnFromHotkey = null;
+        this.mode = prev?.mode || 'city';
+        this.activeInteriorId = this.mode === 'city' ? prev?.interiorId || null : null;
+      } else {
+        this.returnFromHotkey = { mode: this.mode, interiorId: this.activeInteriorId };
+        this.destroyWalkEngine();
+        this.mode = 'items';
+      }
       this.render();
       return;
     }
-    if (!this.frame?.isConnected) return;
-    if (this.mode === 'map' && !e.repeat && ['m', 'escape'].includes(e.key.toLowerCase())) {
+    if (k === 'm') {
       e.preventDefault();
+      if (this.mode === 'map') {
+        const prev = this.returnFromHotkey;
+        this.returnFromHotkey = null;
+        sfx.select();
+        this.mode = prev?.mode || 'city';
+        this.activeInteriorId = this.mode === 'city' ? prev?.interiorId || null : null;
+        this.render();
+      } else {
+        this.returnFromHotkey = { mode: this.mode, interiorId: this.activeInteriorId };
+        this.openMap();
+      }
+      return;
+    }
+    if (this.mode === 'map' && k === 'escape') {
+      e.preventDefault();
+      this.returnFromHotkey = null;
       this.enterCity();
     }
   }
@@ -1150,14 +1234,21 @@ export class WorldExplorerUI {
       <span class="wn-icon">${esc(icon)}</span>
       <span class="wn-text">${heading ? `<b>${esc(heading)}</b>` : ''}${esc(rest)}</span>
     `;
+    let dismissed = false;
+    let leaveTimer = null;
+    let dismissTimer = null;
     const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(leaveTimer);
+      clearTimeout(dismissTimer);
       notice.remove();
       this.showNextNotice();
     };
     const readingTime = 3000 + text.length * 50;
     notice.addEventListener('click', dismiss);
-    setTimeout(() => notice.classList.add('leaving'), readingTime);
-    setTimeout(dismiss, readingTime + 300);
+    leaveTimer = setTimeout(() => notice.classList.add('leaving'), readingTime);
+    dismissTimer = setTimeout(dismiss, readingTime + 300);
     this.noticeList.append(notice);
     const sounds = { quest: 'quest', achievement: 'achievement', rank: 'levelUp', unlock: 'secret' };
     if (isWarning) sfx.error();
@@ -1704,8 +1795,8 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     if (!camp.buyItem(itemId)) return;
     const { name } = ITEMS[itemId];
-    if (wearerId) {
-      camp.equipItem(wearerId, camp.inventory.lastIndexOf(itemId));
+    const equipped = wearerId && camp.equipItem(wearerId, camp.inventory.lastIndexOf(itemId));
+    if (equipped) {
       sfx.equip();
       this.ui.showToast(`⚔ Bought & Equipped ${name} on ${HERO_DEFS[wearerId].name}!`);
     } else {
@@ -1902,8 +1993,9 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     const cap = chapter.maxParty || chapter.heroSpawns.length;
     const recLevel = chapter.recommendedLevel || Math.max(1, ...chapter.enemies.map((e) => e.level || 1)) - 1;
-    const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
-    const benchCount = Math.max(0, camp.unlockedHeroes.length - party.length);
+    const deployPool = [...new Set([...camp.unlockedHeroes, ...(chapter.unlocksOnStart || [])])];
+    const heroes = deployPool.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
+    const benchCount = Math.max(0, deployPool.length - party.length);
     return `
       <div class="board-head">
         <div class="modal-kicker">${esc(chapter.code)} · ${esc(chapter.subtitle)}</div>
@@ -2136,7 +2228,7 @@ export class WorldExplorerUI {
     const restHint = rest
       ? `<div class="readiness even" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;">
            <span>⛺ Some heroes are low on HP or MP from prior combat.</span>
-           <button class="btn-mini" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}>
+           <button class="btn-mini" id="btn-modal-rest-city" ${rest.canAfford ? '' : 'disabled'}>
              Rest at ${esc(rest.name)} (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
            </button>
          </div>`
@@ -2241,8 +2333,8 @@ export class WorldExplorerUI {
     const run = camp.getTournamentRun();
     const isRunning = run?.tournament.id === t.id;
     const rounds = t.rounds.map((_, index) => {
-      const { challenger, rulesLabel } = getTournamentRound(t, index);
-      const { name, spriteKey, difficulty } = getChallenger(challenger);
+      const { challenger, rulesLabel, difficulty } = getTournamentRound(t, index);
+      const { name, spriteKey } = getChallenger(challenger);
       const state = !isRunning || index > run.round ? '' : index < run.round ? 'done' : 'current';
       return `
         <div class="tourney-round ${state}">
@@ -2471,8 +2563,11 @@ export class WorldExplorerUI {
       return `
         <div class="chronicle-card ${isOpen ? 'unlocked' : 'locked'}">
           <div class="cc-thumb">
-            <img class="cc-img ${isOpen ? '' : 'is-locked'}" src="${cgUrl}" alt="" />
-            ${isOpen ? '' : '<div class="cc-locked-ph">🔒 Advance the story to unlock</div>'}
+            ${
+              isOpen
+                ? `<img class="cc-img" src="${cgUrl}" alt="" loading="lazy" decoding="async" />`
+                : '<div class="cc-locked-ph">🔒 Advance the story to unlock</div>'
+            }
             <span class="cc-badge">${esc(chapterCode)}</span>
           </div>
           <div class="cc-body">
@@ -2496,8 +2591,11 @@ export class WorldExplorerUI {
     const endingCard = `
       <div class="chronicle-card ${finaleUnlocked ? 'unlocked' : 'locked'}">
         <div class="cc-thumb">
-          <img class="cc-img ${finaleUnlocked ? '' : 'is-locked'}" src="./assets/cg_finale_free_skies.jpg" alt="" />
-          ${finaleUnlocked ? '' : '<div class="cc-locked-ph">🔒 Clear Chapter VII to unlock</div>'}
+          ${
+            finaleUnlocked
+              ? '<img class="cc-img" src="./assets/cg_finale_free_skies.jpg" alt="" loading="lazy" decoding="async" />'
+              : '<div class="cc-locked-ph">🔒 Clear Chapter VII to unlock</div>'
+          }
           <span class="cc-badge">EPILOGUES &amp; CREDITS</span>
         </div>
         <div class="cc-body">
@@ -2624,11 +2722,12 @@ export class WorldExplorerUI {
   async saveToSlot(slot) {
     const camp = this.game.campaign;
     const isActive = slot === camp.activeSlot;
-    const { exists, cityName } = camp.getSaveSlotsSummary().find((s) => s.slot === slot);
-    if (exists && !isActive) {
+    const info = camp.getSaveSlotsSummary().find((s) => s.slot === slot);
+    if (info?.exists && !isActive) {
+      const slotLabel = info.cityName || 'saved adventure';
       const isSure = await this.ui.confirm({
         title: `Replace slot ${slot}?`,
-        text: `The save in slot ${slot} (${cityName}) will be overwritten with your current adventure.`,
+        text: `The save in slot ${slot} (${slotLabel}) will be overwritten with your current adventure.`,
         confirmLabel: 'Replace it',
         cancelLabel: 'Keep it',
       });

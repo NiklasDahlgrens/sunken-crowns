@@ -15,8 +15,12 @@ const LEAD_IN = 0.08; // seconds before the first note of a track
 const CROSS_FADE = 1.4; // seconds in which the last track leaves
 const AMBIENCE_FADE = 2;
 const OST_GAIN = 0.86; // balanced stereo gain so voice acting always shines clearly
+const OST_CACHE_LIMIT = 3; // cap decoded stereo PCM buffers (~75 MB max vs ~540 MB unbounded)
+const WORKER_IDLE_MS = 10000;
 
-const CAN_PLAY = typeof Worker === 'function' && typeof AudioBuffer === 'function';
+const CAN_PLAY_OST = typeof fetch === 'function' && typeof AudioBuffer === 'function';
+const CAN_PLAY_SCORE = typeof Worker === 'function' && typeof AudioBuffer === 'function';
+const CAN_PLAY = CAN_PLAY_OST || CAN_PLAY_SCORE;
 
 // Maps every game track ID to its studio-mastered orchestral MP3 in assets/music/.
 export const OST_TRACKS = Object.freeze({
@@ -65,39 +69,97 @@ export const JUKEBOX_TRACKS = Object.freeze([
 // STUDIO OST BUFFERS & PROCEDURAL SAMPLES
 // ==========================================
 
-const ostBuffers = new Map(); // file -> Promise<AudioBuffer | null>
+const ostBuffers = new Map(); // file -> Promise<AudioBuffer | null> (strict LRU, capped at OST_CACHE_LIMIT)
 const samples = new Map(); // key -> promise of an AudioBuffer
 const waiting = new Map(); // key -> function that settles the promise
-const prepared = new Map(); // track id -> promise of prepared payload
+const preparedScores = new Map(); // track id -> promise of procedural fallback payload
 let worker = null;
+let workerIdleTimer = null;
+let activeOstFile = null;
+
+function pruneOstCache() {
+  if (ostBuffers.size <= OST_CACHE_LIMIT) return;
+  for (const key of ostBuffers.keys()) {
+    if (ostBuffers.size <= OST_CACHE_LIMIT) break;
+    if (key === activeOstFile) continue;
+    ostBuffers.delete(key);
+  }
+}
 
 function loadOstBuffer(file) {
-  if (typeof fetch !== 'function') return Promise.resolve(null);
-  if (!ostBuffers.has(file)) {
-    const fetched = fetch(`./assets/music/${file}.mp3`)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
-      .catch(() => null);
-    const pending = Promise.all([fetched, mixer.ready])
-      .then(([arr]) => (arr && mixer.graph ? mixer.graph.context.decodeAudioData(arr) : null))
-      .catch(() => null);
-    ostBuffers.set(file, pending);
+  if (!CAN_PLAY_OST) return Promise.resolve(null);
+  if (ostBuffers.has(file)) {
+    const cached = ostBuffers.get(file);
+    ostBuffers.delete(file);
+    ostBuffers.set(file, cached);
+    return cached;
   }
-  return ostBuffers.get(file);
+  const pending = (async () => {
+    try {
+      await mixer.ready;
+      if (!mixer.graph) return null;
+      const res = await fetch(`./assets/music/${file}.mp3`);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      if (!mixer.graph) return null;
+      return await mixer.graph.context.decodeAudioData(arr);
+    } catch {
+      return null;
+    }
+  })().then((buf) => {
+    // Drop transient failures so a later play attempt can recover cleanly.
+    if (!buf && ostBuffers.get(file) === pending) ostBuffers.delete(file);
+    return buf;
+  });
+  ostBuffers.set(file, pending);
+  pruneOstCache();
+  return pending;
+}
+
+function scheduleWorkerIdle() {
+  clearTimeout(workerIdleTimer);
+  if (!worker || waiting.size > 0) return;
+  workerIdleTimer = setTimeout(() => {
+    if (worker && waiting.size === 0) {
+      worker.terminate();
+      worker = null;
+    }
+  }, WORKER_IDLE_MS);
 }
 
 function startWorker() {
   worker = new Worker(new URL('./audio/sampleWorker.js', import.meta.url), { type: 'module' });
   worker.addEventListener('message', ({ data }) => {
-    const buffer = new AudioBuffer({ length: data.samples.length, sampleRate: SAMPLE_RATE, numberOfChannels: 1 });
-    buffer.copyToChannel(data.samples, 0);
-    waiting.get(data.key)(buffer);
+    const resolve = waiting.get(data.key);
     waiting.delete(data.key);
+    if (resolve) {
+      if (data.error || !data.samples) {
+        samples.delete(data.key);
+        resolve(null);
+      } else {
+        const buffer = new AudioBuffer({ length: data.samples.length, sampleRate: SAMPLE_RATE, numberOfChannels: 1 });
+        buffer.copyToChannel(data.samples, 0);
+        resolve(buffer);
+      }
+    }
+    scheduleWorkerIdle();
+  });
+  worker.addEventListener('error', () => {
+    for (const [key, resolve] of waiting.entries()) {
+      samples.delete(key);
+      resolve(null);
+    }
+    waiting.clear();
+    worker?.terminate();
+    worker = null;
   });
 }
 
 function getSample(key) {
+  if (!CAN_PLAY_SCORE) return Promise.resolve(null);
   if (!samples.has(key)) {
     if (!worker) startWorker();
+    clearTimeout(workerIdleTimer);
     samples.set(key, new Promise((resolve) => waiting.set(key, resolve)));
     worker.postMessage(key);
   }
@@ -105,21 +167,26 @@ function getSample(key) {
 }
 
 /** Loads the studio orchestral MP3 when available, falling back cleanly to the procedural score. */
-function prepare(id) {
-  if (!prepared.has(id)) {
-    const ost = OST_TRACKS[id];
+async function prepare(id) {
+  const ost = OST_TRACKS[id];
+  if (ost && CAN_PLAY_OST) {
+    const buffer = await loadOstBuffer(ost.file);
+    if (buffer) return { kind: 'ost', id, file: ost.file, ost, buffer };
+  }
+  if (!CAN_PLAY_SCORE || !TRACKS[id]) return null;
+  if (!preparedScores.has(id)) {
     const pending = (async () => {
-      if (ost) {
-        const buffer = await loadOstBuffer(ost.file);
-        if (buffer) return { kind: 'ost', id, file: ost.file, ost, buffer };
-      }
       const track = arrange(TRACKS[id]);
       const entries = await Promise.all(track.samples.map(async (key) => [key, await getSample(key)]));
+      if (entries.some(([, buf]) => !buf)) {
+        preparedScores.delete(id);
+        return null;
+      }
       return { kind: 'score', id, track, buffers: new Map(entries) };
     })();
-    prepared.set(id, pending);
+    preparedScores.set(id, pending);
   }
-  return prepared.get(id);
+  return preparedScores.get(id);
 }
 
 // ==========================================
@@ -131,7 +198,12 @@ class StudioTrackPlayer {
     this.context = context;
     this.file = file;
     this.ost = ost;
+    this.start = start;
+    this.finished = false;
+    this.onDone = null;
+
     this.gain = context.createGain();
+    this.gain.gain.value = 0.0001;
     this.gain.gain.setValueAtTime(0.0001, start);
     this.gain.gain.linearRampToValueAtTime(OST_GAIN, start + (fadeInOverride ?? ost.fadeIn ?? 0.5));
     this.gain.connect(music.input);
@@ -140,6 +212,15 @@ class StudioTrackPlayer {
     this.source.buffer = buffer;
     this.source.loop = ost.loop !== false;
     this.source.connect(this.gain);
+    this.source.onended = () => {
+      try {
+        this.source.disconnect();
+        this.gain.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes.
+      }
+      this.onDone?.(this);
+    };
     this.source.start(start);
   }
 
@@ -147,11 +228,26 @@ class StudioTrackPlayer {
 
   finish(seconds) {
     const now = this.context.currentTime;
+    if (this.finished && seconds > 0.2) return;
+    this.finished = true;
+    const dur = Math.max(0.02, seconds);
+    if (now < this.start || seconds <= 0.02) {
+      try {
+        this.gain.gain.cancelScheduledValues(now);
+        this.gain.gain.setValueAtTime(0.0001, now);
+      } catch {}
+      try {
+        this.source.stop(now);
+      } catch {}
+      return;
+    }
+    // Sample live gain BEFORE cancelling scheduled ramps so WebAudio never snaps to 1.0 or 0.0001.
+    const current = Math.max(0.0001, this.gain.gain.value);
     this.gain.gain.cancelScheduledValues(now);
-    this.gain.gain.setValueAtTime(Math.max(0.0001, this.gain.gain.value), now);
-    this.gain.gain.setTargetAtTime(0, now, seconds / 4);
+    this.gain.gain.setValueAtTime(current, now);
+    this.gain.gain.setTargetAtTime(0.0001, now, dur / 4);
     try {
-      this.source.stop(now + seconds * 1.6);
+      this.source.stop(now + dur * 1.6);
     } catch {
       // Ignore already-stopped source errors.
     }
@@ -167,6 +263,10 @@ class TrackPlayer {
     Object.assign(this, { context, track, buffers, start });
     this.next = 0; // index of the next note
     this.sources = []; // { source, end } of everything that is scheduled
+    this.finished = false;
+    this.onDone = null;
+    this.cleanupTimer = null;
+    this.allNodes = [];
     this.dry = context.createGain();
     this.dry.connect(music.input);
     this.wet = context.createGain();
@@ -184,6 +284,7 @@ class TrackPlayer {
     send.gain.value = echo;
     channel.connect(panner).connect(this.dry);
     panner.connect(send).connect(this.wet);
+    this.allNodes.push(channel, panner, send);
     return channel;
   }
 
@@ -267,9 +368,33 @@ class TrackPlayer {
   }
 
   finish(seconds) {
+    if (this.finished && seconds > 0.2) return;
+    this.finished = true;
+    const dur = Math.max(0.02, seconds);
     const now = this.context.currentTime;
-    for (const { gain } of [this.dry, this.wet]) gain.setTargetAtTime(0, now, seconds / 4);
-    this.sources.forEach(({ source }) => source.stop(now + seconds * 1.5));
+    for (const { gain } of [this.dry, this.wet]) {
+      const cur = Math.max(0.0001, gain.value);
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(cur, now);
+      gain.setTargetAtTime(0, now, dur / 4);
+    }
+    for (const { source } of this.sources) {
+      try {
+        source.stop(now + dur * 1.5);
+      } catch {
+        // Ignore sources that already ended.
+      }
+    }
+    this.sources = [];
+    clearTimeout(this.cleanupTimer);
+    this.cleanupTimer = setTimeout(() => {
+      try {
+        this.dry.disconnect();
+        this.wet.disconnect();
+        for (const node of this.allNodes) node.disconnect();
+      } catch {}
+      this.onDone?.(this);
+    }, Math.ceil(dur * 1600) + 120);
   }
 }
 
@@ -283,6 +408,9 @@ class MusicEngine {
     this.current = null; // the track the game asked for
     this.wanted = null; // the track that should sound: null while the music is off
     this.player = null; // plays the track that does sound
+    this.fadingPlayers = new Set(); // active fade-outs tracked so rapid switches never stack 3+ tracks
+    this.changeSeq = 0;
+    this.jukeboxLocked = false;
     this.timer = null;
     this.nextFadeSeconds = null;
     this.trackListeners = new Set();
@@ -300,11 +428,14 @@ class MusicEngine {
   }
 
   /** Changes to a track of the score. Asking for the current one changes nothing; `'silence'` or unknown means silence. */
-  play(trackId, { fadeSeconds = null } = {}) {
+  play(trackId, { fadeSeconds = null, fromJukebox = false, preserveJukebox = false } = {}) {
+    if (preserveJukebox && this.jukeboxLocked) return;
     if (trackId === 'silence' || trackId === null) {
+      this.jukeboxLocked = false;
       this.fadeOut(fadeSeconds ?? CROSS_FADE);
       return;
     }
+    this.jukeboxLocked = Boolean(fromJukebox);
     this.nextFadeSeconds = fadeSeconds;
     this.current = trackId in TRACKS ? trackId : null;
     this.refresh();
@@ -312,12 +443,14 @@ class MusicEngine {
 
   /** Fades the active music smoothly into intentional dramatic silence. */
   fadeOut(seconds = 1.1) {
+    this.jukeboxLocked = false;
     this.nextFadeSeconds = seconds;
     this.current = null;
     this.refresh();
   }
 
   stop() {
+    this.jukeboxLocked = false;
     this.nextFadeSeconds = null;
     this.current = null;
     this.refresh();
@@ -325,9 +458,13 @@ class MusicEngine {
 
   refresh() {
     if (!CAN_PLAY) return;
-    const asleep = settings.get('muted') && !this.mixer.graph; // nothing can sound yet, so nothing is prepared
-    const wanted = settings.get('music') && !asleep ? this.current : null;
-    if (wanted === this.wanted) return;
+    // Defer fetching multi-megabyte MP3s until the audio graph opens and music is actually audible.
+    const silent = !this.mixer.graph || settings.get('muted') || settings.get('musicVolume') <= 0;
+    const wanted = settings.get('music') && !silent ? this.current : null;
+    if (wanted === this.wanted) {
+      this.look();
+      return;
+    }
     this.wanted = wanted;
     if (wanted) this.changeTo(wanted);
     else this.crossFade(null);
@@ -335,14 +472,16 @@ class MusicEngine {
 
   /** The last track goes on until everything for the next one is ready. */
   async changeTo(id) {
+    const seq = ++this.changeSeq;
     const fadeSeconds = this.nextFadeSeconds;
+    this.nextFadeSeconds = null;
     const next = await prepare(id);
     await this.mixer.ready;
-    if (this.wanted !== id) return;
+    if (seq !== this.changeSeq || this.wanted !== id || !next) return;
     if (next.kind === 'ost' && this.player?.file === next.file) return;
     if (next.kind === 'score' && this.player?.track === next.track) return;
     this.crossFade(next, fadeSeconds);
-    TRACKS[id].followedBy?.forEach(prepare);
+    if (next.kind === 'score') TRACKS[id].followedBy?.forEach(prepare);
   }
 
   /** Begins `next` while the last track leaves. Without a next one there is silence afterwards. */
@@ -351,26 +490,41 @@ class MusicEngine {
     this.nextFadeSeconds = null;
     const last = this.player;
     this.player = null;
+
+    // Quickly wind down any stale fading players so rapid track hops never layer 3+ tracks or double the same MP3.
+    for (const stale of [...this.fadingPlayers]) {
+      const immediate = next?.kind === 'ost' && stale.file === next.file;
+      stale.finish(immediate ? 0.01 : Math.min(fade, 0.25));
+    }
+
     if (next) {
       const { graph } = this.mixer;
       const soon = graph.context.currentTime + LEAD_IN;
       if (next.kind === 'ost') {
+        activeOstFile = next.file;
         this.player = new StudioTrackPlayer(graph, next, soon, fadeSeconds);
         this.trackListeners.forEach((fn) => fn({ id: next.id, ...next.ost }));
       } else {
+        activeOstFile = null;
         const inStep = last?.track?.beat === next.track.beat;
         this.player = new TrackPlayer(graph, next, inStep ? last.nextBeat(soon) : soon);
       }
     } else if (last) {
+      activeOstFile = null;
       this.trackListeners.forEach((fn) => fn(null));
     }
-    last?.finish(fade);
+    if (last) {
+      this.fadingPlayers.add(last);
+      last.onDone = (p) => this.fadingPlayers.delete(p);
+      last.finish(fade);
+    }
     this.look();
   }
 
   look() {
     clearTimeout(this.timer);
-    if (!this.player || this.player.file) return;
+    this.timer = null;
+    if (!this.player || this.player.file || this.player.finished || !this.mixer.audible) return;
     this.player.schedule(this.mixer.graph.context.currentTime + AHEAD);
     this.timer = setTimeout(() => this.look(), LOOK);
   }

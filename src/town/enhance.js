@@ -219,6 +219,15 @@ function kitOf(renderer) {
   return kit;
 }
 
+/** Disposes the enhance shader kit cached for a renderer when that renderer is torn down. */
+export function disposeEnhanceKit(renderer) {
+  const kit = kits.get(renderer);
+  if (!kit) return;
+  kit.sheet.geometry.dispose();
+  for (const pass of [kit.trace, kit.smooth, kit.settle, kit.enlarge, kit.refine]) pass.dispose();
+  kits.delete(renderer);
+}
+
 /** Draws `source` into `result`, `scale` times larger. Whatever it needs on the way is gone afterwards. */
 function redraw(renderer, source, result, scale, { thin, clarity, grain }) {
   const kit = kitOf(renderer);

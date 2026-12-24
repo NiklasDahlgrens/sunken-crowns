@@ -8,16 +8,29 @@ const TURN = 2 * Math.PI;
 function renderAir({ seconds, hertz, level, narrow = 0.8 }, random) {
   const length = seconds * SAMPLE_RATE;
   const blend = SAMPLE_RATE; // the last second runs into the first one, so the loop has no seam
+  const total = length + blend;
   const out = new Float32Array(length);
+  const BLOCK = 64; // control-rate update interval (0.00145s — imperceptible for slow wind/wave LFOs)
   let low = 0;
   let band = 0;
-  for (let i = 0; i < length + blend; i++) {
-    const t = (i % length) / length;
-    const speed = 2 * Math.sin((Math.PI * hertz(t)) / SAMPLE_RATE);
+  let speed = 0;
+  let curLevel = 0;
+  for (let i = 0; i < total; i++) {
+    const idx = i < length ? i : i - length;
+    if ((i & (BLOCK - 1)) === 0) {
+      const t = idx / length;
+      speed = 2 * Math.sin((Math.PI * hertz(t)) / SAMPLE_RATE);
+      curLevel = level(t);
+    }
     low += speed * band;
     band += speed * (random() * 2 - 1 - low - narrow * band);
-    const share = i < blend ? i / blend : i < length ? 1 : 1 - (i - length) / blend;
-    out[i % length] += band * level(t) * Math.sqrt(share);
+    if (i < blend) {
+      out[idx] += band * curLevel * Math.sqrt(i / blend);
+    } else if (i < length) {
+      out[idx] += band * curLevel;
+    } else {
+      out[idx] += band * curLevel * Math.sqrt(1 - (i - length) / blend);
+    }
   }
   return scaleToPower(out, 0.1);
 }

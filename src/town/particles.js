@@ -129,47 +129,52 @@ function drawWisp(ctx) {
   }
 }
 
+let cachedParticleCanvas = null;
+
 function paintSheet() {
-  const canvas = createCanvas(SIZE * CELLS);
-  const ctx = canvas.getContext('2d');
-  const paint = (cell, draw) => {
-    ctx.save();
-    ctx.translate((cell % CELLS) * SIZE, Math.floor(cell / CELLS) * SIZE);
-    ctx.beginPath();
-    ctx.rect(1, 1, SIZE - 2, SIZE - 2);
-    ctx.clip();
-    draw();
-    ctx.restore();
-  };
-  paint(CELL.puff, () => {
-    for (const [x, y, r] of [[64, 64, 56], [46, 58, 34], [82, 56, 36], [58, 84, 34], [80, 80, 30]]) drawPuff(ctx, x, y, r, 0.42);
-  });
-  paint(CELL.spark, () => {
-    drawPuff(ctx, 64, 64, 60, 0.5);
-    drawPuff(ctx, 64, 64, 22, 1);
-  });
-  paint(CELL.petal, () => {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(64, 64, 46, 22, 0.5, 0, 7);
-    ctx.fill();
-  });
-  paint(CELL.wisp, () => drawWisp(ctx));
-  paint(CELL.leaf, () => drawLeaf(ctx));
-  paint(CELL.blossom, () => drawBlossom(ctx));
-  paint(CELL.star, () => drawStar(ctx));
-  paint(CELL.streak, () => drawStreak(ctx));
-  paint(CELL.gull, () => drawSoaring(ctx, { back: '#cfd0d6', belly: '#fbf8f2', tips: '#6a6672', fingers: 0 }));
-  paint(CELL.eagle, () => drawEagle(ctx));
-  for (const [colors, sit, up, down] of [
-    [MAYA, CELL.birdSit, CELL.birdUp, CELL.birdDown],
-    [WHITE, CELL.whiteSit, CELL.whiteUp, CELL.whiteDown],
-  ]) {
-    paint(sit, () => drawBird(ctx, 0, colors));
-    paint(up, () => drawBird(ctx, 1, colors));
-    paint(down, () => drawBird(ctx, -0.62, colors));
+  if (!cachedParticleCanvas) {
+    const canvas = createCanvas(SIZE * CELLS);
+    const ctx = canvas.getContext('2d');
+    const paint = (cell, draw) => {
+      ctx.save();
+      ctx.translate((cell % CELLS) * SIZE, Math.floor(cell / CELLS) * SIZE);
+      ctx.beginPath();
+      ctx.rect(1, 1, SIZE - 2, SIZE - 2);
+      ctx.clip();
+      draw();
+      ctx.restore();
+    };
+    paint(CELL.puff, () => {
+      for (const [x, y, r] of [[64, 64, 56], [46, 58, 34], [82, 56, 36], [58, 84, 34], [80, 80, 30]]) drawPuff(ctx, x, y, r, 0.42);
+    });
+    paint(CELL.spark, () => {
+      drawPuff(ctx, 64, 64, 60, 0.5);
+      drawPuff(ctx, 64, 64, 22, 1);
+    });
+    paint(CELL.petal, () => {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(64, 64, 46, 22, 0.5, 0, 7);
+      ctx.fill();
+    });
+    paint(CELL.wisp, () => drawWisp(ctx));
+    paint(CELL.leaf, () => drawLeaf(ctx));
+    paint(CELL.blossom, () => drawBlossom(ctx));
+    paint(CELL.star, () => drawStar(ctx));
+    paint(CELL.streak, () => drawStreak(ctx));
+    paint(CELL.gull, () => drawSoaring(ctx, { back: '#cfd0d6', belly: '#fbf8f2', tips: '#6a6672', fingers: 0 }));
+    paint(CELL.eagle, () => drawEagle(ctx));
+    for (const [colors, sit, up, down] of [
+      [MAYA, CELL.birdSit, CELL.birdUp, CELL.birdDown],
+      [WHITE, CELL.whiteSit, CELL.whiteUp, CELL.whiteDown],
+    ]) {
+      paint(sit, () => drawBird(ctx, 0, colors));
+      paint(up, () => drawBird(ctx, 1, colors));
+      paint(down, () => drawBird(ctx, -0.62, colors));
+    }
+    cachedParticleCanvas = canvas;
   }
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(cachedParticleCanvas);
   texture.premultiplyAlpha = true;
   texture.flipY = false;
   texture.colorSpace = THREE.NoColorSpace;

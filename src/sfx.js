@@ -11,14 +11,16 @@ const REPEAT_GAP = 0.03; // seconds: a skill that hits five units at once sounds
 const COMBO_GAP = 1.6; // seconds in which the next card combo still belongs to the same chain
 const SILENCE = 6.9; // time constants until a fading sound is 60 dB down
 
-let noiseBuffer = null;
+const noiseBuffers = new WeakMap();
 
 function getNoise(context) {
-  if (noiseBuffer) return noiseBuffer;
-  noiseBuffer = context.createBuffer(1, 2 * context.sampleRate, context.sampleRate);
-  const samples = noiseBuffer.getChannelData(0);
+  let buf = noiseBuffers.get(context);
+  if (buf) return buf;
+  buf = context.createBuffer(1, 2 * context.sampleRate, context.sampleRate);
+  const samples = buf.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  return noiseBuffer;
+  noiseBuffers.set(context, buf);
+  return buf;
 }
 
 /** Turns the layers of one sound into audio nodes. Every kind of layer returns the time at which it has faded. */
@@ -107,7 +109,8 @@ const MOOD_PITCH = { happy: 1.2, fierce: 2, surprised: 2.9, thoughtful: -1.4 };
 class SoundFX {
   constructor(audio) {
     this.mixer = audio;
-    this.playing = []; // { out, end }, oldest first
+    this.playing = []; // { out, send, end }, oldest first
+    this.fading = []; // evicted nodes waiting a brief fade before disconnect
     this.startedAt = {}; // by name
     this.combo = { link: 0, at: -Infinity };
   }
@@ -136,12 +139,38 @@ class SoundFX {
     out.connect(send).connect(effects.echo);
     const pitch = 2 ** ((semitones + (Math.random() * 2 - 1) * drift) / 12);
     const voice = new Voice(context, out, now + 0.005, pitch);
-    this.playing.push({ out, end: Math.max(...layers.map((layer) => voice[layer.type](layer))) });
+    this.playing.push({ out, send, end: Math.max(...layers.map((layer) => voice[layer.type](layer))) });
+  }
+
+  disconnectEntry(entry) {
+    try {
+      entry.out.disconnect?.();
+      entry.send.disconnect?.();
+    } catch {
+      // Ignore already-disconnected nodes.
+    }
   }
 
   makeRoom(now) {
-    this.playing = this.playing.filter(({ end }) => end > now);
-    if (this.playing.length >= MAX_SOUNDS) this.playing.shift().out.gain.setTargetAtTime(0, now, 0.01);
+    const keepFading = [];
+    for (const entry of this.fading) {
+      if (entry.end <= now) this.disconnectEntry(entry);
+      else keepFading.push(entry);
+    }
+    this.fading = keepFading;
+
+    const active = [];
+    for (const entry of this.playing) {
+      if (entry.end <= now) this.disconnectEntry(entry);
+      else active.push(entry);
+    }
+    this.playing = active;
+
+    if (this.playing.length >= MAX_SOUNDS) {
+      const oldest = this.playing.shift();
+      oldest.out.gain.setTargetAtTime(0, now, 0.01);
+      this.fading.push({ out: oldest.out, send: oldest.send, end: now + 0.08 });
+    }
   }
 
   impact(heavy = false) {

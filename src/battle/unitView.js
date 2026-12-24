@@ -296,7 +296,7 @@ export class UnitView {
       const mesh = this.add(companionGeometry, mat, { order: -2, size: spec.size });
       this.companions.push({ kind: 'halo', mesh, size: spec.size });
     } else if (spec.kind === 'motes' || spec.kind === 'orbs') {
-      const tex = spec.kind === 'motes' ? art.burst : art.burst;
+      const tex = art.burst;
       for (let i = 0; i < spec.count; i++) {
         const mat = new THREE.MeshBasicMaterial({
           map: tex, color: spec.colors[i % spec.colors.length], transparent: true, opacity: 0.65,
@@ -639,15 +639,21 @@ export class UnitView {
     this.uniforms.uWind.value = reduced ? 0 : Math.min(0.022, (isActive ? 0.015 : 0.011) * Math.min(1.5, this.windStrength));
     this.uniforms.uShear.value = reduced ? 0 : this.shear;
 
-    for (const mesh of [sprite, silhouette]) {
-      mesh.position.copy(body).addScaledVector(rig.towardCamera, SPRITE_BIAS);
-      mesh.position.x += Math.cos(rig.yaw) * tremble;
-      mesh.position.z -= Math.sin(rig.yaw) * tremble;
-      mesh.rotation.set(SPRITE_TILT, rig.yaw, -(visPose.lean * this.side + sway));
-      mesh.scale.set((this.width / Math.sqrt(stretch)) * flipScale, this.height * stretch, 1);
-    }
+    const safeStretch = Math.max(0.2, stretch);
+    const invSqrtStretch = 1 / Math.sqrt(safeStretch);
+    const sx = this.width * invSqrtStretch * flipScale;
+    const sy = this.height * safeStretch;
+    const rotZ = -(visPose.lean * this.side + sway);
+    sprite.position.copy(body).addScaledVector(rig.towardCamera, SPRITE_BIAS);
+    sprite.position.x += Math.cos(rig.yaw) * tremble;
+    sprite.position.z -= Math.sin(rig.yaw) * tremble;
+    sprite.rotation.set(SPRITE_TILT, rig.yaw, rotZ);
+    sprite.scale.set(sx, sy, 1);
+    silhouette.position.copy(sprite.position);
+    silhouette.rotation.copy(sprite.rotation);
+    silhouette.scale.copy(sprite.scale);
     if (this.rigGroup && this.articulatedRig) {
-      const rigStretch = visPose.stretch;
+      const rigStretch = Math.max(0.2, visPose.stretch);
       this.rigGroup.position.copy(sprite.position);
       this.rigGroup.rotation.set(SPRITE_TILT, rig.yaw, -(visPose.lean * this.side + sway * 0.5));
       this.rigGroup.scale.set((this.width / Math.sqrt(rigStretch)) * flipScale, this.height * rigStretch, 1);

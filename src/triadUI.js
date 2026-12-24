@@ -28,7 +28,7 @@ import { CHAPTERS } from './data/chapters.js';
 import { CONTRACTS } from './data/contracts.js';
 import { ITEMS } from './data/items.js';
 import { HERO_DEFS } from './data/roster.js';
-import { WORLD_CITIES, WORLD_SHOPS } from './data/worldData.js';
+import { QUESTS, WORLD_CITIES, WORLD_SHOPS } from './data/worldData.js';
 import { music } from './music.js';
 import { prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
@@ -168,6 +168,7 @@ const CITY_PAINTINGS = {
   watchtower_outpost: './assets/city_watchtower.jpg',
   observatory_quarter: './assets/city_observatory.jpg',
   mist_hollow: './assets/city_mist_hollow.jpg',
+  stormwall_bastion: './assets/city_stormwall.jpg',
 };
 
 // =========================================================================
@@ -206,8 +207,9 @@ const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - T
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 function buildStars(difficulty) {
-  const stars = `${'★'.repeat(difficulty)}<s>${'★'.repeat(4 - difficulty)}</s>`;
-  return `<span class="triad-stars" role="img" aria-label="${plural(difficulty, 'star')} of 4">${stars}</span>`;
+  const n = Math.max(0, Math.min(4, Math.round(Number(difficulty) || 0)));
+  const stars = `${'★'.repeat(n)}<s>${'★'.repeat(4 - n)}</s>`;
+  return `<span class="triad-stars" role="img" aria-label="${plural(n, 'star')} of 4">${stars}</span>`;
 }
 
 function createElement(html) {
@@ -220,16 +222,28 @@ function animate(element, keyframes, options) {
   if (!prefersReducedMotion()) element.animate(keyframes, options);
 }
 
-/** Tips the card under the pointer toward it. The styles read the custom properties. */
+/** Tips the card under the pointer toward it (rAF-throttled to avoid layout thrashing on fast sweeps). */
+let tiltPending = null;
+let tiltRaf = 0;
 function tiltCard(e) {
+  if (e.pointerType === 'touch') return;
   const card = e.target.closest?.('button.triad-card');
-  if (!card || e.pointerType === 'touch') return;
-  const box = card.getBoundingClientRect();
-  const x = (e.clientX - box.left) / box.width;
-  const y = (e.clientY - box.top) / box.height;
-  card.style.setProperty('--tilt-x', `${((0.5 - y) * 18).toFixed(1)}deg`);
-  card.style.setProperty('--tilt-y', `${((x - 0.5) * 18).toFixed(1)}deg`);
-  card.style.setProperty('--glare', `${(x * 100).toFixed(0)}% ${(y * 100).toFixed(0)}%`);
+  if (!card) return;
+  tiltPending = { card, clientX: e.clientX, clientY: e.clientY };
+  if (tiltRaf) return;
+  tiltRaf = requestAnimationFrame(() => {
+    tiltRaf = 0;
+    const job = tiltPending;
+    tiltPending = null;
+    if (!job?.card?.isConnected) return;
+    const box = job.card.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const x = (job.clientX - box.left) / box.width;
+    const y = (job.clientY - box.top) / box.height;
+    job.card.style.setProperty('--tilt-x', `${((0.5 - y) * 18).toFixed(1)}deg`);
+    job.card.style.setProperty('--tilt-y', `${((x - 0.5) * 18).toFixed(1)}deg`);
+    job.card.style.setProperty('--glare', `${(x * 100).toFixed(0)}% ${(y * 100).toFixed(0)}%`);
+  });
 }
 
 /** The steps in which the board plays a placement back. Links that are equally far along a Combo chain share one. */
@@ -260,6 +274,7 @@ export class TriadController {
 
     this.view = 'hall'; // 'hall' | 'match'
     this.hallTab = 'deck'; // 'deck' | 'mastery' | 'cardmod'
+    this.lastRenderedHallTab = null;
     this.deckSlot = null; // hand slot that waits for a card from the album
     this.inspectedCard = null;
     this.modHeroId = 'tala';
@@ -321,6 +336,7 @@ export class TriadController {
       placed = false,
       tileEl = null,
       mini = false,
+      lazy = false,
       badgeText = '',
       clickableAttr = '',
     } = {}
@@ -346,7 +362,7 @@ export class TriadController {
 
     return `
       <${tag} class="${cls.join(' ')}" ${attrs} data-card="${cardId}" aria-label="${esc(spoken)}">
-        <span class="tc-art">${this.buildCardArt(card)}</span>
+        <span class="tc-art">${this.buildCardArt(card, lazy)}</span>
         <span class="tc-ranks">${rank('t', top)}${rank('l', left)}${rank('r', right)}${rank('b', bottom)}</span>
         <span class="tc-elem" style="color:${element.color}" title="${element.label}">${sigil(card.element)}</span>
         ${mod ? `<span class="tc-mod ${mod > 0 ? 'up' : 'down'}">${mod > 0 ? '+1' : '−1'}</span>` : ''}
@@ -356,13 +372,14 @@ export class TriadController {
     `;
   }
 
-  buildCardArt(card) {
+  buildCardArt(card, lazy = false) {
+    const imgAttrs = lazy ? ' loading="lazy" decoding="async"' : ' decoding="async"';
     if (card.cardArt) {
-      return `<img class="tc-art-img tc-card-illus" src="${card.cardArt}" alt="" />`;
+      return `<img class="tc-art-img tc-card-illus" src="${card.cardArt}" alt=""${imgAttrs} />`;
     }
     if (card.artType === 'portrait') {
       const url = this.getPortrait(card.spriteKey);
-      return url ? `<img class="tc-art-img" src="${url}" alt="" />` : '';
+      return url ? `<img class="tc-art-img" src="${url}" alt=""${imgAttrs} />` : '';
     }
     const svg = EMBLEM_SVGS[card.emblem] || EMBLEM_SVGS.star;
     return `<span class="tc-emblem" style="--accent:${card.accent}">${svg}</span>`;
@@ -387,6 +404,8 @@ export class TriadController {
       cardmod: () => this.buildCardModHTML(),
     };
 
+    const prevScroll = this.lastRenderedHallTab === this.hallTab ? this.container.scrollTop : 0;
+    this.lastRenderedHallTab = this.hallTab;
     const focused = this.container.contains(document.activeElement) ? describeControl(document.activeElement) : null;
     this.container.innerHTML = `
       <div class="triad-hall">
@@ -408,6 +427,7 @@ export class TriadController {
         ${builders[this.hallTab]()}
       </div>
     `;
+    this.container.scrollTop = prevScroll;
     if (focused) this.container.querySelector(focused)?.focus({ preventScroll: true });
     this.bindHallEvents();
   }
@@ -525,6 +545,7 @@ export class TriadController {
     return this.renderCardHTML(cardId, {
       owner: free ? 'player' : 'muted',
       mini: true,
+      lazy: true,
       badgeText: free ? `×${owned}` : 'In hand',
       clickableAttr: free ? `data-album-add="${cardId}"` : 'data-album-peek',
     });
@@ -589,10 +610,16 @@ export class TriadController {
 
   listCardSources(cardId) {
     const holds = (list) => (list || []).some((entry) => entry.id === cardId);
-    const stalls = this.listVisibleSpots()
+    const visibleSpots = this.listVisibleSpots();
+    const stalls = visibleSpots
       .filter((spot) => holds(WORLD_SHOPS[spot.shopId]?.cards))
       .map((spot) => `${WORLD_SHOPS[spot.shopId].name}, ${spot.cityName}`);
-    const packs = Object.values(BOOSTER_PACKS).filter((pack) => holds(pack.pool)).map((pack) => pack.name);
+    const visiblePackIds = new Set(
+      visibleSpots.flatMap((spot) => (WORLD_SHOPS[spot.shopId]?.packs || []).map((entry) => entry.id))
+    );
+    const packs = Object.values(BOOSTER_PACKS)
+      .filter((pack) => visiblePackIds.has(pack.id) && holds(pack.pool))
+      .map((pack) => pack.name);
     const tables = TRIAD_CHALLENGERS.filter((ch) => ch.deck.includes(cardId) && this.isChallengerKnown(ch))
       .map((ch) => `Won from ${ch.name}, ${cityName(ch.cityId)}`);
     const cups = TRIAD_TOURNAMENTS.filter((cup) => cup.prizeCard === cardId && this.isOpen(cup))
@@ -600,7 +627,14 @@ export class TriadController {
     const battles = [...CHAPTERS, ...CONTRACTS]
       .filter((battle) => battle.rewards.card === cardId && this.isOpen(battle))
       .map(({ title }) => `Trophy of “${title}”`);
-    const sources = [...packs, ...stalls, ...tables, ...cups, ...battles];
+    const quests = Object.values(QUESTS)
+      .filter((q) => q.rewards?.card === cardId && (!q.cityId || this.camp.isCityUnlocked(q.cityId)))
+      .map((q) => `Quest “${q.title}” (${cityName(q.cityId)})`);
+    const secrets = WORLD_CITIES.filter((city) => this.camp.isCityUnlocked(city.id))
+      .flatMap((city) => [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean).map((s) => ({ s, city })))
+      .filter(({ s }) => s.rewards?.card === cardId)
+      .map(({ city }) => `Hidden discovery in ${city.name}`);
+    const sources = [...packs, ...stalls, ...tables, ...cups, ...battles, ...quests, ...secrets];
     return sources.length > 0 ? sources.slice(0, 5) : ['Somewhere beyond the islands you know'];
   }
 
@@ -912,7 +946,9 @@ export class TriadController {
   /** Closes the match from its own buttons and tells the host screen how it went. */
   closeMatch() {
     const notifyHost = this.onMatchExit;
-    const { finished, outcome, cupResult } = this.leaveMatch();
+    const ended = this.leaveMatch();
+    if (!ended) return;
+    const { finished, outcome, cupResult } = ended;
     if (notifyHost) notifyHost({ outcome: finished ? outcome : 'quit', cupResult });
     else this.renderHall();
   }
@@ -1026,6 +1062,7 @@ export class TriadController {
   takeSpoil(m, cardId) {
     m.rewardClaimed = true;
     m.rewardSummary.cardEarned = cardId;
+    m.rewardSummary.cardConvertedGold = !this.camp.canGainCard(cardId) ? TRIAD_CARDS[cardId].modGold : 0;
     this.camp.addTriadCard(cardId);
   }
 
@@ -1279,11 +1316,20 @@ export class TriadController {
   }
 
   onMatchKey(e) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
+    if (
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.target.closest?.('dialog') ||
+      this.ui.openDialogCount > 0 ||
+      this.ui.cutscene?.isCurtainMoving
+    ) {
+      return;
+    }
     const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1];
     if (digit) this.pickByNumber(Number(digit) - 1);
     else if (ARROW_STEPS[e.key]) this.moveCursor(...ARROW_STEPS[e.key]);
-    else if (e.code === 'KeyR') this.showTableRules();
+    else if (e.code === 'KeyR' && this.els.result.hidden) this.showTableRules();
     else return;
     e.preventDefault();
   }
@@ -1300,8 +1346,11 @@ export class TriadController {
   /** Arrow keys walk over the board, or along the buttons of the result. Enter then presses what has the focus. */
   moveCursor(rows, columns) {
     if (!this.els.result.hidden) {
-      const buttons = [...this.els.result.querySelectorAll('button')];
-      buttons[Math.max(0, buttons.indexOf(document.activeElement)) + rows + columns]?.focus();
+      const buttons = [...this.els.result.querySelectorAll('button:not(:disabled)')];
+      if (!buttons.length) return;
+      const cur = buttons.indexOf(document.activeElement);
+      const next = cur < 0 ? 0 : Math.max(0, Math.min(buttons.length - 1, cur + rows + columns));
+      buttons[next]?.focus();
       return;
     }
     const at = this.els.cells.indexOf(document.activeElement);
@@ -1440,21 +1489,29 @@ export class TriadController {
 
   async presentPlacement({ owner, handIdx, cellIdx, cardId, triggers, before, after }) {
     const m = this.match;
-    this.clearPreview();
-    this.flyCard(owner, handIdx, cellIdx, cardId);
-    await this.wait(PACE.fly);
-    sfx.cardPlace();
-    const winning = this.listContactSigns(cellIdx, cardId, owner, before, triggers).filter(({ wins }) => wins);
-    this.els.cells[cellIdx].insertAdjacentHTML('beforeend', this.buildContactSignsHTML(winning));
-    for (const wave of groupIntoWaves(triggers)) await this.playWave(wave, owner);
-    this.clearPreview();
-    this.announcePlacement(owner, cellIdx, cardId);
+    try {
+      this.clearPreview();
+      this.flyCard(owner, handIdx, cellIdx, cardId);
+      await this.wait(PACE.fly);
+      if (this.match !== m) return;
+      sfx.cardPlace();
+      const winning = this.listContactSigns(cellIdx, cardId, owner, before, triggers).filter(({ wins }) => wins);
+      this.els.cells[cellIdx].insertAdjacentHTML('beforeend', this.buildContactSignsHTML(winning));
+      for (const wave of groupIntoWaves(triggers)) await this.playWave(wave, owner);
+      if (this.match !== m) return;
+      this.clearPreview();
+      this.announcePlacement(owner, cellIdx, cardId);
 
-    const boardIsFull = !after.includes(null);
-    if (m.rules.tide && !boardIsFull) await this.updateTide(isLowTide(before) !== isLowTide(after));
-    if (m.finished) this.presentOutcome();
-    else if (boardIsFull) this.presentSuddenDeath();
-    else this.beginTurn();
+      const boardIsFull = !after.includes(null);
+      if (m.rules.tide && !boardIsFull) await this.updateTide(isLowTide(before) !== isLowTide(after));
+      if (this.match !== m) return;
+      if (m.finished) this.presentOutcome();
+      else if (boardIsFull) this.presentSuddenDeath();
+      else this.beginTurn();
+    } catch (err) {
+      console.error('Triad placement presentation failed:', err);
+      if (this.match === m && !m.finished) m.busy = false;
+    }
   }
 
   announcePlacement(owner, cellIdx, cardId) {
@@ -1475,6 +1532,7 @@ export class TriadController {
     const from = held.getBoundingClientRect();
     const to = card.getBoundingClientRect();
     held.remove();
+    if (!from.width || !to.width || !to.height) return;
     const x = from.left + from.width / 2 - to.left - to.width / 2;
     const y = from.top + from.height / 2 - to.top - to.height / 2;
     animate(
@@ -1678,8 +1736,12 @@ export class TriadController {
   buildSummaryHTML() {
     const { challenger, outcome, scores, rewardSummary, cup } = this.match;
     const card = rewardSummary.cardEarned;
+    const convertedGold = rewardSummary.cardConvertedGold || 0;
     const title = {
-      win: () => `${esc(cardName(card))} joins your album!`,
+      win: () =>
+        convertedGold > 0
+          ? `${esc(cardName(card))} (Duplicate Unique) → +${convertedGold} G!`
+          : `${esc(cardName(card))} joins your album!`,
       draw: () => 'Deadlocked Board!',
       lose: () => `${esc(challenger.name)} Wins`,
     }[outcome]();

@@ -202,7 +202,7 @@ class Worker extends Figure {
     super(plan.spriteKey, x, y, { id: plan.id, name: plan.name, facing: plan.facing, scale: plan.scale ?? 0.94 });
     Object.assign(this, {
       plan, layout, lines: plan.lines ?? [], work: JOBS[plan.job] ?? JOBS.rest, clock: random(0, 9), beat: 0,
-      path: [], stop: 0, stayLeft: plan.pause ?? 6, muttersIn: random(3, 8), isLoaded: true,
+      path: [], stop: 0, stayLeft: plan.pause ?? 6, muttersIn: random(3, 8), isLoaded: false,
     });
   }
 
@@ -313,6 +313,7 @@ class Flock {
       const angle = i * 2.4;
       const reach = Math.sqrt((i + 0.4) / count) * spread;
       const spot = nearestGround(layout, x + Math.cos(angle) * reach, y + Math.sin(angle) * reach * 0.8);
+      this.group.dress(i, this.look.cells[0], this.look.tint, 0);
       return {
         home: groundPoint(spot.x, spot.y), delay: random(0, 0.32), side: random(0.7, 1.3), hop: random(0, 6),
         size: this.look.size * this.factor * random(0.88, 1.1), flip: Math.random() < 0.5 ? -1 : 1,
@@ -341,45 +342,65 @@ class Flock {
   }
 
   drawBird({ home, delay, side, hop, size, flip }, i) {
-    const { clock, state, group, look: { cells: [sit, up, down], tint } } = this;
+    const { clock, state, group, look: { cells: [sit, up, down] } } = this;
     if (state === 'away') return group.hide(i);
     if (state === 'sitting') {
       const beat = (clock * 0.55 + hop) % 3;
       const jump = beat < 0.3 ? Math.sin((beat / 0.3) * Math.PI) * 0.3 * size : 0;
       const peck = beat > 1.4 && beat < 2.2 ? Math.abs(Math.sin(beat * 12)) * 0.5 : 0;
-      return group.put(i, [home[0], 0.34 * size + jump, home[2]], tint, 1, flip * size, sit, -peck);
+      group.shape.setW(i, sit);
+      return group.move(i, home[0], 0.34 * size + jump, home[2], 1, flip * size, -peck);
     }
     const passed = Math.min(1, Math.max(0, (clock - delay) / BIRD_FLIGHT));
     const t = state === 'leaving' ? passed : 1 - passed;
     const away = t * t;
     const wing = t < 0.02 ? sit : Math.floor((clock + delay * 3) * 15) % 2 === 0 ? up : down;
-    const place = [home[0] + away * 34 * side, 0.5 + t * 11 + away * 17 * side, home[2] - away * 22];
     const alpha = Math.min(1, (1 - t) * 5);
-    return group.put(i, place, tint, alpha, (state === 'leaving' ? 1.12 : -1.12) * size, wing, state === 'leaving' ? 0.25 : -0.25);
+    group.shape.setW(i, wing);
+    return group.move(
+      i,
+      home[0] + away * 34 * side,
+      0.5 + t * 11 + away * 17 * side,
+      home[2] - away * 22,
+      alpha,
+      (state === 'leaving' ? 1.12 : -1.12) * size,
+      state === 'leaving' ? 0.25 : -0.25
+    );
   }
 }
 
 // =========================================================================
 // THE TOWN
 // =========================================================================
-/** Cuts what somebody carries out of the town's painting. */
-async function cutLoad(file, { shape, width = 30, at = [52, 64] }) {
-  const painting = new Image();
-  painting.src = file;
-  await painting.decode();
-  const [w, h] = [painting.naturalWidth / 100, painting.naturalHeight / 100];
-  const xs = shape.map(([x]) => x * w);
-  const ys = shape.map(([, y]) => y * h);
-  const [left, top] = [Math.min(...xs), Math.min(...ys)];
-  const picture = createCanvas((Math.max(...xs) - left) * 2, (Math.max(...ys) - top) * 2);
-  const ctx = picture.getContext('2d');
-  ctx.scale(2, 2);
-  ctx.beginPath();
-  shape.forEach((_, i) => ctx.lineTo(xs[i] - left, ys[i] - top));
-  ctx.clip();
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(painting, -left, -top);
-  return { picture, width, at };
+const loadCutCache = new Map();
+
+/** Cuts what somebody carries out of the town's painting (cached across visits). */
+function cutLoad(file, { shape, width = 30, at = [52, 64] }) {
+  const key = `${file}:${width}:${at.join(',')}:${shape[0]?.join(',')}`;
+  if (loadCutCache.has(key)) return loadCutCache.get(key);
+  const promise = (async () => {
+    const painting = new Image();
+    painting.src = file;
+    await painting.decode();
+    const [w, h] = [painting.naturalWidth / 100, painting.naturalHeight / 100];
+    const xs = shape.map(([x]) => x * w);
+    const ys = shape.map(([, y]) => y * h);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const picture = createCanvas((Math.max(...xs) - left) * 2, (Math.max(...ys) - top) * 2);
+    const ctx = picture.getContext('2d');
+    ctx.scale(2, 2);
+    ctx.beginPath();
+    shape.forEach((_, i) => ctx.lineTo(xs[i] - left, ys[i] - top));
+    ctx.clip();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(painting, -left, -top);
+    return { picture, width, at };
+  })().catch((err) => {
+    loadCutCache.delete(key);
+    throw err;
+  });
+  loadCutCache.set(key, promise);
+  return promise;
 }
 
 export class TownLife {

@@ -10,11 +10,12 @@ import { BOSS_VOICE_BANKS, CITY_ARRIVAL_REMARKS, HERO_VOICE_BANKS, SKILL_VOICE_V
 import { RECORDED_VOICE_CLIPS } from './data/voiceManifest.js';
 
 export const VOICE_CLIPS = new Set(RECORDED_VOICE_CLIPS);
+const MAX_VOICE_BUFFERS = 48;
 
 class VoicePlayer {
   constructor() {
-    this.cache = new Map(); // clipId -> HTMLAudioElement (fallback)
-    this.bufferCache = new Map(); // clipId -> Promise<AudioBuffer | null>
+    this.cache = new Map(); // clipId -> HTMLAudioElement (pre-gesture fallback only)
+    this.bufferCache = new Map(); // clipId -> Promise<AudioBuffer | null> (LRU capped)
     this.activeAudio = null; // HTMLAudioElement if fallback is active
     this.activeSource = null; // AudioBufferSourceNode if WebAudio is active
     this.activeGain = null;
@@ -27,10 +28,26 @@ class VoicePlayer {
         if (document.hidden) this.stop();
       });
     }
+    mixer.onUpdate(() => {
+      // Once WebAudio opens, release pre-gesture HTMLAudioElement fallback cache.
+      if (mixer.graph && this.cache.size > 0) {
+        for (const audio of this.cache.values()) {
+          if (audio === this.activeAudio) continue;
+          try {
+            audio.src = '';
+          } catch {}
+        }
+        this.cache.clear();
+      }
+    });
     settings.onChange((key) => {
       if (key === 'muted' && settings.get('muted')) {
         this.stop();
       } else if (key === 'sfxVolume') {
+        if (settings.get('sfxVolume') <= 0) {
+          this.stop();
+          return;
+        }
         if (this.activeAudio) this.activeAudio.volume = this.computeVolume();
         if (this.activeGain && mixer.graph) {
           this.activeGain.gain.setTargetAtTime(this.computeVolume(), mixer.graph.context.currentTime, 0.015);
@@ -158,21 +175,20 @@ class VoicePlayer {
     };
   }
 
-  /** Picks a non-repeating city arrival remark from one of the currently unlocked heroes (favoring voiced lines). */
+  /** Picks a non-repeating city arrival remark blending city-specific observations and voiced hero barks. */
   pickCityArrival(cityId, unlockedHeroes = ['tala']) {
+    const unlocked = new Set(unlockedHeroes);
+    const citySpecific = (CITY_ARRIVAL_REMARKS[cityId] || []).filter(
+      (r) => unlocked.has(r.heroId) && HERO_VOICE_BANKS[r.heroId]
+    );
     const voicedHeroes = unlockedHeroes.filter((id) => {
       const pool = HERO_VOICE_BANKS[id]?.cityArrive;
       return pool?.some((_, idx) => VOICE_CLIPS.has(`bark_${id}_cityArrive_${idx}`));
     });
-    if (voicedHeroes.length > 0) {
-      const heroId = this.pickFromBag(`city_arrive_voiced:${cityId}`, voicedHeroes);
-      return this.pickHeroLine(heroId, 'cityArrive');
-    }
-    const unlocked = new Set(unlockedHeroes);
-    const citySpecific = (CITY_ARRIVAL_REMARKS[cityId] || []).filter((r) => unlocked.has(r.heroId));
-    const general = unlockedHeroes
-      .filter((id) => HERO_VOICE_BANKS[id]?.cityArrive?.length)
-      .map((heroId) => ({ heroId, general: true }));
+    const generalSource = voicedHeroes.length > 0
+      ? voicedHeroes
+      : unlockedHeroes.filter((id) => HERO_VOICE_BANKS[id]?.cityArrive?.length);
+    const general = generalSource.map((heroId) => ({ heroId, general: true }));
     const candidates = [...citySpecific, ...general];
     if (candidates.length === 0) return null;
     const pick = this.pickFromBag(`city_arrive:${cityId}`, candidates);
@@ -241,12 +257,24 @@ class VoicePlayer {
   loadBuffer(clipId) {
     if (typeof fetch !== 'function' || !mixer.graph) return Promise.resolve(null);
     let pending = this.bufferCache.get(clipId);
-    if (!pending) {
-      pending = fetch(`./assets/voice/${clipId}.mp3`)
-        .then((res) => (res.ok ? res.arrayBuffer() : null))
-        .then((arr) => (arr && mixer.graph ? mixer.graph.context.decodeAudioData(arr) : null))
-        .catch(() => null);
+    if (pending) {
+      // Touch LRU order
+      this.bufferCache.delete(clipId);
       this.bufferCache.set(clipId, pending);
+      return pending;
+    }
+    pending = fetch(`./assets/voice/${clipId}.mp3`)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((arr) => (arr && mixer.graph ? mixer.graph.context.decodeAudioData(arr) : null))
+      .catch(() => null)
+      .then((buf) => {
+        if (!buf && this.bufferCache.get(clipId) === pending) this.bufferCache.delete(clipId);
+        return buf;
+      });
+    this.bufferCache.set(clipId, pending);
+    if (this.bufferCache.size > MAX_VOICE_BUFFERS) {
+      const oldest = this.bufferCache.keys().next().value;
+      if (oldest !== undefined) this.bufferCache.delete(oldest);
     }
     return pending;
   }
@@ -280,6 +308,8 @@ class VoicePlayer {
     }
     if (this.activeAudio) {
       try {
+        this.activeAudio.onended = null;
+        this.activeAudio.onerror = null;
         this.activeAudio.pause();
         if (this.activeAudio.readyState >= 1) this.activeAudio.currentTime = 0;
       } catch {
@@ -308,23 +338,27 @@ class VoicePlayer {
       if (duckMusic) mixer.setDuck(true);
       this.loadBuffer(clipId).then((buffer) => {
         if (this.pendingSeq === seq) this.pendingSeq = -1;
-        if (seq !== this.playSeq || !buffer || !mixer.graph || settings.get('muted')) {
+        if (seq !== this.playSeq || !buffer || !mixer.graph || settings.get('muted') || settings.get('sfxVolume') <= 0) {
           if (seq === this.playSeq) {
             mixer.setDuck(false);
             fireEnded();
           }
           return;
         }
-        const { context } = mixer.graph;
+        const { context, compressor } = mixer.graph;
         if (context.state === 'suspended') context.resume().catch(() => {});
         const source = context.createBufferSource();
         source.buffer = buffer;
         const gain = context.createGain();
         gain.gain.value = this.computeVolume(volume);
-        source.connect(gain).connect(context.destination);
+        source.connect(gain).connect(compressor || context.destination);
         this.activeSource = source;
         this.activeGain = gain;
         source.onended = () => {
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {}
           if (this.activeSource === source) {
             this.activeSource = null;
             this.activeGain = null;
@@ -335,6 +369,10 @@ class VoicePlayer {
         try {
           source.start(0);
         } catch {
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {}
           if (this.activeSource === source) {
             this.activeSource = null;
             this.activeGain = null;
@@ -357,7 +395,10 @@ class VoicePlayer {
     if (duckMusic) mixer.setDuck(true);
 
     const cleanup = () => {
+      if (seq !== this.playSeq) return;
       if (this.activeAudio === audio) {
+        audio.onended = null;
+        audio.onerror = null;
         this.activeAudio = null;
         mixer.setDuck(false);
       }

@@ -5,7 +5,7 @@ import { EASE } from './timeline.js';
 // Highlighted tiles: ranges, danger zone, enemy targets and the cursor. Every texture is one instanced mesh, so a
 // layer costs a single draw call however many tiles it marks.
 
-const MAX_TILES = 144;
+const MAX_TILES = 256;
 const HALF_SIZE = 0.49;
 const UNFOLD_TIME = 0.17;
 const DRAW_ORDER = -20; // before water and sprites, which are transparent too
@@ -66,17 +66,20 @@ export class TileOverlays {
   }
 
   has(gx, gz) {
-    return [...this.layers.values()].some((layer) => layer.tiles.has(`${gx},${gz}`));
+    const key = `${gx},${gz}`;
+    for (const layer of this.layers.values()) {
+      if (layer.tiles.has(key)) return true;
+    }
+    return false;
   }
 
   /** Marks a tile. `lift` is the height above the ground, `delay` lets a range unfold from the acting unit. */
   add(world, gx, gz, texture, { opacity = 0.9, lift = 0.026, delay = 0 } = {}) {
     const cell = world.getCell(gx, gz);
     if (!cell) return;
-    const layer = this.getLayer(texture, lift);
+    const layer = this.getLayer(texture, lift, opacity);
     const key = `${gx},${gz}`;
     if (layer.tiles.has(key) || layer.tiles.size >= MAX_TILES) return;
-    layer.opacity = opacity;
     const position = world.gridToWorld(gx, gz, cell.h);
     position.y += lift;
     // A tile that was already lit keeps its age, so redrawing a range on every hover does not restart it.
@@ -87,17 +90,18 @@ export class TileOverlays {
     this.used += 1;
   }
 
-  getLayer(texture, lift) {
-    if (!this.layers.has(texture.id)) {
+  getLayer(texture, lift, opacity = 0.9) {
+    const layerKey = `${texture.id}:${Math.round(lift * 1000)}:${Math.round(opacity * 100)}`;
+    if (!this.layers.has(layerKey)) {
       const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
       const mesh = new THREE.InstancedMesh(tileGeometry, material, MAX_TILES);
       mesh.renderOrder = DRAW_ORDER + this.order + lift;
       mesh.frustumCulled = false;
       mesh.visible = false;
       this.group.add(mesh);
-      this.layers.set(texture.id, { mesh, opacity: 1, tiles: new Map(), before: new Map(), dirty: false });
+      this.layers.set(layerKey, { mesh, opacity, tiles: new Map(), before: new Map(), dirty: false });
     }
-    return this.layers.get(texture.id);
+    return this.layers.get(layerKey);
   }
 
   update(dt) {

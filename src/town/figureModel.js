@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prefersReducedMotion } from '../settings.js';
 import { createCanvas, fillHoles, rasterize } from './fill.js';
 import { enlargeFigure } from './figurePaint.js';
 import { LAND, PAINTED } from './layers.js';
@@ -96,12 +97,12 @@ function dropSpecks({ data, width, height }) {
     queue[0] = i;
     let count = 1;
     for (let k = 0; k < count; k++) {
-      for (const step of [-1, 1, -width, width]) {
-        const next = queue[k] + step;
-        if (!isOpen[next]) continue;
-        isOpen[next] = 0;
-        queue[count++] = next;
-      }
+      const cur = queue[k];
+      const cx = cur % width;
+      if (cx > 0 && isOpen[cur - 1]) { isOpen[cur - 1] = 0; queue[count++] = cur - 1; }
+      if (cx + 1 < width && isOpen[cur + 1]) { isOpen[cur + 1] = 0; queue[count++] = cur + 1; }
+      if (cur >= width && isOpen[cur - width]) { isOpen[cur - width] = 0; queue[count++] = cur - width; }
+      if (cur + width < isOpen.length && isOpen[cur + width]) { isOpen[cur + width] = 0; queue[count++] = cur + width; }
     }
     if (count < SPECK) for (let k = 0; k < count; k++) data[queue[k] * 4 + 3] = 0;
   }
@@ -163,8 +164,27 @@ function drawHammer(ctx, [x, y], size) {
   ctx.restore();
 }
 
-/** Lays the parts of a figure out on one sheet. `load` is a picture of something carried in front of the body. */
+const cutCache = new Map(); // cacheKey -> { canvas, rows }
+const CUT_CACHE_MAX = 48;
+let nextSourceId = 1;
+const sourceIds = new WeakMap();
+function idOf(obj) {
+  if (!obj) return 0;
+  let id = sourceIds.get(obj);
+  if (!id) { id = nextSourceId++; sourceIds.set(obj, id); }
+  return id;
+}
+
+/** Lays the parts of a figure out on one sheet (cached across visits). Uses 1 row when no arm/held/load (50% less RAM/VRAM). */
 function cutParts(source, rig, load) {
+  const rows = rig?.arm || rig?.held || load ? ROWS : 1;
+  const key = `${idOf(source)}:${idOf(rig)}:${idOf(load)}:${rows}`;
+  if (cutCache.has(key)) {
+    const hit = cutCache.get(key);
+    cutCache.delete(key);
+    cutCache.set(key, hit);
+    return hit;
+  }
   const body = enlargeFigure(source, rig?.isPixelArt);
   const size = body.width;
   const maskOf = (polygons) => rasterize(polygons, size, size);
@@ -188,7 +208,7 @@ function cutParts(source, rig, load) {
     parts[FAR_LEG + i] = leg;
   });
 
-  const sheet = createCanvas(size * COLUMNS, size * ROWS);
+  const sheet = createCanvas(size * COLUMNS, size * rows);
   const ctx = sheet.getContext('2d');
   const corner = (id) => [(id % COLUMNS) * size, Math.floor(id / COLUMNS) * size];
   parts.forEach((part, id) => {
@@ -208,10 +228,16 @@ function cutParts(source, rig, load) {
     const [w, h] = [load.width * share, load.height * share];
     ctx.drawImage(load, x + (size - w) / 2, y + size - h, w, h);
   }
-  return sheet;
+  const entry = { canvas: sheet, rows };
+  cutCache.set(key, entry);
+  if (cutCache.size > CUT_CACHE_MAX) {
+    const oldest = cutCache.keys().next().value;
+    cutCache.delete(oldest);
+  }
+  return entry;
 }
 
-function createGeometry(rig, load) {
+function createGeometry(rig, load, sheetRows = ROWS) {
   const position = [];
   const uv = [];
   const part = [];
@@ -242,7 +268,7 @@ function createGeometry(rig, load) {
         const y = top + ((bottom - top) * r) / rows;
         const [px, py] = place(x, y);
         position.push(px / 100, py / 100, 0);
-        uv.push((x / 100 + (id % COLUMNS)) / COLUMNS, (y / 100 + Math.floor(id / COLUMNS)) / ROWS);
+        uv.push((x / 100 + (id % COLUMNS)) / COLUMNS, (y / 100 + Math.floor(id / COLUMNS)) / sheetRows);
         part.push(id);
         sway.push(...(id === BODY ? weigh(x, y) : id === HELD ? handWeights : [0, 0, 0, 0]));
         if (r === rows || c === columns) continue;
@@ -470,9 +496,10 @@ export class FigureModel {
   /** `load`: { picture, at, width }, something carried: a canvas, where its foot is and its width, in percent. */
   constructor(image, rig, maxAnisotropy, load = null) {
     this.rig = rig;
-    this.sheet = new THREE.CanvasTexture(cutParts(image, rig, load?.picture));
+    const { canvas, rows } = cutParts(image, rig, load?.picture);
+    this.sheet = new THREE.CanvasTexture(canvas);
     Object.assign(this.sheet, { flipY: false, premultiplyAlpha: true, anisotropy: maxAnisotropy, colorSpace: THREE.NoColorSpace });
-    this.geometry = createGeometry(rig, load);
+    this.geometry = createGeometry(rig, load, rows);
   }
 
   dispose() {
@@ -559,10 +586,10 @@ export class Puppet {
     this.stride = figure.stride;
 
     this.turn = ease(this.turn, facing, 15);
-    u.uTurn.value = Math.abs(this.turn) < 0.08 ? 0.08 : this.turn;
+    u.uTurn.value = Math.abs(this.turn) < 0.08 ? (this.turn < 0 ? -0.08 : 0.08) : this.turn;
     const haste = u.uWalk.value > 1.1 ? 0.13 : 0.035 * u.uWalk.value;
     u.uLean.value = ease(u.uLean.value, haste + (figure.bend ?? 0), 8);
-    u.uHop.value = Math.sin((figure.greetingLeft / 0.38) * Math.PI) * 0.1;
+    u.uHop.value = prefersReducedMotion() ? 0 : Math.sin((figure.greetingLeft / 0.38) * Math.PI) * 0.1;
     this.nod = ease(this.nod, figure.nod ?? 0, 14);
     u.uNod.value = this.nod + Math.sin(u.uPhase.value * 2 - 0.6) * 0.012 * u.uWalk.value;
     u.uArm.value = ease(u.uArm.value, figure.arm ?? 0, 26);
