@@ -142,6 +142,29 @@ describe('told again', () => {
   });
 });
 
+describe('the preview route', () => {
+  test('opens every step of a voyage', () => {
+    for (const step of ['gift', 'chart', 'prepare', 'battle', 'reward', 'event', 'duel', 'merchant', 'treasure', 'fire', 'ended']) {
+      assert.equal(preview(`seed=2&region=1&step=${step}`).step, step);
+    }
+  });
+
+  test('puts the ship where it is wanted, with a trail behind it', () => {
+    const run = preview('seed=2&wind=3&region=2&column=5&keepsakes=rude_wind,ships_cook&buttons=77');
+    assert.deepEqual([run.wind, run.region, run.column, run.stop.boss, run.buttons], [3, 2, 5, 'falconer', 77]);
+    assert.equal(run.regions.length, 3);
+    assert.equal(run.trail.length, 18, 'six stops in each of three regions');
+    assert.deepEqual(buildBattle(run).tale.keepsakes, ['rude_wind', 'ships_cook']);
+  });
+
+  test('takes no notice of what it does not know', () => {
+    const run = preview('seed=x&wind=99&region=7&keepsakes=nonsense,rude_wind&cards=,toString&crew=tala');
+    assert.deepEqual([run.seed, run.wind, run.region, run.step, run.crew.length], [1, 8, 2, 'battle', 5]);
+    assert.deepEqual(run.choices.laid, []);
+    assert.deepEqual(buildBattle(run).tale.keepsakes, ['rude_wind']);
+  });
+});
+
 describe('every battle can be played', () => {
   const IN_BATTLE = Object.values(KEEPSAKES).filter(({ acts }) => acts === 'battle').map(({ id }) => id);
   const cards = Object.keys(LAID_CARDS);

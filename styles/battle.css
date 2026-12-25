@@ -1126,6 +1126,13 @@
   .hud-top-left {
     max-width: min(220px, calc(100vw - 210px));
   }
+  /* The goal of a voyage battle changes from stop to stop, so it may not lie under the buttons and the turn strip. */
+  #battle-hud.voyage .hud-top-left {
+    top: 106px;
+  }
+  #battle-hud.voyage:has(#boss-bars > *) .hud-top-left {
+    max-width: calc(100vw - 232px);
+  }
   #hud-captain-aura {
     display: none;
   }

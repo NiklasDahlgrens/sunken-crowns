@@ -2249,6 +2249,7 @@ export class GameUI {
 
   renderBattleHeader({ code, title, objective, stars, bonusObjective, tale, captainAura }) {
     const { kind, veteran } = this.game.encounter;
+    this.elHud.classList.toggle('voyage', Boolean(tale));
     this.elChapterBadge.textContent = tale ? title : `${code} · ${title}`; // in a voyage the title is a whole sentence
     // The goal of a voyage battle stands in the next line, so this one is left to the children by the fire.
     this.elObjective.textContent = tale ? (TWISTS[tale.twist] ? `“But wait— ${TWISTS[tale.twist].line}”` : '') : objective;

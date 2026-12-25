@@ -217,7 +217,8 @@ export class SunkenCrownsGame {
       critFlash: document.getElementById('crit-flash'),
     });
     const { scene } = this.stage;
-    this.taleOverlays = new TileOverlays(scene, { order: -1, pulse: 2.2 }); // in a voyage: what the goal is about, and what will burn
+    // In a voyage: what the goal is about, and what will burn. Drawn after puddles, which would hide it.
+    this.taleOverlays = new TileOverlays(scene, { order: 20.5, pulse: 2.2 });
     this.overlays = new TileOverlays(scene); // where the active hero can go or strike
     this.dangerOverlays = new TileOverlays(scene, { order: 1 }); // every tile the enemies can reach
     this.threatOverlays = new TileOverlays(scene, { order: 2 }); // the reach of one enemy
