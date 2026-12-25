@@ -120,7 +120,7 @@ export default {
     await shot('voyage-second-stop');
   },
 
-  /** A stop where something odd happens, a game of cards with its table, and a tale that ends before the edge of the sky. */
+  /** A stop where something odd happens, a game of cards with its table, a shop, and a tale that ends before the edge of the sky. */
   async voyageStops({ page, url, shot }) {
     await page.goto(`${url}/?preview=voyage&seed=7&step=event`);
     await page.waitFor(isStep('event'));
@@ -144,6 +144,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
     });
+    assert.equal((await readRun(page)).step, 'reward', 'the result is written down while the table still stands');
     await page.waitFor(`!!document.querySelector('#btn-triad-hall')`);
     await page.click('#btn-triad-hall');
     await page.waitFor(isStep('reward'));
@@ -151,6 +152,15 @@ export default {
     assert.deepEqual(await findMisfits(page), [], 'after the game');
     await page.sleep(500);
     await shot('voyage-after-the-table');
+
+    await showPlace(page, 'merchant');
+    await page.click('[data-good]:not(:disabled)');
+    assert.equal((await readRun(page)).buttons, 60, 'choosing costs nothing');
+    await page.waitFor(`!!document.querySelector('[data-buy]')`);
+    assert.deepEqual(await findMisfits(page), [], 'at the shop');
+    await shot('voyage-shop-chosen');
+    await page.click('[data-buy]');
+    assert.ok((await readRun(page)).buttons < 60, 'the big button pays');
 
     await page.press('Escape'); // asks whether the rest should wait until tomorrow
     await page.waitFor(`!!document.querySelector('.voyage-dialog[open]')`);
