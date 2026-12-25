@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { closeWorldModal, onScreen, openPreview, openTitle, worldModal } from '../steps.mjs';
+import { closeWorldModal, onScreen, openPreview, openTitle, reachPlayerTurn, worldModal } from '../steps.mjs';
 
 const CITY_ROUTES = ['world_banaue', 'world_solis', 'world_watchtower', 'world_observatory', 'world_mist', 'world_stormwall'];
 
@@ -29,6 +29,103 @@ export default {
     await page.click('#btn-continue-campaign');
     await page.waitFor(onScreen('camp'));
     assert.deepEqual(await state(), started, 'Continue restores the saved story');
+  },
+
+  /** What must never happen to a saved adventure: on the title, with a key held down, in a lost battle and in two windows. */
+  async nothingLost({ page, url, shot }) {
+    const SLOT = 'sunken_crowns_save_slot_1';
+    const raw = await readFile(new URL('../../fixtures/saves/midgame.json', import.meta.url), 'utf8');
+    const readSlot = () => page.eval((key) => localStorage.getItem(key), SLOT);
+    const getGold = () => page.eval(() => window.__tactics.campaign.gold);
+    await page.goto(`${url}/`);
+    await page.waitFor(onScreen('title'));
+    await page.eval((key, data) => localStorage.setItem(key, data), SLOT, raw);
+
+    await openTitle(page, url, { withSave: true });
+    await page.click('#screen-title [data-open-settings]');
+    await page.waitFor(`!!document.querySelector('dialog[open] [data-difficulty]')`);
+    await page.eval(() => document.querySelector('dialog[open] [data-difficulty][value="story"]').click());
+    await page.press('Escape');
+    assert.equal(await readSlot(), raw, 'a setting on the title leaves the save alone');
+
+    await page.eval(() => document.querySelector('#btn-new-campaign').focus());
+    await page.hold('Enter', 25);
+    await page.sleep(400);
+    assert.equal(await page.eval(() => window.__tactics.screen), 'title', 'a key held down answers no question');
+    assert.equal(await readSlot(), raw);
+
+    await openTitle(page, url, { withSave: true });
+    await page.click('#btn-continue-campaign');
+    await page.waitFor(onScreen('camp'));
+    const { gold } = JSON.parse(raw);
+    assert.equal(await getGold(), gold);
+
+    await page.eval(() => {
+      const { worldUI } = window.__tactics.ui;
+      worldUI.modal = { kind: 'shop', data: { shopId: 'mina_curios', tab: 'buy' } };
+      worldUI.render();
+      document.querySelector('[data-buy-pack]:not([disabled])').focus();
+    });
+    const countCards = () => page.eval(() => Object.values(window.__tactics.campaign.triad.ownedCards).reduce((sum, n) => sum + n, 0));
+    const cards = await countCards();
+    await page.hold('Enter', 25);
+    assert.equal((await countCards()) - cards, 3, 'a key held down buys one pack');
+
+    const rich = await getGold();
+    await page.eval(async () => {
+      const game = window.__tactics;
+      const { grantChestLoot } = await import('/src/battle/encounter.js');
+      game.startChapter(1);
+      grantChestLoot(game.campaign, { gold: 500 });
+    });
+    assert.equal(await getGold(), rich + 500, 'a chest pays at once');
+    await reachPlayerTurn(page);
+    await page.waitFor(`getComputedStyle(document.querySelector('#recruit-modal')).visibility === 'hidden'`);
+    await page.click('#btn-camp');
+    await page.waitFor(`(() => {
+      document.querySelector('dialog[open] [value="confirm"]')?.click();
+      return ${onScreen('camp')};
+    })()`);
+    assert.equal(await getGold(), rich, 'and is given back when the battle is left');
+
+    const theirs = JSON.stringify({ ...JSON.parse(await readSlot()), gold: 12345 });
+    await page.eval((key, data) => {
+      const other = document.body.appendChild(document.createElement('iframe')); // it has a window of its own
+      other.contentWindow.localStorage.setItem(key, data);
+    }, SLOT, theirs);
+    await page.waitFor(`!!document.querySelector('dialog[open]')`);
+    await shot('two-windows');
+    await page.eval(() => window.__tactics.campaign.commit());
+    assert.equal(await readSlot(), theirs, 'the older window writes nothing over the newer one');
+    await page.click('dialog[open] [value="confirm"]');
+    await page.waitFor(`window.__tactics.campaign.gold === 12345`);
+  },
+
+  /** The quest log without a mouse, and the walk into an area and back with the same two companions. */
+  async logAndWalk({ page, url }) {
+    await page.goto(`${url}/?preview=area&id=banaue_camp`);
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine?.isHeld() === false`);
+    await page.click('#btn-open-quests');
+    await page.waitFor(worldModal);
+    const getScroll = () => page.eval(() => document.querySelector('.world-modal-box .modal-scroll').scrollTop);
+    const start = await getScroll();
+    await page.press('ArrowDown');
+    await page.press('ArrowDown');
+    assert.ok((await getScroll()) > start, 'the arrow keys read on in the quest log');
+    await closeWorldModal(page);
+    assert.equal(await page.eval(() => document.activeElement.id), 'btn-open-quests', 'the focus goes back to where it came from');
+
+    const getCompany = () => page.eval(() => window.__tactics.ui.worldUI.walkEngine.companions.map(({ id }) => id));
+    const goTo = async (sceneId) => {
+      await page.eval((id) => window.__tactics.ui.worldUI.enterScene(id), sceneId);
+      await page.waitFor(`window.__tactics.campaign.getCurrentScene().id === '${sceneId}' && window.__tactics.ui.worldUI.walkEngine?.isHeld() === false`);
+    };
+    const company = await getCompany();
+    assert.equal(company.length, 2);
+    for (const sceneId of ['banaue_aerie', 'banaue_camp', 'banaue_aerie']) {
+      await goTo(sceneId);
+      assert.deepEqual(await getCompany(), company, `the same two come along to ${sceneId}`);
+    }
   },
 
   /** A player of the first public version comes back: their save opens and every screen works with it. */

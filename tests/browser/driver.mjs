@@ -248,6 +248,12 @@ async function openPage({ send, listeners, width, height }) {
       }
       throw new Error(`Timed out waiting for: ${expression}`);
     },
+    /** Another window: `touch` makes it a phone or a tablet that is used with fingers. */
+    async resize({ width, height, touch = false }) {
+      await call('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+      await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: touch });
+      await sleep(200);
+    },
     async screenshot(file) {
       const png = file.endsWith('.png');
       const { data } = await call('Page.captureScreenshot', png ? { format: 'png' } : { format: 'jpeg', quality: 86 });
@@ -274,8 +280,28 @@ async function openPage({ send, listeners, width, height }) {
       if (!point) throw new Error(`Nothing to click for selector: ${selector}`);
       await page.clickAt(point.x, point.y);
     },
+    /** Fingers that go down at the first of their points, along the others, and up again: [[{ x, y }, …], …]. */
+    async slideFingers(...ways) {
+      const at = (i) => ways.map((way) => way[i]);
+      await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+      for (let i = 1; i < ways[0].length; i++) {
+        await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i) });
+        await sleep(16);
+      }
+      await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+    tap: (x, y) => page.slideFingers([{ x, y }]),
     async keyDown(key) {
       await call('Input.dispatchKeyEvent', { type: 'keyDown', key, code: keyCode(key) });
+    },
+    /** A key held down for a while on the focused element. Unlike `press` it also does what the browser does with the key. */
+    async hold(key, repeats) {
+      const held = { key, code: keyCode(key), windowsVirtualKeyCode: 13, text: '\r' };
+      for (let i = 0; i <= repeats; i++) {
+        await call('Input.dispatchKeyEvent', { type: 'keyDown', ...held, autoRepeat: i > 0 });
+        await sleep(30);
+      }
+      await call('Input.dispatchKeyEvent', { type: 'keyUp', ...held });
     },
     async keyUp(key) {
       await call('Input.dispatchKeyEvent', { type: 'keyUp', key, code: keyCode(key) });
