@@ -18,17 +18,8 @@
 // }]
 
 import { AREAS, collectFromAreas } from './areas.js';
+import { both, cleared, contractDone, eventIs, hasBeaten, hasFound, hasWon, isHour, not } from './conditions.js';
 import { HOME_AT_NIGHT } from './routines.js';
-
-const cleared = (chapterId) => (camp) => camp.completedChapters.includes(chapterId);
-const contractDone = (contractId) => (camp) => camp.isContractCleared(contractId);
-const eventIs = (eventId) => (camp) => camp.getActiveWorldEvent().id === eventId;
-const hasBeaten = (challengerId) => (camp) => camp.triad.beatenChallengers.includes(challengerId);
-const hasFound = (secretId) => (camp) => camp.world.discoveredSecrets.includes(secretId);
-const hasWon = (tournamentId) => (camp) => camp.world.tournamentsWon.includes(tournamentId);
-const isHour = (hour) => (camp) => camp.world.hour === hour;
-const not = (condition) => (camp) => !condition(camp);
-const both = (first, second) => (camp) => first(camp) && second(camp);
 
 export const TOWNSFOLK = {
   ...collectFromAreas('people'),
