@@ -30,7 +30,7 @@ export const KEEPSAKES = {
 
   // === WHEN SOMEBODY FALLS ===
   empty_chair: { name: 'The Empty Chair', icon: 'valor_medal', rarity: 'rare', acts: 'battle', text: 'While a hero is down, the others deal 30% more and move one tile further.', goesWith: ['dramatic_exit', 'understudy'] },
-  hat_on_a_stick: { name: 'A Hat on a Stick', icon: 'shadow_broker_cloak', rarity: 'uncommon', acts: 'battle', text: 'The first blow that would fell a hero hits only the hat.', goesWith: [] },
+  hat_on_a_stick: { name: 'A Hat on a Stick', icon: 'shadow_broker_cloak', rarity: 'uncommon', acts: 'battle', text: 'The first blow that would fell your captain hits only the hat.', goesWith: [] },
   dramatic_exit: { name: 'The Dramatic Exit', icon: 'phoenix_feather', rarity: 'uncommon', acts: 'battle', text: 'A hero who falls goes off like a powder keg. Only foes mind.', goesWith: ['empty_chair', 'understudy'] },
   understudy: { name: 'The Understudy', icon: 'traveler_tunic', rarity: 'rare', acts: 'battle', text: 'The first time a hero falls, the one who rests steps in.', goesWith: ['empty_chair', 'dramatic_exit'] },
 

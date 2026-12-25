@@ -246,6 +246,8 @@ export function openBattle({ grid, units, random = Math.random, valor = 0 }) {
     roster[0].wearsHat = true; // everybody can see it: src/battle/unitView.js shows a badge
   }
   units.forEach((unit) => welcome(tale, unit));
+  const captain = units.find(isHero);
+  if (captain && has(tale, 'hat_on_a_stick')) captain.lastStand = true;
 
   if (tale.twist === 'wet_paint') soakEverything(grid);
   if (tale.twist === 'tea_first') {
@@ -269,7 +271,6 @@ export function openBattle({ grid, units, random = Math.random, valor = 0 }) {
 /** What holds for everybody on the field, from the first turn or from the moment they arrive. */
 function welcome(tale, unit) {
   if (tale.twist === 'good_manners') unit.stats.spd = TWISTS.good_manners.speed;
-  if (isHero(unit) && has(tale, 'hat_on_a_stick')) unit.lastStand = true;
   if (isHero(unit) || unit.team === 'enemy') addGifts(unit, tale.gifts[isHero(unit) ? 'heroes' : 'foes']);
   if (tellsItDifferently(unit)) unit.told = { hp: unit.hp, hits: [] };
 }

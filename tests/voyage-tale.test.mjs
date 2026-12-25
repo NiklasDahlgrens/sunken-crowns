@@ -327,6 +327,16 @@ describe('keepsakes: when somebody falls', () => {
     assert.deepEqual(seen, { with: { hp: 1, isHat: true, alive: false }, without: { hp: 0, isHat: false, alive: false } });
   });
 
+  test('there is one hat, and the captain wears it', () => {
+    const party = [hero('tala', 4, 5, { hp: 10 }), hero('astrid', 0, 0, { hp: 10 })];
+    const [, astrid] = party;
+    const archer = foe(0, 1);
+    const battle = stage([...party, archer], { keepsakes: ['hat_on_a_stick'] });
+    assert.deepEqual(party.map(({ lastStand }) => lastStand), [true, false]);
+    use(battle, archer, astrid);
+    assert.equal(astrid.alive, false);
+  });
+
   test('a scratch leaves the hat where it is', () => {
     const [tala, lancer] = [hero('tala', 4, 5), foe(4, 4)];
     use(stage([tala, lancer], { keepsakes: ['hat_on_a_stick'] }), lancer, tala);
