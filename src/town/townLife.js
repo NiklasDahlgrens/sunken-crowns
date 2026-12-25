@@ -286,10 +286,11 @@ class Worker extends Figure {
 /** A child that runs along a loop, after a friend if there is one, and stops to stare at a real eagle. */
 class Child extends Figure {
   constructor(plan, order, layout) {
-    const [x, y] = plan.route[0];
+    const stop = order === 0 ? 1 : 0; // whoever runs away is ahead by one
+    const [x, y] = plan.route[stop];
     const name = (plan.names ?? CHILD_NAMES)[order];
     super(plan.spriteKeys[order], x, y, { id: `child_${order}`, name, scale: order === 0 ? 0.6 : 0.64 });
-    Object.assign(this, { order, layout, plan, route: plan.route, stop: 0, path: [], stare: 0, courage: random(3, 7) });
+    Object.assign(this, { order, layout, plan, route: plan.route, stop, path: [], stare: 0, courage: random(3, 7) });
   }
 
   /** Plays somewhere else from now on. */

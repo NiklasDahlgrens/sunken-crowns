@@ -130,6 +130,30 @@ const GLOW_FRAGMENT = /* glsl */ `
   }
 `;
 
+// In most paintings the lamps already burn. The glass of one that nobody has lit yet is dulled, or it would look lit.
+const UNLIT_VERTEX = /* glsl */ `
+  attribute vec4 lamp; // as for the glow
+  attribute vec4 pane;
+  attribute float kindled;
+  uniform float uWindows;
+  varying vec2 vAway;
+  varying float vDark;
+  void main() {
+    vAway = lamp.xy / pane.xy;
+    vDark = clamp(1.0 - kindled, 0.0, 1.0) * uWindows;
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const UNLIT_FRAGMENT = /* glsl */ `
+  varying vec2 vAway;
+  varying float vDark;
+  void main() {
+    float glass = 1.0 - smoothstep(0.75, 1.5, length(vAway));
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.46, 0.48, 0.64), glass * vDark), 1.0);
+  }
+`;
+
 const POOL_VERTEX = /* glsl */ `
   attribute vec4 lamp; // place on the ground, seed, kind
   attribute vec3 tint;
@@ -182,6 +206,8 @@ const PANE_FRAGMENT = /* glsl */ `
 export class LampSwitch {
   constructor() {
     this.cards = new Map(); // lamp -> [{ attribute, first }], its glow and the pool of light on the ground
+    this.veils = []; // what dulls the painted light of lamps that are out, drawn only while there are any
+    this.out = new Set();
   }
 
   /** `geometry` has one card for each of the lamps, in this order. */
@@ -196,6 +222,9 @@ export class LampSwitch {
       for (let k = 0; k < 4; k++) attribute.setX(first + k, share);
       attribute.needsUpdate = true;
     }
+    if (share < 1) this.out.add(lamp);
+    else this.out.delete(lamp);
+    for (const veil of this.veils) veil.visible = this.out.size > 0;
   }
 }
 
@@ -212,11 +241,17 @@ function buildCards(cards, attributes) {
   return geometry;
 }
 
-function addCards(scene, geometry, material, order) {
+function showCards(scene, geometry, material, order) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = order;
   scene.add(mesh);
+  return mesh;
+}
+
+/** The same for cards that always show. Returns the geometry, which has to be disposed of. */
+function addCards(scene, geometry, material, order) {
+  showCards(scene, geometry, material, order);
   return geometry;
 }
 
@@ -283,7 +318,11 @@ export function addWindows(scene, windows = [], light, room = null, lampSwitch =
     ...SHINING, uniforms, vertexShader: GLOW_VERTEX, fragmentShader: GLOW_FRAGMENT,
     blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor,
   });
-  const disposables = [material];
+  const unlit = new THREE.ShaderMaterial({
+    ...SHINING, uniforms, vertexShader: UNLIT_VERTEX, fragmentShader: UNLIT_FRAGMENT,
+    blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  const disposables = [material, unlit];
   for (const [base, group] of groupByBase(windows)) {
     const cards = group.map((lamp, i) => {
       const { x, y, w = DEFAULT_SIZE, h = w * 1.78, kind = 'window', glow = 1 } = lamp;
@@ -302,7 +341,12 @@ export function addWindows(scene, windows = [], light, room = null, lampSwitch =
       };
     });
     const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, kindled: 1 });
-    lampSwitch?.connect(geometry, group);
+    if (lampSwitch) {
+      lampSwitch.connect(geometry, group);
+      const veil = showCards(scene, geometry, unlit, base + 0.04);
+      veil.visible = false;
+      lampSwitch.veils.push(veil);
+    }
     disposables.push(addCards(scene, geometry, material, base + 0.05));
   }
   const panes = windows.filter(({ kind }) => kind === 'pane');

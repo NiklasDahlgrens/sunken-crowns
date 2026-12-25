@@ -638,7 +638,7 @@ export const MIST_HOLLOW = {
         hours: { night: { lines: ['Count the lanterns for me, Pell.', 'I see five as well.', 'Then we have guests. Sit up straight.'] } },
       },
       {
-        id: 'pell', name: 'Pell', spriteKey: 'mist_pell', x: 80, y: 81.2, facing: 'left', job: 'chat', with: 'tamsin',
+        id: 'pell', name: 'Pell', spriteKey: 'mist_pell', x: 79.6, y: 79.4, facing: 'left', job: 'chat', with: 'tamsin',
         lines: [
           'Then who holds them up, if nobody hung them?',
           'And if the moon forgets?',
