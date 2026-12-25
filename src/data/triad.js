@@ -1130,7 +1130,7 @@ export const TRIAD_CHALLENGERS = [
     title: 'Sky-Corsair Partner',
     spriteKey: 'kaelen',
     difficulty: 1,
-    rating: 3,
+    rating: 3, // 13 wins of 100 with the five starter cards, 45 once the prizes of the first quest are in the hand
     maxStars: 9,
     rules: { same: false, plus: false, elemental: false },
     rulesLabel: 'Banaue · ★9 Cap · Basic Capture',
