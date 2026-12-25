@@ -300,7 +300,8 @@ const FEATHERS = {
       id: 'teo',
       objective: 'Ask Teo the porter what is in the crates.',
       at: { person: 'solis_porter' },
-      people: { solis_porter: TEO_AT_THE_SHIP },
+      // Bram's round would lead him right past the two while Teo tells what Bram must not hear.
+      people: { solis_porter: TEO_AT_THE_SHIP, tf_bram: BRAM_AT_HIS_POST },
       scene: [
         say('teo_p', 'neutral', 'Feathers.'),
         say('tala', 'neutral', 'They rattle, Teo.'),
