@@ -211,8 +211,8 @@ const rankSum = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum 
 const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - TRIAD_CARDS[a].level;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-function buildStars(difficulty) {
-  const n = Math.max(0, Math.min(4, Math.round(Number(difficulty) || 0)));
+function buildStars(rating) {
+  const n = Math.max(0, Math.min(4, Math.round(Number(rating) || 0)));
   const stars = `${'★'.repeat(n)}<s>${'★'.repeat(4 - n)}</s>`;
   return `<span class="triad-stars" role="img" aria-label="${plural(n, 'star')} of 4">${stars}</span>`;
 }
@@ -836,7 +836,7 @@ export class TriadController {
       const place = this.camp.isCityUnlocked(ch.cityId) ? `Someone in ${cityName(ch.cityId)}` : 'Undiscovered Region';
       return `
         <div class="opp-ledger-row locked">
-          <span>🔒 ??? (${esc(place)})</span>${buildStars(ch.difficulty)}
+          <span>🔒 ??? (${esc(place)})</span>${buildStars(ch.rating)}
         </div>
       `;
     }
@@ -854,7 +854,7 @@ export class TriadController {
       <div class="opp-ledger-row ${beaten ? 'beaten' : ''}">
         <img src="${this.getPortrait(ch.spriteKey)}" alt="" />
         <div class="olr-main">
-          <strong>${esc(ch.name)} ${buildStars(ch.difficulty)}</strong>
+          <strong>${esc(ch.name)} ${buildStars(ch.rating)}</strong>
           <span>${esc(ch.title)} · ${esc(cityName(ch.cityId))}</span>
           <div class="olr-rules">${this.buildCapChipHTML(ch.maxStars)}${this.buildRuleChipsHTML(ch.rules)}</div>
           <div class="chip-row">${hand.join('')}</div>
@@ -1078,7 +1078,7 @@ export class TriadController {
   startMatch(challengerId, { cityId = null, cup = null } = {}) {
     this.cleanup();
     const challenger = TRIAD_CHALLENGERS.find((c) => c.id === challengerId) || TRIAD_CHALLENGERS[0];
-    const { rules, rulesLabel, deck, difficulty, maxStars = null } = cup
+    const { rules, rulesLabel, deck, difficulty, rating, maxStars = null } = cup
       ? getTournamentRound(cup.tournament, cup.round)
       : challenger;
     const starter = Math.random() < 0.6 ? 'player' : 'opponent'; // slight edge for the player
@@ -1093,6 +1093,7 @@ export class TriadController {
       rules: { ...rules },
       rulesLabel,
       difficulty,
+      rating,
       board: Array(9).fill(null),
       tileElements: generateElementalBoard(rules.elemental),
       playerHand: [...this.camp.triad.deck],
@@ -1276,7 +1277,7 @@ export class TriadController {
   }
 
   buildSideHTML(side) {
-    const { challenger, difficulty } = this.match;
+    const { challenger, rating } = this.match;
     const seat =
       side === 'player'
         ? { hand: 'Your hand', face: 'tala', name: 'Tala', line: 'Pick a card, then a cell', turn: 'Your turn' }
@@ -1284,7 +1285,7 @@ export class TriadController {
             hand: `${challenger.name}’s hand`,
             face: challenger.spriteKey,
             name: challenger.name,
-            line: `${buildStars(difficulty)} ${esc(challenger.title)}`,
+            line: `${buildStars(rating)} ${esc(challenger.title)}`,
             turn: 'Thinking<i>.</i><i>.</i><i>.</i>',
           };
     const aside =
