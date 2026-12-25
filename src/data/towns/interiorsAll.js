@@ -722,6 +722,8 @@ export const EXTRA_INTERIOR_SCENES = {
     things: [
       {
         name: 'back-wall', base: 43.8, edge: 0, haze: 0, shadow: false,
+        // Its left end is the back half of the left wall and stands where that one ends, or a black gap opens between them.
+        foot: [[20.2, 60.0], [25.5, 43.8], [76.2, 43.8]],
         shape: [[20.0, 0], [76.2, 0], [76.0, 44.0], [45.0, 44.0], [44.0, 46.5], [32.0, 47.0], [29.5, 60.0], [20.0, 60.0]],
       },
       {
