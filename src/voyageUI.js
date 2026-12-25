@@ -1193,6 +1193,7 @@ export class VoyageUI {
           <header>${this.renderFace(speaker, { cls: 'big' })}<h1>${esc(title)}</h1></header>
           ${(told ?? text).map((paragraph) => `<p>${esc(paragraph)}</p>`).join('')}
           ${this.renderGains(run.stop.gains)}
+          ${ask ? '' : this.renderAdmired(run.stop.gains.filter(({ kind }) => kind === 'thread').map(({ id }) => id))}
           ${next}
         </div>`,
     };
@@ -1207,6 +1208,11 @@ export class VoyageUI {
     });
     const rest = gains.filter((gain) => !isThing(gain)).map((gain) => `<li>${esc(describeGain(gain))}</li>`);
     return `${things.join('')}${rest.length > 0 ? `<ul class="vg-gains">${rest.join('')}</ul>` : ''}`;
+  }
+
+  /** The cards that just got a golden thread, each once. */
+  renderAdmired(cardIds) {
+    return cardIds.length > 0 ? `<div class="vg-admired">${[...new Set(cardIds)].map((id) => this.renderCard(id)).join('')}</div>` : '';
   }
 
   renderAnswer({ index, label, hint: note, price, bar }, i) {
@@ -1433,7 +1439,7 @@ export class VoyageUI {
     const words = { rest: 'They slept.', embroider: 'One card shines a little.', story: 'Two of them are still laughing.' }[run.stop.done];
     return `
       <h2>${words} <small>All cards are awake.</small></h2>
-      ${run.stop.done === 'embroider' && run.threads[this.sewn] ? `<div class="vg-admired">${this.renderCard(this.sewn)}</div>` : ''}
+      ${this.renderAdmired(run.stop.done === 'embroider' && run.threads[this.sewn] ? [this.sewn] : [])}
       ${run.stop.isThanked ? '<p class="vg-tell">And there was the parcel. Somebody said thank you for it.</p>' : ''}
       ${this.renderBonds()}
       ${renderActions(renderGo('data-leave-stop=""', 'In the morning they sailed on'))}`;

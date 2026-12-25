@@ -524,7 +524,9 @@ describe('events', () => {
     assert.equal(given.hand.cloud_koi, undefined);
     assert.equal(leaveStop(given).step, 'chart');
     const drawn = answer('mapmaker', 1);
-    assert.equal(choose(choose(drawn, 'cloud_koi'), 'cloud_koi').threads.cloud_koi, 2);
+    const sewn = choose(choose(drawn, 'cloud_koi'), 'cloud_koi');
+    assert.equal(sewn.threads.cloud_koi, 2);
+    assert.deepEqual(sewn.stop.gains, Array(2).fill({ kind: 'thread', id: 'cloud_koi' }), 'and the page says which card it was');
     const kite = answer('big_kite', 0);
     assert.equal(choose(kite, ['tala', 'tala']), kite);
     assert.deepEqual(choose(kite, ['tala', 'corvus']).bonds, { 'corvus+tala': 'A' });

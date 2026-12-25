@@ -16,7 +16,7 @@ const { buildBattle } = await import('../src/voyage/battleBuilder.js');
 const { suggestDuelHand } = await import('../src/voyage/cargo.js');
 const { VoyageLedger } = await import('../src/voyage/ledger.js');
 const { createPreviewRun } = await import('../src/voyage/preview.js');
-const { beginBattle, sitDown } = await import('../src/voyage/run.js');
+const { answerEvent, beginBattle, choose, sitDown } = await import('../src/voyage/run.js');
 
 const HOLES = /undefined|NaN|Infinity|\[object|>null<|[{]\w+[}]/;
 
@@ -82,6 +82,24 @@ describe('the pages', () => {
     hearEveryTale(screens.campaign);
     readAll('later');
   });
+});
+
+test('an event shows the cards that got a golden thread, once nothing is asked anymore', (t) => {
+  const screens = openScreens(t);
+  const tell = (run) => {
+    screens.campaign.world.voyage.run = run;
+    screens.view = 'tale';
+    return screens.findPage().build().html;
+  };
+  const isAdmired = (html) => html.includes('vg-admired');
+  const met = createPreviewRun(new URLSearchParams('step=event&seed=3'));
+  const drawn = answerEvent({ ...met, stop: { ...met.stop, event: 'mapmaker' } }, 1);
+  const once = choose(drawn, 'cloud_koi');
+  assert.deepEqual([drawn, once].map((run) => isAdmired(tell(run))), [false, false]);
+  const html = tell(choose(once, 'village_sparrow'));
+  assert.match(html, /vg-admired.*Cloud Koi.*Terrace Sparrow/s);
+  assert.match(html, /<li>Embroidered: /);
+  assert.equal(screens.run.asks.length, 0);
 });
 
 test('the crew has the health that it has in battle, also under The Glass Kampilan', (t) => {

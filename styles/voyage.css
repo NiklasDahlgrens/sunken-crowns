@@ -1798,10 +1798,11 @@ button.vg-tag.chosen {
   object-fit: contain;
 }
 
-/* The card with the new golden thread. */
+/* The card with the new golden thread, or two of them. */
 .vg-admired {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  justify-content: center;
+  gap: 1em;
   margin: 0.8em 0 0;
 }
 

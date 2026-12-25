@@ -22,6 +22,9 @@ export function askCard(run, options, orButtons = 0) {
   return options.length > 0 ? ask(run, { kind: 'card', options, orButtons }) : run;
 }
 
+/** The page of an event stays open after a question and tells what came of it. Every other stop is left at once. */
+const tellGain = (run, gain) => (run.stop?.gains ? { ...run, stop: { ...run.stop, gains: [...run.stop.gains, gain] } } : run);
+
 /** Whether an answer is possible, and what follows from it. */
 const ANSWERS = {
   keepsake: {
@@ -32,7 +35,10 @@ const ANSWERS = {
     fits: (run, { options }, id) => id === null || options.includes(id),
     follow: (run, { orButtons }, id) => (id === null ? addButtons(run, orButtons) : addCard(run, id)),
   },
-  thread: { fits: (run, question, id) => canEmbroider(run, id), follow: (run, question, id) => embroider(run, id) },
+  thread: {
+    fits: (run, question, id) => canEmbroider(run, id),
+    follow: (run, question, id) => tellGain(embroider(run, id), { kind: 'thread', id }),
+  },
   lose: { fits: (run, question, id) => canLoseCard(run) && run.hand[id] > 0, follow: (run, question, id) => removeCard(run, id) },
   bond: {
     fits: (run, question, pair) => Array.isArray(pair) && pair.length === 2 && canBond(run, ...pair),
