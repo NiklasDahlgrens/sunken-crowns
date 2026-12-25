@@ -547,6 +547,7 @@ export const FIGURE_RIGS = {
     },
   },
   ...TOWNSPEOPLE_RIGS,
+  tilda: TOWNSPEOPLE_RIGS.marta,
 };
 
 // People of the towns who put their weapon down. Sprite key -> what differs from the rig of their figure.
@@ -588,6 +589,15 @@ export const SPRITE_RIGS = {
   villager_plum: BARE_HANDED_RANGER,
   townsman_green: TOWNSMAN,
   townsman_wine: TOWNSMAN,
+  tilda: { // no ladle, no steam: a fist that is about to be shaken at Oswin
+    erase: [
+      [
+        [63, 31.8], [64.1, 30], [64.5, 27.1], [64.3, 20.7], [66.4, 17.7], [68.2, 13.2], [68.7, 10.9], [70, 13.6], [72.5, 14.5],
+        [73.7, 18.9], [71.1, 21.4], [71.3, 25], [72.5, 25.2], [75.7, 22.5], [78.6, 21.2], [80.9, 21.6], [80.9, 23.6], [78.6, 24.3],
+        [76.6, 26.3], [74.3, 26.3], [73.5, 27.2], [72.9, 28.3], [72.3, 30], [71.2, 31.8], [70.2, 33.4], [69.4, 34.9], [66.4, 35.2],
+      ],
+    ],
+  },
   smith: {
     held: null,
     erase: [

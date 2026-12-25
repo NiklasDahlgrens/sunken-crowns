@@ -46,7 +46,7 @@ export const CAST = {
   aldric: { speaker: 'Sir Aldric', title: 'The Last Lion', spriteKey: 'sir_aldric', side: 'right' },
   ysolde: { speaker: 'Ysolde', title: 'The Queen at Peace', spriteKey: 'ysolde', side: 'right' },
   oswin: { speaker: 'Oswin', title: 'Old Pilgrim', spriteKey: 'oswin', side: 'right' },
-  tilda: { speaker: 'Tilda', title: 'Oswin’s Wife', spriteKey: 'villager_plum', side: 'right' },
+  tilda: { speaker: 'Tilda', title: 'Oswin’s Wife', spriteKey: 'tilda', side: 'right' },
   tam: { speaker: 'Tam', title: 'Baker’s Boy', spriteKey: 'tam', side: 'right' },
   osric: { speaker: 'Forgemaster Osric', title: 'Forgemaster', spriteKey: 'osric', side: 'right' },
   orin: { speaker: 'Forge-Master Orin', title: 'Master Rune-Smith', spriteKey: 'orin', side: 'right' },

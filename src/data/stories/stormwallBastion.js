@@ -371,6 +371,7 @@ const ONE_BED = {
       id: 'spoken_for',
       when: 'letters',
       objective: 'Letters need time. Travel twice, and come back in the evening.',
+      onReturn: 'Come back in the evening.',
       at: { person: 'sb_marta' },
       afterJourneys: 2,
       hours: ['evening'],
@@ -403,6 +404,7 @@ const ONE_BED = {
       id: 'under_the_roof',
       when: 'door',
       objective: 'Travel twice, and look in on Marta in the evening.',
+      onReturn: 'Look in on Marta in the evening.',
       at: { person: 'int_marta_keeper', roomId: 'stormwall_inn' },
       afterJourneys: 2,
       hours: ['evening'],
@@ -486,7 +488,7 @@ const ONE_BED = {
       afterJourneys: 8,
       people: {
         sb_edda: {
-          name: 'Edda', spriteKey: 'villager_slate', x: 78.4, y: 77.4, facing: 'right', job: 'chat', with: 'sb_marta', leads: true,
+          name: 'Edda', spriteKey: 'edda', x: 78.4, y: 77.4, facing: 'right', job: 'chat', with: 'sb_marta', leads: true,
           lines: ['I’ve brought back the umbrella. She says that I can keep it.'],
         },
         sb_marta: { job: 'chat', with: 'sb_edda', lines: ['All the potatoes, dears! From the beginning!'] },

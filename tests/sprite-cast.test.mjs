@@ -55,7 +55,7 @@ test('dyes recolour the garment and leave the face alone', () => {
   const cloth = {
     sorceress: [84, 66, 120], arcanist: [84, 66, 110], ranger: [86, 120, 58], huntress: [86, 120, 66],
     halberdier: [130, 40, 48], hooded_sage: [70, 62, 110], pikeman: [150, 30, 45], knight: [52, 86, 140],
-    dorian: [58, 88, 140],
+    dorian: [58, 88, 140], tilda: [90, 74, 110], tamsin: [70, 112, 96],
   };
   const face = { sorceress: [520, 250], arcanist: [530, 285], knight: [210, 245] };
   const wear = (dyes, rgb, [x, y]) => {

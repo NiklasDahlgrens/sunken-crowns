@@ -68,7 +68,7 @@ const HALF_A_JOKE = {
       at: { person: 'tf_suri' },
       hours: ['evening'],
       waiting: { who: 'suri', text: 'When it’s dark. By day they all look alike.' },
-      people: { tf_suri: { x: 69.5, y: 73.8, facing: 'right' } },
+      people: { tf_suri: { x: 54, y: 72.4, facing: 'left' } }, // a few steps away: Bram is not meant to hear it
       scene: [
         say('suri', 'neutral', 'You’re collecting endings. He told me. He is so excited that he forgot to tell a joke today.'),
         say('tala', 'thoughtful', 'He says that the lantern is getting dimmer.'),
@@ -326,6 +326,7 @@ const FREE_DAY = {
       id: 'mostly_pears',
       when: 'home',
       objective: 'Travel twice, and come back to see how Sir Aldric’s free day ended.',
+      onReturn: 'See how Sir Aldric’s free day ended.',
       at: { person: 'spot_aldric' },
       afterJourneys: 2,
       waiting: {
@@ -355,6 +356,7 @@ const FREE_DAY = {
       id: 'smaller',
       when: 'invite',
       objective: 'Travel twice, and come back to see who has arrived.',
+      onReturn: 'See who has arrived.',
       at: { person: 'tf_oswin' },
       afterJourneys: 2,
       waiting: { who: 'oswin', text: 'She’ll never come. …Do I look all right? She’ll never come.' },
