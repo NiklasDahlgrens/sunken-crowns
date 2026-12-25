@@ -259,16 +259,17 @@ const NINE_COINS = {
   ],
 };
 
-// Beside the rowboat, on the last planks of the lower pier. Rosa has left the inn to somebody else for an hour.
+// One behind the other along the rowboat, with Bram above them. Nobody stands on the last planks, where the text of the scene
+// would cover them. Rosa has left the inn to somebody else for an hour.
 const THE_LOWER_PIER = {
   at: { person: 'tf_bram' },
   hours: ['evening'],
   people: {
-    tf_bram: { x: 73.2, y: 82.6, facing: 'left' },
-    rosa_outside: { cast: 'rosa', x: 69, y: 90.2, facing: 'right' },
-    solis_porter: { x: 65.6, y: 93, facing: 'right' },
-    solis_smith: { x: 63.6, y: 96.2, facing: 'right' },
-    tf_nila: { x: 67.8, y: 95.6, facing: 'right' },
+    tf_bram: { x: 77.4, y: 79.6, facing: 'left' },
+    rosa_outside: { cast: 'rosa', x: 73.4, y: 84.2, facing: 'right' },
+    solis_porter: { x: 71.6, y: 87, facing: 'right' },
+    tf_nila: { x: 69.6, y: 89.4, facing: 'right' },
+    solis_smith: { x: 67.6, y: 91.8, facing: 'right' },
   },
 };
 
