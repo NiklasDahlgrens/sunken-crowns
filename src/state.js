@@ -376,6 +376,20 @@ function repairLightDeck(deck, ownedCards) {
   return kept.map((cardId) => cardId ?? takeLightest());
 }
 
+/**
+ * A hand after one copy of a card was refined. If it held that copy, the strongest spare card that weighs no more takes
+ * the seat, so that a hand built for a Star Cap still fits it. Last copies are never refined: a light card is always left.
+ */
+function replaceRefinedCard(hand, cardId, ownedCards) {
+  const countHeld = (id) => hand.filter((other) => other === id).length;
+  if (countHeld(cardId) <= ownedCards[cardId]) return hand;
+  const [substitute] = Object.keys(ownedCards)
+    .filter((id) => ownedCards[id] > countHeld(id) && TRIAD_CARDS[id].level <= TRIAD_CARDS[cardId].level)
+    .sort((a, b) => cardStrength(b) - cardStrength(a));
+  const seat = hand.lastIndexOf(cardId);
+  return hand.map((id, i) => (i === seat ? substitute : id));
+}
+
 function getMasteryTiers(ownedCards) {
   const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
   return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
@@ -2350,17 +2364,15 @@ export class CampaignState {
       this.heroes[removedHero].junctionCard = null;
       this.pushNote(`🔮 Removed ${TRIAD_CARDS[cardId].name} Junction from ${HERO_DEFS[removedHero].name} (copy refined).`);
     }
-    const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
-    const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
-    this.triad.deck = deck;
-    if (Array.isArray(this.triad.deckSlots)) {
-      this.triad.deckSlots.forEach((slot, idx) => {
-        slot.cards = idx === this.triad.activeDeckSlot ? [...deck] : repairDeck(slot.cards, this.triad.ownedCards);
-      });
-    }
-    if (substitute) {
+    this.triad.deckSlots.forEach((slot, idx) => {
+      const cards = replaceRefinedCard(slot.cards, cardId, this.triad.ownedCards);
+      const substitute = cards.find((id, seat) => id !== slot.cards[seat]);
+      slot.cards = cards;
+      if (!substitute) return;
       const [refined, next] = [TRIAD_CARDS[cardId].name, TRIAD_CARDS[substitute].name];
-      this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your deck.`);
-    }
+      const hand = idx === this.triad.activeDeckSlot ? 'deck' : slot.name;
+      this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your ${hand}.`);
+    });
+    this.triad.deck = [...this.triad.deckSlots[this.triad.activeDeckSlot].cards];
   }
 }

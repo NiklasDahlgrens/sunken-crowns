@@ -14,6 +14,8 @@ import {
   TRIAD_CARD_ORDER,
   TRIAD_CHALLENGERS,
   TRIAD_TOURNAMENTS,
+  getDeckStars,
+  isDeckLegalForCap,
 } from '../src/data/triad.js';
 import { QUESTS, WORLD_CITIES, WORLD_EVENTS, WORLD_SHOPS, formatRewards } from '../src/data/worldData.js';
 import { installStorage } from './helpers/browserless.mjs';
@@ -558,25 +560,61 @@ describe('cards', () => {
     assert.equal(camp.triad.ownedCards.haribon, 1);
   });
 
-  test('a refined card leaves the deck to the strongest spare card, with a notice', () => {
+  test('a refined card leaves the deck to the strongest spare card of its weight, with a notice', () => {
     camp.world.cardModUnlocked = true;
-    camp.triad.ownedCards = { ...camp.triad.ownedCards, haribon: 2, kaelen_card: 1, crimson_lancer: 1 };
+    const spares = { haribon: 2, dock_reaver: 1, crimson_lancer: 1, kaelen_card: 1 }; // Kaelen’s card weighs more
+    camp.triad.ownedCards = { ...camp.triad.ownedCards, ...spares };
     camp.setTriadDeck(['haribon', 'haribon', 'village_sparrow', 'militia_spear', 'terrace_hound']);
     settle();
     camp.modCardToGold('haribon');
     assert.deepEqual(camp.triad.deck, [
       'haribon',
-      'kaelen_card',
+      'dock_reaver',
       'village_sparrow',
       'militia_spear',
       'terrace_hound',
     ]);
-    assert.ok(textsOf(camp.popNotifications()).some((text) => text.includes(TRIAD_CARDS.kaelen_card.name)));
+    assert.ok(textsOf(camp.popNotifications()).some((text) => text.includes(TRIAD_CARDS.dock_reaver.name)));
     camp.gainCard('dusk_owl');
     camp.gainCard('dusk_owl');
     settle();
     camp.modCardToGold('dusk_owl');
     assert.ok(!textsOf(camp.popNotifications()).some((text) => text.includes('in your deck')));
+  });
+
+  test('the forge never makes a hand too heavy for its table, and says which hand it changed', () => {
+    camp.world.cardModUnlocked = true;
+    for (const id of ['haribon', 'haribon', 'banaue_arch', 'sky_queen_card', 'prince_alaric_card']) camp.gainCard(id);
+    camp.selectTriadDeckSlot(1);
+    const light = ['haribon', 'haribon', 'banaue_arch', 'village_sparrow', 'militia_spear'];
+    assert.equal(camp.setTriadDeck(light), true);
+    assert.equal(getDeckStars(light), 8);
+    camp.selectTriadDeckSlot(0);
+    settle();
+
+    camp.modCardToGold('haribon');
+    const [open, commoner] = camp.triad.deckSlots;
+    assert.ok(isDeckLegalForCap(commoner.cards, 8), `now ${getDeckStars(commoner.cards)} stars`);
+    assert.deepEqual(camp.triad.deck, open.cards, 'the hand in use had none of it and stays as it is');
+    assert.ok(textsOf(camp.popNotifications()).some((text) => text.endsWith(`in your ${commoner.name}.`)));
+  });
+
+  test('whatever is refined, every hand stays complete and some hand fits the tightest table', () => {
+    camp.world.cardModUnlocked = true;
+    for (const id of TRIAD_CARD_ORDER) for (let i = 0; i < 3; i++) camp.gainCard(id);
+    const heavy = TRIAD_CARD_ORDER.filter((id) => TRIAD_CARDS[id].level >= 4);
+    camp.setTriadDeck(heavy.slice(-5));
+    for (const id of [...TRIAD_CARD_ORDER].reverse()) while (camp.modCardToGold(id));
+    const { ownedCards, deckSlots } = camp.triad;
+    assert.ok(TRIAD_CARD_ORDER.every((id) => ownedCards[id] === 1), 'one copy of every card is left');
+    for (const { cards } of deckSlots) {
+      assert.equal(new Set(cards).size, 5);
+      assert.ok(cards.every((id) => ownedCards[id] > 0));
+    }
+    const tightest = Math.min(...TRIAD_CHALLENGERS.map(({ maxStars }) => maxStars || Infinity));
+    const lightest = TRIAD_CARD_ORDER.filter((id) => ownedCards[id] > 0).slice(0, 5);
+    assert.ok(isDeckLegalForCap(lightest, tightest));
+    assert.equal(camp.setTriadDeck(lightest), true);
   });
 
   test('elixirs strengthen a hero up to a limit, and a refused dose costs nothing', () => {
