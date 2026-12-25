@@ -1,13 +1,14 @@
 // The areas of a city: ways lead there and back, everything in them can be reached, and saves remember where Tala is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { AREAS, findWay, getCityAreas, getPaths } from '../src/data/areas.js';
 import { getCityScenes, getCitySpots, getWalkScene } from '../src/data/cityScenes.js';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestDoorstep } from '../src/data/cityLayouts.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK, getAllTownsfolk } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
+import { OST_TRACKS } from '../src/music.js';
 import { CampaignState } from '../src/state.js';
 import { installStorage } from './helpers/browserless.mjs';
 
@@ -126,4 +127,16 @@ test('finds of an area belong to its city and are found only once', () => {
     }
   }
   assert.ok(getCityAreas('banaue_aerie').length > 0);
+});
+
+test('the land of a scene is one outline, and its layers show it', () => {
+  for (const { id, scene } of ALL) {
+    assert.equal(typeof scene.ground[0][0], 'number', `${id}: scene.ground is one outline of [x, y] corners`);
+    const { size } = statSync(new URL(`../assets/towns/${id}_land.webp`, import.meta.url));
+    assert.ok(size > 20000, `${id}: the land is empty`);
+  }
+});
+
+test('music of an area is a track the game has', () => {
+  for (const { id, music } of ALL) assert.ok(!music || OST_TRACKS[music], `${id}: ${music}`);
 });

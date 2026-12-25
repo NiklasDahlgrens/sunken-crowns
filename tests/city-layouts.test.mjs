@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { WORLD_CITIES, WORLD_SHOPS } from '../src/data/worldData.js';
 import { ALL_INTERIORS, INN_INTERIORS, SHOP_INTERIORS } from '../src/data/interiors.js';
+import { AREAS } from '../src/data/areas.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import {
@@ -66,7 +67,7 @@ test('Tala starts on the ground and can walk to every part of it', () => {
         assert.deepEqual(nearestGround(layout, x, y), { x, y }, `${id}: ${x},${y} is cut off`);
       }
     }
-    assert.ok(ground > 500, `${id}: only ${ground} percent cells of ground`);
+    assert.ok(ground > (AREAS[id] ? 180 : 500), `${id}: only ${ground} percent cells of ground`); // an area may be a bridge
   }
 });
 

@@ -652,11 +652,12 @@ export const BANAUE_CAMP = {
   name: 'Wayfarers’ Ledge',
   subtitle: 'The Last Fire before the Open Sky',
   summary: 'The last fire before the open sky, and a kettle that belongs to everybody.',
+  music: 'bond_camp',
   skyGradient: 'linear-gradient(180deg, #4c4a78 0%, #d99a86 58%, #5d6a4a 100%)',
   plan: { x: 20, y: 30 },
   paths: [{ to: 'banaue_aerie', here: { x: 98.4, y: 79.6 }, there: { x: 3.5, y: 90 } }],
   spots: [
-    { id: 'spot_camp_rest', kind: 'inn', name: 'A Place by the Fire', role: 'Rest for Free', icon: '🔥', x: 50.6, y: 90.4 },
+    { id: 'spot_camp_rest', kind: 'rest', name: 'A Place by the Fire', role: 'Rest for Free', icon: '🔥', x: 50.6, y: 90.4 },
     // The old man looks for Mist-Hollow. Once it is found he is gone, and a child from there comes to see the stars.
     {
       id: 'spot_camp_oswin',
@@ -674,9 +675,9 @@ export const BANAUE_CAMP = {
       ], '“For sixty years I have looked for an island that hides in the mist. Tonight I let the tea do the looking.”'),
     },
     {
-      id: 'spot_camp_pell',
+      id: 'spot_camp_suna',
       kind: 'npc',
-      name: 'Pell',
+      name: 'Suna',
       role: 'Stargazer from Mist-Hollow',
       spriteKey: 'mist_pell',
       x: 77.6,

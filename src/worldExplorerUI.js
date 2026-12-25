@@ -349,7 +349,10 @@ export class WorldExplorerUI {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
-    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`, { preserveJukebox: true });
+    if (this.mode !== 'triad_match') {
+      const { music: ownTrack } = this.getActiveSceneCity(camp) ?? {};
+      music.play(this.mode === 'map' ? 'map' : ownTrack ?? `city:${city.id}`, { preserveJukebox: true });
+    }
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
     this.ui.elCampGold.textContent = `${gold} G`;
@@ -565,7 +568,8 @@ export class WorldExplorerUI {
   placeTala(sceneId, { x, y }) {
     const { places } = getMemory(this.game.campaign);
     const doorstep = nearestDoorstep(CITY_LAYOUTS[sceneId], x, y);
-    places[sceneId] = { ...places[sceneId], ...doorstep, facing: doorstep.x < 50 ? 'right' : 'left' };
+    const { companions } = places[this.walkEngine?.city.id] ?? {}; // the same two come along
+    places[sceneId] = { ...places[sceneId], ...(companions && { companions }), ...doorstep, facing: doorstep.x < 50 ? 'right' : 'left' };
   }
 
   /** From the city plan: straight to a part of the city she has been to. */
@@ -686,6 +690,22 @@ export class WorldExplorerUI {
     this.render();
   }
 
+  /** A fire or a bench outdoors, where everybody may rest for free. */
+  restAt(place) {
+    const camp = this.game.campaign;
+    if (!camp.needsRest()) {
+      sfx.select();
+      this.ui.showToast(`🔥 ${place.name}: everybody is well rested, and stays for a while anyway.`);
+      return;
+    }
+    camp.restAtCity(camp.world.currentCityId, { free: true });
+    sfx.heal();
+    this.ui.showToast(`🔥 ${place.name}: full HP & MP restored!`);
+    const restLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'rest');
+    if (restLine) this.ui.showVoiceBark(restLine, { mood: 'happy' });
+    this.render();
+  }
+
   hasNpcAction(spot, camp = this.game.campaign) {
     const { activeQuests, completedQuests } = camp.world;
     const quest = QUESTS[spot.questId];
@@ -711,6 +731,8 @@ export class WorldExplorerUI {
       this.enterScene(spot.to);
     } else if (spot.kind === 'exit') {
       this.exitInterior();
+    } else if (spot.kind === 'rest') {
+      this.restAt(spot);
     } else if (spot.kind === 'shop') {
       if (spot.questId) this.game.campaign.acceptQuest(spot.questId);
       if (!options.openShopMenu && getShopInterior(spot.shopId)) {
@@ -2402,7 +2424,7 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     let targetTable = null;
     if (kind === 'npc') {
-      const spot = camp.getCurrentCity()?.spots.find((s) => s.id === id);
+      const spot = getCitySpots(camp.world.currentCityId).find((s) => s.id === id);
       const ch = spot && getChallenger(spot.challengerId);
       if (spot && ch) {
         targetTable = {

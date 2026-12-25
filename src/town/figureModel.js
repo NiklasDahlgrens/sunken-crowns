@@ -132,7 +132,7 @@ function extendUnderClothes(leg, body) {
       count += 1;
       for (let c = 0; c < 3; c++) mean[c] += source[edge[k] + c];
     }
-    for (let y = Math.max(0, tops[x] - reach); y < tops[x] + 3; y++) {
+    for (let y = Math.max(0, tops[x] - reach); y < tops[x]; y++) {
       const to = (y * width + x) * 4;
       for (let c = 0; c < 3; c++) data[to + c] = (mean[c] / count) * 0.66;
       data[to + 3] = 255;

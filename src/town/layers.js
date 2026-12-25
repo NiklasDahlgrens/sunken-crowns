@@ -81,22 +81,22 @@ function createGrid([x, y, w, h], [width, height], [columns, rows], place, sourc
 }
 
 /** Turns painted spots around [cx, cy] by `angle`: how one blade of a windmill becomes all of them. */
-const turnAround = ([cx, cy], angle, place) => (x, y) => {
-  const [ax, ay] = [(x - cx) * ASPECT, y - cy];
+const turnAround = ([cx, cy, , narrow = 1], angle, place) => (x, y) => {
+  const [ax, ay] = [((x - cx) * ASPECT) / narrow, y - cy];
   return place(
-    cx + (ax * Math.cos(angle) + ay * Math.sin(angle)) / ASPECT, cy - ax * Math.sin(angle) + ay * Math.cos(angle)
+    cx + ((ax * Math.cos(angle) + ay * Math.sin(angle)) * narrow) / ASPECT, cy - ax * Math.sin(angle) + ay * Math.cos(angle)
   );
 };
 
 /** The uniforms that make a thing move; see `things` in data/townScenes.js. */
-function getMotion({ base, sway = 0, swing, rock, spin, float, flutter, glow }, middle, seed) {
+function getMotion({ sway = 0, swing, rock, spin, float, flutter, glow }, middle, seed, footAt) {
   const anchor = swing ?? spin ?? rock?.at ?? middle;
   const [height, speed] = [float].flat();
   const rhythm = rock ? rock.at[0] + rock.at[1] : seed; // what rocks around the same point moves as one: hull, sails and flag
   const held = { left: [1, 0, 0], right: [0, 1, 0], top: [0, 0, 1] }[flutter?.pin ?? 'left'];
   return {
     uSway: { value: sway },
-    uHang: { value: new THREE.Vector3(...uprightPoint(anchor[0], anchor[1], base).slice(0, 2), spin?.[3] ?? 1) },
+    uHang: { value: new THREE.Vector3(...uprightPoint(anchor[0], anchor[1], footAt(anchor[0])).slice(0, 2), spin?.[3] ?? 1) },
     uTurn: {
       value: new THREE.Vector4(swing ? 0.11 : 0, rock?.angle ?? 0, ((spin?.[2] ?? 0) * Math.PI) / 30, rhythm),
     },
@@ -268,7 +268,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     const gridDivs = hasMotion ? [14, 14] : foot ? [Math.min(8, Math.max(2, foot.length)), 1] : [1, 1];
     const uniforms = {
       ...light,
-      ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7),
+      ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7, footAt),
       uTime: clock,
       uClock: light.uTime,
       uPaint: paint,

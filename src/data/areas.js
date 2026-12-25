@@ -7,12 +7,14 @@
 // {
 //   id, cityId, name, subtitle, skyGradient,   as for a city in worldData.js
 //   summary,    one sentence for the city plan
+//   music,      a track of music.js that plays here instead of the city's own
 //   plan,       { x, y } where it lies on the city plan, in percent; the city's first painting is at 50, 58
 //   paths,      [{ to, here, there, when?, lockText? }] a way between this area and `to`, another area or the city itself.
 //               `here` and `there` are { x, y }: where it leaves this painting and where it leaves the other one, close to
 //               an edge or an archway. Whoever comes along it arrives at that same spot. While `when(campaign)` is false
 //               the way is closed, and `lockText` says why
-//   spots,      what can be used, as in a city: npc, shop, battle, board, examine … (see worldData.js)
+//   spots,      what can be used, as in a city: npc, shop, battle, board, examine … (see worldData.js), and `rest`, a fire or a
+//               bench where everybody rests for free. `examineLines` may be a function of the campaign that returns lines
 //   secrets,    hidden finds, as `extraSecrets` of a city
 //   people,     strolling townspeople, as in townsfolk.js
 //   banter,     what companions remark here, as COMPANION_BANTER in townsfolk.js

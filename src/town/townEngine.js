@@ -22,6 +22,7 @@ import { TownStage } from './townStage.js';
 
 const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
 const PACE = { walk: 14.5, click: 16, sprint: 22.5 };
+const GAPS = [8.5, 16]; // between Tala and her companions, in percent
 const LABEL_REACH = 13; // names appear from this close
 const DOOR_REACH = 20;
 const TALK_DISTANCE = 6.4;
@@ -586,7 +587,18 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   // ONE MOMENT
   // =========================================================================
+  /** In a painting with a long view, whoever is far away looks small, and takes small steps. */
+  fitStride() {
+    const { cityId, isInterior } = this.city;
+    if (!cityId || isInterior) return;
+    const size = getPeopleFactor(this.plan.people, this.player.y);
+    const stride = Math.max(0.42, Math.min(1.3, size));
+    this.pace = Object.fromEntries(Object.entries(PACE).map(([name, speed]) => [name, speed * stride]));
+    this.companionGaps = GAPS.map((gap) => gap * Math.max(0.36, Math.min(1.45, size)));
+  }
+
   update(dt) {
+    this.fitStride();
     super.update(dt);
     if (!this.stage) return;
     this.updateDoor(dt);
@@ -815,6 +827,7 @@ export class TownEngine extends CityWalkEngine {
         tone: locked ? 'locked' : 'shop',
       };
     }
+    if (data.kind === 'rest') return { icon: data.icon ?? '🔥', label: 'Rest', title: data.name, tone: 'shop' };
     if (data.kind === 'path') {
       return {
         icon: locked ? '🔒' : item.icon,
@@ -832,6 +845,6 @@ export class TownEngine extends CityWalkEngine {
     if (locked) return 'Locked';
     if (kind === 'secret') return 'Look closer';
     if (kind === 'person' || kind === 'npc') return 'Talk';
-    return { shop: 'Enter', inn: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine', path: 'Go' }[data.kind] || 'Join';
+    return { shop: 'Enter', inn: 'Enter', rest: 'Rest', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine', path: 'Go' }[data.kind] || 'Join';
   }
 }

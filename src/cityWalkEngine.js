@@ -8,6 +8,7 @@
 
 import { WORLD_SHOPS } from './data/worldData.js';
 import { CHAPTERS } from './data/chapters.js';
+import { getCitySpots } from './data/cityScenes.js';
 import { getCityContracts } from './data/contracts.js';
 import { HERO_DEFS } from './data/roster.js';
 import {
@@ -1022,6 +1023,9 @@ function getBeaconLook(spot, locked, city, camp) {
   if (spot.kind === 'inn') {
     return { icon: '🛏', color: '#ffd166', tag: { text: 'INN', bg: '#b45309', fg: '#fffbeb' } };
   }
+  if (spot.kind === 'rest') {
+    return { icon: spot.icon || '🔥', color: '#ffb454', tag: { text: 'REST', bg: '#b45309', fg: '#fffbeb' } };
+  }
   if (spot.kind === 'battle') {
     const cleared = camp.completedChapters.includes(spot.chapterId);
     return { icon: '⚔', color: '#ff6b5e', tag: locked ? TAGS.locked : cleared ? TAGS.replay : TAGS.battle };
@@ -1257,22 +1261,26 @@ export class CityWalkEngine {
 
   createSpotTarget(spot) {
     const isPerson = spot.kind === 'npc';
-    const { id, x, y, name } = spot;
+    const { id, x, y, name, talkSpot } = spot;
     const target = isPerson
       ? new Figure(spot.spriteKey, x, y, { id, name, facing: spot.facing || 'left', scale: spot.scale ?? 1 })
       : { id, x, y };
     return Object.assign(target, {
       kind: isPerson ? 'npc' : 'beacon',
       data: spot,
-      door: nearestDoorstep(this.layout, x, y),
+      door: nearestDoorstep(this.layout, talkSpot?.x ?? x, talkSpot?.y ?? y),
       isInFront: spot.isInFront ?? !isWalkable(this.layout, x, y), // someone placed in a stall or window stays visible
     });
   }
 
-  /** Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands here anyway. */
+  /** Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands in this city anyway. */
   gatherCompanions() {
     const { unlockedHeroes } = this.game.campaign;
-    const standing = new Set(this.targets.filter((t) => t.kind === 'npc').map((t) => t.spriteKey));
+    const standing = new Set(
+      getCitySpots(this.city.cityId ?? this.city.id)
+        .filter((spot) => spot.kind === 'npc' && (!spot.isHiddenUntil || spot.isHiddenUntil(this.game.campaign)))
+        .map((spot) => spot.spriteKey)
+    );
     const canCome = (id) => id !== 'tala' && unlockedHeroes.includes(id) && !standing.has(HERO_DEFS[id].spriteKey);
     const lastVisit = this.memory.places[this.city.id]?.companions || [];
     const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : lastVisit;
@@ -1525,7 +1533,8 @@ export class CityWalkEngine {
   }
 
   examineSpot(target) {
-    const lines = target.data.examineLines || [];
+    const { examineLines = [] } = target.data;
+    const lines = typeof examineLines === 'function' ? examineLines(this.game.campaign) : examineLines;
     if (lines.length === 0) return;
     const { chats } = this.memory;
     const count = chats[target.id] || 0;

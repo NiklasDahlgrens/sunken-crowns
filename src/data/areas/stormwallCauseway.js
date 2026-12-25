@@ -35,16 +35,22 @@ function around(outline, across = 0.4, down = 0.75) {
   return shifts.map(([right, below]) => outline.map(([x, y]) => [x + right * across, y + below * down]));
 }
 
-/**
- * A gear seen at an angle: its lit face, and behind it the dark side of its teeth. The stand and the door hide a third of
- * it, and nobody painted what is behind them, so it only works to and fro by part of a tooth and never turns all the way.
- */
-function gear(name, [x, y], back, base) {
+/** A piece of a wheel seen at an angle, like a slice of cake: from `start` to `end` degrees, clockwise from the top. */
+function slice([x, y], wide, high, start, end, inner) {
+  const at = (degrees, out) => [x + Math.sin((degrees * Math.PI) / 180) * wide * out, y - Math.cos((degrees * Math.PI) / 180) * high * out];
+  const steps = Array.from({ length: 9 }, (_, i) => start + ((end - start) * i) / 8);
+  return [...steps.map((degrees) => at(degrees, 1)), ...steps.reverse().map((degrees) => at(degrees, inner))];
+}
+
+/** A gear seen at an angle: one eighth of its lit face and of the dark side of its teeth behind it, eight times around. */
+function gear(name, [x, y], back, base, side) {
   const behind = [x + back, y + 0.3];
-  const works = (middle) => ({ spin: [...middle, 0, 0.44], rock: { angle: 0.06, at: [x, y] } });
+  const spin = (middle) => [...middle, side * TURNS, 0.44];
+  const piece = (from, to) => (side > 0 ? [from, to] : [-to, -from]);
   return [
-    { ...TOWER, name: `${name}Teeth`, base, shape: ellipse(behind, 2.6, 10.6), ...works(behind) },
-    { ...TOWER, name: `${name}Face`, base: base + 0.1, shape: ellipse([x, y], 2.55, 10.5), ...works([x, y]) },
+    { ...TAKEN_AWAY, name: `${name}Rest`, base: base - 0.05, shape: [ellipse([x, y], 3, 11.4), ellipse(behind, 3.1, 11.5)] },
+    { ...TOWER, name: `${name}Teeth`, base, edge: 3, repeat: 8, shape: slice(behind, 2.6, 10.6, ...piece(-101, -55), 0.5), spin: spin(behind) },
+    { ...TOWER, name: `${name}Face`, base: base + 0.1, edge: 3, repeat: 8, shape: slice([x, y], 2.55, 10.5, ...piece(-10, 36), 0.02), spin: spin([x, y]) },
   ];
 }
 
@@ -85,11 +91,11 @@ const LEFT_WHEEL = [
     ...TOWER, name: 'leftLegs', base: 82, edge: 4, shape: LEFT_LEGS,
   },
   {
-    ...TOWER, name: 'leftBlades', base: 82.1, spin: [...LEFT_HUB, TURNS, 0.71], shape: LEFT_BLADES,
+    ...TOWER, name: 'leftBlades', base: 82.1, repeat: 9, spin: [...LEFT_HUB, TURNS, 0.71], shape: LEFT_BLADES[0],
   },
   {
-    ...TOWER, name: 'leftSpokes', base: 82.2, edge: 2, spin: [...LEFT_HUB, TURNS, 0.71],
-    shape: spokes(LEFT_HUB, 6.2, 15.5, [-15, 22, 58, 98, 157, 179, -144, -102, -57]),
+    ...TOWER, name: 'leftSpokes', base: 82.2, repeat: 9, edge: 2, spin: [...LEFT_HUB, TURNS, 0.71],
+    shape: spokes(LEFT_HUB, 6.2, 15.5, [-15]),
   },
   {
     ...TOWER, name: 'leftHoop', base: 82.3, edge: 2,
@@ -109,7 +115,7 @@ const LEFT_WHEEL = [
       [[18.2, 16], [19.8, 16], [19.8, 19], [18.4, 18.6]],
     ],
   },
-  ...gear('leftGear', LEFT_GEAR, -1.25, 82.5),
+  ...gear('leftGear', LEFT_GEAR, -1.25, 82.5, 1),
   {
     ...TOWER, name: 'leftStand', base: 82.7, edge: 3, shape: LEFT_STAND,
   },
@@ -152,11 +158,11 @@ const RIGHT_WHEEL = [
     ...TOWER, name: 'rightLegs', base: 82, edge: 4, shape: RIGHT_LEGS,
   },
   {
-    ...TOWER, name: 'rightBlades', base: 82.1, spin: [...RIGHT_HUB, -TURNS, 0.74], shape: RIGHT_BLADES,
+    ...TOWER, name: 'rightBlades', base: 82.1, repeat: 9, spin: [...RIGHT_HUB, -TURNS, 0.74], shape: RIGHT_BLADES[0],
   },
   {
-    ...TOWER, name: 'rightSpokes', base: 82.2, edge: 2, spin: [...RIGHT_HUB, -TURNS, 0.74],
-    shape: spokes(RIGHT_HUB, 6.5, 15.6, [-2, 36, 77, 122, 168, -153, -117, -80, -43]),
+    ...TOWER, name: 'rightSpokes', base: 82.2, repeat: 9, edge: 2, spin: [...RIGHT_HUB, -TURNS, 0.74],
+    shape: spokes(RIGHT_HUB, 6.5, 15.6, [-2]),
   },
   {
     ...TOWER, name: 'rightHoop', base: 82.3, edge: 2,
@@ -173,7 +179,7 @@ const RIGHT_WHEEL = [
       [[79.8, 19.2], [82.4, 19.2], [82.4, 21], [84.3, 21], [84.3, 30], [79.8, 34]], [[83, 33], [84.4, 33], [85.4, 38.6], [83, 38.6]],
     ],
   },
-  ...gear('rightGear', RIGHT_GEAR, 1.15, 82.5),
+  ...gear('rightGear', RIGHT_GEAR, 1.15, 82.5, -1),
   {
     ...TOWER, name: 'rightStand', base: 82.7, edge: 3, shape: RIGHT_STAND,
   },

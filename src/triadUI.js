@@ -28,6 +28,7 @@ import {
   settleTriadBoard,
 } from './data/triad.js';
 import { CHAPTERS } from './data/chapters.js';
+import { getCitySpots } from './data/cityScenes.js';
 import { CONTRACTS } from './data/contracts.js';
 import { ITEMS } from './data/items.js';
 import { HERO_DEFS } from './data/roster.js';
@@ -702,7 +703,7 @@ export class TriadController {
   /** People and stalls the player can walk up to right now. */
   listVisibleSpots() {
     return WORLD_CITIES.filter((city) => this.camp.isCityUnlocked(city.id))
-      .flatMap((city) => city.spots.map((spot) => ({ ...spot, cityName: city.name })))
+      .flatMap((city) => getCitySpots(city.id).map((spot) => ({ ...spot, cityName: city.name })))
       .filter((spot) => !spot.isHiddenUntil || spot.isHiddenUntil(this.camp));
   }
 
