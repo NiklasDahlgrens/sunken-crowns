@@ -381,8 +381,9 @@ const ONE_BED = {
         people: OVER_THE_LETTERS,
       },
       people: {
-        spot_vespera_npc: { x: 78.4, y: 77.4, facing: 'right' },
-        tf_lyra: { x: 74.8, y: 77.6, facing: 'right' },
+        // Tala needs the ground beside Marta. On the other side the railing hides her.
+        spot_vespera_npc: { x: 72.4, y: 78, facing: 'right' },
+        tf_lyra: { x: 68.4, y: 78.4, facing: 'right' },
       },
       scene: [
         say('marta', 'surprised', 'Tala! There was a letter! That’s my umbrella, in the corner there, she’s drawn my umbrella!'),
