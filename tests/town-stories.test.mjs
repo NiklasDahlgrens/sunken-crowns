@@ -365,9 +365,10 @@ describe('lamps that stories change', () => {
 });
 
 describe('stories in the areas', () => {
-  test('every path leads out of sight, and begins on the ground', () => {
+  test('where no ways are named, every path leads out of sight, and begins on the ground', () => {
     for (const { id } of Object.values(AREAS)) {
       const town = enterTown(id, travelAt('day'));
+      town.life.ways = null; // the named ones are checked in town-days.test.mjs
       for (const [name, [at, into]] of Object.entries(town.getWays())) {
         const label = `${id}: ${name}`;
         assert.ok(isWalkable(CITY_LAYOUTS[id], ...at), label);

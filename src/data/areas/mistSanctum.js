@@ -403,6 +403,7 @@ const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes
 const not = (condition) => (campaign) => !condition(campaign);
 const both = (first, second) => (campaign) => first(campaign) && second(campaign);
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
+const isHour = (hour) => (campaign) => campaign.world.hour === hour;
 const LION_MAY_SIT = (campaign) => campaign.isContractCleared('ctr_lion_oath');
 
 /** The newest thing somebody has to say: `news` are [condition, text], the latest first; `otherwise` is for before. */
@@ -418,6 +419,26 @@ export const MIST_SANCTUM = {
   music: 'lanterns_remember',
   skyGradient: 'linear-gradient(180deg, #0f2036 0%, #2f5c70 55%, #7fb0b8 100%)',
   plan: { x: 32, y: 84 },
+  // A full moon and stars are painted into this sky, so no hour here is brighter than the pale one before a sunrise.
+  hours: {
+    painted: 'night',
+    sky: [0.2, 0.45, 0.7],
+    names: { day: 'Pale Hour' },
+    // No beams, which would come from the moon and make a sun of it, and no light on the edges, which the mist has as well.
+    morning: {
+      lit: [1.1, 0.9, 0.86], dim: [1.7, 1.35, 1.5], vivid: 0.95, lift: [0.1, 0.06, 0.09], pale: 0.3, stars: 0.3, beams: null, rim: [0, 0, 0],
+      skyLow: [0.63, 0.59, 0.67], skyMiddle: [0.71, 0.67, 0.72], skyHigh: [0.86, 0.8, 0.8], mist: [[1, 0.9, 0.85], [0.8, 0.77, 0.86]],
+    },
+    day: {
+      lit: [0.83, 0.79, 0.8], dim: [1.6, 1.5, 1.48], vivid: 0.75, pale: 0.3, lift: [0.17, 0.165, 0.19], stars: 0.12, beams: null,
+      skyLow: [0.58, 0.64, 0.68], skyMiddle: [0.68, 0.73, 0.76], skyHigh: [0.8, 0.83, 0.86], mist: [[0.95, 0.95, 0.96], [0.76, 0.79, 0.84]],
+    },
+    evening: {
+      lit: [1, 0.86, 0.9], dim: [1.45, 1, 1.3], lift: [0.04, 0.02, 0.07], vivid: 1, stars: 0.6, beams: null, rim: [0, 0, 0],
+      skyLow: [0.48, 0.42, 0.58], skyMiddle: [0.55, 0.47, 0.65], skyHigh: [0.72, 0.65, 0.78], mist: [[0.86, 0.74, 0.82], [0.56, 0.48, 0.66]],
+    },
+    night: { stars: 1 },
+  },
   paths: [
     {
       to: 'mist_hollow', here: { x: 21, y: 98.4 }, there: { x: 17, y: 97 }, when: cleared(6),
@@ -587,6 +608,7 @@ export const MIST_SANCTUM = {
       role: 'Practicing a Question',
       spriteKey: 'obs_ansel',
       speed: 4,
+      hours: { day: null },
       route: [{ x: 40.4, y: 92.6, wait: 4 }, { x: 43.2, y: 96.8, wait: 5 }],
       lines: [
         { text: 'She said yes! At point one! I had eleven points!', when: cleared(10) },
@@ -596,6 +618,8 @@ export const MIST_SANCTUM = {
         { text: 'I read it to the First Falconer. No laugh yet. That is more than I can say for my brother.', when: not(cleared(10)) },
         { text: 'Kneel first, or ask first? If I kneel first, I cannot run away. …Kneel first, then.', when: not(cleared(8)) },
         { text: 'Point one: her eyes. Point two: her soup. Point three still needs work.', when: not(cleared(10)) },
+        { text: 'At the pale hour I go home. By then she is awake, and there is soup.', when: isHour('morning') },
+        { text: 'At night it goes very well. The moon nods. I am almost sure that it nods.', when: isHour('night') },
         { text: 'Was I pacing? I was pacing.' },
         { text: 'It is so quiet here that I can hear myself being nervous.' },
       ],
@@ -689,6 +713,25 @@ export const MIST_SANCTUM = {
       sun: [0.26, 0.34, 0.4], shade: [0.7, 0.8, 0.9], shadow: [0.06, 0.12, 0.22, 0.4], cast: [0.45, 0.45],
       from: [30.4, 15], warm: [0.99, 1.01, 1], cool: [0.95, 0.99, 1.05], haze: [0.62, 0.78, 0.84],
       mist: [[0.76, 0.89, 0.92], [0.5, 0.68, 0.76]], bloom: 0.6, vignette: 0.3, grain: 0.5, blur: 0.5,
+    },
+    life: {
+      ways: { hollow: [[21, 98.4], [21, 132]] }, // back through the mist
+      regulars: {
+        spot_sanctum_enid: {
+          hours: {
+            morning: { greeting: 'The watch is over. The next one has just begun. That is me as well.' },
+            day: { x: 33.8, y: 94.4, facing: 'left', greeting: 'I sweep here while the young man is out. He has paced a groove.' },
+            night: { greeting: 'Night watch, all present! That is me.' },
+          },
+        },
+        spot_sanctum_amparo: { hours: { evening: { greeting: 'I should be at the stove by now. The fish can wait a moment.' } } },
+        spot_sanctum_nell: {
+          hours: {
+            morning: { greeting: 'One has to come early, or the best places are gone.' },
+            night: { greeting: 'The market is open late tonight.' },
+          },
+        },
+      },
     },
     people: [[80, 1.42], [98, 1.78]],
     camera: { near: 0.64, far: 0.66, wide: 1 },

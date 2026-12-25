@@ -25,6 +25,8 @@
 //   scene,      how the painting stands in space, as in townScenes.js
 //   hours,      the hour it was painted at and what its other hours look like, as in TOWN_HOURS of townHours.js. Left out, it
 //               is taken for one painted by day
+//   sounds,     { beds, calls } what is heard here behind the music, as for a city in surroundings.js. Left out, it is the city
+//               outdoors; behind thick walls no market and no birds are heard, so a hall or a cave has sounds of its own
 // }
 
 import { BANAUE_CAMP } from './areas/banaueCamp.js';

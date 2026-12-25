@@ -22,6 +22,9 @@ import { WIND } from './wind.js';
 //   glass       [x, y, w, h] of the painted glass of a lamp that somebody lights (lampRound.js), if it is not the box above
 //   on          name of the floating thing it hangs on, to go up and down with it
 //   pool        radius of the light it throws on the ground below, in units; none if left out. A street lamp has 8
+//   shine       how far it lights whatever is around it after dark, in units, if not as far as others of its kind: for a
+//               lamp on a high post, whose light would end above everybody's head
+//   late        true: dark on a painting of the evening, and lit only at night
 // }]
 // Fires with real flames are not windows: see `air.fires` in townAir.js, which bring their glow and pool along.
 //
@@ -67,12 +70,14 @@ const BEAT = /* glsl */ `
 // `kindled` is 1, or how brightly somebody has lit this one: see LampSwitch and lampRound.js.
 const LIT = /* glsl */ `
   attribute float kindled;
+  attribute float late; // 1 for what is lit only where uWindows is above 1, at night
   uniform float uWindows;
   uniform float uDaylight;
   float litAt(float seed, float kind) {
     if (kind > 3.5) return uDaylight;
-    float turn = fract(seed * 0.618) * 0.6;
-    return kindled * uWindows * smoothstep(turn, turn + 0.4, uWindows);
+    float turn = fract(seed * 0.618);
+    vec2 lit = mix(vec2(0.0, 0.4) + turn * 0.6, vec2(1.0, 1.2) + turn * 0.12, late);
+    return kindled * uWindows * smoothstep(lit.x, lit.y, uWindows);
   }
 `;
 
@@ -363,9 +368,10 @@ export function addWindows(scene, windows = [], light, { room = null, lampSwitch
         glass: (cx, cy) => [(cx * wide + middleX - paneX) / paneHalf[0], (cy * high + (middleY - paneY) * UP[1]) / paneHalf[1]],
         floats: () => floats,
         kindled: () => [1],
+        late: () => [lamp.late ? 1 : 0],
       };
     });
-    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, glass: 2, floats: 3, kindled: 1 });
+    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, glass: 2, floats: 3, kindled: 1, late: 1 });
     if (lampSwitch) {
       lampSwitch.connect(geometry, group);
       const veil = showCards(scene, geometry, unlit, base + 0.04);
@@ -381,7 +387,7 @@ export function addWindows(scene, windows = [], light, { room = null, lampSwitch
 /** The light that lamps and fires throw on the ground around them. */
 function addPools(scene, lamps, uniforms, lampSwitch) {
   if (lamps.length === 0) return [];
-  const cards = lamps.map(({ x, y, base, pool, kind = 'window', color = KINDS[kind].color, glow = 1 }, i) => {
+  const cards = lamps.map(({ x, y, base, pool, kind = 'window', color = KINDS[kind].color, glow = 1, late = false }, i) => {
     const [middle] = uprightPoint(x, y, base);
     const z = groundPoint(50, base)[2] + pool * 0.12;
     return {
@@ -389,6 +395,7 @@ function addPools(scene, lamps, uniforms, lampSwitch) {
       lamp: (cx, cy) => [cx, cy, i * 2.7 + x, KINDS[kind].id],
       tint: () => color.map((c) => c * glow * POOL_STRENGTH),
       kindled: () => [1],
+      late: () => [late ? 1 : 0],
     };
   });
   // The paint of the ground itself gets brighter, so every stone stays visible.
@@ -396,7 +403,7 @@ function addPools(scene, lamps, uniforms, lampSwitch) {
     ...SHINING, uniforms, vertexShader: POOL_VERTEX, fragmentShader: POOL_FRAGMENT,
     blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
   });
-  const geometry = buildCards(cards, { position: 3, lamp: 4, tint: 3, kindled: 1 });
+  const geometry = buildCards(cards, { position: 3, lamp: 4, tint: 3, kindled: 1, late: 1 });
   lampSwitch?.connect(geometry, lamps);
   return [material, addCards(scene, geometry, material, 3.2)];
 }

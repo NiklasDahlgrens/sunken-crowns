@@ -40,6 +40,7 @@ import { getHoursBetween, getHoursOf } from './town/hourLight.js';
 import { getShopInterior } from './data/interiors.js';
 import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
+import { getPlaceOfSounds } from './data/surroundings.js';
 import { SkyMap, flyShip } from './world/skyMap.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
@@ -293,7 +294,8 @@ export class WorldExplorerUI {
     if (this.game.screen !== 'camp' || this.mode === 'voyage' || this.ui.cutscene?.isFullscreenActive) return null;
     const { currentCityId, hour } = this.game.campaign.world;
     if (this.mode === 'map') return { place: 'sky', hour, indoors: false };
-    return { place: currentCityId, hour, indoors: this.mode === 'triad_match' || Boolean(this.activeInteriorId) };
+    const place = getPlaceOfSounds(this.game.campaign.getCurrentScene().id, currentCityId);
+    return { place, hour, indoors: this.mode === 'triad_match' || Boolean(this.activeInteriorId) };
   }
 
   destroyWalkEngine() {
@@ -570,8 +572,9 @@ export class WorldExplorerUI {
     const run = camp.getTournamentRun();
     const rest = camp.getRestInfo(city.id);
     const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
-    const hour = getHourLook(city.id, camp.world.hour);
-    const later = esc(getHourLook(city.id, getNextHour(camp.world.hour)).name);
+    const sceneId = camp.getCurrentScene().id; // an area may have a name of its own for an hour
+    const hour = getHourLook(sceneId, camp.world.hour);
+    const later = esc(getHourLook(sceneId, getNextHour(camp.world.hour)).name);
     const restBtn = rest.needed
       ? `<button class="hud-pill-btn rest-pill needs-rest" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}
            title="Restore full HP & MP for your entire company at ${esc(rest.name)}. Then it is ${later}">
@@ -756,7 +759,7 @@ export class WorldExplorerUI {
     }
     sfx.heal();
     const fee = res.cost > 0 ? ` (−${res.cost} G)` : ' (Free)';
-    const hour = getHourLook(camp.world.currentCityId, camp.world.hour);
+    const hour = getHourLook(camp.getCurrentScene().id, camp.world.hour);
     this.ui.showToast(
       wasTired
         ? `⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`
@@ -1683,19 +1686,19 @@ export class WorldExplorerUI {
       <p>${isTired ? 'Everybody sits down. Nobody asks for money here.' : 'Nobody is tired, but nobody minds sitting down either.'}</p>
       ${aside ? `<p>${esc(aside)}</p>` : ''}
       <div class="npc-dialog-actions">
-        ${this.buildHourButtons(camp.world.currentCityId, { needed: isTired, cost: 0, canAfford: true })}
+        ${this.buildHourButtons(camp.getCurrentScene().id, { needed: isTired, cost: 0, canAfford: true })}
         <button class="btn-secondary" data-close-modal="1">Move On</button>
       </div>
     `;
   }
 
   /** One button for each of the hours ahead. A company that is not tired may wait for the light it likes. */
-  buildHourButtons(cityId, rest) {
+  buildHourButtons(sceneId, rest) {
     const { hour } = this.game.campaign.world;
     const fee = !rest.needed || rest.cost === 0 ? 'Free' : `${rest.cost} G`;
     const isClosed = rest.needed && !rest.canAfford;
     return HOURS.filter((name) => name !== hour).map((name) => {
-      const look = getHourLook(cityId, name);
+      const look = getHourLook(sceneId, name);
       const isMorning = name === 'morning' || (hour === 'morning' && name === 'day');
       return `
         <button class="${isMorning ? 'btn-primary' : 'btn-secondary'}" data-rest-until="${name}"

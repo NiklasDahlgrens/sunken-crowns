@@ -274,6 +274,7 @@ const FAR = [
 const LEFT_LAMP = [16.4, 31.6];
 const CLOCK_LAMP = [34, 31];
 const PIER_LAMP = [45.9, 29.2];
+const STREET_LAMP = { kind: 'lantern', pool: 9, shine: 24 };
 
 const QUAY = [
   // In front of everybody.
@@ -482,7 +483,7 @@ const QUAY = [
     ...STILL, name: 'pierWall', base: 43.6, edge: 3,
     foot: [[15, 49], [16.6, 48.6], [22, 47.4], [26.5, 46], [31, 44.8], [35, 43.4], [41, 42.1], [44.3, 41.1], [48, 40]], shape: [
       [16.8, 48.7], [22, 47.5], [26.5, 46.1], [31, 44.9], [35, 43.5], [41, 42.2], [44.3, 41.2], [48, 40.1], [47.9, 41.6], [47.3, 43.2], [47.5, 46.8], [47.4, 53],
-      [45, 52.8], [43.4, 51], [43.3, 48.4], [42.4, 46.4], [41.4, 45.3], [40, 45.4], [37.8, 46.8], [36, 49.4], [35, 51.2], [34.7, 52.4], [34.7, 57.4], [33.5, 58.2], [32.7, 59.8],
+      [45, 52.8], [43.7, 51.4], [43.65, 48.4], [43.5, 47.5], [43.05, 46.3], [42.55, 45.5], [42, 45.05], [41, 45.1], [40, 45.5], [37.8, 46.8], [36, 49.4], [35, 51.2], [34.7, 52.4], [34.7, 57.4], [33.5, 58.2], [32.7, 59.8],
       [32.1, 59.6], [32, 56], [31.2, 54.6], [30.4, 53.9], [29.3, 53.4], [28.7, 52.3], [28.6, 51], [28, 49.8], [27.7, 49.7], [26.4, 50.4], [25.2, 51.6], [24.2, 53.3],
       [23.7, 53.6], [22, 52.5],
     ],
@@ -550,12 +551,15 @@ const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes
 const contractDone = (contractId) => (campaign) => campaign.isContractCleared(contractId);
 const not = (condition) => (campaign) => !condition(campaign);
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
+const isHour = (...hours) => (campaign) => hours.includes(campaign.world.hour);
 
 /** The newest thing somebody has to say: `news` are [condition, text], the latest first; `otherwise` is for before. */
 const tell = (news, otherwise) => (campaign) => news.find(([isTrue]) => isTrue(campaign))?.[1] ?? otherwise;
 
 // The round sack among the goods, which the porter carries on board.
 const SACK = [[6.1, 58.9], [6.8, 58.7], [7.6, 59.6], [8.3, 61.2], [8.3, 62.8], [7.3, 63.8], [5.8, 63.6], [5, 62.6], [5, 60.8], [5.8, 59.8]];
+
+const BOLLARD = { morning: 'wet with dew', day: 'warm from the sun', evening: 'warm from the sun', night: 'still warm from the day' };
 
 export const SOLIS_DOCKS = {
   id: 'solis_docks',
@@ -566,6 +570,13 @@ export const SOLIS_DOCKS = {
   skyGradient: 'linear-gradient(180deg, #d8c3c4 0%, #f4d9a4 55%, #d9b9b4 100%)',
   plan: { x: 76, y: 80 },
   paths: [{ to: 'port_solis', here: { x: 2.4, y: 48 }, there: { x: 65, y: 97 } }],
+  hours: {
+    painted: 'evening',
+    sky: [0.66, 0.84, 0.99],
+    skyBy: [0.2, 0.6, 0.2],
+    nightSky: { moon: [46.4, 12.6, 4.8], stars: { area: [0, 0, 100, 30], amount: 70, shooting: [15, 32] } },
+    night: { skyHigh: [0.4, 0.52, 0.72], skyTop: [0.3, 0.36, 0.56], rim: [0.07, 0.1, 0.16], beams: null },
+  },
   spots: [
     {
       id: 'spot_docks_leopold',
@@ -693,9 +704,9 @@ export const SOLIS_DOCKS = {
       icon: '⚓',
       x: 14.4,
       y: 77.2,
-      examineLines: [
+      examineLines: ({ world }) => [
         'The brass is worn smooth on top. No rope did that. People have sat here and waited for somebody.',
-        'It is warm from the sun. From up here you see every ship, and every ship sees you.',
+        `It is ${BOLLARD[world.hour]}. From up here you see every ship, and every ship sees you.`,
       ],
     },
     {
@@ -741,8 +752,11 @@ export const SOLIS_DOCKS = {
       role: 'Passenger, for Weeks Now',
       spriteKey: 'odile',
       speed: 4.6,
+      hours: { night: null },
+      bye: 'Not today, then. I shall ask the inn for the same room again.',
       route: [{ x: 30.4, y: 73.6, wait: 4 }, { x: 40.4, y: 82.4, wait: 5 }, { x: 33.6, y: 88.6, wait: 3 }],
       lines: [
+        { text: 'Good morning! It may be this one. I have put on the traveling hat, just in case.', when: isHour('morning') },
         { text: 'I had finished packing, and we were back already. It was the best journey of my life.', when: cleared(10) },
         { text: 'My ticket says “to Aurelia.” By now there are four new islands in between!', when: cleared(7) },
         { text: 'Without the pier tax I can afford to wait until autumn. How nice.', when: cleared(4) },
@@ -768,7 +782,14 @@ export const SOLIS_DOCKS = {
     },
     { id: 'bt_docks_astrid', speakerId: 'astrid', text: 'Two ships, one pier, and not a single sentry. The gulls keep better order here than the harbor does.' },
     { id: 'bt_docks_lucian', speakerId: 'lucian', text: 'The lowest yard would be an easy jump. The rigger has asked me not to. He asked very politely.' },
-    { id: 'bt_docks_elowen', speakerId: 'elowen', text: 'Two sailors, two red noses, and not one hat between them. I am not staring. I am counting my jars.' },
+    {
+      id: 'bt_docks_elowen', speakerId: 'elowen', when: not(isHour('morning')),
+      text: 'Two sailors, two red noses, and not one hat between them. I am not staring. I am counting my jars.',
+    },
+    {
+      id: 'bt_docks_elowen_morning', speakerId: 'elowen', when: isHour('morning'),
+      text: 'I left a jar at the gangway, for two red noses. They sleep until noon. The jar can wait.',
+    },
     { id: 'bt_docks_corvus', speakerId: 'corvus', text: 'I make it eleven past. The dock clock makes it “soon.” Of the two of us, the clock is the honest one.', when: not(cleared(7)) },
     { id: 'bt_docks_corvus_after', speakerId: 'corvus', text: 'I had promised myself to see one lost island before I die. Now I need a longer list, or a longer life.', when: cleared(7) },
     { id: 'bt_docks_vaan', speakerId: 'vaan', text: 'See that rope? Swung on it. And that one! The third one, I still owe an apology.' },
@@ -845,24 +866,45 @@ export const SOLIS_DOCKS = {
       beams: { color: [1, 0.86, 0.56], strength: 0.2, reach: 1.4 }, bloom: 0.6, vignette: 0.25,
     },
     windows: [
-      { x: LEFT_LAMP[0], y: LEFT_LAMP[1], base: 43.4, kind: 'lantern', reach: 2.4, pool: 4 },
-      { x: CLOCK_LAMP[0], y: CLOCK_LAMP[1], base: 43.9, kind: 'lantern', reach: 2.2, pool: 4 },
-      { x: PIER_LAMP[0], y: PIER_LAMP[1], base: 39.8, kind: 'lantern', reach: 2, pool: 3.4 },
+      { ...STREET_LAMP, x: LEFT_LAMP[0], y: LEFT_LAMP[1], base: 43.4, reach: 2.4 },
+      { ...STREET_LAMP, x: CLOCK_LAMP[0], y: CLOCK_LAMP[1], base: 43.9, reach: 2.2 },
+      { ...STREET_LAMP, x: PIER_LAMP[0], y: PIER_LAMP[1], base: 39.8, reach: 2 },
+      // Somebody is always awake on board, and the dial can be read at night. Not that it helps.
+      { x: 33.75, y: 43.3, w: 1.7, h: 3, base: 43.8, kind: 'lantern', glow: 0.5, reach: 1.4, late: true },
+      { x: 7.45, y: 22.9, w: 1.6, h: 3.6, base: 43.2, wall: 34.2, late: true },
+      { x: 9.7, y: 23.1, w: 1.5, h: 3.5, base: 42.9, wall: 34.2, late: true },
+      { x: 3.35, y: 22.3, w: 1.9, h: 2.8, slope: 0.4, base: 43.7, wall: 34.2, glow: 0.7, late: true },
+      { x: 14, y: 33.1, w: 0.8, h: 1.3, base: 42, wall: 34.2, late: true },
+      { x: 20.3, y: 33, w: 0.8, h: 1.3, base: 39, wall: 34.2, late: true },
+      { x: 26, y: 32, w: 0.8, h: 1.3, base: 36.5, wall: 34.2, late: true },
+      { x: 31.1, y: 30.5, w: 0.8, h: 1.2, base: 37.4, wall: 34.2, late: true },
+      { x: 75.75, y: 47.3, w: 1, h: 2.6, base: 84.7, wall: 80, late: true },
+      { x: 85.8, y: 43.3, w: 1, h: 2.8, base: 95.4, wall: 80, late: true },
+      { x: 83.45, y: 44.6, w: 0.6, h: 1.5, base: 93.3, wall: 80, late: true },
+      { x: 84.5, y: 89.2, w: 2.2, h: 3.2, slope: 2, base: 94.2, wall: 80, glow: 0.7, late: true },
     ],
     air: { wind: 0.9, birds: { count: 7, x: 54, y: [10, 34], color: [1, 0.96, 0.9] } },
     life: {
+      // The two old sailors tell stories half the night, and sleep on board until noon.
+      ways: { town: [[1.6, 48.4], [-6, 48.4]], marigold: [[26, 37.4], [23.4, 35]] },
+      regulars: {
+        spot_docks_paz: { hours: { morning: { greeting: 'Good morning! We cast off any minute now. That is what we say in the morning.' } } },
+        spot_docks_frida: { hours: { night: { greeting: 'At night the ships bring their own lights. That is half of my work done.' } } },
+      },
       workers: [
         {
           id: 'docks_nils', name: 'Nils', spriteKey: 'mist_bram', x: 18.8, y: 45, facing: 'right', job: 'chat', with: 'docks_per',
+          hours: { morning: null }, home: 'marigold', bye: 'Good night, Per. Good morning, Per.',
           lines: ['Hail like cabbages, off Aurelia!', 'In our storm, it rained upward.', 'Fog so thick that we hung our coats on it.'],
         },
         {
           id: 'docks_per', name: 'Per', spriteKey: 'dragoon_hale', x: 23.4, y: 44, facing: 'left', job: 'chat', with: 'docks_nils',
+          hours: { morning: null }, home: 'marigold',
           lines: ['Cabbages? We had pumpkins.', 'Ours rained sideways. We washed the deck with it.', 'We sold ours. By the pound.'],
         },
         {
           id: 'docks_gil', name: 'Gil', spriteKey: 'tam', job: 'rest', route: [[14, 63.6], [28.6, 40.4]], pause: 5, pace: 5,
-          load: { shape: SACK, width: 34, at: [52, 64] },
+          load: { shape: SACK, width: 34, at: [52, 64] }, hours: { night: null }, home: 'town', bye: 'The rest can tick until morning.',
           lines: ['“This way up,” it says. On every side.', 'I only carry. I never ask what ticks.'],
         },
       ],
