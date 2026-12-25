@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { LAND_CELLS, UPRIGHT_CELLS } from '../src/town/layers.js';
 import { groundPoint, heightAlong, skyPoint, toPainting, uprightPoint } from '../src/town/perspective.js';
+import { TownStage } from '../src/town/townStage.js';
 import { FIGURE_RIGS, SPRITE_RIGS, getRig } from '../src/data/figureRigs.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { CITY_LAYOUTS, findPath, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
@@ -66,6 +67,16 @@ test('rigs belong to painted figures and stay on their picture', () => {
     }
   }
   for (const key of Object.keys(SPRITE_RIGS)) assert.ok(CAST[key] && getRig(key, CAST[key].figure), key);
+});
+
+test('the picture is drawn after a change of its resolution, which empties the canvas', () => {
+  const steps = [];
+  const stage = {
+    light: { uTime: { value: 0 } }, daylight: { update() {} }, shot: { x: 50, y: 50, zoom: 1 }, speed: { step: 0 },
+    aim() {}, toScreen: () => ({ x: 0, y: 0 }), lens: { render: () => steps.push('draw') }, watchSpeed: () => steps.push('resolution'),
+  };
+  TownStage.prototype.render.call(stage, 1 / 60, 1 / 60);
+  assert.deepEqual(steps, ['resolution', 'draw']);
 });
 
 test('people and things of a living town stand where they can', () => {

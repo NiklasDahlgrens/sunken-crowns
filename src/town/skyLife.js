@@ -4,22 +4,32 @@ import { paintedSky, uprightPoint } from './perspective.js';
 
 // What happens far away, behind the town: stars that twinkle, a shooting star, lightning inside the clouds, birds.
 
-const SKY_ORDER = 0.4; // after the painted sky, before the land
-const SKY_UNIT = paintedSky(51, 50)[0] - paintedSky(50, 50)[0]; // one percent of the painting, out there
+export const SKY_ORDER = 0.4; // after the painted sky, before the land
+export const SKY_UNIT = paintedSky(51, 50)[0] - paintedSky(50, 50)[0]; // one percent of the painting, out there
 const random = (from, to) => from + Math.random() * (to - from);
 
 const STAR_COLORS = [[1, 1, 1], [0.8, 0.9, 1], [1, 0.93, 0.76]];
 
-/** Stars inside `area`, [left, top, right, bottom] of the painted sky. */
+const TRIES = 30; // to find a clear spot for a star
+
+/** Stars inside `area`, [left, top, right, bottom] of the painted sky, where `isClear(x, y)`. */
 export class Stars {
-  constructor(stage, { area = [0, 0, 100, 34], amount = 34, colors = STAR_COLORS, size = 1 }) {
+  constructor(stage, { area = [0, 0, 100, 34], amount = 34, colors = STAR_COLORS, size = 1, isClear = () => true }) {
     const [left, top, right, bottom] = area;
+    const findSpot = () => {
+      for (let i = 0; i < TRIES; i++) {
+        const spot = [random(left, right), random(top, bottom)];
+        if (isClear(...spot)) return spot;
+      }
+      return null;
+    };
     this.group = stage.particles.createGroup(stage.scene, amount, SKY_ORDER);
-    this.all = Array.from({ length: amount }, (_, i) => {
+    const spots = Array.from({ length: amount }, findSpot).filter(Boolean);
+    this.all = spots.map((spot, i) => {
       this.group.dress(i, CELL.star, colors[i % colors.length], 1);
       const size01 = Math.random() ** 2; // many small ones, a few large ones
       return {
-        at: paintedSky(random(left, right), random(top, bottom)),
+        at: paintedSky(...spot),
         size: (0.5 + size01 * 1.1) * size * SKY_UNIT, pace: random(0.5, 1.6), seed: random(0, 6),
       };
     });

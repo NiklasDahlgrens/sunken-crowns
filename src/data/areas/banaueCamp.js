@@ -656,6 +656,8 @@ export const BANAUE_CAMP = {
   skyGradient: 'linear-gradient(180deg, #4c4a78 0%, #d99a86 58%, #5d6a4a 100%)',
   plan: { x: 20, y: 30 },
   paths: [{ to: 'banaue_aerie', here: { x: 98.4, y: 79.6 }, there: { x: 3.5, y: 90 } }],
+  // The moon is painted into this sky, so only the stars have to come out.
+  hours: { painted: 'evening', sky: [0.45, 0.68, 0.92], nightSky: { stars: { area: [0, 0, 100, 40], amount: 70, shooting: [12, 34] } } },
   spots: [
     { id: 'spot_camp_rest', kind: 'rest', name: 'A Place by the Fire', role: 'Rest for Free', icon: '🔥', x: 50.6, y: 90.4 },
     // The old man looks for Mist-Hollow. Once it is found he is gone, and a child from there comes to see the stars.

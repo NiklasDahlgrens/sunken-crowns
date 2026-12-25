@@ -1,17 +1,25 @@
 import { Figure } from '../cityWalkEngine.js';
 import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
+import { HOME_AT_NIGHT, atHour } from '../data/routines.js';
 import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
 import { createCanvas } from './fill.js';
+import { goAlong } from './comings.js';
 import { getPeopleFactor } from './figureModel.js';
 import { CELL } from './particles.js';
 import { groundPoint } from './perspective.js';
 
 // What goes on in a living town besides the townsfolk and their errands: people at work, children at play, and birds
 // that take off when somebody comes too close. A town describes it in its scene, as `life`. Everything is optional.
+// Workers and children may have `hours` as in data/routines.js; children are in bed at night, and birds sleep then. When
+// an hour changes while the player watches, everybody walks to where they are then; see comings.js.
 //
 // life = {
 //   dress,    { personId: spriteKey } somebody of data/townsfolk.js wears another figure of data/spriteCast.js here
+//   ways,     { name: [[x, y], [x, y]] } where people come from and go to: the last step on the ground, and the spot behind
+//             it, in a doorway or beyond the edge of the picture. Everybody takes the nearest one, or their `home`
+//   regulars, { spotId: { hours } } quest givers and card players of data/worldData.js, who are always there: at an hour
+//             they may stand somewhere else ({ x, y, facing }) and say something else first ({ greeting })
 //   workers,  [{
 //     id, name, spriteKey, x, y,
 //     facing,   'left' or 'right' (default)
@@ -29,12 +37,15 @@ import { groundPoint } from './perspective.js';
 //     call,     said once, when Tala comes near for the first time
 //     lines,    [text, ...] muttered now and then while she is near
 //     sound,    false: the job makes no noise
-//     route,    [[x, y], ...] the worker walks from stop to stop and does the job at each, starting at the first
+//     route,    [[x, y], ...] the worker walks from stop to stop and does the job at each, starting at the first; a third
+//               field { lights } is for whoever lights the lamps, see lampRound.js
 //     pause,    seconds at each stop (6)
 //     pace,     walking speed in percent per second (6.5)
 //     load,     { shape: [[x, y], ...], width, at } something carried on the way to every second stop, and set down
 //               there: an outline around it on this town's painting (a crate, a basket), its width (30) and the place of
 //               its foot (`at`, [52, 64]) in percent of the figure's picture
+//     home,     the name of the way they take when they come and go, if not the nearest
+//     bye,      said on the way home
 //   }],
 //   children, { spriteKeys: [one or two], names, route: [[x, y], ...], shouts: [text, ...] } they chase each other
 //             along the route, and stop to stare at a real eagle
@@ -170,7 +181,7 @@ const JOBS = {
 /** Two people who take turns. Who comes first in the scene keeps the time for both. */
 function converse(worker, dt, scene, temper) {
   const { friend, distance, isQuiet } = scene;
-  if (!friend) return JOBS.rest(worker, dt, scene);
+  if (!friend || friend.path.length > 0) return JOBS.rest(worker, dt, scene); // not there yet
   worker.lookAt(friend.x);
   if (worker.leads) {
     worker.turnIn = (worker.turnIn ?? 1) - dt;
@@ -196,19 +207,31 @@ function converse(worker, dt, scene, temper) {
 
 /** Someone with a job, at one place or on a beat between several. */
 class Worker extends Figure {
-  constructor(plan, layout) {
+  constructor(plan, layout, getStanding) {
     const [startX, startY] = plan.route?.[0] ?? [plan.x, plan.y];
     const { x, y } = nearestGround(layout, startX, startY);
     super(plan.spriteKey, x, y, { id: plan.id, name: plan.name, facing: plan.facing, scale: plan.scale ?? 0.94 });
+    Object.assign(this, { layout, getStanding, clock: random(0, 9), path: [] });
+    this.take(plan);
+  }
+
+  /** Takes up what there is to do at this hour, wherever they are right now. */
+  take(plan) {
     Object.assign(this, {
-      plan, layout, lines: plan.lines ?? [], work: JOBS[plan.job] ?? JOBS.rest, clock: random(0, 9), beat: 0,
-      path: [], stop: 0, stayLeft: plan.pause ?? 6, muttersIn: random(3, 8), isLoaded: false,
+      plan, lines: plan.lines ?? [], work: JOBS[plan.job] ?? JOBS.rest, beat: 0, stop: 0, stayLeft: plan.pause ?? 6,
+      muttersIn: random(3, 8), isLoaded: false, nextLine: undefined, hasCalled: false, turn: undefined,
     });
+  }
+
+  /** Walks to the first place of the plan. */
+  setOut() {
+    const { route, x, y } = this.plan;
+    const [goalX, goalY] = route?.[0] ?? [x, y];
+    this.path = findPath(this.layout, this, { x: goalX, y: goalY }, this.getStanding());
   }
 
   update(dt, scene) {
     const { tala, isQuiet, people } = scene;
-    const [fromX, fromY] = [this.x, this.y];
     const distance = groundDistance(this.x, this.y, tala.x, tala.y);
     const isNear = distance < NEAR;
     const hasCome = isNear && !this.wasNear;
@@ -219,23 +242,25 @@ class Worker extends Figure {
     }
     Object.assign(this, { arm: 0, held: 0, nod: 0, bend: 0 });
     if (this.path.length > 0) {
-      advance(this, (this.plan.pace ?? WALK) * getPeopleFactor(people, this.y) * dt);
-      if (this.path.length === 0) this.arrive();
-    } else if (!scene.isCalm) {
+      if (!goAlong(this, dt, this.plan.pace ?? WALK, people)) this.arrive();
+      if (!this.plan.with) this.mutter(dt, distance, isQuiet);
+      return;
+    }
+    if (!scene.isCalm) {
       this.clock += dt;
       this.work(this, dt, { ...scene, distance, hasCome });
       this.stayLeft -= dt;
       if (this.plan.route?.length > 1 && this.stayLeft < 0 && !this.speech) this.leave();
     }
     if (!this.plan.with) this.mutter(dt, distance, isQuiet);
-    this.animate(dt, this.x - fromX, this.y - fromY);
+    this.animate(dt, 0, 0);
   }
 
   leave() {
     const { route } = this.plan;
     this.stop = (this.stop + 1) % route.length;
     const [x, y] = route[this.stop];
-    this.path = findPath(this.layout, this, { x, y });
+    this.path = findPath(this.layout, this, { x, y }, this.getStanding());
     this.stayLeft = this.plan.pause ?? 6;
     this.isLoaded = this.stop % 2 === 1;
   }
@@ -260,11 +285,21 @@ class Worker extends Figure {
 // =========================================================================
 /** A child that runs along a loop, after a friend if there is one, and stops to stare at a real eagle. */
 class Child extends Figure {
-  constructor(plan, order, layout) {
-    const [x, y] = plan.route[0];
+  constructor(plan, order, layout, getStanding) {
+    const stop = order === 0 ? 1 : 0; // whoever runs away is ahead by one
+    const [x, y] = plan.route[stop];
     const name = (plan.names ?? CHILD_NAMES)[order];
     super(plan.spriteKeys[order], x, y, { id: `child_${order}`, name, scale: order === 0 ? 0.6 : 0.64 });
-    Object.assign(this, { order, layout, route: plan.route, stop: 0, path: [], stare: 0, courage: random(3, 7) });
+    Object.assign(this, { order, layout, getStanding, plan, route: plan.route, stop, path: [], stare: 0, courage: random(3, 7) });
+  }
+
+  /** Plays somewhere else from now on. */
+  take(plan) {
+    Object.assign(this, { plan, route: plan.route, stop: -1, path: [] });
+  }
+
+  setOut() {
+    this.stop = -1;
   }
 
   update(dt, { tala, people, isCalm }, friend) {
@@ -296,7 +331,7 @@ class Child extends Figure {
     if (this.path.length === 0) {
       this.stop = (this.stop + 1) % this.route.length;
       const [x, y] = this.route[this.stop];
-      this.path = findPath(this.layout, this, { x, y });
+      this.path = findPath(this.layout, this, { x, y }, this.getStanding());
     }
     if (this.path.length > 0) advance(this, distance);
   }
@@ -404,20 +439,70 @@ function cutLoad(file, { shape, width = 30, at = [52, 64] }) {
 }
 
 export class TownLife {
-  /** `people` is the scene's size curve, see getPeopleFactor(). */
-  constructor(plan = {}, layout, people = null) {
-    const { workers = [], children, flocks = [] } = plan;
-    Object.assign(this, { layout, people, flockPlans: flocks, shouts: children?.shouts ?? [] });
-    this.workers = workers.map((worker) => new Worker(worker, layout));
-    this.children = (children?.spriteKeys ?? []).slice(0, 2).map((_, i) => new Child(children, i, layout));
-    this.children[0]?.run(CHILD_GAP * 1.5);
+  /** `people` is the scene's size curve, see getPeopleFactor(). `getStanding()` returns the people to walk around. */
+  constructor(plan = {}, layout, people = null, getStanding = () => []) {
+    const { workers = [], children, flocks = [], ways } = plan;
+    Object.assign(this, { layout, people, getStanding, ways, flockPlans: flocks, workerPlans: workers, childrenPlan: children });
+    this.workers = [];
+    this.children = [];
     this.shoutIn = 5;
     this.flocks = [];
+  }
+
+  /**
+   * Who works and plays at an hour, see data/routines.js. Whoever does the same as before simply goes on. `around`: while
+   * the player watches, everybody who can be seen right now, by id; they walk to their new place. Then it returns those who
+   * still have to come into the town, see welcome(). Without `around` everybody is where they belong at once.
+   */
+  gather(hour, around = null) {
+    const { layout, figures, getStanding } = this;
+    const known = around ?? new Map(figures.map((figure) => [figure.id, figure]));
+    const newcomers = [];
+    const settle = (id, change, plan, create) => {
+      const figure = known.get(id);
+      if (figures.includes(figure) && figure.change === change) return figure;
+      if (!around || !figure) {
+        const next = Object.assign(create(), { change });
+        if (around) newcomers.push(next);
+        return around ? null : next;
+      }
+      figure.take(plan);
+      figure.setOut();
+      return Object.assign(figure, { change });
+    };
+
+    this.workers = this.workerPlans.filter((plan) => atHour(plan, hour)).map((person) => {
+      const plan = atHour(person, hour);
+      return settle(person.id, person.hours?.[hour], plan, () => new Worker(plan, layout, getStanding));
+    }).filter(Boolean);
+    for (const worker of [...this.workers, ...newcomers]) {
+      if (worker.plan.load && !worker.load) cutLoad(layout.image, worker.plan.load).then((load) => (worker.load = load), () => {});
+    }
+
+    const isNew = this.children.length === 0;
+    const { hours = HOME_AT_NIGHT } = this.childrenPlan ?? {};
+    const play = this.childrenPlan && atHour({ ...this.childrenPlan, hours }, hour);
+    const players = play ? play.spriteKeys.slice(0, 2) : [];
+    this.children = players.map((_, i) => settle(`child_${i}`, hours[hour], play, () => new Child(play, i, layout, getStanding))).filter(Boolean);
+    if (isNew) this.children[0]?.run(CHILD_GAP * 1.5);
+    this.pairUp();
+    return newcomers;
+  }
+
+  /** Who talks to whom, among those who are here. */
+  pairUp() {
     this.workers.forEach((worker, i) => {
       worker.friend = this.workers.find(({ id }) => id === worker.plan.with);
       worker.leads = this.workers.indexOf(worker.friend) > i;
-      if (worker.plan.load) cutLoad(layout.image, worker.plan.load).then((load) => (worker.load = load), () => {});
     });
+  }
+
+  /** Somebody has stepped into the town and goes to work, or to play. */
+  welcome(figure) {
+    figure.setOut();
+    if (figure instanceof Worker) this.workers.push(figure);
+    else this.children = [...this.children, figure].sort((a, b) => a.order - b.order);
+    this.pairUp();
   }
 
   get figures() {
@@ -429,15 +514,20 @@ export class TownLife {
     this.flocks = this.flockPlans.map((flock) => new Flock(flock, this.layout, stage, this.people));
   }
 
-  update(dt, tala, companions, air, isQuiet) {
+  /** `birds`: 0..1, how many of them are awake. */
+  update(dt, tala, companions, air, isQuiet, birds) {
     const scene = { tala, air, isQuiet, people: this.people, isCalm: prefersReducedMotion() };
     for (const worker of this.workers) worker.update(dt, { ...scene, friend: worker.friend });
     this.children.forEach((child, i) => child.update(dt, scene, this.children[1 - i]));
     const walkers = [tala, ...companions, ...this.children];
-    for (const flock of this.flocks) flock.update(dt, walkers);
+    for (const flock of this.flocks) {
+      flock.group.setLevel(birds);
+      if (birds > 0) flock.update(dt, walkers);
+    }
+    const shouts = this.children[0]?.plan.shouts ?? [];
     this.shoutIn -= dt;
-    if (this.shoutIn > 0 || !isQuiet || this.shouts.length === 0) return;
+    if (this.shoutIn > 0 || !isQuiet || shouts.length === 0) return;
     this.shoutIn = random(9, 16);
-    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(this.shouts));
+    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
   }
 }

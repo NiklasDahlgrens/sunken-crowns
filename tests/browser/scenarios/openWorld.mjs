@@ -59,10 +59,45 @@ export default {
     }
   },
 
+  /** The hour goes on with a rest, the player chooses it at an inn, and town and rooms follow. */
+  async hours({ page, url, shot }) {
+    const hours = () => page.eval(() => {
+      const { campaign, ui } = window.__tactics;
+      const { hour, stage } = ui.worldUI.walkEngine;
+      return [campaign.world.hour, hour, stage?.daylight.hour];
+    });
+    await openPreview(page, url, 'world_solis');
+    await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.stage`);
+    assert.deepEqual(await hours(), ['evening', 'evening', 'evening']);
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.isComplete`);
+    await page.moveMouse(600, 500); // in a quiet moment the buttons are gone until the mouse moves
+    await page.waitFor(`!document.querySelector('.town-silent')`);
+    await page.click('#btn-rest-city');
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.stage.daylight.hour === 'night'`, { timeout: 60000 });
+    await shot('hour-night');
+    assert.match(await page.eval(() => document.querySelector('.city-hour').textContent), /Night/);
+
+    await page.eval(() => {
+      const { worldUI } = window.__tactics.ui;
+      worldUI.enterInterior('solis_inn');
+    });
+    await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.stage`);
+    assert.deepEqual(await hours(), ['night', 'night', 'night'], 'it is night in the inn as well');
+    await page.eval(() => {
+      const { worldUI } = window.__tactics.ui;
+      const { spots } = worldUI.getActiveSceneCity();
+      worldUI.openModal('inn', { cityId: 'port_solis', spot: spots.find((spot) => spot.opensInnCityId) });
+    });
+    await page.click('[data-rest-until="day"]');
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.stage.daylight.hour === 'day'`, { timeout: 40000 });
+    await shot('hour-inn-day');
+    assert.equal(await page.eval(`!!${worldModal}`), false, 'the room can be seen while the light changes');
+  },
+
   async cities({ page, url, shot }) {
     for (const route of CITY_ROUTES) {
       await openPreview(page, url, route);
-      await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.player`); // a living town arrives a little later
+      await page.waitFor(`window.__tactics.ui.worldUI.walkEngine?.isHeld() === false`); // Tala walks once the living town is there
       const position = () => page.eval(() => ({ ...window.__tactics.ui.worldUI.walkEngine.player }));
       const before = await position();
       for (const key of ['d', 'a', 'w', 's']) {

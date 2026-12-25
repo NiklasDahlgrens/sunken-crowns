@@ -7,6 +7,8 @@
 //   put,<targetId>   places her at a door, a person or a secret
 //   use,<targetId>   talks, enters, reads       press,<Key>     presses a key
 //   wait,<ms>        lets the town go on        shot,<name>     saves <folder>/<cityId>-<name>.jpg
+//   hour,<name>      morning, day, evening or night, at once      pass,<name>  the same as the player sees it
+//   wide             shows the whole town
 //   bare             hides everything but the town
 //   size,<w>,<h>     as the first step: another window size
 //   js,<code>        runs code; `e` is the town's engine, and what the code returns is printed
@@ -30,7 +32,7 @@ const steps = given.length ? given : around;
 
 const server = await serve(0);
 const browser = await launchBrowser({ width: size[0], height: size[1] });
-// Ends by itself and closes its browser; an outside `timeout` would leave the browser running.
+// Ends by itself and closes its browser; an outside `timeout` would leave the browser running. LOOK_SECONDS allows more.
 setTimeout(() => {
   console.log('Gave up: this took too long.');
   process.exit(1);
@@ -39,9 +41,9 @@ try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
   await page.goto(`${server.url}/?preview=${PREVIEWS[cityId] ?? `area&id=${cityId}`}`);
-  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.stage`, { timeout: 150_000 });
+  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 150_000 }); // the painting that covers the arrival goes then
   await mkdir(folder, { recursive: true });
-  await page.sleep(700);
+  await page.sleep(1200);
   for (const step of steps) {
     const [name, ...rest] = step.split(',');
     if (name === 'put') {
@@ -56,6 +58,10 @@ try {
     else if (name === 'wait') await page.sleep(Number(rest[0]));
     else if (name === 'shot') await page.screenshot(path.join(folder, `${cityId}-${rest[0]}.jpg`));
     else if (name === 'js') console.log(JSON.stringify(await act(rest.join(','))));
+    else if (name === 'hour' || name === 'pass') {
+      // An engine without an hour has only just opened its town: everybody is where they belong.
+      await act(`${name === 'hour' ? 'e.hour = null; e.camera.wake();' : ''} e.game.campaign.world.hour = '${rest[0]}'; e.refresh();`);
+    } else if (name === 'wide') await act('e.camera.watch(Infinity); e.camera.cut(e.camera.getWideShot()); e.hush();');
     else if (name === 'bare') await act(`const s = document.createElement('style'); s.textContent = '.city-header-overlay, .city-controls-bar { opacity: 0 }'; document.head.append(s);`);
     else if (name === 'fps') {
       console.log(await act(`let n = 0; const from = performance.now();
