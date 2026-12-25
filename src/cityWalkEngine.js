@@ -55,12 +55,16 @@ export const LATE = 20; // and of somebody without whom a scene has begun
 const TEXT_LINE = 73; // percent of the painting; whoever stands lower is behind the text of a conversation
 const STORY_REACH = 34; // whoever has a part in a scene stands at most this far from its middle
 const ALONG = 11; // percent: whoever still has to go farther than that says nothing yet, and Tala walks along with him
-const ELBOW_ROOM = 2.4; // percent of the painting; whoever is closer than that hides somebody else
+export const ELBOW_ROOM = 2.4; // percent of the painting; whoever is closer than that hides somebody else
 const PATH_END = 2.4; // this close to its end, a path is taken
 const PATH_LEFT = 7; // and from here on it can be taken by whoever arrived along it
 const COMPANION_GAPS = [8.5, 16];
+// Times the usual gap, the closest to it first: where a companion waits if somebody stands there already.
+const OTHER_GAPS = Array.from({ length: 17 }, (_, i) => 0.3 + i * 0.08).sort((a, b) => Math.abs(a - 1) - Math.abs(b - 1));
+const STEPS_BACK = [0, 2, 4, 6, 8]; // percent back on her way: where Tala stands if somebody is where she arrives
 const COMPANION_OMEGA = 11.5;
 const TRAIL_SPACING = 0.3;
+const SPARE_TRAIL = 6; // percent behind the last companion, for one who has to wait farther back
 
 const FIGURE_SIZE = 6.2;
 const STRIDE_PER_STEP = 6.6;
@@ -98,6 +102,9 @@ export function dampSpring(value, velocity, target, omega, dt) {
   const exp = Math.exp(-omega * dt);
   return [target + (diff + temp) * exp, (velocity - omega * temp) * exp];
 }
+
+/** How far away the closest of the others stands. */
+const getRoomAt = ({ x, y }, others) => Math.min(...others.map((other) => Math.hypot(other.x - x, (other.y - y) * 0.6)));
 
 const isSpeaking = (actor) => !!actor.speech;
 const isInBox = (box, x, y) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
@@ -1006,9 +1013,8 @@ export class Townsperson extends Resident {
     return indices[rooms.indexOf(Math.max(...rooms))];
   }
 
-  /** How far away the closest of the others stands. */
-  getRoomAt({ x, y }) {
-    return Math.min(...this.getStanding().filter((other) => other !== this).map((other) => Math.hypot(other.x - x, (other.y - y) * 0.6)));
+  getRoomAt(place) {
+    return getRoomAt(place, this.getStanding().filter((other) => other !== this));
   }
 
   /** Somebody may have come to stand just here. */
@@ -1076,6 +1082,15 @@ export class Trail {
     return { x, y };
   }
 
+  /** The first of the `gaps` behind `leader` with `room` between it and all the `others`, or the one with the most. */
+  findRoom(leader, gaps, others, room = ELBOW_ROOM) {
+    const getRoom = (gap) => getRoomAt(this.sample(leader, gap), others);
+    const free = gaps.find((gap) => getRoom(gap) >= room);
+    if (free !== undefined) return free;
+    const rooms = gaps.map(getRoom);
+    return gaps[rooms.indexOf(Math.max(...rooms))];
+  }
+
   /** Moves `figure` directly to the point `gap` behind `leader` on the trail. */
   place(figure, leader, gap) {
     const spot = this.sample(leader, gap);
@@ -1086,7 +1101,7 @@ export class Trail {
   /** A trail as if Tala had just walked to `at` from behind her (fans into open room if near a doorway wall). */
   static leadingTo(layout, at, facing, { indoor = false } = {}) {
     const needed = indoor ? 11 : COMPANION_GAPS.at(-1);
-    const count = Math.ceil(COMPANION_GAPS.at(-1) / TRAIL_SPACING) + 4;
+    const count = Math.ceil((COMPANION_GAPS.at(-1) + SPARE_TRAIL) / TRAIL_SPACING);
     const backDx = facing === 'right' ? -20 : 20;
     const candidates = [
       { x: at.x + backDx, y: at.y + 1 },
@@ -1270,6 +1285,7 @@ export class CityWalkEngine {
       : nearestGround(this.layout, rawPlace.x, rawPlace.y);
     const place = { ...rawPlace, x: safePos.x, y: safePos.y };
     this.companionGaps = city.isInterior ? [5.6, 10.8] : COMPANION_GAPS;
+    this.elbowRoom = ELBOW_ROOM;
     this.ghosts = [];
     this.player = new Figure('tala', place.x, place.y, { name: 'Tala', facing: place.facing, scale: 1.04 });
     this.player.ring = '#5ef0e0';
@@ -1427,6 +1443,8 @@ export class CityWalkEngine {
     if (this.walk?.target && !this.targets.includes(this.walk.target)) this.walk = null; // they have gone home
     this.gatherCompanions();
     this.actors = [this.player, ...this.companions, ...this.targets];
+    if (!this.hasRefreshed) this.standClear();
+    this.hasRefreshed = true;
     for (const person of this.people) person.makeRoom();
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     this.arrangeSigns();
@@ -1820,6 +1838,36 @@ export class CityWalkEngine {
     });
   }
 
+  /** Tala has just come in, and somebody may stand where she and her companions would. */
+  standClear() {
+    const { player, trail } = this;
+    const back = trail.findRoom(player, STEPS_BACK, this.listOthersStanding());
+    if (back > 0) {
+      Object.assign(player, trail.sample(player, back));
+      this.trail = Trail.leadingTo(this.layout, player, player.facing, { indoor: Boolean(this.city.isInterior) });
+    }
+    const gaps = this.findWaitingGaps(this.trail, player);
+    this.companions.forEach((companion, i) => this.trail.place(companion, player, gaps[i]));
+  }
+
+  /** Everybody who stands somewhere just now, but Tala and her companions. */
+  listOthersStanding() {
+    return this.getStanding().filter((actor) => actor !== this.player && !this.companions.includes(actor));
+  }
+
+  /** How far behind `leader` each companion waits: at the usual gap, unless somebody stands there. */
+  findWaitingGaps(trail, leader) {
+    const others = this.listOthersStanding();
+    return this.companions.map((companion, i) => {
+      const usual = this.companionGaps[i];
+      const last = usual * (companion.gapShare ?? 1); // whoever has found a place stays there
+      const gap = trail.findRoom(leader, [last, ...OTHER_GAPS.map((share) => share * usual)], others, this.elbowRoom);
+      companion.gapShare = gap / usual;
+      others.push(trail.sample(leader, gap));
+      return gap;
+    });
+  }
+
   createCompanion(id) {
     const { name, spriteKey } = HERO_DEFS[id];
     return new Figure(spriteKey, 0, 0, { id, name, facing: this.player.facing, scale: 0.94 });
@@ -2156,7 +2204,8 @@ export class CityWalkEngine {
     }
     if (this.ambience) this.ambience.update(dt);
     this.movePlayer(dt);
-    const gaps = this.companionGaps || COMPANION_GAPS;
+    if (this.player.moving) for (const companion of this.companions) companion.gapShare = 1;
+    const gaps = this.player.moving ? this.companionGaps : this.findWaitingGaps(this.trail, this.player);
     for (let i = 0; i < this.companions.length; i++) this.moveCompanion(this.companions[i], gaps[i], dt);
     for (const target of this.targets) {
       if (target instanceof Resident) target.isAwaited = this.isAwaiting(target);
@@ -2344,7 +2393,8 @@ export class CityWalkEngine {
       let stepX = nextX - companion.x;
       let stepY = nextGroundY / DEPTH_STRETCH - companion.y;
       const stepDist = Math.hypot(stepX, stepY * DEPTH_STRETCH);
-      const maxStep = this.pace.sprint * 1.25 * dt;
+      const isSteppingAside = (companion.gapShare ?? 1) !== 1;
+      const maxStep = (isSteppingAside ? this.pace.walk : this.pace.sprint * 1.25) * dt;
       if (stepDist > maxStep && stepDist > 0.0001) {
         const cap = maxStep / stepDist;
         stepX *= cap;
@@ -2372,6 +2422,13 @@ export class CityWalkEngine {
     if (companion.animate(dt, companion.x - fromX, companion.y - fromY)) this.raiseDust(companion);
   }
 
+  /** Whether a click leads Tala only past the end of a path, to somebody or something else. */
+  isPassingBy({ door }) {
+    if (!this.walk) return false;
+    const { x, y } = this.walk.path.at(-1);
+    return Boolean(this.walk.target) || groundDistance(x, y, door.x, door.y) > PATH_END;
+  }
+
   /** Whoever walks up to the end of a path goes on along it, unless she has only just come from there. */
   watchPaths() {
     const { x, y } = this.player;
@@ -2379,7 +2436,7 @@ export class CityWalkEngine {
       if (target.data.kind !== 'path') continue;
       const distance = groundDistance(x, y, target.door.x, target.door.y);
       if (distance > PATH_LEFT) target.isAwaited = true;
-      if (!target.isAwaited || target.locked || distance > PATH_END || !this.player.moving) continue;
+      if (!target.isAwaited || target.locked || distance > PATH_END || !this.player.moving || this.isPassingBy(target)) continue;
       target.isAwaited = false;
       this.interact(target);
       return;

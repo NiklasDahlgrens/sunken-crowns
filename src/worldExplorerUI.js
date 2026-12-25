@@ -635,7 +635,7 @@ export class WorldExplorerUI {
   placeTala(sceneId, { x, y }) {
     const { places } = getMemory(this.game.campaign);
     const doorstep = nearestDoorstep(CITY_LAYOUTS[sceneId], x, y);
-    const { companions } = places[this.walkEngine?.city.id] ?? {}; // the same two come along
+    const companions = this.walkEngine?.companions.map(({ id }) => id); // the same two come along
     places[sceneId] = { ...places[sceneId], ...(companions && { companions }), ...doorstep, facing: doorstep.x < 50 ? 'right' : 'left' };
   }
 
@@ -760,10 +760,11 @@ export class WorldExplorerUI {
     sfx.heal();
     const fee = res.cost > 0 ? ` (−${res.cost} G)` : ' (Free)';
     const hour = getHourLook(camp.getCurrentScene().id, camp.world.hour);
+    const place = res.innName.replace(/^(A|The) /, (article) => article.toLowerCase());
     this.ui.showToast(
       wasTired
-        ? `⛺ Rested at ${res.innName}${fee} — full HP & MP restored!`
-        : `${hour.icon} A quiet while at ${res.innName}. Now it is ${hour.name}.`
+        ? `⛺ Rested at ${place}${fee} — full HP & MP restored!`
+        : `${hour.icon} A quiet while at ${place}. Now it is ${hour.name}.`
     );
     if (until) this.modal = null; // back into the room, to see the light change
     const restLine = voice.pickCompanyReaction(camp.unlockedHeroes, 'rest');

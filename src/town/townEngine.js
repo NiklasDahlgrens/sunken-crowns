@@ -1,5 +1,5 @@
 import { WORLD_SHOPS } from '../data/worldData.js';
-import { CityWalkEngine, Figure, Resident, Townsperson, Trail, getPathArrow } from '../cityWalkEngine.js';
+import { CityWalkEngine, ELBOW_ROOM, Figure, Resident, Townsperson, Trail, getPathArrow } from '../cityWalkEngine.js';
 import { CITY_LAYOUTS, findPath, groundDistance, nearestDoorstep, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
 import { CAST } from '../data/spriteCast.js';
@@ -222,6 +222,7 @@ export class TownEngine extends CityWalkEngine {
    * gets there on foot (comings.js).
    */
   refresh() {
+    this.fitStride();
     const { comings, stage } = this;
     const isNewHour = this.game.campaign.world.hour !== this.hour;
     comings.open({
@@ -980,7 +981,11 @@ export class TownEngine extends CityWalkEngine {
     const { gathering } = this;
     if (!gathering) return super.moveCompanion(companion, gap, dt);
     const { trail, ways } = gathering;
-    if (!ways.has(companion)) ways.set(companion, findPath(this.layout, companion, trail.sample(trail.points[0], gap)));
+    if (!ways.has(companion)) {
+      const [spot] = trail.points;
+      const free = this.findWaitingGaps(trail, spot)[this.companions.indexOf(companion)];
+      ways.set(companion, findPath(this.layout, companion, trail.sample(spot, free)));
+    }
     Object.assign(companion, { vx: 0, vy: 0 });
     return this.walkInTalk(companion, dt);
   }
@@ -1066,6 +1071,7 @@ export class TownEngine extends CityWalkEngine {
     const stride = Math.max(0.42, Math.min(1.3, size));
     this.pace = Object.fromEntries(Object.entries(PACE).map(([name, speed]) => [name, speed * stride]));
     this.companionGaps = GAPS.map((gap) => gap * Math.max(0.36, Math.min(1.45, size)));
+    this.elbowRoom = ELBOW_ROOM * stride;
   }
 
   update(dt) {

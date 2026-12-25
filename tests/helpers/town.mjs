@@ -32,11 +32,11 @@ function createStage(plan, windows) {
 
 const findScene = (sceneId) => Object.values(ALL_INTERIORS).find(({ id }) => id === sceneId) ?? getWalkScene(sceneId);
 
-/** Tala comes into a city, an area or a room at the hour of her campaign. */
-export function enterTown(sceneId, campaign) {
+/** Tala comes into a city, an area or a room at the hour of her campaign, and stands `at` a place on its ground. */
+export function enterTown(sceneId, campaign, at = CITY_LAYOUTS[sceneId].spawn) {
   const plan = TOWN_SCENES[sceneId];
   const layout = CITY_LAYOUTS[sceneId];
-  const { x, y } = layout.spawn;
+  const { x, y } = at;
   const player = new Figure('tala', x, y, { name: 'Tala' });
   const town = Object.assign(Object.create(TownEngine.prototype), {
     plan, layout, player, depth: new DepthOrder(plan.things), city: findScene(sceneId), memory: getMemory(campaign), trail: Trail.leadingTo(layout, player, 'right'),
