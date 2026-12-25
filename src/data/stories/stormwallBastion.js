@@ -458,12 +458,13 @@ const ONE_BED = {
       sceneId: 'interior_stormwall_inn',
       people: { spot_vespera_npc: { ...BY_THE_KETTLE, lines: [HIS_LETTER] } },
     },
-    // Her old place by day, soup in the evening, and at night the last light in the square.
+    // Her old place by day, and at night the last light in the square. No story may put her cards out of reach, and there is no
+    // way up to her room: whoever wants to play finds her beside the kettle, at night as well.
     { when: 'door', hours: ['morning', 'day'], people: { spot_vespera_npc: { lines: [HER_OWN_RAIN] } } },
     { when: 'door', hours: ['evening', 'night'], people: { spot_vespera_npc: null } },
     {
       when: 'door',
-      hours: ['evening'],
+      hours: ['evening', 'night'],
       sceneId: 'interior_stormwall_inn',
       people: { spot_vespera_npc: { ...BY_THE_KETTLE, lines: [HER_OWN_RAIN] } },
     },
