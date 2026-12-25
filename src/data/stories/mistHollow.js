@@ -1,10 +1,11 @@
 // The side stories of Mist-Hollow. The format is described in ../stories.js.
 
 import { both, cleared, contractDone, hasVisited } from '../conditions.js';
-import { choose, on, say } from './cast.js';
+import { choose, flare, on, say } from './cast.js';
 
 // The lantern beside Bram, as data/towns/mistHollow.js has it.
 const HIS_BROTHERS_LANTERN = { x: 88.4, y: 52, w: 1.6, base: 71, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 };
+const HE_LAUGHS = flare([{ ...HIS_BROTHERS_LANTERN, glow: 2.6, reach: 6 }], say('tala', 'surprised', 'Bram. The lantern!'));
 
 const HALF_A_JOKE = {
   id: 'st_half_a_joke',
@@ -68,7 +69,7 @@ const HALF_A_JOKE = {
       at: { person: 'tf_suri' },
       hours: ['evening'],
       waiting: { who: 'suri', text: 'When it’s dark. By day they all look alike.' },
-      people: { tf_suri: { x: 69.5, y: 73.8, facing: 'right' } },
+      people: { tf_suri: { x: 54, y: 72.4, facing: 'left' } }, // a few steps away: Bram is not meant to hear it
       scene: [
         say('suri', 'neutral', 'You’re collecting endings. He told me. He is so excited that he forgot to tell a joke today.'),
         say('tala', 'thoughtful', 'He says that the lantern is getting dimmer.'),
@@ -86,7 +87,7 @@ const HALF_A_JOKE = {
       at: { person: 'bram' },
       hours: ['morning'],
       waiting: { who: 'bram_m', text: 'Tomorrow at dawn. I want to do it properly.' },
-      people: { bram: { x: 81.4, y: 73.4, facing: 'right' }, tf_suri: { x: 78, y: 73, facing: 'right' } },
+      people: { bram: { x: 81.4, y: 73.4, facing: 'right' }, tf_suri: { x: 75.2, y: 73.8, facing: 'right' } },
       scene: [
         say('bram_m', 'surprised', 'Three endings? I’d never thought of three.'),
         say('bram_m', 'thoughtful', 'And one of them is his.'),
@@ -103,7 +104,7 @@ const HALF_A_JOKE = {
           say('bram_m', 'neutral', '“So, a ferryman, a priest and a goat are in a boat. And the boat is paid for.” No. Wait.'),
           say('bram_m', 'surprised', '“And the goat is sinking…” No! The boat! The boat is sinking, the goat has paid…'),
           say('bram_m', 'happy', 'I’ve ruined it! Did you hear that? The only new joke in three years, and I’ve completely…'),
-          say('tala', 'surprised', 'Bram. The lantern!'),
+          HE_LAUGHS,
           say('bram_m', 'happy', 'He would have fallen in the water! Oh, look at him! Look at him!'),
         ]),
         ...on('steering', [
@@ -111,7 +112,7 @@ const HALF_A_JOKE = {
           say('bram_m', 'thoughtful', '…'),
           say('bram_m', 'thoughtful', 'That’s him. That is just what he’d have said. On the day itself. With the water up to his belt.'),
           say('bram_m', 'happy', '“Gentlemen, who is steering?” Oh, you idiot. You idiot!'),
-          say('tala', 'surprised', 'Bram. The lantern!'),
+          HE_LAUGHS,
           say('bram_m', 'happy', 'Yes! Yes, I see you! Very funny!'),
         ]),
         ...on('nothing', [
@@ -119,7 +120,7 @@ const HALF_A_JOKE = {
           say('bram_m', 'thoughtful', '…'),
           say('bram_m', 'surprised', 'But that isn’t even a joke.'),
           say('bram_m', 'happy', 'That’s only true! He’d have hated it! He’d have thrown his hat at me!'),
-          say('tala', 'surprised', 'Bram. The lantern!'),
+          HE_LAUGHS,
           say('bram_m', 'happy', 'There goes the hat! Oh, there it goes!'),
         ]),
         ...on('later', [
@@ -127,7 +128,7 @@ const HALF_A_JOKE = {
           say('bram_m', 'thoughtful', '“I’ll tell you the end when I’m back.”'),
           say('bram_m', 'thoughtful', 'He isn’t back. That’s all it is. It isn’t lost, it just isn’t finished.'),
           say('bram_m', 'happy', 'Do you hear me, you rascal? You still owe me a goat!'),
-          say('tala', 'surprised', 'Bram. The lantern!'),
+          HE_LAUGHS,
           say('bram_m', 'happy', 'Oh, now he’s laughing. Of course. He never paid his debts in his life!'),
         ]),
         say('suri', 'happy', 'That one I could have seen from the gate.'),
@@ -176,9 +177,10 @@ const HALF_A_JOKE = {
 };
 
 const YSOLDE_AT_THE_GATE = { spot_ysolde: { x: 64.2, y: 78, facing: 'left' } }; // she guards it today
+const AT_THE_STAIR = { x: 54.4, y: 82.2, facing: 'right' };
 const ON_THE_CUSHION = {
   tf_oswin: { x: 24, y: 94, facing: 'right' },
-  spot_aldric: { x: 27.6, y: 92.8, facing: 'left' },
+  spot_aldric: { x: 28.6, y: 92.8, facing: 'left' },
 };
 
 const TILDA = {
@@ -278,9 +280,10 @@ const FREE_DAY = {
       waiting: {
         who: 'ysolde',
         text: 'He’s by the stair. Give him until the evening. He isn’t used to walking away from people.',
+        people: { ...YSOLDE_AT_THE_GATE, spot_aldric: AT_THE_STAIR },
       },
       // The children would run right through the two of them.
-      people: { ...YSOLDE_AT_THE_GATE, spot_aldric: { x: 60.4, y: 81, facing: 'left' }, child_0: null, child_1: null },
+      people: { spot_ysolde: { x: 67.4, y: 77.4, facing: 'left' }, spot_aldric: AT_THE_STAIR, child_0: null, child_1: null },
       scene: [
         say('aldric', 'thoughtful', 'This is where I waited, my lady. The gate was only where I stood.'),
         say('aldric', 'thoughtful', 'They make a song of it. “Three hundred years!” Nobody asks me about a Tuesday in the second week.'),
@@ -326,7 +329,9 @@ const FREE_DAY = {
       id: 'mostly_pears',
       when: 'home',
       objective: 'Travel twice, and come back to see how Sir Aldric’s free day ended.',
+      onReturn: 'See how Sir Aldric’s free day ended.',
       at: { person: 'spot_aldric' },
+      hours: ['morning', 'day', 'evening'],
       afterJourneys: 2,
       waiting: {
         who: 'aldric',
@@ -355,7 +360,9 @@ const FREE_DAY = {
       id: 'smaller',
       when: 'invite',
       objective: 'Travel twice, and come back to see who has arrived.',
+      onReturn: 'See who has arrived.',
       at: { person: 'tf_oswin' },
+      hours: ['morning', 'day', 'evening'],
       afterJourneys: 2,
       waiting: { who: 'oswin', text: 'She’ll never come. …Do I look all right? She’ll never come.' },
       people: {

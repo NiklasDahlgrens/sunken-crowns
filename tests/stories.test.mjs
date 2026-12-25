@@ -22,8 +22,8 @@ import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import {
-  decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getOpenStories,
-  getProgress, getStaging, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
+  decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getObjective, getOpenStories,
+  getProgress, getSceneNow, getStaging, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
   findStepPlace, openStoryAt, placePerson, repairEchoes, repairStories,
 } from '../src/storyProgress.js';
 
@@ -127,13 +127,16 @@ test('every story has the fields of the format and no others', () => {
     for (const echo of story.echoes ?? []) allow(echo, ['who', 'banter', 'sceneId', 'when', 'text'], `${story.id} echoes`);
   }
   eachStep((step, story, label) => {
-    allow(step, ['id', 'objective', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'carries', 'scene'], label);
-    allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours'], `${label} waiting`);
+    allow(step, ['id', 'objective', 'onReturn', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'shows', 'carries', 'scene'], label);
+    if (step.shows) assert.ok(step.shows.top < step.shows.y, `${label}: what it shows has a top above its foot`);
+    assert.ok(!step.endsAt || (HOURS.includes(step.endsAt) && step.scene), `${label}: ends at ${step.endsAt}`);
+    allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours', 'sceneId'], `${label} waiting`);
     for (const id of Object.keys(step.arrives ?? {})) {
       const { spriteKey } = CAST[step.people?.[id]?.cast] ?? getResidents(getSceneId(story, step)).get(id) ?? {};
       assert.ok(step.scene.some((beat) => beat.spriteKey === spriteKey), `${label}: ${id} comes up when he says something, and he never does`);
     }
     assert.ok(step.objective?.length > 10, `${label} has an objective`);
+    assert.equal(Boolean(step.onReturn), Boolean(step.afterJourneys), `${label}: what to do after the journeys`);
     assert.ok(step.scene || step.needs, `${label} has something to do`);
     assert.ok(!step.scene || step.at, `${label} has a place`);
     for (const hour of step.hours ?? []) assert.ok(HOURS.includes(hour), `${label}: ${hour}`);
@@ -210,6 +213,7 @@ test('every person, room, contract, table, item and card of a story exists', () 
     if (needs?.duel) assert.ok(TRIAD_CHALLENGERS.some(({ id }) => id === needs.duel), label);
     checkPeople(step.people, sceneId, label);
     checkPeople(step.waiting?.people, sceneId, `${label} waiting`);
+    for (const { goes } of step.scene ?? []) checkPeople(goes, sceneId, `${label} in the middle`);
     for (const [elsewhere, people] of Object.entries(step.elsewhere ?? {})) {
       assert.ok(SCENE_IDS.includes(elsewhere) && elsewhere !== sceneId, `${label}: ${elsewhere}`);
       checkPeople(people, elsewhere, `${label} elsewhere`);
@@ -278,6 +282,15 @@ test('everybody stands on the ground, within reach of Tala and not inside somebo
     checkPeople(step.people, sceneId, label);
     checkPeople(step.waiting?.people, sceneId, `${label} waiting`);
     checkPeople({ ...step.people, ...step.arrives }, sceneId, `${label} later`);
+    const later = { ...step.people, ...step.arrives };
+    for (const { goes } of step.scene ?? []) {
+      if (!goes) continue;
+      for (const [id, { feet, drop, y }] of Object.entries(goes)) {
+        if (feet !== undefined && !(feet < y)) problems.push(`${label}: ${id} would climb into the ground`);
+        if (drop !== undefined && !(drop > 0 && y + drop < 100)) problems.push(`${label}: ${id} would jump out of the picture`);
+      }
+      checkPeople(Object.assign(later, goes), sceneId, `${label} in the middle`);
+    }
     for (const [elsewhere, people] of Object.entries(step.elsewhere ?? {})) checkPeople(people, elsewhere, `${label} elsewhere`);
     if (!step.at || step.at.person) return;
     const near = nearestGround(CITY_LAYOUTS[sceneId], step.at.x, step.at.y);
@@ -516,6 +529,48 @@ test('until a step can be played, people are where its waiting line says they ar
   assert.equal(getStaging('mist_hollow', camp).get('spot_aldric').y, 94, 'and somebody keeps his cushion warm');
 });
 
+test('a night that people spend together ends in the morning', () => {
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_empty_cots', 'night_watch', ['sleep']);
+  assert.equal(camp.world.hour, 'night');
+  finishScene(camp, 'st_empty_cots', 'night_watch');
+  assert.equal(camp.world.hour, 'morning');
+});
+
+test('nobody sends Tala traveling when she is back from the journey', () => {
+  const camp = createVeteran();
+  const story = getStory('st_empty_cots');
+  openStoryAt(camp, story.id, 'night_watch', ['sleep']);
+  finishScene(camp, story.id, 'night_watch');
+  const objective = () => getObjective(getProgress(story, camp), camp);
+  assert.match(objective(), /^Travel somewhere/);
+  camp.world.travelCount += 1;
+  assert.doesNotMatch(objective(), /travel/i);
+});
+
+test('the bounty board knows which notice a story waits for', () => {
+  const camp = createVeteran();
+  const getIds = () => getStoriesBehind('ctr_canyon_reavers', camp).map(({ story }) => story.id);
+  assert.deepEqual(getIds(), []);
+  openStoryAt(camp, 'st_empty_cots', 'toll_gate', ['guests']);
+  assert.deepEqual(getIds(), ['st_empty_cots']);
+  camp.completeContract('ctr_canyon_reavers');
+  assert.deepEqual(getIds(), []);
+});
+
+test('whoever waits outside the painting of a step has the mark until its hour has come', () => {
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_one_bed', 'blackberry', ['door']);
+  const inn = getShopInterior('stormwall_inn').id;
+  const find = (sceneId) => getStoryMarks(sceneId, camp).find(({ story }) => story.id === 'st_one_bed');
+  const isBehindDoor = () => getSceneNow(getProgress(getStory('st_one_bed'), camp), camp) === inn;
+  camp.passTime('day');
+  assert.equal(find('stormwall_bastion').spriteKey, 'inquisitor_vespera');
+  assert.ok(!find(inn) && !isBehindDoor());
+  camp.passTime('evening');
+  assert.ok(find(inn) && isBehindDoor() && !find('stormwall_bastion'));
+});
+
 test('whoever comes from another town for a scene is not in both', () => {
   const camp = createVeteran();
   openStoryAt(camp, 'st_other_wick', 'brothers', ['brother']);
@@ -619,6 +674,24 @@ test('every echo can really be heard somewhere', () => {
       }
     }
   }
+});
+
+test('whoever has something new to say about a story walks along, but never pushes anybody out in the middle of a visit', async () => {
+  const { CityWalkEngine } = await import('../src/cityWalkEngine.js');
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_crooked_stripe', 'end', ['straight']);
+  const gather = (companions, lastVisit) => {
+    const engine = {
+      game: { campaign: camp }, city: { id: 'banaue_aerie' }, memory: { places: { banaue_aerie: { companions: lastVisit } } },
+      companions, player: {}, trail: { place() {} }, createCompanion: (id) => ({ id }),
+    };
+    CityWalkEngine.prototype.gatherCompanions.call(engine);
+    return engine.companions.map(({ id }) => id);
+  };
+  assert.deepEqual(gather([], ['lucian', 'corvus']), ['elowen', 'lucian']);
+  assert.deepEqual(gather([{ id: 'lucian' }, { id: 'corvus' }], []), ['lucian', 'corvus']);
+  hearEcho(getBanterEchoes('banaue_aerie', camp)[0], camp);
+  assert.deepEqual(gather([], ['lucian', 'corvus']), ['lucian', 'corvus'], 'the news is no news any more');
 });
 
 // =========================================================================

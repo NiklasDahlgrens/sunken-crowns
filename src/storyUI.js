@@ -168,7 +168,7 @@ export class StoryUI {
     engine.beginStory(mark, target, new Set(beats.map(({ spriteKey }) => spriteKey)));
     const talk = {
       say: (lines, onComplete, onLeave, lastLabel) => {
-        ui.playDialogue(lines, onComplete, { isInTown: true, lastLabel, onLeave, onBeat: (beat) => engine.listenTo(beat.spriteKey) });
+        ui.playDialogue(lines, onComplete, { isInTown: true, lastLabel, onLeave, onBeat: (beat) => engine.playBeat(beat) });
         engine.reframeStory(); // now the box has its size
       },
       ask: (options, later, onPick, onLeave) => {

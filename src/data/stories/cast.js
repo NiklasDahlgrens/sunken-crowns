@@ -46,7 +46,7 @@ export const CAST = {
   aldric: { speaker: 'Sir Aldric', title: 'The Last Lion', spriteKey: 'sir_aldric', side: 'right' },
   ysolde: { speaker: 'Ysolde', title: 'The Queen at Peace', spriteKey: 'ysolde', side: 'right' },
   oswin: { speaker: 'Oswin', title: 'Old Pilgrim', spriteKey: 'oswin', side: 'right' },
-  tilda: { speaker: 'Tilda', title: 'Oswin’s Wife', spriteKey: 'villager_plum', side: 'right' },
+  tilda: { speaker: 'Tilda', title: 'Oswin’s Wife', spriteKey: 'tilda', side: 'right' },
   tam: { speaker: 'Tam', title: 'Baker’s Boy', spriteKey: 'tam', side: 'right' },
   osric: { speaker: 'Forgemaster Osric', title: 'Forgemaster', spriteKey: 'osric', side: 'right' },
   orin: { speaker: 'Forge-Master Orin', title: 'Master Rune-Smith', spriteKey: 'orin', side: 'right' },
@@ -58,6 +58,16 @@ export const CAST = {
 
 /** One line of dialogue. `who` is a key of CAST; `mood` is neutral, happy, fierce, surprised or thoughtful. */
 export const say = (who, mood, line) => ({ ...CAST[who], who, mood, line });
+
+/**
+ * While this line is spoken somebody goes somewhere: `goes` is { '<id of anybody in the town>': { x, y } }. With `feet` as well he
+ * leaves the picture and comes up behind the tree or the roof that stands in front of (x, y), with his feet at that height.
+ * With `drop` he jumps off the edge at (x, y), so many percent of the painting down, and is out of sight.
+ */
+export const meanwhile = (goes, line) => ({ ...line, goes });
+
+/** As this line begins, lamps flare up, by daylight as well, and shine on until the scene is over: `lamps` as in `windows`. */
+export const flare = (lamps, line) => ({ ...line, flares: lamps });
 
 /** The end of a scene that asks the player: { optionId: 'What the button says' }. */
 export const choose = (options) => ({ options });

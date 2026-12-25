@@ -351,11 +351,24 @@ export class Regular extends Worker {
 // =========================================================================
 // PLAY
 // =========================================================================
+/** True if a way leads through a part of the ground. */
+function isCrossing(path, isInside) {
+  return path.slice(1).some((to, i) => [0.2, 0.4, 0.6, 0.8, 1].some((t) =>
+    isInside({ x: path[i].x + (to.x - path[i].x) * t, y: path[i].y + (to.y - path[i].y) * t })));
+}
+
+/** The part of the ground where somebody of a child's size would cover those who talk at these places: (x, y) => boolean. */
+function getStageOf(talk) {
+  const [xs, ys] = [talk.map(({ x }) => x), talk.map(({ y }) => y)];
+  const [left, right, top, bottom] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...ys) - 2, Math.max(...ys) + 9];
+  return ({ x, y }) => x > left && x < right && y > top && y < bottom;
+}
+
 /** A child that runs along a loop, after a friend if there is one, and stops to stare at a real eagle. */
 export class Child extends Resident {
   constructor(plan, town) {
     super(plan, town, { scale: plan.order === 0 ? 0.6 : 0.64 });
-    Object.assign(this, { kind: 'worker', isChild: true, order: plan.order, stare: 0, courage: random(3, 7) });
+    Object.assign(this, { kind: 'worker', isChild: true, order: plan.order, stare: 0, courage: random(3, 7), talk: null, listenLeft: 0 });
     if (!plan.route) return;
     this.stop = this.order === 0 ? 1 : 0; // whoever runs away is ahead by one
     const { x, y } = this.stops[this.stop];
@@ -368,7 +381,7 @@ export class Child extends Resident {
     this.data = { id: plan.id, name: plan.name, role: '', lines: this.lines, spriteKey: plan.spriteKey };
   }
 
-  update(dt, { tala, isCalm }, friend) {
+  update(dt, { tala, isCalm, talk }, friend) {
     const [fromX, fromY] = [this.x, this.y];
     const distance = groundDistance(this.x, this.y, tala.x, tala.y);
     this.courage -= dt;
@@ -387,7 +400,10 @@ export class Child extends Resident {
       this.stare = random(2.4, 3.4);
       this.greetingLeft = 0.38;
     } else if (!isCalm) {
-      this.run(dt, this.getHurry(friend));
+      this.keepClearOf(talk);
+      this.listenLeft -= dt;
+      if (this.listenLeft > 0) this.lookAt(tala.x);
+      else this.run(dt, this.getHurry(friend), friend);
     }
     this.animate(dt, this.x - fromX, this.y - fromY);
   }
@@ -400,17 +416,39 @@ export class Child extends Resident {
     return gap > CHILD_GAP ? 1.12 : 0.82;
   }
 
-  run(dt, hurry) {
-    if (this.path.length === 0) {
-      this.stop = (this.stop + 1) % this.stops.length;
-      this.path = this.findWayTo(this.stops[this.stop]);
-    }
+  /** While Tala talks to somebody nobody plays tag in front of them. `talk` are the places of all who talk, or null. */
+  keepClearOf(talk) {
+    if (talk === this.talk) return;
+    this.talk = talk;
+    this.path = [];
+    this.listenLeft = 0;
+  }
+
+  run(dt, hurry, friend) {
+    if (this.path.length === 0 && !this.goOnPlaying(friend)) this.listenLeft = 1.5; // no room to run: stand still and listen
     goAlong(this, dt, CHILD_SPEED * hurry, this.sizes);
   }
 
-  /** On an errand a child runs as it always does. */
-  walkOn(dt) {
-    goAlong(this, dt, CHILD_SPEED, this.sizes);
+  /** Off to the next place of the loop, or to the next one that does not lead through the middle of a conversation. */
+  goOnPlaying(friend) {
+    const isOnStage = this.talk ? getStageOf(this.talk) : () => false;
+    const end = this.talk && friend ? friend.path.at(-1) ?? friend : null; // two who listen do not do so on the same spot
+    const isTaken = (place) => end && groundDistance(place.x, place.y, end.x, end.y) < CHILD_GAP / 2;
+    const isLeaving = isOnStage(this);
+    for (let i = 1; i <= this.stops.length; i++) {
+      const stop = (this.stop + i) % this.stops.length;
+      if (isOnStage(this.stops[stop]) || isTaken(this.stops[stop])) continue;
+      const path = this.findWayTo(this.stops[stop]);
+      if (this.talk && !isLeaving && isCrossing([this, ...path], isOnStage)) continue;
+      Object.assign(this, { stop, path });
+      return true;
+    }
+    return false;
+  }
+
+  /** On an errand a child runs at least as fast as it always does. */
+  walkOn(dt, pace = 0) {
+    goAlong(this, dt, Math.max(pace, CHILD_SPEED), this.sizes);
   }
 
   arrive() {}
@@ -551,7 +589,8 @@ export class TownLife {
     const wereOut = this.children.length > 0;
     const plans = this.listChildren(findPlace);
     this.shouts = decorate((plans[0] ?? this.childrenPlan)?.shouts, 'shouts', changes);
-    this.children = plans.map((plan) => settle({ ...plan, lines: this.shouts }, Child)).filter(Boolean);
+    // Whoever sits somewhere because of a story does not play, and has nothing to shout.
+    this.children = plans.map((plan) => settle({ ...plan, lines: plan.route ? this.shouts : [] }, Child)).filter(Boolean);
     const [first] = this.children;
     if (!wereOut && first?.plan.route && !first.errand) first.run(CHILD_GAP / CHILD_SPEED, 1.5); // a head start
   }
@@ -596,9 +635,9 @@ export class TownLife {
     for (const flock of known.values()) if (!this.flocks.includes(flock)) flock.group.setLevel(0);
   }
 
-  /** `birds`: 0..1, how many of them are awake. */
-  update(dt, tala, companions, air, isQuiet, birds) {
-    const scene = { tala, air, isQuiet, isCalm: prefersReducedMotion() };
+  /** `birds`: 0..1, how many of them are awake. `talk`: where everybody stands who has a conversation with Tala, or null. */
+  update(dt, tala, companions, air, isQuiet, birds, talk = null) {
+    const scene = { tala, air, isQuiet, talk, isCalm: prefersReducedMotion() };
     for (const worker of [...this.workers, ...this.regulars]) worker.update(dt, { ...scene, friend: worker.friend });
     for (const child of this.children) child.update(dt, scene, this.children.find((other) => other !== child));
     const walkers = [tala, ...companions, ...this.children];
@@ -610,6 +649,6 @@ export class TownLife {
     this.shoutIn -= dt;
     if (this.shoutIn > 0 || !isQuiet || shouts.length === 0) return;
     this.shoutIn = random(9, 16);
-    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
+    this.children.find((c) => c.plan.route && groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
   }
 }

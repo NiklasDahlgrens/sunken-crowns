@@ -40,7 +40,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  max-width: min(460px, 54vw);
+  max-width: min(54vw, max(460px, 41vw), 640px);
   padding: 5px 11px;
   border-radius: 999px;
   background: rgba(12, 18, 32, 0.84);
@@ -617,6 +617,10 @@ body:has(#story-dialogue.show) .city-controls-bar {
   position: absolute;
   right: 12px;
   top: 40px;
+}
+
+.board-notice .stamp.story {
+  color: #a4501c;
 }
 
 /* =========================================================================

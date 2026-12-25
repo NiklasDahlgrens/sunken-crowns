@@ -95,6 +95,10 @@
     padding: 14px;
   }
 
+  .dlg-choice-later {
+    min-height: 44px;
+  }
+
   #story-dialogue.choosing #dlg-portrait {
     width: 56px;
     height: 56px;
@@ -235,6 +239,26 @@
 #dlg-counter {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+/* On a phone a long title goes below the name instead of breaking both of them in two. */
+@media (max-width: 560px) {
+  .dlg-head {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-right: 52px;
+  }
+
+  #dlg-speaker {
+    white-space: nowrap;
+  }
+
+  #dlg-counter {
+    position: absolute;
+    top: 6px;
+    right: 0;
+  }
 }
 
 /* People at the lower edge of a painting are seen below the text. On a phone the painting moves up instead. */

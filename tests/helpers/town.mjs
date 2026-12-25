@@ -23,6 +23,7 @@ function createStage(plan, windows) {
       this.lampSwitch = { set: ({ x, y }, share) => shown.set(`${x},${y}`, share) };
       for (const lamp of this.painted) this.lampSwitch.set(lamp, this.getShare(lamp));
     },
+    flareUp() {},
   });
   stage.arrangeLamps(windows);
   stage.hangLamps();

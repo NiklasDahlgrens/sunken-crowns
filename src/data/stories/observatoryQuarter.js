@@ -28,7 +28,8 @@ const OTHER_WICK = {
       at: { person: 'wick' },
       hours: ['evening'],
       waiting: { who: 'wick_o', text: 'Come by when I light up, Miss. I can’t think in daylight.' },
-      people: { wick: { x: 69.4, y: 65.8, facing: 'left' }, tf_emeric: { x: 73, y: 57, facing: 'left' } }, // his evening walk is where they talk
+      // His evening walk is where they talk, and what he mutters is how the scene begins.
+      people: { wick: { x: 69.4, y: 65.8, facing: 'left', lines: [] }, tf_emeric: { x: 73, y: 57, facing: 'left' } },
       scene: [
         say('wick_o', 'neutral', 'One hundred and twelve steps, ten lamps, two knees. Since this winter, one knee.'),
         say('wick_o', 'happy', 'You get about, Miss. Do you ever pass through Port Solis? My brother lights the lamps there. Wick.'),
@@ -230,6 +231,7 @@ const OTHER_WICK = {
 // today he plays cards on the stairs, so at night he goes down to his old place, and his card table goes along with him.
 const LINUS_AT_THE_ORRERY = { x: 60.4, y: 71, facing: 'left' }; // on its right side, where the rings do not hide him
 const ANSEL_ON_THE_LANDING = { x: 87.8, y: 91.8, facing: 'left' };
+const CELESTINE_AT_THE_TOP = { x: 71, y: 75, facing: 'right' }; // or she stands on the stairs, right behind Tala
 const MIRABEL_WITH_THE_DOVES = { x: 32.4, y: 73.6, facing: 'right' }; // she sweeps where the others want to stand
 
 const BY_THE_CUSHION = {
@@ -308,10 +310,15 @@ const DENTED_MOON = {
       objective: 'Look through Ansel’s telescope at night. Bring Linus.',
       at: { person: 'spot_ansel_salon' },
       hours: ['night'],
-      waiting: { who: 'ansel_o', text: 'She isn’t up yet. Nobody is ever late up there. You’re early.' },
+      waiting: {
+        who: 'ansel_o',
+        text: 'She isn’t up yet. Nobody is ever late up there. You’re early.',
+        people: { tf_celestine: CELESTINE_AT_THE_TOP },
+      },
       people: {
         spot_ansel_salon: ANSEL_ON_THE_LANDING,
         tf_linus: { x: 84.3, y: 90.3, facing: 'right' },
+        tf_celestine: CELESTINE_AT_THE_TOP,
         mirabel: MIRABEL_WITH_THE_DOVES,
       },
       scene: [
@@ -344,7 +351,11 @@ const DENTED_MOON = {
       when: 'confess',
       objective: 'Thessaly has brought a cushion. Go to the great orrery in the evening.',
       ...BY_THE_CUSHION,
-      waiting: { who: 'linus', text: 'This evening. I’ve written it down. It’s shorter than I thought. It’s only one sentence, and it’s awful.' },
+      waiting: {
+        who: 'linus',
+        text: 'This evening. I’ve written it down. It’s shorter than I thought. It’s only one sentence, and it’s awful.',
+        people: { tf_linus: LINUS_AT_THE_ORRERY },
+      },
       scene: [
         say('thessaly', 'neutral', 'We’re here to learn whether the moon is round. I’ve brought a cushion. Falconer?'),
         say('tala', 'neutral', 'Around the middle, one thread. Over the top, there’s a thumb’s breadth to spare.'),
@@ -369,7 +380,11 @@ const DENTED_MOON = {
       when: 'finish',
       objective: 'Thessaly has brought a cushion. Go to the great orrery in the evening.',
       ...BY_THE_CUSHION,
-      waiting: { who: 'linus', text: 'This evening! Don’t speak to me, I’m on eight hundred and forty.' },
+      waiting: {
+        who: 'linus',
+        text: 'This evening! Don’t speak to me, I’m on eight hundred and forty.',
+        people: { tf_linus: { ...LINUS_AT_THE_ORRERY, job: 'hammer', sound: false, lines: [] } },
+      },
       scene: [
         say('odile', 'neutral', 'I’ll measure it myself, if nobody minds. Over the top… a hair flat, on the left. Exactly one hair.'),
         say('odile', 'surprised', 'But that’s my number. That’s precisely my number!'),

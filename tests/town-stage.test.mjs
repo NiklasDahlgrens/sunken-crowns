@@ -73,7 +73,7 @@ test('the picture is drawn after a change of its resolution, which empties the c
   const steps = [];
   const stage = {
     light: { uTime: { value: 0 } }, daylight: { update() {} }, shot: { x: 50, y: 50, zoom: 1 }, speed: { step: 0 },
-    aim() {}, toScreen: () => ({ x: 0, y: 0 }), lens: { render: () => steps.push('draw') }, watchSpeed: () => steps.push('resolution'),
+    updateFlare() {}, aim() {}, toScreen: () => ({ x: 0, y: 0 }), lens: { render: () => steps.push('draw') }, watchSpeed: () => steps.push('resolution'),
   };
   TownStage.prototype.render.call(stage, 1 / 60, 1 / 60);
   assert.deepEqual(steps, ['resolution', 'draw']);
@@ -104,4 +104,16 @@ test('people and things of a living town stand where they can', () => {
       assert.ok(Number.isFinite(base) && outlines.every((outline) => outline.length > 2), `${cityId}: ${name}`);
     }
   }
+});
+
+test('a stage changes its resolution before it draws a frame, because that empties the canvas', () => {
+  const done = [];
+  const stage = Object.assign(Object.create(TownStage.prototype), {
+    speed: { step: 0, slow: 1, time: 1490, frames: 20 }, // too slow for a while already
+    light: { uTime: { value: 0 } }, daylight: { update() {} }, shot: { x: 50, y: 80, zoom: 1 }, width: 800, height: 450,
+    updateFlare() {}, aim() {}, toScreen: () => ({ x: 400, y: 225 }), resize: () => done.push('resize'), lens: { render: () => done.push('draw') },
+  });
+  stage.render(0.08, 80);
+  assert.equal(stage.speed.step, 1);
+  assert.deepEqual(done, ['resize', 'draw']);
 });

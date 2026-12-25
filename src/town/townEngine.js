@@ -1,5 +1,5 @@
 import { WORLD_SHOPS } from '../data/worldData.js';
-import { CityWalkEngine, Figure, Townsperson, Trail, getPathArrow } from '../cityWalkEngine.js';
+import { CityWalkEngine, Figure, Resident, Townsperson, Trail, getPathArrow } from '../cityWalkEngine.js';
 import { CITY_LAYOUTS, findPath, groundDistance, nearestDoorstep, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
 import { CAST } from '../data/spriteCast.js';
@@ -44,6 +44,10 @@ const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4]
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
 const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
+const HIDDEN = 0.5; // whoever is covered by more than that comes out of his gate to talk
+const LEAP = 0.85; // seconds from an edge down to where nobody can see it any more
+const LEAP_WAIT = 0.9; // seconds until whoever counts has said “Now!”
+const LEAP_UP = 2.4; // how hard they push off: the jump is highest after a third of the time
 const FADE = 0.5; // seconds until somebody can be seen again who turned back in a doorway, or who made room for a scene
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
@@ -55,7 +59,7 @@ const approach = (from, to, rate) => from + (to - from) * rate;
 
 /** Splits what somebody says into beats of one or two sentences, without the quotation marks. */
 export function splitLine(text) {
-  const sentences = text.replace(/[“”]/g, '').match(/[^.!?…]+(?:[.!?…]+|$)\s*/g) || [text];
+  const sentences = text.replace(/[“”]/g, '').match(/…?[^.!?…]+(?:[.!?…]+|$)\s*/g) || [text];
   const beats = [];
   for (const sentence of sentences) {
     const last = beats.at(-1);
@@ -345,7 +349,7 @@ export class TownEngine extends CityWalkEngine {
   /** Those who come and go do so; the others are fully there again. */
   movePeople(dt) {
     for (const figure of this.listFigures()) {
-      if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
+      if (figure.shownAs < 1 && !figure.climb && !figure.leap) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
     }
     for (const companion of this.companions) {
       const step = this.scripted?.absent?.has(companion) ? -dt : dt;
@@ -662,20 +666,38 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   // SCENES OF A STORY: a conversation with several people
   // =========================================================================
-  beginStory(mark, target, spriteKeys) {
-    super.beginStory(mark, target, spriteKeys);
+  beginStory(mark, askedFor, spriteKeys) {
+    const target = super.beginStory(mark, askedFor, spriteKeys);
     sfx.select();
-    this.scripted = this.stageStory(target);
+    this.callOut(target);
+    this.scripted = this.stageStory(target, mark.wait ? {} : mark.step);
+    return target;
   }
 
-  /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
-  stageStory(target) {
-    const { layout, player } = this;
+  /** What standingRoom.js has to know about this painting. */
+  get sight() {
+    return { layout: this.layout, headOf: (place) => this.headOf(place), getCover: (place) => this.getCover(place) };
+  }
+
+  /** Whoever strolls through a gate or behind a wall just now comes out, so that one can see who is speaking. */
+  callOut(target) {
+    if (!(target instanceof Resident) || target.isInFront) return;
+    const goal = this.getGoal(target);
+    if (this.getCover(goal) > HIDDEN) target.comeTo(findPlaceNear(goal, [], [], this.sight));
+  }
+
+  /**
+   * Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all, and `shows`. A place
+   * where somebody will only walk to in the middle of the scene is kept free as if he stood there already.
+   */
+  stageStory(target, { shows = null, scene = [] }) {
+    const { layout, player, sight } = this;
     const cast = [...this.storyCast.values()].filter((figure) => !this.companions.includes(figure));
     const isPlace = !(target instanceof Figure);
-    const sight = { layout, headOf: (place) => this.headOf(place), getCover: (place) => this.getCover(place) };
     const goals = cast.map((figure) => this.getGoal(figure));
     const bystanders = this.listFigures().filter((figure) => !cast.includes(figure) && !figure.moving).map((figure) => this.getGoal(figure));
+    const entrances = scene.flatMap(({ goes = {} }) => Object.values(goes));
+    bystanders.push(...entrances.filter(({ feet, drop }) => feet === undefined && drop === undefined)); // nobody is in the way up there
     const wanted = isPlace ? player : target.data?.talkSpot; // somebody behind a counter is talked to in front of it
     const spot = wanted
       ? findPlaceNear(wanted, goals, bystanders, sight)
@@ -691,7 +713,7 @@ export class TownEngine extends CityWalkEngine {
       if (place) bystanders.push(place);
     }
     const isPart = (point) => groundDistance(point.x, point.y, spot.x, spot.y) < 30;
-    const points = [spot, ...goals.filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : [])];
+    const points = [spot, ...goals.filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : []), ...(shows ? [shows] : [])];
     return { kind: 'talk', target, facing, trail, ways, absent, points, shot: this.getGroupShot(points) };
   }
 
@@ -719,6 +741,88 @@ export class TownEngine extends CityWalkEngine {
     if (this.storyVoice.speaker === speaker && this.gesture) return;
     if (speaker) Object.assign(speaker, AT_EASE);
     this.gesture = { left: GESTURE };
+  }
+
+  /** Lamps may flare up with a line; the view makes room for them. */
+  playBeat(beat) {
+    if ([...(this.jumpers ?? [])].some(({ spriteKey }) => spriteKey === beat.spriteKey)) this.climbBack();
+    super.playBeat(beat);
+    if (!beat.flares || !this.storyCast) return;
+    this.stage.flareUp(beat.flares);
+    sfx.heal();
+    for (const { x, y, base } of beat.flares) this.scripted?.points?.push({ x, y: base, top: y - 8 });
+    this.reframeStory();
+  }
+
+  send(figure, place) {
+    if (place.drop) this.jumpOff(figure, place);
+    else if (place.feet !== undefined) this.climbUp(figure, place);
+    else super.send(figure, place);
+  }
+
+  /**
+   * Up into a tree. Nobody has painted a ladder or a bucket on a rope, so he fades away where he stands and comes up again
+   * behind the leaves; the view makes room for him.
+   */
+  climbUp(figure, place) {
+    const { x, y, feet } = place;
+    const tall = y - this.headOf(place); // of a grown-up of Tala's size, in percent of the painting
+    figure.climb = { to: { x, y }, height: (y - feet) / tall, from: { x: figure.x, y: figure.y } };
+    (this.climbers ??= new Set()).add(figure);
+    this.scripted?.points?.push({ x, y, top: feet - tall });
+    this.reframeStory();
+  }
+
+  /** Off an edge: a hop, down past it and out of sight. They are up again as soon as one of them has something to say. */
+  jumpOff(figure, { x, y, drop }) {
+    const { size } = (this.jumpers ??= new Set());
+    const depth = drop / (y - this.headOf({ x, y }));
+    figure.leap = { from: { x: figure.x, y: figure.y }, to: { x, y }, depth, time: -LEAP_WAIT - size * 0.14 };
+    this.jumpers.add(figure);
+  }
+
+  updateJumpers(dt) {
+    for (const figure of this.jumpers ?? []) {
+      const { leap } = figure;
+      const { from, to, depth } = leap;
+      const wasUp = leap.time <= 0;
+      leap.time += dt;
+      if (leap.time <= 0) continue;
+      if (wasUp) this.raiseDust(figure);
+      const share = Math.min(1, leap.time / LEAP);
+      figure.x = from.x + (to.x - from.x) * share;
+      figure.y = from.y + (to.y - from.y) * share;
+      figure.aloft = prefersReducedMotion() ? 0 : LEAP_UP * share - (LEAP_UP + depth) * share * share;
+      figure.shownAs = clamp((1 - share) * 4, 0, 1);
+    }
+  }
+
+  climbBack() {
+    for (const figure of this.jumpers ?? []) Object.assign(figure, figure.leap.from, { leap: null, aloft: 0, shownAs: 0.01 });
+    this.jumpers = null;
+  }
+
+  updateClimbers(dt) {
+    for (const figure of this.climbers ?? []) {
+      const { to, height } = figure.climb;
+      const { aloft = 0, shownAs = 1 } = figure;
+      if (aloft > 0) {
+        const jerks = 0.6 + 0.4 * Math.sin(performance.now() / 200); // a goat does not pull evenly
+        figure.aloft = Math.min(height, aloft + (height - aloft + 0.12) * jerks * 1.9 * dt);
+        figure.shownAs = Math.min(1, shownAs + dt * 2.4);
+      } else if (shownAs > 0) {
+        figure.shownAs = Math.max(0, shownAs - dt * 2.4);
+      } else {
+        Object.assign(figure, to, { aloft: height * 0.5 });
+      }
+    }
+  }
+
+  callBack() {
+    this.climbBack();
+    for (const figure of this.climbers ?? []) Object.assign(figure, figure.climb.from, { climb: null, aloft: 0, shownAs: 0 });
+    this.climbers = null;
+    super.callBack();
   }
 
   /** Before the text is open nobody knows how much of the town it hides. */
@@ -757,6 +861,7 @@ export class TownEngine extends CityWalkEngine {
   endStory() {
     for (const figure of [this.player, ...(this.storyCast?.values() ?? [])]) Object.assign(figure, AT_EASE);
     this.gesture = null;
+    this.stage?.calmFlare();
     super.endStory();
     this.endScene();
   }
@@ -766,7 +871,7 @@ export class TownEngine extends CityWalkEngine {
     const { layout, player } = this;
     const spot = this.getTalkSpot(target);
     const facing = target.x > spot.x ? 'right' : 'left';
-    const trail = Trail.leadingTo(layout, spot, facing);
+    const trail = Trail.leadingTo(layout, spot, facing, { indoor: Boolean(this.city.isInterior) });
     const ways = new Map([[player, this.goAround(target, spot)]]);
     target.look(facing === 'right' ? 'left' : 'right');
     return { kind: 'talk', target, facing, trail, ways, points: [spot, target], shot: this.getGroupShot([spot, target]) };
@@ -830,7 +935,7 @@ export class TownEngine extends CityWalkEngine {
     const bottom = isTextAbove ? 0.97 : isBelow ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
     const [left, right] = [Math.min(...points.map(({ x }) => x)), Math.max(...points.map(({ x }) => x))];
     const feet = Math.max(...points.map(({ y }) => y));
-    const tall = feet - Math.min(...points.map((point) => this.headOf(point)));
+    const tall = feet - Math.min(...points.map((point) => point.top ?? this.headOf(point)));
     const wide = right - left + 12;
     const zoom = Math.min(((bottom - top) * 0.62 * view.high * 100) / tall, (0.8 * view.wide * 100) / wide);
     const near = clamp(zoom, ...TALK_ZOOM);
@@ -973,8 +1078,10 @@ export class TownEngine extends CityWalkEngine {
     this.updateChat();
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
-    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
+    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds, this.scripted?.points);
     this.updateStory(dt);
+    this.updateClimbers(dt);
+    this.updateJumpers(dt);
     this.movePeople(dt);
     this.updateLampRound(dt);
     this.air.glints = this.sights;
@@ -1034,6 +1141,7 @@ export class TownEngine extends CityWalkEngine {
     if (!puppet) return;
     const size = this.sizeOf(figure);
     puppet.follow(figure, dt, size);
+    puppet.raise((figure.aloft ?? 0) * size);
     this.floor?.reflect(puppet, figure.y);
     this.water?.wade(puppet, figure, size);
     const { uGlow } = puppet.uniforms;

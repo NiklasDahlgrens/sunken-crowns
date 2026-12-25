@@ -12,6 +12,7 @@
 //   steps: [{
 //     id,                       never rename one: saves remember it
 //     objective,                one sentence for the quest log
+//     onReturn,                 the same sentence as soon as the journeys of the step are made: 'See who has arrived.'
 //     at,                       { person: '<id>' }, see below, or { x, y, look: 'Look at the rope' }, a place with something to see.
 //                               Plus sceneId if it isn't in the story's own city (another city, or an area), or
 //                               roomId: '<shopId of interiors.js>' if it is in a room. `person` is there at any hour while
@@ -22,7 +23,7 @@
 //     waiting: { who, text },   what a key of CAST says while the hour or the journeys are missing. The player hears it from
 //                               that person if he is in the streets, and else at the place of the step. With `people`, as below,
 //                               it also says where they are until then, and with `hours` at which hours; at night they
-//                               go home if they always do
+//                               go home if they always do. `sceneId` if `who` waits in another painting than that of the step
 //     people,                   where people are while this step can be played (at its hour, after its journeys):
 //                               { '<id>': [x, y] | { x, y, facing } | null }. null: not in town, never for somebody who
 //                               trades, plays cards, joins or gives quests. Somebody who does not belong to the town:
@@ -32,8 +33,15 @@
 //     needs,                    { contract } has to be won after the scene; { duel, anyResult } is played instead of a talk at `at`,
 //                               and the lines from the first on('won') or on('notWon') onward are spoken after it. Without
 //                               anyResult only a victory counts. A step may be nothing but `needs`, without `at` and `scene`
+//     endsAt,                   'morning': the hour that has come when the scene is over, for a night that people spend together
+//     shows,                    { x, y, top }: something painted that they talk about, from its foot y up to `top`. The view makes
+//                               room for it
 //     carries,                  a few words for the quest log about what Tala has with her: 'Lola Sabel’s rice cakes'
-//     scene: [...],             say(…), at most one choose({…}), on('<option id>', […])
+//     scene: [...],             say(…), at most one choose({…}), on('<option id>', […]); meanwhile({ '<id>': { x, y } }, say(…))
+//                               for a line during which somebody walks away, comes up, climbs a tree (then with `feet`)
+//                               or jumps off an edge (then with `drop`), until one of those who jumped speaks again.
+//                               Whoever was sent somewhere goes back when the scene is over. flare([lamp, …], say(…)) for one
+//                               as which lamps suddenly burn bright; a lamp is given like one of the `windows` below
 //   }],
 //   rewards,                    as in QUESTS: { gold, rep, shards, item, card, consumables }, or a function of the campaign
 //   keepsake,                   one sentence that stays in the quest log; only if there is something to keep

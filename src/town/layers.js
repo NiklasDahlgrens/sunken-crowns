@@ -275,13 +275,14 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
   const paint = { value: toTexture(cut.pieces, 2) };
   const texel = { value: new THREE.Vector2(1 / size[0], 1 / size[1]) };
   plan.things.forEach((thing, i) => {
-    const { base, foot, spin, repeat = 1, shadow = true } = thing;
+    const { base, foot, spin, repeat = 1, shadow = true, rim = true } = thing;
     const [ax, ay, w, h, x, y] = pieces[i];
     const footAt = foot ? (px) => heightAlong(foot, px) : () => base;
     const stand = (px, py) => uprightPoint(px, py, footAt(px));
     const hasMotion = Boolean(thing.sway || thing.swing || thing.rock || spin || thing.float || thing.flutter);
     const uniforms = {
       ...light,
+      ...(rim ? {} : { uRim: { value: new THREE.Vector3() } }),
       ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], seedOf(i), footAt),
       uTime: clock,
       uClock: light.uTime,

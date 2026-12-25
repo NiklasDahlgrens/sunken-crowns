@@ -3,6 +3,7 @@
 import { cleared, hasVisited } from '../conditions.js';
 import { choose, on, say } from './cast.js';
 
+const GOLDEN_ARCH = { x: 49.9, y: 69, top: 39 }; // as far as the shield above it
 const TAM_ON_HIS_WAY = { sb_tam: { x: 69, y: 75.2, facing: 'left' } };
 const TOO_COLD = ['Too cold.', 'Pass me the bread.', '…It hangs like a summer evening, that bread.'];
 const TOO_HOT = ['Too hot.', 'Say please.'];
@@ -76,6 +77,7 @@ const TELL_HIM = {
       id: 'shield',
       objective: 'Take a close look at the golden arch. Haribon can look behind the shield.',
       at: { x: 47.4, y: 69, look: 'The golden arch' },
+      shows: GOLDEN_ARCH,
       scene: [
         say('tala', 'neutral', 'From the left, it’s perfect. From the right, it’s perfect, too. Haribon, what’s behind the shield?'),
         say('tala', 'thoughtful', 'A gap, as wide as a finger. And the wind blows through it. It’s only one note, and it never stops.'),
@@ -162,7 +164,9 @@ const TELL_HIM = {
         sb_osric: { x: 47, y: 70.4, facing: 'right' },
         sb_orin: { cast: 'orin', x: 53, y: 70.4, facing: 'left' },
         sb_tam: { x: 55, y: 74.4, facing: 'left' },
+        sb_ansgar: { x: 63, y: 80, facing: 'left', job: 'sweep' }, // out of the picture
       },
+      shows: GOLDEN_ARCH,
       scene: [
         say('osric', 'neutral', 'Somebody take the other end.'),
         say('orin', 'neutral', 'Somebody has the other end.'),
@@ -349,6 +353,7 @@ const ONE_BED = {
       waiting: {
         who: 'vespera',
         text: 'This evening. I have written down what I want to say. I have crossed most of it out.',
+        sceneId: 'stormwall_bastion', // she has not set foot in the inn yet
       },
       people: VESPERA_IN_THE_INN,
       scene: [
@@ -371,6 +376,7 @@ const ONE_BED = {
       id: 'spoken_for',
       when: 'letters',
       objective: 'Letters need time. Travel twice, and come back in the evening.',
+      onReturn: 'Come back in the evening.',
       at: { person: 'sb_marta' },
       afterJourneys: 2,
       hours: ['evening'],
@@ -381,9 +387,11 @@ const ONE_BED = {
         people: OVER_THE_LETTERS,
       },
       people: {
-        // Tala needs the ground beside Marta. On the other side the railing hides her.
+        // Tala needs the ground beside Marta, with nobody in front of it. On the other side the railing hides her.
         spot_vespera_npc: { x: 72.4, y: 78, facing: 'right' },
         tf_lyra: { x: 68.4, y: 78.4, facing: 'right' },
+        spot_signe_rampart: { x: 61, y: 86, facing: 'right' },
+        sb_tam: { x: 31, y: 76, facing: 'left' }, // with his bread at the forge, whatever else he is up to
       },
       scene: [
         say('marta', 'surprised', 'Tala! There was a letter! That’s my umbrella, in the corner there, she’s drawn my umbrella!'),
@@ -403,6 +411,7 @@ const ONE_BED = {
       id: 'under_the_roof',
       when: 'door',
       objective: 'Travel twice, and look in on Marta in the evening.',
+      onReturn: 'Look in on Marta in the evening.',
       at: { person: 'int_marta_keeper', roomId: 'stormwall_inn' },
       afterJourneys: 2,
       hours: ['evening'],
@@ -486,7 +495,7 @@ const ONE_BED = {
       afterJourneys: 8,
       people: {
         sb_edda: {
-          name: 'Edda', spriteKey: 'villager_slate', x: 78.4, y: 77.4, facing: 'right', job: 'chat', with: 'sb_marta', leads: true,
+          name: 'Edda', spriteKey: 'edda', x: 78.4, y: 77.4, facing: 'right', job: 'chat', with: 'sb_marta', leads: true,
           lines: ['I’ve brought back the umbrella. She says that I can keep it.'],
         },
         sb_marta: { job: 'chat', with: 'sb_edda', lines: ['All the potatoes, dears! From the beginning!'] },

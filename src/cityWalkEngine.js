@@ -30,7 +30,7 @@ import { readStops } from './town/lampRound.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
 import {
-  findStoryWay, getBanterEchoes, getChanges, getCityOf, getEchoes, getGuests, getMissing, getOpenStories, getStaging, getStepScene,
+  findStoryWay, getBanterEchoes, getChanges, getCityOf, getEchoes, getGuests, getMissing, getOpenStories, getSceneNow, getStaging,
   getStoriesIn, getStoryMarks, getStoryScene, hearEcho, isEchoHeard, placePerson,
 } from './storyProgress.js';
 
@@ -51,8 +51,10 @@ const LOOK_AHEAD_MAX_Y = 3.8;
 const REACH = 11;
 const TALK_REACH = 8;
 export const HURRY = 10; // percent per second, of somebody whom a story calls to another place
+export const LATE = 20; // and of somebody without whom a scene has begun
 const TEXT_LINE = 73; // percent of the painting; whoever stands lower is behind the text of a conversation
 const STORY_REACH = 34; // whoever has a part in a scene stands at most this far from its middle
+const ALONG = 11; // percent: whoever still has to go farther than that says nothing yet, and Tala walks along with him
 const ELBOW_ROOM = 2.4; // percent of the painting; whoever is closer than that hides somebody else
 const PATH_END = 2.4; // this close to its end, a path is taken
 const PATH_LEFT = 7; // and from here on it can be taken by whoever arrived along it
@@ -896,10 +898,11 @@ export class Resident extends Figure {
     Object.assign(this, { errand: { x, y, delay: 0, isHurrying: true }, isAstray: true });
   }
 
-  /** A scene begins: whoever strolls stops, and whoever still has to get to his place goes on. */
-  attend() {
+  /** A scene begins: whoever strolls stops, and whoever still has to get to his place goes on, or runs if he `isLate`. */
+  attend({ isLate = false } = {}) {
     this.attends = true;
-    if (!this.errand) this.path = [];
+    if (this.errand) this.errand.isLate = isLate;
+    else this.path = [];
   }
 
   /** The scene is over, and whoever came up for it goes back, unless the story has something else for him to do. */
@@ -924,7 +927,7 @@ export class Resident extends Figure {
       this.leavePlace();
       this.path = this.findWayTo(errand);
     }
-    this.walkOn(dt, errand.isHurrying ? HURRY : undefined);
+    this.walkOn(dt, errand.isLate ? LATE : errand.isHurrying ? HURRY : undefined);
     if (this.path.length > 0) return true;
     this.errand = null;
     if (!this.isAstray) this.arrive();
@@ -947,8 +950,8 @@ export class Townsperson extends Resident {
     Object.assign(this, { kind: 'person', moveSpeed: 0, waitLeft: pick([0.5, 3]) });
   }
 
-  attend() {
-    super.attend();
+  attend(options) {
+    super.attend(options);
     this.waitLeft = 1.5;
   }
 
@@ -1520,7 +1523,7 @@ export class CityWalkEngine {
     const { residents, staging } = this;
     const isOut = (person) => residents.has(person) && this.findPlace(residents.get(person));
     const isTold = ({ spriteKey, person }) =>
-      isOut(person) || staging.get(person) || [...residents.values()].some((one) => one.spriteKey === spriteKey && this.findPlace(one));
+      isOut(person) || (!residents.has(person) && staging.get(person)) || [...residents.values()].some((one) => one.spriteKey === spriteKey && this.findPlace(one));
     return this.storyMarks
       .filter((mark) => mark.x !== undefined && !(mark.wait?.journeys > 0) && (mark.wait ? !isTold(mark) : !mark.person))
       .map(({ story, look, x, y, wait }) => ({
@@ -1535,10 +1538,11 @@ export class CityWalkEngine {
       const target = this.findMarked(mark);
       if (target && !target.story) target.story = mark;
     }
-    for (const { story, step } of getStoriesIn(getCityOf(this.city.id), this.game.campaign)) {
-      const way = findStoryWay(this.city.id, getStepScene(story, step), this.game.campaign);
-      const target = way && this.targets.find(({ data }) => this.isOnWay(data, way, getStepScene(story, step)));
-      if (target) target.leadsTo ??= story;
+    for (const progress of getStoriesIn(getCityOf(this.city.id), this.game.campaign)) {
+      const goalId = getSceneNow(progress, this.game.campaign);
+      const way = findStoryWay(this.city.id, goalId, this.game.campaign);
+      const target = way && this.targets.find(({ data }) => this.isOnWay(data, way, goalId));
+      if (target) target.leadsTo ??= progress.story;
     }
     for (const { story, step, told } of getOpenStories(this.game.campaign)) {
       const isHere = getCityContracts(this.city.id).some(({ id }) => id === step.needs?.contract);
@@ -1574,10 +1578,44 @@ export class CityWalkEngine {
 
   /** The story comes first; whatever else this person has to offer comes afterward, and is there again the next time. */
   tellStory(target) {
+    const partner = this.findScenePartner(target);
+    if (partner) return this.tellStory(partner);
     if (!this.onStory || !this.hasStory(target)) return false;
+    if (this.isUnderway(target)) return this.walkAlong(target);
     const { story: mark } = target;
     if (mark.wait?.journeys > 0) this.toldToTravel.add(mark.story.id);
     this.onStory(mark, target, () => this.goOn(target));
+    return true;
+  }
+
+  /** Several people wait for Tala, and only one of them has the mark: whoever of the others she speaks to, the scene begins. */
+  findScenePartner(target) {
+    if (!['person', 'worker'].includes(target.kind) || this.hasStory(target)) return null;
+    const isPart = ({ story: { wait, step } }) => !wait && Boolean(step.people?.[target.id]) && step.scene?.some(({ spriteKey }) => spriteKey === target.spriteKey);
+    const isBeside = (other) => groundDistance(this.getGoal(other).x, this.getGoal(other).y, this.getGoal(target).x, this.getGoal(target).y) < ALONG;
+    return this.targets.find((other) => other !== target && this.hasStory(other) && isPart(other) && isBeside(other)) ?? null;
+  }
+
+  /** Where somebody is going to stand: whom a story calls may still be on the way, or comes up later. */
+  getGoal(figure) {
+    const { x, y } = this.comingUp?.get(figure) ?? figure.errand ?? figure;
+    return { x, y };
+  }
+
+  /** Somebody still has a long way to go to where he is going to stand, or has not even come in. */
+  isFarAway(figure) {
+    const goal = this.getGoal(figure);
+    return figure.shownAs === 0 || groundDistance(figure.x, figure.y, goal.x, goal.y) > ALONG;
+  }
+
+  /** A story has called this person away, and what he has to say belongs to the place where he is still going. */
+  isUnderway(target) {
+    return target instanceof Figure && Boolean(this.onStory) && this.hasStory(target) && this.isFarAway(target);
+  }
+
+  walkAlong(target) {
+    const spot = this.getApproachPoint(target, this.getGoal(target));
+    this.walk = { path: findPath(this.layout, this.player, spot), target, isAlong: true };
     return true;
   }
 
@@ -1597,12 +1635,12 @@ export class CityWalkEngine {
   // =========================================================================
   // PLAYING A SCENE: everybody who speaks stands still, and turns to whoever is speaking
   // =========================================================================
-  beginStory(mark, target, spriteKeys) {
+  beginStory(mark, askedFor, spriteKeys) {
     this.keys.clear();
     this.walk = null;
     this.near = null;
     this.hush();
-    this.playedStory = mark.story.id;
+    const target = this.callTogether(mark, askedFor);
     const middle = this.getGoal(target);
     const distanceTo = (figure) => {
       const { x, y } = this.getGoal(figure);
@@ -1616,7 +1654,7 @@ export class CityWalkEngine {
       if (nearest && distanceTo(nearest) < STORY_REACH) this.storyCast.set(key, nearest);
     }
     for (const figure of this.storyCast.values()) {
-      if (figure instanceof Resident) figure.attend();
+      if (figure instanceof Resident) figure.attend({ isLate: this.isFarAway(figure) });
       else figure.attends = true;
     }
     this.comingUp = new Map(); // figure -> where he walks as soon as he says something
@@ -1625,17 +1663,44 @@ export class CityWalkEngine {
       if (figure instanceof Resident) this.comingUp.set(figure, place);
     }
     this.storyVoice = { speaker: target instanceof Figure ? target : null, partner: this.player };
+    return target;
+  }
+
+  /**
+   * Two open stories may want the same person in two places. As long as the scene of one is played he belongs to that one.
+   * Returns the target as it is afterward.
+   */
+  callTogether({ story, wait }, target) {
+    this.playedStory = story.id;
+    const wanted = getStaging(this.city.id, this.game.campaign, story.id);
+    const isSame = [...wanted].every(([id, place]) => JSON.stringify(place) === JSON.stringify(this.staging.get(id)));
+    if (wait || isSame) return target;
+    this.hasRearranged = true;
+    this.refresh();
+    return this.targets.find(({ id }) => id === target.id) ?? target;
+  }
+
+  /** A line of a scene begins. */
+  playBeat({ spriteKey, goes = {} }) {
+    if (!this.storyCast) return;
+    this.listenTo(spriteKey);
+    for (const [id, place] of Object.entries(goes)) {
+      const figure = this.listSpeakers().find((one) => one instanceof Resident && one.id === id);
+      if (figure) this.send(figure, place);
+    }
+  }
+
+  /** Somebody goes to another place in the middle of a scene. */
+  send(figure, place) {
+    if (place.feet !== undefined) return; // nobody climbs in a flat city
+    (this.sent ??= new Set()).add(figure);
+    figure.attends = true;
+    figure.comeTo(place);
   }
 
   /** Everybody who can have a part in a scene. */
   listSpeakers() {
     return this.actors.filter((actor) => actor instanceof Figure && actor !== this.player);
-  }
-
-  /** Where somebody is going to stand: whom a story calls may still be on the way, or comes up later. */
-  getGoal(figure) {
-    const { x, y } = this.comingUp?.get(figure) ?? figure.errand ?? figure;
-    return { x, y };
   }
 
   /** Somebody of the scene begins to speak, to whoever spoke before him. */
@@ -1673,14 +1738,22 @@ export class CityWalkEngine {
   }
 
   endStory() {
-    for (const figure of this.storyCast?.values() ?? []) {
+    this.callBack();
+    this.moveText(false);
+    this.comingUp = null;
+    this.storyCast = null;
+    this.playedStory = null;
+    if (this.hasRearranged) this.refresh(); // back to where the other story wants them
+    this.hasRearranged = false;
+  }
+
+  /** The scene is over: everybody who had a part in it, or was sent somewhere, goes where he belongs now. */
+  callBack() {
+    for (const figure of new Set([...(this.storyCast?.values() ?? []), ...(this.sent ?? [])])) {
       if (figure instanceof Resident) figure.dismiss();
       else figure.attends = false;
     }
-    this.moveText(false);
-    this.storyCast = null;
-    this.playedStory = null;
-    this.comingUp = null;
+    this.sent = null;
   }
 
   /** Everybody who stands somewhere just now, Tala and her companions as well. */
@@ -1718,7 +1791,10 @@ export class CityWalkEngine {
     });
   }
 
-  /** Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands in this city anyway. */
+  /**
+   * Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands in this city anyway. Whoever
+   * has something new to say about a finished story comes along first, or it would be left to chance whether Tala ever hears it.
+   */
   gatherCompanions() {
     const { unlockedHeroes } = this.game.campaign;
     const standing = new Set(
@@ -1728,9 +1804,12 @@ export class CityWalkEngine {
     );
     const canCome = (id) => id !== 'tala' && unlockedHeroes.includes(id) && !standing.has(HERO_DEFS[id].spriteKey);
     const lastVisit = this.memory.places[this.city.id]?.companions || [];
-    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : lastVisit;
-    const others = unlockedHeroes.filter((id) => !before.includes(id)).sort(() => Math.random() - 0.5);
-    const heroes = [...before, ...others].filter(canCome).slice(0, COMPANION_GAPS.length);
+    const withNews = getBanterEchoes(this.city.id, this.game.campaign)
+      .filter((echo) => !isEchoHeard(echo, this.game.campaign))
+      .map(({ heroId }) => heroId);
+    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : [...withNews, ...lastVisit];
+    const others = [...unlockedHeroes].sort(() => Math.random() - 0.5);
+    const heroes = [...new Set([...before, ...others])].filter(canCome).slice(0, COMPANION_GAPS.length);
     this.companions = heroes.map((id, i) => {
       const existing = this.companions.find((c) => c.id === id);
       if (existing) return existing;
@@ -1937,7 +2016,7 @@ export class CityWalkEngine {
 
   /** Walks up to a target and uses it on arrival, or uses it right away when Tala already stands there. */
   approach(target) {
-    if (this.distanceTo(target) < this.getReach(target)) {
+    if (this.distanceTo(target) < this.getReach(target) || this.isUnderway(target)) {
       this.interact(target);
       return;
     }
@@ -1946,14 +2025,19 @@ export class CityWalkEngine {
     this.ripple(spot.x, spot.y, '#ffe066');
   }
 
+  /** Whoever sees Tala coming stops for her, but not on his way to where they are going together. */
+  isAwaiting(target) {
+    return this.walk?.target === target && !this.walk.isAlong;
+  }
+
   /** People are met at arm's length, on the side Tala comes from; doors and signs at their doorstep. */
-  getApproachPoint(target) {
+  getApproachPoint(target, { x, y } = target) {
     if (target instanceof Figure) {
-      const side = this.player.x < target.x ? -5.5 : 5.5;
-      const beside = nearestGround(this.layout, target.x + side, target.y + 1.5);
-      if (groundDistance(beside.x, beside.y, target.x, target.y) < TALK_REACH) return beside;
+      const side = this.player.x < x ? -5.5 : 5.5;
+      const beside = nearestGround(this.layout, x + side, y + 1.5);
+      if (groundDistance(beside.x, beside.y, x, y) < TALK_REACH) return beside;
     }
-    return target.door || nearestGround(this.layout, target.x, target.y);
+    return target.door || nearestGround(this.layout, x, y);
   }
 
   distanceTo(target) {
@@ -2074,7 +2158,7 @@ export class CityWalkEngine {
     const gaps = this.companionGaps || COMPANION_GAPS;
     for (let i = 0; i < this.companions.length; i++) this.moveCompanion(this.companions[i], gaps[i], dt);
     for (const target of this.targets) {
-      if (target instanceof Resident) target.isAwaited = this.walk?.target === target;
+      if (target instanceof Resident) target.isAwaited = this.isAwaiting(target);
       if (target.kind === 'person') {
         target.update(dt, this.player);
       } else if (target.kind === 'npc' && !target.work && !target.errand) { // whoever has something to do is up to townLife.js
@@ -2316,9 +2400,10 @@ export class CityWalkEngine {
     }
   }
 
-  /** Children are too quick to be spoken to unless they stop, or have something to tell. */
+  /** Children are too quick to be spoken to unless they stop, or have something to tell; some people have nothing to say at all. */
   canTalkTo(target) {
-    return !target.isChild || !target.moving || this.hasSomethingToTell(target);
+    const isQuiet = target.kind === 'worker' && target.lines.length === 0;
+    return this.hasSomethingToTell(target) || !(isQuiet || (target.isChild && target.moving)) || Boolean(this.findScenePartner(target));
   }
 
   hasSomethingToTell(target) {

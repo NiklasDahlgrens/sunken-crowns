@@ -1,4 +1,4 @@
-import { HURRY, getPlaceKey } from '../cityWalkEngine.js';
+import { HURRY, LATE, getPlaceKey } from '../cityWalkEngine.js';
 import { findPath, groundDistance } from '../data/cityLayouts.js';
 import { PEOPLE_SIZE, getPeopleFactor } from './figureModel.js';
 import { UP, groundPoint, toPainting } from './perspective.js';
@@ -128,7 +128,7 @@ export class Passage {
     if (figure.path.length > 0) {
       figure.shownAs = Math.min(1, (figure.shownAs ?? 1) + dt * 2); // of somebody who turned back in a doorway
       const [fromX, fromY] = [figure.x, figure.y];
-      goAlong(figure, dt, this.pace, this.sizes);
+      goAlong(figure, dt, figure.errand?.isLate ? LATE : this.pace, this.sizes);
       figure.animate(dt, figure.x - fromX, figure.y - fromY);
       return figure.path.length === 0 && !this.hasDoor;
     }

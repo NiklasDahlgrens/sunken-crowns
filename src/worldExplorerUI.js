@@ -46,7 +46,7 @@ import { sfx } from './sfx.js';
 import { surroundings } from './surroundings.js';
 import { music } from './music.js';
 import { StoryUI } from './storyUI.js';
-import { getCityOf, getFinishedStories, getOpenStories, getStepScene, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
+import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
@@ -199,7 +199,10 @@ function swapHTML(host, html) {
 // BUTTONS: what a click does, by the button's id or by its data attribute (whose value is passed on)
 // =========================================================================
 const CLICKS = {
-  'btn-city-quest-chip': (ui) => ui.openModal('quests', { tab: 'quests' }),
+  'btn-city-quest-chip': (ui) => {
+    ui.openModal('quests', { tab: 'quests' });
+    ui.showTaleInLog();
+  },
   'btn-open-quests': (ui) => ui.openModal('quests', { tab: 'quests' }),
   'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
@@ -538,15 +541,27 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** A story that Tala is in the middle of and that goes on in this city: here it comes before every quest. */
+  findTaleHere(camp, cityId) {
+    const isHere = ({ story, step, isBegun }) => isBegun && getCityOf(getStepScene(story, step) ?? story.cityId) === cityId;
+    const [tale] = getOpenStories(camp)
+      .filter((progress) => isHere(progress) && !(getWait(progress, camp)?.journeys > 0))
+      .sort((a, b) => Boolean(getWait(a, camp)) - Boolean(getWait(b, camp)));
+    return tale;
+  }
+
   buildCityHeaderHTML(camp, city) {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'All Secrets' : plural(total - done, 'Secret');
     const news = esc(`${evt.title}: ${evt.desc}`);
     const mainQuest = camp.world.activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
-    const goalText = mainQuest
-      ? `${mainQuest.title}: ${mainQuest.objectiveText}`
-      : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
+    const tale = this.findTaleHere(camp, city.id);
+    const goalText = tale
+      ? getObjective(tale, camp)
+      : mainQuest
+        ? `${mainQuest.title}: ${mainQuest.objectiveText}`
+        : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
     const run = camp.getTournamentRun();
     const rest = camp.getRestInfo(city.id);
     const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
@@ -564,7 +579,7 @@ export class WorldExplorerUI {
     return `
       <div class="city-header-left">
         <button class="city-quest-chip" id="btn-city-quest-chip" title="${esc(goalText)} — click to open Quest Log">
-          <span class="wh-kicker">${mainQuest ? 'QUEST' : 'ROAM'}</span>
+          <span class="wh-kicker">${tale ? 'STORY' : mainQuest ? 'QUEST' : 'ROAM'}</span>
           <span class="wh-goal">${esc(goalText)}</span>
         </button>
         <span class="city-sub-meta" title="Triad Regional Rules: ${esc(city.regionRules)}">🃏 ${esc(city.regionRules)} · ✦ ${secrets}</span>
@@ -986,7 +1001,7 @@ export class WorldExplorerUI {
       <p class="md-desc">${esc(city.description)}</p>
       ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
       ${getStoriesIn(city.id, camp)
-        .map(({ story, step, isBegun }) => `<p class="event-note"><b>📖 ${esc(story.title)}</b>${esc(isBegun ? step.objective : story.hook)}</p>`)
+        .map((tale) => `<p class="event-note"><b>📖 ${esc(tale.story.title)}</b>${esc(tale.isBegun ? getObjective(tale, camp) : tale.story.hook)}</p>`)
         .join('')}
       <div class="md-stats">
         <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
@@ -1270,6 +1285,13 @@ export class WorldExplorerUI {
     host.querySelectorAll('.modal-scroll').forEach((list, i) => (list.scrollTop = this.modal.scroll?.[i] || 0));
     const box = host.querySelector('.world-modal-box');
     if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
+  }
+
+  /** The log opens at the story that goes on in this town: there may be a dozen other quests above it. */
+  showTaleInLog() {
+    const { campaign } = this.game;
+    const tale = this.findTaleHere(campaign, campaign.world.currentCityId);
+    if (tale) this.frame.querySelector(`[data-story="${tale.story.id}"]`)?.scrollIntoView({ block: 'center' });
   }
 
   returnFocus() {
@@ -2243,9 +2265,10 @@ export class WorldExplorerUI {
   buildNoticeHTML(camp, contract) {
     const isOpen = camp.isContractUnlocked(contract.id);
     const { clears, veteranClears } = camp.getContractRecord(contract.id);
-    const stamp = veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
+    const isForStory = getStoriesBehind(contract.id, camp).length > 0;
+    const stamp = isForStory ? 'Story' : veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
     return `
-      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp ? 'done' : ''}"
+      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp && !isForStory ? 'done' : ''}"
         data-open-contract="${contract.id}" ${isOpen ? '' : 'disabled'}>
         <span class="pin" aria-hidden="true"></span>
         <span class="bn-top">
@@ -2260,7 +2283,7 @@ export class WorldExplorerUI {
             ? `<span class="chip-row">${buildRewardChips(camp.getContractRewards(contract.id))}</span>`
             : `<span class="notice-lock">🔒 ${esc(contract.lockText)}</span>`
         }
-        ${stamp ? `<span class="stamp">${stamp}</span>` : ''}
+        ${stamp ? `<span class="stamp ${isForStory ? 'story' : ''}">${stamp}</span>` : ''}
       </button>
     `;
   }
@@ -2829,12 +2852,13 @@ export class WorldExplorerUI {
       `📍 ${esc(getCity(cityId).name)}`,
       hours.length > 0 && hours.join(' or '),
       wait?.journeys > 0 && `⛵ After ${wait.journeys === 1 ? 'another journey' : `${wait.journeys} more journeys`}`,
+      step.needs?.contract && `📜 “${esc(getContract(step.needs.contract).title)}” on the bounty board`,
       step.carries && `🎒 ${esc(step.carries)}`,
     ].filter(Boolean);
     return `
-      <div class="quest-row active story">
+      <div class="quest-row active story" data-story="${story.id}">
         <div class="qr-top"><span class="badge badge-story">📖 STORY</span><strong>${esc(story.title)}</strong></div>
-        ${isBegun ? `<div class="qr-obj">▸ <b>${esc(step.objective)}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
+        ${isBegun ? `<div class="qr-obj">▸ <b>${esc(getObjective(progress, camp))}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
         <div class="story-facts">${facts.map((fact) => `<span>${fact}</span>`).join('')}</div>
       </div>
     `;

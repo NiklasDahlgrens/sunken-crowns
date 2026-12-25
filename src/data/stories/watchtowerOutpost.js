@@ -1,14 +1,15 @@
 // The side stories of the Weeping Watchtower. The format is described in ../stories.js.
 
 import { cleared } from '../conditions.js';
-import { choose, on, say } from './cast.js';
+import { choose, meanwhile, on, say } from './cast.js';
 
 // Runa and Pip in a corner of the lower court. Their game rests as long as Runa’s ankle does.
 const SITTING_CHILDREN = { child_1: { x: 9, y: 90.6, facing: 'right' }, child_0: { x: 6.8, y: 92, facing: 'right' } };
-const SENNA_WITH_THE_CHILDREN = {
+// Hale and Senna where they always stand, but nobody jumps from the big one any more.
+const AFTER_THE_TRUTH = {
   ...SITTING_CHILDREN,
-  wt_senna: { x: 12, y: 88.6, facing: 'left' },
-  wt_hale: { x: 72.8, y: 64.9, facing: 'right' }, // where he always stands, but with nobody to tell it to
+  wt_hale: { x: 72.8, y: 64.9, facing: 'right', job: 'chat', with: 'wt_senna', lines: [] },
+  wt_senna: { x: 78.2, y: 64.9, facing: 'left', job: 'chat', with: 'wt_hale', lines: [] },
 };
 
 const BIG_ONE = {
@@ -53,7 +54,11 @@ const BIG_ONE = {
       id: 'the_little_one',
       objective: 'Have a word with Dragoon Hale.',
       at: { person: 'wt_hale' },
-      people: SENNA_WITH_THE_CHILDREN,
+      people: {
+        ...SITTING_CHILDREN,
+        wt_senna: { x: 12, y: 88.6, facing: 'left', lines: ['The ankle will be fine.'] },
+        wt_hale: { x: 72.8, y: 64.9, facing: 'right' }, // where he always stands, but with nobody to tell it to
+      },
       scene: [
         say('hale', 'happy', 'Falconer! Back for the long version?'),
         say('tala', 'thoughtful', 'Runa jumped off the gate wall. With both eyes shut. Like you.'),
@@ -72,7 +77,7 @@ const BIG_ONE = {
       id: 'nine_parts_landing',
       objective: 'Ask Lucian what a real jump needs.',
       at: { person: 'spot_lucian' },
-      people: SENNA_WITH_THE_CHILDREN,
+      people: AFTER_THE_TRUTH, // Senna has gone back up, so that nobody has to run after her in the next step
       scene: [
         say('lucian', 'neutral', 'From the big mesa? I’ve done it. Once. With my eyes open, and I wish that I had missed it.'),
         say('lucian', 'thoughtful', 'A jump is nine parts landing. We don’t tell the children that, because nobody ever cheered for a landing.'),
@@ -86,7 +91,7 @@ const BIG_ONE = {
       id: 'three_times',
       objective: 'Ask Dragoon Senna how she came down from the big mesa.',
       at: { person: 'wt_senna' },
-      people: SITTING_CHILDREN,
+      people: AFTER_THE_TRUTH,
       scene: [
         say('senna', 'neutral', 'The ankle will be fine. Runa wanted to know if I had ever jumped. What did Lucian tell you?'),
         say('tala', 'thoughtful', 'That you went up three times.'),
@@ -117,8 +122,8 @@ const BIG_ONE = {
       at: { person: 'wt_hale' },
       people: {
         ...SITTING_CHILDREN,
-        wt_hale: { x: 11.8, y: 88.2, facing: 'left' },
-        wt_senna: { x: 14.8, y: 87, facing: 'left' },
+        wt_hale: { x: 11.8, y: 88.2, facing: 'left', lines: [] },
+        wt_senna: { x: 14.8, y: 87, facing: 'left', lines: [] },
       },
       scene: [
         say('hale', 'thoughtful', 'Runa. Pip. It was the little one. And I didn’t jump. I fell.'),
@@ -149,8 +154,8 @@ const BIG_ONE = {
       people: {
         ...SITTING_CHILDREN,
         spot_lucian: { x: 7.4, y: 50.2, facing: 'right' },
-        wt_hale: { x: 10.6, y: 49.8, facing: 'left' },
-        wt_senna: { x: 13.8, y: 49.2, facing: 'left' },
+        wt_hale: { x: 10.6, y: 49.8, facing: 'left', lines: [] },
+        wt_senna: { x: 13.8, y: 49.2, facing: 'left', lines: [] },
         tf_teo: { x: 25.6, y: 58, facing: 'left' }, // his path ends where the three of them stand
       },
       scene: [
@@ -164,7 +169,10 @@ const BIG_ONE = {
         say('senna', 'thoughtful', 'My knees say no. I’ve decided to outvote them.'),
         say('hale', 'thoughtful', 'I’m scared, Senna.'),
         say('senna', 'neutral', 'Good. Then there are two of us. On the wind.'),
-        say('lucian', 'fierce', 'Wait. Wait… Now!'),
+        meanwhile(
+          { wt_hale: { x: 10, y: 50.6, drop: 12 }, wt_senna: { x: 12.6, y: 50.4, drop: 12 } },
+          say('lucian', 'fierce', 'Wait. Wait… Now!'),
+        ),
         say('pip', 'happy', 'They did it! They landed! Mostly on their feet!'),
         say('hale', 'surprised', 'Falconer! Did you see that? How high was that?!'),
         say('senna', 'happy', 'Twelve feet, Hale. I measured it.'),
@@ -184,7 +192,7 @@ const BIG_ONE = {
           x: 17.2, y: 79.4, facing: 'right', job: 'wave', with: null,
           lines: ['Nobody jumps off anything until they can fall off a blanket.', 'Eyes open! Knees soft!'],
         },
-        wt_senna: { x: 22.8, y: 81.3, facing: 'left', job: 'guard', with: null, lines: [] },
+        wt_senna: { x: 22.8, y: 81.3, facing: 'left', job: 'guard', with: null, lines: ['From the little one.'] },
       },
     },
     {
@@ -340,6 +348,7 @@ const EMPTY_COTS = {
       at: { person: 'tf_maud' },
       hours: ['night'],
       waiting: { who: 'maud', text: 'Tonight. Bring something to lie on. And whisper.' },
+      endsAt: 'morning', // Tala is the twelfth
       people: {
         tf_maud: { x: 83.6, y: 80.8, facing: 'right' },
         wt_osk: { x: 87.8, y: 81.2, facing: 'left' },
@@ -363,17 +372,20 @@ const EMPTY_COTS = {
       id: 'no_vacancies',
       when: 'guests',
       objective: 'Travel somewhere and come back. See how Ilse is getting on with her guests.',
+      onReturn: 'See how Ilse is getting on with her guests.',
       at: { person: 'tf_ilse' },
       afterJourneys: 1,
       hours: ['evening'],
       waiting: {
         who: 'ilse',
-        text: 'They’re only just unpacking! Come back when you’ve been somewhere. Come in the evening, there’s soup.',
+        text: 'They’re only just unpacking! Come in the evening, there’s soup.',
+        people: { tf_ilse: { x: 84.4, y: 83, facing: 'left' } },
       },
       people: {
         tf_ilse: { x: 86.4, y: 82.8, facing: 'left' },
         hal_outside: { cast: 'hal', x: 89.6, y: 83.4, facing: 'left' },
         wt_bram: null, // his anvil stands right between the two of them
+        wt_jory: { x: 92.8, y: 84.4, facing: 'left' }, // or he would carry his crates through the scene
       },
       scene: [
         say('ilse', 'happy', 'Mind your feet! That’s a rope-maker, that’s half a choir, and the gentleman in the corner is walking to Aurelia for a bet.'),
@@ -389,10 +401,11 @@ const EMPTY_COTS = {
       id: 'eleventh_way',
       when: 'sleep',
       objective: 'Travel somewhere and come back. Ilse is awake again, and not where you would expect her.',
+      onReturn: 'Ilse is awake again, and not where you would expect her.',
       at: { person: 'tf_ilse' },
       afterJourneys: 1,
       hours: ['day'],
-      waiting: { who: 'maud', text: 'Still asleep! Two days now. We take turns at breathing.', people: { tf_ilse: null } },
+      waiting: { who: 'maud', text: 'Still asleep! We take turns at breathing.', people: { tf_ilse: null } },
       people: {
         tf_ilse: { x: 27.6, y: 57, facing: 'left' },
         tf_teo: { x: 23.2, y: 55, facing: 'right' },

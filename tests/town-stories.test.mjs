@@ -9,14 +9,14 @@ import { enterTown, findPerson, listSeen, wait } from './helpers/town.mjs';
 import { Townsperson } from '../src/cityWalkEngine.js';
 import { AREAS } from '../src/data/areas.js';
 import { CHAPTERS } from '../src/data/chapters.js';
-import { CITY_LAYOUTS, groundDistance, isWalkable } from '../src/data/cityLayouts.js';
+import { CITY_LAYOUTS, groundDistance, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { atHour } from '../src/data/routines.js';
 import { STORIES } from '../src/data/stories.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { findWayOut, isOverEdge } from '../src/town/comings.js';
-import { getStaging, openStoryAt } from '../src/storyProgress.js';
+import { finishScene, getStaging, getStoryScene, openStoryAt } from '../src/storyProgress.js';
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');
@@ -180,6 +180,111 @@ describe('the people of a story', () => {
       if (town.people.some(isIn)) crowded++;
     });
     assert.equal(crowded, 0);
+  });
+});
+
+/** Plays the scene of a step as the player does who picks the first answer, and calls `watch()` after each moment. */
+function playScene(town, storyId, watch = () => {}) {
+  const { campaign } = town.game;
+  const target = town.targets.find(({ story }) => story?.story.id === storyId);
+  const mark = target.story;
+  const { before, choice, after } = getStoryScene(mark);
+  const option = choice?.[0].id ?? null;
+  const beats = [...before, ...after(option)];
+  town.game.dialogueActive = true;
+  town.beginStory(mark, target, new Set(beats.map(({ spriteKey }) => spriteKey)));
+  for (const beat of beats) {
+    town.playBeat(beat);
+    wait(town, 3, () => watch(beat));
+  }
+  finishScene(campaign, storyId, mark.step.id, option);
+  town.game.dialogueActive = false;
+  town.endStory();
+  town.refresh();
+}
+
+describe('scenes', () => {
+  test('nobody jumps while people come and go in the middle of one, and afterward everybody goes back to what they do', () => {
+    const lively = STORIES.flatMap((story) => story.steps.map((step) => ({ story, step })))
+      .filter(({ step }) => step.arrives || step.scene?.some(({ goes }) => goes));
+    assert.ok(lively.length >= 5, `${lively.length}`);
+    for (const { story, step } of lively) {
+      const label = `${story.id}/${step.id}`;
+      const campaign = travelAt('day');
+      const { sceneId } = openStoryAt(campaign, story.id, step.id, step.when ? [step.when] : []);
+      const town = enterTown(sceneId, campaign);
+      const people = () => town.listFigures().filter(({ leap, climb }) => !leap && !climb);
+      let last = new Map();
+      const check = () => {
+        const now = new Map(people().map((figure) => [figure, { x: figure.x, y: figure.y }]));
+        for (const [figure, { x, y }] of now) {
+          const before = last.get(figure);
+          if (before) assert.ok(groundDistance(x, y, before.x, before.y) < 1.2, `${label}: ${figure.id} jumps`);
+        }
+        last = now;
+      };
+      wait(town, 2, check);
+      playScene(town, story.id, check);
+      last = new Map(); // whoever was up in a tree is down again
+      wait(town, 60, check);
+      assert.equal(town.comings.passages.length, 0, label);
+      for (const { id, errand, attends, aloft, shownAs = 1 } of town.listFigures()) {
+        assert.ok(!errand && !attends && !aloft && shownAs === 1, `${label}: ${id} is where he belongs`);
+      }
+    }
+  });
+
+  test('Tala walks along with whoever a story has called to another place, and hears it there', () => {
+    const campaign = travelAt('evening');
+    openStoryAt(campaign, 'st_other_wick', 'letter');
+    const town = enterTown('observatory_quarter', campaign);
+    const wick = findPerson(town, 'wick');
+    const goal = town.getGoal(wick);
+    Object.assign(wick, nearestGround(town.layout, goal.x - 40, goal.y + 10));
+    wick.setOut({ isHurrying: true });
+    const told = [];
+    town.onStory = (mark, target) => told.push(groundDistance(target.x, target.y, goal.x, goal.y));
+    town.approach(wick);
+    assert.deepEqual(told, [], 'he has no time to stop');
+    wait(town, 30, () => told.length > 0);
+    assert.equal(told.length, 1);
+    assert.ok(told[0] <= 11, `${told[0]}`);
+    assert.ok(groundDistance(town.player.x, town.player.y, goal.x, goal.y) < 12, 'and she has come along');
+  });
+
+  test('whoever is still far away when a scene begins without him runs there, seen all the way', () => {
+    const campaign = travelAt('evening');
+    openStoryAt(campaign, 'st_big_one', 'first_ledge');
+    const town = enterTown('watchtower_outpost', campaign);
+    const senna = findPerson(town, 'wt_senna');
+    const { x, y } = senna;
+    Object.assign(senna, nearestGround(town.layout, 78, 65));
+    senna.setOut({ isHurrying: true });
+    const far = groundDistance(senna.x, senna.y, x, y);
+    let last = { x: senna.x, y: senna.y };
+    let seconds = 0;
+    let isThere = false;
+    playScene(town, 'st_big_one', () => {
+      if (!isThere) {
+        assert.ok(groundDistance(senna.x, senna.y, last.x, last.y) < 1.2 && senna.shownAs !== 0);
+        last = { x: senna.x, y: senna.y };
+        seconds += 1 / 30;
+        isThere = groundDistance(senna.x, senna.y, x, y) < 0.5;
+      }
+    });
+    assert.ok(isThere && seconds < far / 11, `${far.toFixed()} percent in ${seconds.toFixed(1)} s`);
+  });
+
+  test('children do not play tag in front of people who talk, nor stand inside each other to listen', () => {
+    const campaign = travelAt('day');
+    openStoryAt(campaign, 'st_one_goat', 'weight');
+    const town = enterTown('banaue_aerie', campaign);
+    const [first, second] = [findPerson(town, 'child_0'), findPerson(town, 'child_1')];
+    let closest = Infinity;
+    playScene(town, 'st_one_goat', () => {
+      if (!first.moving && !second.moving) closest = Math.min(closest, groundDistance(first.x, first.y, second.x, second.y));
+    });
+    assert.ok(closest > 1, `${closest}`);
   });
 });
 
