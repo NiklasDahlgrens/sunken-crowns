@@ -55,3 +55,15 @@ test('companions keep out of the middle, and step out of the picture where there
   assert.ok(isWalkable(sight.layout, place.x, place.y));
   assert.equal(findPlaceAside({ x: 50, y: 72 }, speakers, [], createSight(13)), null);
 });
+
+test('what the painting hides is only looked up for a few places, as that takes long in a large town', () => {
+  let asked = 0;
+  const sight = createSight(60, () => {
+    asked++;
+    return 0;
+  });
+  const speakers = [{ x: 44, y: 70 }, { x: 50, y: 70 }];
+  findPlaceToTalk({ x: 40, y: 72 }, speakers[1], [speakers[0]], [], sight);
+  findPlaceAside({ x: 36, y: 72 }, speakers, [], sight);
+  assert.ok(asked < 20, `${asked} places`);
+});

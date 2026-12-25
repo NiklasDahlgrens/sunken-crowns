@@ -27,18 +27,28 @@ export function getOverlap(a, b, headOf) {
   return across * down;
 }
 
-/** What it costs to stand at `place`: in front of or behind the `speakers`, in a crowd of `others`, behind a wall or a post. */
-function getPrice(place, { speakers, others }, { headOf, getCover }) {
+/** What it costs to stand at `place`: in front of or behind the `speakers`, or in a crowd of `others`. */
+function getPrice(place, { speakers, others }, { headOf }) {
   const beside = (other) => getOverlap(place, other, headOf);
   return (
     add(speakers, (other) => beside(other) * (place.y >= other.y ? PRICES.hides : PRICES.isHidden)) +
-    add(others, (other) => beside(other) * (place.y >= other.y ? PRICES.crowds : PRICES.isBehindOthers)) +
-    getCover(place) * PRICES.isBehindPaint
+    add(others, (other) => beside(other) * (place.y >= other.y ? PRICES.crowds : PRICES.isBehindOthers))
   );
 }
 
-function pickCheapest(places, getCost) {
-  return places.map((place) => ({ place, cost: getCost(place) })).reduce((best, next) => (next.cost < best.cost ? next : best));
+/**
+ * The place with the lowest price, walls and posts included: { place, cost, hidden }. To find out what the painting hides takes
+ * far longer than everything else, so that is only asked of places that can still win.
+ */
+function pickCheapest(places, getCost, { getCover }) {
+  const ranked = places.map((place) => ({ place, cost: getCost(place) })).sort((a, b) => a.cost - b.cost);
+  let best = null;
+  for (const { place, cost } of ranked) {
+    if (best && cost >= best.cost) break;
+    const hidden = getCover(place) * PRICES.isBehindPaint;
+    if (!best || cost + hidden < best.cost) best = { place, cost: cost + hidden, hidden };
+  }
+  return best;
 }
 
 function listPlacesAround({ x, y }, layout) {
@@ -67,13 +77,13 @@ export function findPlaceToTalk(player, target, company, others, sight) {
     const gap = groundDistance(place.x, place.y, target.x, target.y);
     return getPrice(place, { speakers, others }, sight) + Math.abs(gap - TALK_DISTANCE) + Math.abs(place.y - target.y - 0.6) + (isOwnSide ? 0 : 3);
   };
-  return pickCheapest(places, getCost).place;
+  return pickCheapest(places, getCost, sight).place;
 }
 
 /** A place near `wanted` for Tala, who only looks at something: `speakers` may be there as well. */
 export function findPlaceNear(wanted, speakers, others, sight) {
   const getCost = (place) => getPrice(place, { speakers, others }, sight) + groundDistance(place.x, place.y, wanted.x, wanted.y);
-  return pickCheapest(listPlacesAround(wanted, sight.layout), getCost).place;
+  return pickCheapest(listPlacesAround(wanted, sight.layout), getCost, sight).place;
 }
 
 /**
@@ -86,6 +96,6 @@ export function findPlaceAside(wanted, speakers, others, sight) {
   const isInTheMiddle = (place) => place.x > left - 1 && place.x < right + 1 && place.y > top && sight.headOf(place) < bottom;
   const getTrouble = (place) => getPrice(place, { speakers, others }, sight) + (isInTheMiddle(place) ? PRICES.isInTheMiddle : 0);
   const getCost = (place) => getTrouble(place) + groundDistance(place.x, place.y, wanted.x, wanted.y) * 0.4;
-  const { place } = pickCheapest(listPlacesAround(wanted, sight.layout), getCost);
-  return getTrouble(place) > TOO_CROWDED ? null : place;
+  const { place, hidden } = pickCheapest(listPlacesAround(wanted, sight.layout), getCost, sight);
+  return getTrouble(place) + hidden > TOO_CROWDED ? null : place;
 }
