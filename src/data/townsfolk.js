@@ -298,7 +298,7 @@ export const TOWNSFOLK = {
           ],
         },
       },
-      route: [{ x: 18, y: 94, wait: 3 }, { x: 17, y: 82 }, { x: 13.5, y: 76.5, wait: 3 }, { x: 17, y: 82 }],
+      route: [{ x: 18, y: 94, wait: 3 }, { x: 17, y: 82 }, { x: 11.4, y: 71.6, wait: 3 }, { x: 17, y: 82 }],
       lines: [
         { text: 'One moment, this one is shy. …There. Good evening, Falconer!', when: isHour('evening') },
         {
