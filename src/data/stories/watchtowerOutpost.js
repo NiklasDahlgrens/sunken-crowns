@@ -373,6 +373,7 @@ const EMPTY_COTS = {
       people: {
         tf_ilse: { x: 86.4, y: 82.8, facing: 'left' },
         hal_outside: { cast: 'hal', x: 89.6, y: 83.4, facing: 'left' },
+        wt_bram: null, // his anvil stands right between the two of them
       },
       scene: [
         say('ilse', 'happy', 'Mind your feet! That’s a rope-maker, that’s half a choir, and the gentleman in the corner is walking to Aurelia for a bet.'),
