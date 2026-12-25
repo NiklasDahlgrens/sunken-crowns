@@ -43,6 +43,16 @@ describe('a plain player', () => {
   });
 });
 
+/** Ten keepsakes at random, a laid card and a twist: the more things meet, the more can go wrong between them. */
+test('ten random keepsakes at once never lead to a chain without end or to a number that is none', async () => {
+  const jobs = Array.from({ length: 120 }, (_, i) => ({ mode: 'wild', who: 'plain', wind: (i % 3) * 4, seed: 30500 + i }));
+  const battles = await measureAll(jobs);
+  assert.deepEqual(battles.flatMap(({ seed, faults }) => faults.map((fault) => `seed ${seed}: ${fault}`)), []);
+  const most = (key) => Math.max(...battles.map((battle) => battle[key]));
+  assert.ok(most('mostEvents') <= 80, `${most('mostEvents')} events in one turn`);
+  assert.ok(most('turns') < 300, 'every battle comes to an end');
+});
+
 describe('the dials', () => {
   const buildBoss = (region, wind) => buildBattle(createPreviewRun(new URLSearchParams({ seed: 5, region, wind, step: 'boss' }))).enemies[0];
 

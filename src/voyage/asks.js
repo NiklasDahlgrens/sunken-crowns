@@ -41,7 +41,7 @@ const ANSWERS = {
   double: { fits: (run, { options }, id) => options.includes(id), follow: (run, question, id) => addCard(run, id) },
 };
 
-export const canChoose = (run, choice) => run.asks.length > 0 && ANSWERS[run.asks[0].kind].fits(run, run.asks[0], choice);
+const canChoose = (run, choice) => run.asks.length > 0 && ANSWERS[run.asks[0].kind].fits(run, run.asks[0], choice);
 
 /** The run after the first question is answered, or the same run if the answer does not fit. */
 export function answerFirstAsk(run, choice) {

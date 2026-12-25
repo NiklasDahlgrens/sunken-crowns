@@ -2,11 +2,12 @@
 
 import { TRIAD_CARDS } from '../../src/data/triad.js';
 import { KEEPSAKES } from '../../src/data/voyage/keepsakes.js';
+import { GOALS, TWISTS } from '../../src/data/voyage/twists.js';
 import { addKeepsake } from '../../src/voyage/cargo.js';
 import { suggestParty } from '../../src/voyage/crew.js';
 import { VoyageLedger } from '../../src/voyage/ledger.js';
 import { createPreviewRun } from '../../src/voyage/preview.js';
-import { createDice, shuffle } from '../../src/voyage/random.js';
+import { createDice, pickOne, shuffle } from '../../src/voyage/random.js';
 import { beginBattle } from '../../src/voyage/run.js';
 import { playVoyageBattle } from './voyageBattle.mjs';
 import { PLAYERS, beginVoyage, tellVoyage } from './voyagePlayer.mjs';
@@ -30,7 +31,10 @@ function measureVoyage({ who, wind, seed }) {
   };
 }
 
-const CREWS = ['tala,kaelen,astrid,elowen,corvus', 'astrid,lucian,elowen,corvus,tala', 'kaelen,tala,lucian,astrid,corvus', 'lucian,kaelen,elowen,tala,astrid'];
+const CREWS = [
+  'tala,kaelen,astrid,elowen,corvus', 'astrid,lucian,elowen,corvus,tala', 'kaelen,tala,lucian,astrid,corvus', 'lucian,kaelen,elowen,tala,astrid',
+  'dorian,vaan,astrid,tala,elowen', 'vaan,corvus,dorian,kaelen,lucian', 'tala,dorian,elowen,astrid,vaan',
+];
 const PLACES = ['battle', 'elite', 'battle', 'boss'];
 
 /** A battle somewhere on the way: tired heroes, two other keepsakes, some buttons. The same for every thing that is tried. */
@@ -67,9 +71,18 @@ function tryCard({ who, wind, seed, what }) {
   return { what, wind, seed, ...fightOnce(beginBattle(held, { party: suggestParty(run), laid: what ? [what] : [] }), PLAYERS[who]) };
 }
 
-/** Ten keepsakes at once, and a close look at every turn. */
+/** What a twist promises in its line, turn by turn: { [twist]: ({ grid, units, events }) => whether it is kept }. */
+const PROMISES = {
+  nobody_looks: ({ units, events }) => units.every(({ alive, statuses }) => !alive || !statuses.marked) && !events.some(({ crit, source }) => crit && source !== 'valor'),
+  midnight: ({ grid }) => grid.weather === 'eclipse',
+  good_manners: ({ units }) => new Set(units.filter(({ alive }) => alive).map(({ stats }) => stats.spd)).size <= 1,
+};
+
+/** Ten keepsakes at once in a battle with a twist, and a close look at every turn. */
 export function playWild({ who = 'plain', wind = 0, seed, keepsakes = null, laid = null }) {
-  const { run, dice } = openPlace({ seed, wind });
+  const { run: plain, dice } = openPlace({ seed, wind });
+  const [twist, goal] = [pickOne(Object.keys(TWISTS), dice), pickOne(Object.keys(GOALS), dice)];
+  const run = plain.stop.kind === 'battle' ? { ...plain, stop: { ...plain.stop, twist, goal } } : plain;
   const held = keepsakes ?? shuffle(Object.keys(KEEPSAKES), dice).slice(0, 10);
   const packed = held.reduce(addKeepsake, run);
   const cards = laid ?? shuffle(Object.keys(TRIAD_CARDS), dice).slice(0, 1);
@@ -82,6 +95,7 @@ export function playWild({ who = 'plain', wind = 0, seed, keepsakes = null, laid
     seen.hardest = Math.max(seen.hardest, ...wounds.map(({ amount }) => amount));
     seen.mostDamage = Math.max(seen.mostDamage, sum(wounds.map(({ amount }) => amount)));
     for (const event of events) if ('amount' in event) note(Number.isInteger(event.amount) && event.amount >= 0, `amount of ${event.type} ${event.source}: ${event.amount}`);
+    note(PROMISES[run.stop.twist]?.({ grid, units, events }) ?? true, `the promise of ${run.stop.twist}`);
     const places = new Set();
     for (const unit of units) {
       note(Object.values(unit.stats).every(Number.isFinite) && [unit.hp, unit.mp, unit.ct].every(Number.isFinite), `a number of ${unit.name} is none`);
@@ -103,7 +117,7 @@ export function playWild({ who = 'plain', wind = 0, seed, keepsakes = null, laid
     note(false, error.message.slice(0, 90));
     result = { isWon: false, turns: 300, heroTurns: 0, healthLeft: 0 };
   }
-  return { seed, wind, keepsakes: held, laid: cards, ...seen, ...result };
+  return { seed, wind, twist: run.stop.twist, keepsakes: held, laid: cards, ...seen, ...result };
 }
 
 export const DO = { voyages: measureVoyage, keepsakes: tryKeepsake, cards: tryCard, wild: playWild };
