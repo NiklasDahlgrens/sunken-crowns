@@ -35,6 +35,8 @@ npm run test:browser -- title party      # only these scenarios; --list names th
 
 The browser walkthrough uses the Chrome, Edge, or Chromium on your computer, or the one in `BROWSER_BIN`.
 
+How hard the game is, how that was measured and what was changed because of it: [docs/balance.md](docs/balance.md).
+
 ## Preview Routes
 `?preview=<route>` jumps straight into a scene with a throwaway campaign. It never touches your saves. Example: http://127.0.0.1:8123/?preview=ch3
 
