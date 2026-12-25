@@ -34,7 +34,7 @@ const steps = given.length ? given : around;
 setTimeout(() => {
   console.log('Gave up: this took too long.');
   process.exit(1);
-}, 100_000).unref();
+}, (process.env.LOOK_SECONDS ?? 200) * 1000).unref();
 
 const server = await serve(0);
 const browser = await launchBrowser({ width: size[0], height: size[1] });
@@ -42,7 +42,7 @@ try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
   await page.goto(`${server.url}/?preview=${PREVIEWS[cityId] ?? `area&id=${cityId}`}`);
-  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 60000 }); // the painting that covers the arrival goes then
+  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 150_000 }); // the painting that covers the arrival goes then
   await mkdir(folder, { recursive: true });
   await page.sleep(1200);
   for (const step of steps) {
