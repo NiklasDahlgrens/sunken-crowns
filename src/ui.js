@@ -1050,7 +1050,7 @@ export class GameUI {
     this.levelsAtStart = Object.fromEntries(Object.entries(ledger.heroes).map(([id, hero]) => [id, hero.level]));
     this.renderBattleHeader(def);
     this.renderTaleRow(def.tale);
-    setHtml(this.elTerrainBadge, '<span class="tb-loc">Hover a tile to inspect terrain</span>');
+    setHtml(this.elTerrainBadge, '<span class="tb-loc">Point at a tile to inspect terrain</span>');
     this.forecastPointer = [];
     this.updateBattleHUD();
   }
@@ -2413,8 +2413,8 @@ export class GameUI {
     if (!active || !this.elFormationHint) return;
     const picked = this.game.formationSelectedHero;
     this.elFormationHint.textContent = picked
-      ? `Click another glowing hero to swap positions with ${picked.name}`
-      : 'Click two heroes on glowing tiles to swap positions — or press Begin Battle';
+      ? `Choose another glowing hero to swap positions with ${picked.name}`
+      : 'Choose two heroes on glowing tiles to swap positions — or press Begin Battle';
   }
 
   /** Live mid-battle tracker for the active Bonus Objective (Zero KOs / Valor Order / Turn Par). */
@@ -3026,7 +3026,7 @@ export class GameUI {
     const moveBtnTip = tipAttrs({
       title: 'Move',
       kicker: `MOV ${getMoveRange(u, this.game.world)} · JMP ${u.stats.jmp}`,
-      body: 'Click a glowing teal tile to reposition. Stepping onto a Battlefield Chest claims its treasure automatically.',
+      body: 'Choose a glowing teal tile to reposition. Stepping onto a Battlefield Chest claims its treasure automatically.',
       accent: '#56f0e4',
     });
     const pouchBtnTip = tipAttrs({
@@ -3072,8 +3072,8 @@ export class GameUI {
   formatMoveInfo(u) {
     return `
       <span class="si-badge move">MOVE</span>
-      <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u, this.game.world)}, JMP ${u.stats.jmp})${
-        u.acted ? '.' : ' — or click a gold-lit foe to strike!'
+      <span class="si-text">Choose a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u, this.game.world)}, JMP ${u.stats.jmp})${
+        u.acted ? '.' : ' — or a gold-lit foe to strike!'
       }</span>`;
   }
 
@@ -3103,7 +3103,7 @@ export class GameUI {
   updateForecast(tile, clientX, clientY) {
     this.forecastPointer = [tile, clientX, clientY];
     const unit = this.game.getCommandableUnit();
-    const skill = tile && unit && !unit.acted ? this.getSkillAimedAt(unit, tile) : null;
+    const skill = this.game.getStrike(tile);
     const aim = skill && `${unit.id} ${skill.id} ${tileKey(tile.gx, tile.gz)}`;
     if (!aim) {
       this.hideForecast();
@@ -3137,19 +3137,6 @@ export class GameUI {
     this.forecastAim = null;
     this.forecastSize = null;
     this.elForecast.classList.remove('show');
-  }
-
-  /** The skill a click on `tile` would use: the chosen one, or the basic attack on a foe/keg in reach while moving. */
-  getSkillAimedAt(unit, { gx, gz }) {
-    if (this.game.commandMode === 'item') return null;
-    const key = tileKey(gx, gz);
-    if (this.game.commandMode === 'skill') {
-      return this.game.skillTargetSet.has(key) ? this.game.getSelectedSkill() : null;
-    }
-    const basic = getEffectiveSkill(unit, unit.basicSkill, this.game.world);
-    const isFoe = this.game.getUnitAt(gx, gz)?.team === 'enemy';
-    const isKeg = Boolean(getObjectAt(this.game.world, gx, gz, 'keg'));
-    return (isFoe || isKeg) && this.game.computeSkillTiles(unit, basic).has(key) ? basic : null;
   }
 
   /**

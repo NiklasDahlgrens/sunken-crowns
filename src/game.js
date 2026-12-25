@@ -15,6 +15,7 @@ import { HOURS, getPaintedHour } from './data/townHours.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
+import { bindFingers } from './battle/fingers.js';
 import {
   bookEvent,
   createBattleStats,
@@ -1931,6 +1932,29 @@ export class SunkenCrownsGame {
     return !u.moved && this.reachableMap.has(rules.tileKey(tile.gx, tile.gz));
   }
 
+  /** The skill a click on the tile would strike with: the chosen one, or while moving the basic attack on a foe or a keg in reach. */
+  getStrike(tile) {
+    const u = this.getCommandableUnit();
+    if (!u || !tile) return null;
+    if (this.commandMode === 'skill') return this.canStrike(tile.gx, tile.gz) ? this.getSelectedSkill() : null;
+    if (this.commandMode !== 'move' || u.acted) return null;
+    const isTarget =
+      this.getUnitAt(tile.gx, tile.gz)?.team === 'enemy' || !!rules.getObjectAt(this.world, tile.gx, tile.gz, 'keg');
+    const basic = rules.getEffectiveSkill(u, u.basicSkill, this.world);
+    return isTarget && this.computeSkillTiles(u, basic).has(rules.tileKey(tile.gx, tile.gz)) ? basic : null;
+  }
+
+  /** A finger cannot rest above a tile as a mouse does: its first tap on a target shows the forecast, the second one strikes. */
+  handleTap(tile, x, y) {
+    const strike = this.getStrike(tile);
+    const aim = strike && [this.activeUnit.id, strike.id, tile.gx, tile.gz].join();
+    const isAimed = !strike || aim === this.tapAim;
+    this.tapAim = isAimed ? null : aim;
+    this.pointer = isAimed && this.isOrder(tile) ? null : { x, y };
+    if (isAimed) this.handleBoardClick(tile);
+    else sfx.select();
+  }
+
   async handleBoardClick(tile) {
     if (this.formationMode && !this.dialogueActive && !this.battleEnded) {
       return this.handleFormationClick(tile);
@@ -1943,16 +1967,8 @@ export class SunkenCrownsGame {
     if (this.commandMode === 'item' && this.itemTargetSet.has(key) && this.selectedConsumableId) {
       return this.executeConsumable(u, this.selectedConsumableId, tile.gx, tile.gz);
     }
-    if (this.canStrike(tile.gx, tile.gz)) return this.executeSkill(u, this.getSelectedSkill(), tile.gx, tile.gz);
-    // Move mode: striking a foe or explosive keg in reach of the basic attack needs no extra click.
-    if (
-      this.commandMode === 'move' &&
-      !u.acted &&
-      (clicked?.team === 'enemy' || !!rules.getObjectAt(this.world, tile.gx, tile.gz, 'keg'))
-    ) {
-      const basic = rules.getEffectiveSkill(u, u.basicSkill, this.world);
-      if (this.computeSkillTiles(u, basic).has(key)) return this.executeSkill(u, basic, tile.gx, tile.gz);
-    }
+    const strike = this.getStrike(tile);
+    if (strike) return this.executeSkill(u, strike, tile.gx, tile.gz);
     if (this.commandMode === 'move' && !u.moved && this.reachableMap.has(key)) {
       this.moveSnapshot = { gx: u.gx, gz: u.gz, dir: { ...u.dir } };
       await this.moveUnitAlongPath(u, this.reachableMap.get(key));
@@ -2032,11 +2048,23 @@ export class SunkenCrownsGame {
 
   bindInputEvents() {
     const canvas = this.stage.renderer.domElement;
-    canvas.addEventListener('pointermove', (e) => (this.pointer = { x: e.clientX, y: e.clientY }));
-    canvas.addEventListener('pointerleave', () => (this.pointer = null));
-    canvas.addEventListener('click', (e) => {
-      if (this.screen === 'battle') this.handleBoardClick(this.pickTile(e.clientX, e.clientY));
+    let isFinger = false; // whether the last pointer on the island was one; not every browser says so with a click
+    const follow = (e) => {
+      isFinger = e.pointerType === 'touch';
+      if (!isFinger) this.pointer = { x: e.clientX, y: e.clientY };
+    };
+    canvas.addEventListener('pointerdown', follow);
+    canvas.addEventListener('pointermove', follow);
+    canvas.addEventListener('pointerleave', () => {
+      if (!isFinger) this.pointer = null;
     });
+    canvas.addEventListener('click', (e) => {
+      if (this.screen !== 'battle') return;
+      const tile = this.pickTile(e.clientX, e.clientY);
+      if (isFinger) this.handleTap(tile, e.clientX, e.clientY);
+      else this.handleBoardClick(tile);
+    });
+    bindFingers(canvas, this.stage.rig, () => this.screen === 'battle' && !this.dialogueActive);
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       this.stepBack();
