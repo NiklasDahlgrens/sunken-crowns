@@ -915,7 +915,7 @@ export class TownEngine extends CityWalkEngine {
     this.updateChat();
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
-    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
+    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds, this.scripted?.points);
     this.updateStory(dt);
     this.updateClimbers(dt);
     this.fadePeople(dt);

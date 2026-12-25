@@ -23,7 +23,7 @@ import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import {
   decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getOpenStories,
-  getProgress, getStaging, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
+  getProgress, getSceneNow, getStaging, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
   findStepPlace, openStoryAt, placePerson, repairEchoes, repairStories,
 } from '../src/storyProgress.js';
 
@@ -130,7 +130,7 @@ test('every story has the fields of the format and no others', () => {
     allow(step, ['id', 'objective', 'onReturn', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'shows', 'carries', 'scene'], label);
     if (step.shows) assert.ok(step.shows.top < step.shows.y, `${label}: what it shows has a top above its foot`);
     assert.ok(!step.endsAt || (HOURS.includes(step.endsAt) && step.scene), `${label}: ends at ${step.endsAt}`);
-    allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours'], `${label} waiting`);
+    allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours', 'sceneId'], `${label} waiting`);
     for (const id of Object.keys(step.arrives ?? {})) {
       const { spriteKey } = CAST[step.people?.[id]?.cast] ?? getResidents(getSceneId(story, step)).get(id) ?? {};
       assert.ok(step.scene.some((beat) => beat.spriteKey === spriteKey), `${label}: ${id} comes up when he says something, and he never does`);
@@ -526,6 +526,19 @@ test('until a step can be played, people are where its waiting line says they ar
   assert.equal(getWait(getProgress(story, camp), camp).journeys, 2);
   assert.equal(oswin(), null, 'he has gone home');
   assert.equal(getStaging('mist_hollow', camp).get('spot_aldric').y, 94, 'and somebody keeps his cushion warm');
+});
+
+test('whoever waits outside the painting of a step has the mark until its hour has come', () => {
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_one_bed', 'blackberry', ['door']);
+  const inn = getShopInterior('stormwall_inn').id;
+  const find = (sceneId) => getStoryMarks(sceneId, camp).find(({ story }) => story.id === 'st_one_bed');
+  const isBehindDoor = () => getSceneNow(getProgress(getStory('st_one_bed'), camp), camp) === inn;
+  camp.passTime('day');
+  assert.equal(find('stormwall_bastion').spriteKey, 'inquisitor_vespera');
+  assert.ok(!find(inn) && !isBehindDoor());
+  camp.passTime('evening');
+  assert.ok(find(inn) && isBehindDoor() && !find('stormwall_bastion'));
 });
 
 test('whoever comes from another town for a scene is not in both', () => {

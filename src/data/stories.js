@@ -22,7 +22,7 @@
 //     waiting: { who, text },   what a key of CAST says while the hour or the journeys are missing. The player hears it from
 //                               that person if he is in the streets, and else at the place of the step. With `people`, as below,
 //                               it also says where they are until then, and with `hours` at which hours; at night they
-//                               go home if they always do
+//                               go home if they always do. `sceneId` if `who` waits in another painting than that of the step
 //     people,                   where people are while this step can be played (at its hour, after its journeys):
 //                               { '<id>': [x, y] | { x, y, facing } | null }. null: not in town, never for somebody who
 //                               trades, plays cards, joins or gives quests. Somebody who does not belong to the town:

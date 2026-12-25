@@ -353,6 +353,7 @@ const ONE_BED = {
       waiting: {
         who: 'vespera',
         text: 'This evening. I have written down what I want to say. I have crossed most of it out.',
+        sceneId: 'stormwall_bastion', // she has not set foot in the inn yet
       },
       people: VESPERA_IN_THE_INN,
       scene: [
@@ -386,9 +387,10 @@ const ONE_BED = {
         people: OVER_THE_LETTERS,
       },
       people: {
-        // Tala needs the ground beside Marta. On the other side the railing hides her.
+        // Tala needs the ground beside Marta, with nobody in front of it. On the other side the railing hides her.
         spot_vespera_npc: { x: 72.4, y: 78, facing: 'right' },
         tf_lyra: { x: 68.4, y: 78.4, facing: 'right' },
+        spot_signe_rampart: { x: 61, y: 86, facing: 'right' },
       },
       scene: [
         say('marta', 'surprised', 'Tala! There was a letter! That’s my umbrella, in the corner there, she’s drawn my umbrella!'),

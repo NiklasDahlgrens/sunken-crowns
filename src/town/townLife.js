@@ -305,13 +305,26 @@ class Worker extends Figure {
 // =========================================================================
 // PLAY
 // =========================================================================
+/** True if a way leads through a part of the ground. */
+function isCrossing(path, isInside) {
+  return path.slice(1).some((to, i) => [0.2, 0.4, 0.6, 0.8, 1].some((t) =>
+    isInside({ x: path[i].x + (to.x - path[i].x) * t, y: path[i].y + (to.y - path[i].y) * t })));
+}
+
+/** The part of the ground where somebody of a child's size would cover those who talk at these places: (x, y) => boolean. */
+function getStageOf(talk) {
+  const [xs, ys] = [talk.map(({ x }) => x), talk.map(({ y }) => y)];
+  const [left, right, top, bottom] = [Math.min(...xs) - 5, Math.max(...xs) + 5, Math.min(...ys) - 2, Math.max(...ys) + 9];
+  return ({ x, y }) => x > left && x < right && y > top && y < bottom;
+}
+
 /** A child that runs along a loop, after a friend if there is one, and stops to stare at a real eagle. */
 class Child extends Figure {
   constructor(plan, order, layout) {
     const [x, y] = plan.route[0];
     const name = (plan.names ?? CHILD_NAMES)[order];
     super(plan.spriteKeys[order], x, y, { id: `child_${order}`, name, scale: order === 0 ? 0.6 : 0.64 });
-    Object.assign(this, { order, layout, route: plan.route, stop: 0, path: [], stare: 0, courage: random(3, 7) });
+    Object.assign(this, { order, layout, route: plan.route, stop: 0, path: [], stare: 0, courage: random(3, 7), talk: null, listenLeft: 0 });
     Object.assign(this, { kind: 'worker', isChild: true, talkLeft: 0, post: null, lines: plan.shouts ?? [] });
     this.data = { id: this.id, name, role: '', lines: this.lines, spriteKey: this.spriteKey };
   }
@@ -336,7 +349,7 @@ class Child extends Figure {
     return true;
   }
 
-  update(dt, { tala, people, isCalm }, friend) {
+  update(dt, { tala, people, isCalm, talk }, friend) {
     const [fromX, fromY] = [this.x, this.y];
     const distance = groundDistance(this.x, this.y, tala.x, tala.y);
     this.courage -= dt;
@@ -351,7 +364,10 @@ class Child extends Figure {
       this.stare = random(2.4, 3.4);
       this.greetingLeft = 0.38;
     } else if (!isCalm) {
-      this.run(CHILD_SPEED * getPeopleFactor(people, this.y) * this.getHurry(friend) * dt);
+      this.keepClearOf(talk);
+      this.listenLeft -= dt;
+      if (this.listenLeft > 0) this.lookAt(tala.x);
+      else this.run(CHILD_SPEED * getPeopleFactor(people, this.y) * this.getHurry(friend) * dt);
     }
     this.animate(dt, this.x - fromX, this.y - fromY);
   }
@@ -364,13 +380,33 @@ class Child extends Figure {
     return gap > CHILD_GAP ? 1.12 : 0.82;
   }
 
+  /** While Tala talks to somebody nobody plays tag in front of them. `talk` are the places of all who talk, or null. */
+  keepClearOf(talk) {
+    if (talk === this.talk) return;
+    this.talk = talk;
+    this.path = [];
+    this.listenLeft = 0;
+  }
+
   run(distance) {
-    if (this.path.length === 0) {
-      this.stop = (this.stop + 1) % this.route.length;
-      const [x, y] = this.route[this.stop];
-      this.path = findPath(this.layout, this, { x, y });
-    }
+    if (this.path.length === 0 && !this.findWay()) this.listenLeft = 1.5; // no room to run: stand still and listen
     if (this.path.length > 0) advance(this, distance);
+  }
+
+  /** The way to the next place of the loop, or to the next one that does not lead through the middle of a conversation. */
+  findWay() {
+    const isOnStage = this.talk ? getStageOf(this.talk) : () => false;
+    const isLeaving = isOnStage(this);
+    for (let i = 1; i <= this.route.length; i++) {
+      const stop = (this.stop + i) % this.route.length;
+      const [x, y] = this.route[stop];
+      if (isOnStage({ x, y })) continue;
+      const path = findPath(this.layout, this, { x, y });
+      if (this.talk && !isLeaving && isCrossing([this, ...path], isOnStage)) continue;
+      Object.assign(this, { stop, path });
+      return true;
+    }
+    return false;
   }
 }
 
@@ -569,9 +605,9 @@ export class TownLife {
     for (const flock of known.values()) if (!this.flocks.includes(flock)) flock.group.setLevel(0);
   }
 
-  /** `birds`: 0..1, how many of them are awake. */
-  update(dt, tala, companions, air, isQuiet, birds) {
-    const scene = { tala, air, isQuiet, people: this.people, isCalm: prefersReducedMotion() };
+  /** `birds`: 0..1, how many of them are awake. `talk`: where everybody stands who has a conversation with Tala, or null. */
+  update(dt, tala, companions, air, isQuiet, birds, talk = null) {
+    const scene = { tala, air, isQuiet, talk, people: this.people, isCalm: prefersReducedMotion() };
     for (const worker of [...this.workers, ...this.helpers]) worker.update(dt, { ...scene, friend: worker.friend });
     for (const child of this.children) child.update(dt, scene, this.children.find((other) => other !== child));
     const walkers = [tala, ...companions, ...this.children];

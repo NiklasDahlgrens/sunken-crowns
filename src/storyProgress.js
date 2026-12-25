@@ -80,6 +80,12 @@ export function getProgress(story, campaign) {
 
 export const getOpenStories = (campaign) => STORIES.map((story) => getProgress(story, campaign)).filter(Boolean);
 
+/** The painting in which a story goes on right now: whoever says that it is too early may wait somewhere else. */
+export function getSceneNow(progress, campaign) {
+  const { story, step } = progress;
+  return (step.waiting?.sceneId && getWait(progress, campaign) && step.waiting.sceneId) || getStepScene(story, step);
+}
+
 export const getFinishedStories = (campaign) => STORIES.filter((story) => getRecord(story, campaign)?.done);
 
 /** What a step still waits for, { journeys, hours }, or null as soon as it can be played. */
@@ -341,7 +347,7 @@ const findPerson = (id) =>
  */
 export function getStoryMarks(sceneId, campaign) {
   return getOpenStories(campaign)
-    .filter((progress) => hasScene(progress) && getStepScene(progress.story, progress.step) === sceneId)
+    .filter((progress) => hasScene(progress) && getSceneNow(progress, campaign) === sceneId)
     .map((progress) => {
       const { step } = progress;
       const wait = getWait(progress, campaign);
@@ -358,15 +364,15 @@ export function getStoryMarks(sceneId, campaign) {
 /** The open stories that go on somewhere in a city; those that need a journey first are left out. */
 export function getStoriesIn(cityId, campaign) {
   return getOpenStories(campaign).filter((progress) => {
-    const sceneId = getStepScene(progress.story, progress.step);
+    const sceneId = getSceneNow(progress, campaign);
     return sceneId && hasScene(progress) && getCityOf(sceneId) === cityId && !(getWait(progress, campaign)?.journeys > 0);
   });
 }
 
 /** The same for one painting: its own streets and the rooms behind their doors. */
 export function getStoriesOnStreet(sceneId, campaign) {
-  return getStoriesIn(getCityOf(sceneId), campaign).filter(({ story, step }) => {
-    const stepScene = getStepScene(story, step);
+  return getStoriesIn(getCityOf(sceneId), campaign).filter((progress) => {
+    const stepScene = getSceneNow(progress, campaign);
     return stepScene === sceneId || (ROOMS[stepScene] && getStreetOf(ROOMS[stepScene]) === sceneId);
   });
 }

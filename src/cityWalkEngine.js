@@ -29,7 +29,7 @@ import { getHoursOf, getLight, gradePicture } from './town/hourLight.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
 import {
-  findStoryWay, getBanterEchoes, getChanges, getCityOf, getEchoes, getGuests, getMissing, getOpenStories, getStaging, getStepScene,
+  findStoryWay, getBanterEchoes, getChanges, getCityOf, getEchoes, getGuests, getMissing, getOpenStories, getSceneNow, getStaging,
   getStoriesIn, getStoryMarks, getStoryScene, hearEcho, isEchoHeard, placePerson,
 } from './storyProgress.js';
 
@@ -1447,10 +1447,11 @@ export class CityWalkEngine {
       const target = this.findMarked(mark);
       if (target && !target.story) target.story = mark;
     }
-    for (const { story, step } of getStoriesIn(getCityOf(this.city.id), this.game.campaign)) {
-      const way = findStoryWay(this.city.id, getStepScene(story, step), this.game.campaign);
-      const target = way && this.targets.find(({ data }) => this.isOnWay(data, way, getStepScene(story, step)));
-      if (target) target.leadsTo ??= story;
+    for (const progress of getStoriesIn(getCityOf(this.city.id), this.game.campaign)) {
+      const goalId = getSceneNow(progress, this.game.campaign);
+      const way = findStoryWay(this.city.id, goalId, this.game.campaign);
+      const target = way && this.targets.find(({ data }) => this.isOnWay(data, way, goalId));
+      if (target) target.leadsTo ??= progress.story;
     }
     for (const { story, step, told } of getOpenStories(this.game.campaign)) {
       const isHere = getCityContracts(this.city.id).some(({ id }) => id === step.needs?.contract);
