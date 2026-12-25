@@ -510,7 +510,7 @@ function rateHit(scene, ghost, cast, skill, target, { amount, critChance }) {
   if (skill.inflict === 'chill') {
     lasting += (STATUS_TURNS - statuses.chill) * Math.min(CHILL_SLOW, stats.mov - 1) * 1.5;
   }
-  if (skill.delayCt) lasting += (Math.min(ct, skill.delayCt) / TURN_CT) * nextTurn;
+  if (skill.delayCt) lasting += (Math.max(0, Math.min(ct, skill.delayCt)) / TURN_CT) * nextTurn;
   if (skill.knockback) lasting += rateKnockback(scene, ghost, cast, target);
 
   // Gently prioritize high-leverage healers when damage is otherwise comparable.
