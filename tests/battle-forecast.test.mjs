@@ -1,0 +1,68 @@
+// What the forecast beside the pointer promises, held against what the blow then does.
+
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+
+import { advanceClock, computeCombatOutcome, createGrid, resolveSkill, startTurn } from '../src/battle/rules.js';
+import { SKILLS } from '../src/data/roster.js';
+import { createFighter, openField } from './helpers/battle.mjs';
+import { installStorage } from './helpers/browserless.mjs';
+
+let GameUI;
+
+before(async () => {
+  installStorage();
+  globalThis.window ??= { addEventListener() {} };
+  globalThis.document ??= { addEventListener() {} };
+  ({ GameUI } = await import('../src/ui.js'));
+});
+
+/** A hero beside a boss with 100 HP whose next phase starts below 50, and the text of a basic attack on him. */
+function aimAtBoss({ atk, crit = 0, hp = 100 }) {
+  const world = createGrid(openField(4, 4));
+  const hero = createFighter({ id: 'hero', team: 'player', gx: 1, gz: 2, stats: { atk, crit } });
+  const boss = createFighter({ id: 'boss', name: 'Boss', gx: 1, gz: 1, hp, isBoss: true, phases: [{ hpBelow: 0.5, name: 'Rage' }] });
+  const units = [hero, boss];
+  startTurn(world, hero, units);
+  const ui = Object.create(GameUI.prototype);
+  ui.getPortraitUrl = () => '';
+  ui.game = {
+    world, units,
+    computeCombatOutcome: (attacker, skill, target, options) => computeCombatOutcome(world, units, attacker, skill, target, options),
+  };
+  const aim = { gx: boss.gx, gz: boss.gz };
+  const text = ui.formatForecast(hero, SKILLS.basic_melee, aim).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const strike = (luck) => resolveSkill({ grid: world, units, attacker: hero, skill: SKILLS.basic_melee, ...aim, rng: () => luck });
+  return { text, strike, boss, units };
+}
+
+describe('the forecast of a blow at a boss', () => {
+  test('says where the blow stops and who acts next, and that is what happens', () => {
+    const { text, strike, boss, units } = aimAtBoss({ atk: 400 });
+    assert.match(text, /100 → 49 HP/);
+    assert.match(text, /Blow stops at next phase · acts next/);
+    assert.doesNotMatch(text, /KO/);
+    strike(0.99);
+    assert.equal(boss.hp, 49);
+    assert.equal(advanceClock(units), boss);
+  });
+
+  test('warns when only a critical hit would start the phase', () => {
+    const { text, strike, boss } = aimAtBoss({ atk: 24, crit: 30, hp: 80 });
+    assert.match(text, /Crit: next phase · acts next/);
+    strike(0);
+    assert.equal(boss.phaseIndex, 1);
+  });
+
+  test('says nothing about phases when the blow does not reach one', () => {
+    assert.doesNotMatch(aimAtBoss({ atk: 20, crit: 5 }).text, /phase/);
+  });
+
+  test('promises the fall of the boss only after his last phase', () => {
+    const { text, strike, boss } = aimAtBoss({ atk: 400, hp: 100 });
+    assert.doesNotMatch(text, /KO/);
+    strike(0.99);
+    const { killed, stopped } = strike(0.99).events[0];
+    assert.deepEqual([killed, stopped, boss.alive], [true, false, false]);
+  });
+});

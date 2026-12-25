@@ -37,10 +37,10 @@ export function isRanged(unit) {
 export const findNearest = (units, tile) =>
   units.reduce((best, u) => (getDistance(u, tile) < getDistance(best, tile) ? u : best));
 
-/** Damage a blow does on average, no more than there is to take. */
+/** Damage a blow does on average, no more than there is to take before the target falls or a new phase stops it. */
 export function getExpectedDamage({ amount, critChance }, target) {
   const average = amount * (1 + (critChance / 100) * (CRIT_MULT - 1));
-  return Math.min(target.hp, average);
+  return target.hp - getHpAfter(target, average);
 }
 
 /** Every tile the hero can end its walk on, the one it stands on first, with the hero and the cast as they would be. */
