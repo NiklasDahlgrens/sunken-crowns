@@ -2763,7 +2763,7 @@ button.vg-good:hover:not(:disabled) {
 
 /* Wide but low, such as a phone on its side: everything may scroll. */
 @media (min-width: 761px) and (max-height: 560px) {
-  .vg-page:is(.chart, .preparation, .duel, .reward, .event, .merchant, .gift, .treasure, .campfire) {
+  .vg-page:not(.book) {
     grid-template-rows: none;
     align-content: start;
   }
@@ -2772,13 +2772,26 @@ button.vg-good:hover:not(:disabled) {
     height: 19em;
   }
 
+  /* Only the page itself scrolls: papers with a scrollbar of their own would be squeezed into what is left of the window. */
+  .vg-circle,
   .vg-table,
   .vg-spread,
   .vg-spread > .vg-paper,
   .vg-letter,
   .vg-story,
   .vg-shop {
+    align-self: start;
+    min-height: auto;
     max-height: none;
+    overflow: visible;
+  }
+
+  .vg-spread > .vg-paper {
+    align-self: stretch;
+  }
+
+  .vg-children {
+    margin-top: 0;
   }
 }
 
