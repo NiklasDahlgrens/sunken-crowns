@@ -116,7 +116,7 @@ test('the crew has the health that it has in battle, also under The Glass Kampil
     }
     return ledger.getHeroVitals(crew[0]).maxHp;
   };
-  assert.equal(readHealth('glass_kampilan'), Math.round(readHealth('big_spoon') / 2));
+  assert.equal(readHealth('glass_kampilan'), Math.round(readHealth('big_spoon') * 0.75));
 });
 
 test('before a battle everybody who goes has the health that the captain’s aura gives, and who rests has not', (t) => {

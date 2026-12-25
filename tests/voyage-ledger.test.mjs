@@ -147,9 +147,9 @@ describe('who fights', () => {
     assert.equal(ledger.getHeroVitals('tala').hp, 1, 'nobody begins a battle on the floor');
   });
 
-  test('the Glass Kampilan leaves half the health', () => {
+  test('the Glass Kampilan leaves three quarters of the health', () => {
     const { maxHp } = openLedger('seed=3').getHeroComputedStats('astrid').total;
-    assert.equal(openLedger('seed=3&keepsakes=glass_kampilan').getHeroComputedStats('astrid').total.maxHp, Math.round(maxHp / 2));
+    assert.equal(openLedger('seed=3&keepsakes=glass_kampilan').getHeroComputedStats('astrid').total.maxHp, Math.round(maxHp * 0.75));
   });
 
   test('friends of the voyage know each other, and one stays with the ship', () => {

@@ -63,6 +63,6 @@ export const KEEPSAKES = {
   other_hat: { name: 'The Captain’s Other Hat', icon: 'haribon_windcoat', rarity: 'rare', acts: 'voyage', text: 'A second hero’s captain aura counts as well.', goesWith: [] },
   cracked_compass: { name: 'The Cracked Compass', icon: 'corsair_spyglass', rarity: 'common', acts: 'voyage', text: 'Once per region you may sail to any stop of the next column.', goesWith: [] },
   heavy_crown: { name: 'The Heavy Crown', icon: 'first_falconer_crown', rarity: 'great', acts: 'battle', text: 'You deal 20% more and lay one more card. Campfires no longer heal.', goesWith: ['two_of_a_kind'] },
-  glass_kampilan: { name: 'The Glass Kampilan', icon: 'starlight_kampilan', rarity: 'great', acts: 'battle', text: 'You deal half as much again. You have half as much health.', goesWith: ['hat_on_a_stick'] },
+  glass_kampilan: { name: 'The Glass Kampilan', icon: 'starlight_kampilan', rarity: 'great', acts: 'battle', text: 'You deal three quarters more. You have a quarter less health.', goesWith: ['hat_on_a_stick'] },
 };
 for (const [id, keepsake] of Object.entries(KEEPSAKES)) keepsake.id = id;

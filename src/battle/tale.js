@@ -615,7 +615,7 @@ export function adjustOutcome({ grid, units, attacker }, outcome) {
     const bell = has(tale, 'misers_bell') ? Math.min(30, Math.floor(tale.buttons / 4)) / 100 : 0;
     if (bell > 0) raise(bell, 'MISER’S BELL');
     if (has(tale, 'heavy_crown')) raise(0.2, 'THE HEAVY CROWN');
-    if (has(tale, 'glass_kampilan')) raise(0.5, 'GLASS KAMPILAN');
+    if (has(tale, 'glass_kampilan')) raise(0.75, 'GLASS KAMPILAN');
   }
   if (tale.twist === 'in_a_hurry' && tale.round >= TWISTS.in_a_hurry.round) raise(TWISTS.in_a_hurry.damage - 1, 'NEARLY BEDTIME');
   if (factor !== 1) outcome.amount = Math.round(outcome.amount * factor);

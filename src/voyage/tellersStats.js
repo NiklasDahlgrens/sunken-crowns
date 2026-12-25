@@ -26,11 +26,11 @@ export function computeTellersStats(heroId, region) {
   return known.get(key);
 }
 
-/** The same for somebody of a crew, on the pages as in battle: The Glass Kampilan leaves everybody half as much health. */
+/** The same for somebody of a crew, on the pages as in battle: The Glass Kampilan leaves everybody a quarter less health. */
 export function getSailorStats(run, heroId) {
   const stats = computeTellersStats(heroId, run.region);
   if (!hasKeepsake(run, 'glass_kampilan')) return stats;
-  return { ...stats, total: { ...stats.total, maxHp: Math.round(stats.total.maxHp / 2) } };
+  return { ...stats, total: { ...stats.total, maxHp: Math.round(stats.total.maxHp * 0.75) } };
 }
 
 /** Health and MP in points. The voyage keeps shares, and an aura that gives more health gives a share of that as well. */

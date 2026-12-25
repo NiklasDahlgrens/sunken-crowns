@@ -615,8 +615,8 @@ describe('keepsakes: the ones people talk about', () => {
     };
     assert.equal(amount([]), 101);
     assert.equal(amount(['heavy_crown']), 121);
-    assert.equal(amount(['glass_kampilan']), 152);
-    assert.equal(amount(['heavy_crown', 'glass_kampilan']), 182);
+    assert.equal(amount(['glass_kampilan']), 177);
+    assert.equal(amount(['heavy_crown', 'glass_kampilan']), 212); // 101 × 1.2 × 1.75
   });
 
   test('a laid figure earns no hero bonuses', () => {
