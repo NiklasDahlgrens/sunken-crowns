@@ -748,7 +748,7 @@ export class TownEngine extends CityWalkEngine {
     const { layout, player } = this;
     const spot = this.getTalkSpot(target);
     const facing = target.x > spot.x ? 'right' : 'left';
-    const trail = Trail.leadingTo(layout, spot, facing);
+    const trail = Trail.leadingTo(layout, spot, facing, { indoor: Boolean(this.city.isInterior) });
     const ways = new Map([[player, this.goAround(target, spot)]]);
     target.look(facing === 'right' ? 'left' : 'right');
     return { kind: 'talk', target, facing, trail, ways, points: [spot, target], shot: this.getGroupShot([spot, target]) };
