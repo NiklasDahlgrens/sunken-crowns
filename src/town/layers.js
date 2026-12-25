@@ -18,8 +18,11 @@ export { LAND, PAINTED, RELIGHT_SKY } from './layerShaders.js';
 // The ground lies in perspective, but between its corners a triangle is painted without: with too few of them, a floor shows
 // the wrong part of the painting. This many along each side keep it within a quarter of a pixel.
 export const LAND_CELLS = 56;
+// Whatever stands upright was painted from above as well, so its middle does not lie halfway between top and bottom: with two
+// triangles, the tower of Stormwall is 4 percent too low. This many cells from top to bottom keep it in place.
+export const UPRIGHT_CELLS = 14;
 const FAR_AWAY = 10; // things standing further up the painting than this belong to the sky
-const CELLS = [14, 48, 100]; // of a thing's grid: at least, at most, and for the whole sheet
+const CELLS = [UPRIGHT_CELLS, 48, 100]; // of a thing's grid: at least, at most, and for the whole sheet
 const NO_SHADOW = 96; // the shadow of what stands this near falls out of the picture
 
 const cutAssetCache = new Map(); // cityId -> Promise<{ map, pieces, land, sky }>

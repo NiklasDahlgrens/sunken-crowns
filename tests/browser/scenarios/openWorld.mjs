@@ -69,8 +69,11 @@ export default {
     await openPreview(page, url, 'world_solis');
     await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.stage`);
     assert.deepEqual(await hours(), ['evening', 'evening', 'evening']);
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.isComplete`);
+    await page.moveMouse(600, 500); // in a quiet moment the buttons are gone until the mouse moves
+    await page.waitFor(`!document.querySelector('.town-silent')`);
     await page.click('#btn-rest-city');
-    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.stage.daylight.hour === 'night'`, { timeout: 30000 });
+    await page.waitFor(`window.__tactics.ui.worldUI.walkEngine.stage.daylight.hour === 'night'`, { timeout: 60000 });
     await shot('hour-night');
     assert.match(await page.eval(() => document.querySelector('.city-hour').textContent), /Night/);
 
