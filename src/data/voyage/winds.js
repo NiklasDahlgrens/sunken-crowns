@@ -8,6 +8,7 @@
  * restHeal        share of health that a rest at the fire gives back
  * twistChance     that a battle after the first of a region has a twist
  * quirks, eliteHp how many quirks a foe with a name has, and how many times the health
+ * bossHp          how many times the usual health of a boss, which is in bosses.js
  * prices          what merchants ask, 1 is the usual
  * startButtons    what the company starts with
  * duelStars       stars every duelist plays better; above 0 one of his cards is embroidered
@@ -18,17 +19,23 @@ export const WINDS = [
   {
     name: 'Fair Wind', text: 'The tale as it is usually told.',
     rules: {
-      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, prices: 1, startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
+      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, bossHp: 1, prices: 1, startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
     },
   },
   { name: 'Stiff Breeze', text: 'All foes one level higher.', rules: { foeLevel: 1 } },
   { name: 'Thin Soup', text: 'Resting at a fire heals 25% instead of 40%.', rules: { restHeal: 0.25 } },
   { name: 'Listeners with Questions', text: 'Every battle after the first of a region has a twist.', rules: { twistChance: 1 } },
-  { name: 'Long Shadows', text: 'Elites have two quirks and 1.8 times the health instead of 1.5.', rules: { quirks: 2, eliteHp: 1.8 } },
+  {
+    name: 'Long Shadows', text: 'Elites have two quirks and 1.8 times the health instead of 1.5. Bosses have a quarter more.',
+    rules: { quirks: 2, eliteHp: 1.8, bossHp: 1.25 },
+  },
   { name: 'The Price of Buttons', text: 'Merchants ask 30% more. The voyage starts with 15 buttons.', rules: { prices: 1.3, startButtons: 15 } },
-  { name: 'Clever Company', text: 'Duelists are one star better and have one embroidered card.', rules: { duelStars: 1 } },
+  {
+    name: 'Clever Company', text: 'All foes are another level higher. Duelists are one star better and have one embroidered card.',
+    rules: { foeLevel: 2, duelStars: 1 },
+  },
   { name: 'No Second Telling', text: 'A lost battle cannot be taken back.', rules: { retellings: 0 } },
-  { name: 'The Real Ending', text: 'Every boss has one more phase.', rules: { lastPhase: true } },
+  { name: 'The Real Ending', text: 'Every boss has one more phase and 1.6 times the usual health.', rules: { lastPhase: true, bossHp: 1.6 } },
 ];
 
 /**

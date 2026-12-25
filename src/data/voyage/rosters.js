@@ -30,7 +30,7 @@ export const ROSTERS = [
 
 /** How strong the foes of a region are: in its opening battle, in columns 1 and 2, in column 3 and as elites, and its boss. */
 export const FOE_LEVELS = [
-  { opening: 5, second: 6, third: 7, boss: 8 },
-  { opening: 8, second: 9, third: 10, boss: 11 },
-  { opening: 10, second: 11, third: 12, boss: 12 },
+  { opening: 5, second: 6, third: 8, boss: 8 },
+  { opening: 9, second: 10, third: 11, boss: 12 },
+  { opening: 11, second: 12, third: 13, boss: 13 },
 ];

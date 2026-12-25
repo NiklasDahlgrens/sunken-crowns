@@ -87,7 +87,7 @@ describe('the foes', () => {
     known(ENEMY_ARCHETYPES, ROSTERS.flat(2), 'a roster');
     for (const rosters of ROSTERS) assert.ok(rosters.length >= 6);
     const levels = FOE_LEVELS.flatMap(({ opening, second, third, boss }) => [opening, second, third, boss]);
-    assert.deepEqual(levels, [5, 6, 7, 8, 8, 9, 10, 11, 10, 11, 12, 12]);
+    assert.deepEqual(levels, [5, 6, 8, 8, 9, 10, 11, 12, 11, 12, 13, 13]);
     assert.deepEqual(REGIONS.map(({ boss }) => BOSSES[boss].level), FOE_LEVELS.map(({ boss }) => boss));
   });
 

@@ -17,23 +17,38 @@ import { getBossTalk } from './bossTalk.js';
 import { getKeepsakes, hasKeepsake } from './cargo.js';
 import { openStream } from './random.js';
 import { getStopNumber } from './route.js';
-import { getBattleMap, getRegion, listFoes } from './stops.js';
+import { getBattleMap, getFoeLevel, getRegion, listFoes } from './stops.js';
 import { getTellersLevel } from './tellersStats.js';
 import { tellConditions, tellStop } from './telling.js';
 import { getWindRules } from './winds.js';
 
 const asTiles = (list) => list.map(([gx, gz]) => ({ gx, gz }));
 
-/** Where everybody stands: { heroes, foes }, each a list of { gx, gz }. */
-function getTiles({ battlefield }) {
-  const { heroes, foes } = FIELD_TILES[battlefield];
-  return { heroes: asTiles(heroes), foes: asTiles(foes) };
+const countSteps = (a, b) => Math.abs(a.gx - b.gx) + Math.abs(a.gz - b.gz);
+/** Goals about one tile. If it lay at the front, the battle would be over with the second blow. */
+const FAR_GOALS = ['captain', 'reach'];
+
+/**
+ * Where everybody stands: { heroes, foes }, each a list of { gx, gz }. The first foe is the important one: if the goal is the
+ * captain or the bell, it stands as far from the company as a foe can.
+ */
+function getTiles({ battlefield, goal }) {
+  const [heroes, foes] = [FIELD_TILES[battlefield].heroes, FIELD_TILES[battlefield].foes].map(asTiles);
+  if (FAR_GOALS.includes(goal)) {
+    const farness = foes.map((foe) => Math.min(...heroes.map((hero) => countSteps(hero, foe))));
+    const far = farness.indexOf(Math.max(...farness));
+    [foes[0], foes[far]] = [foes[far], foes[0]];
+  }
+  return { heroes, foes };
 }
 
-/** What a boss wears; the hardest wind knows one more phase of every boss. */
+/** What a boss wears. Strong winds give more health, the hardest knows one more phase, and whoever is called is no weaker for it. */
 function getBossGuise(run) {
-  const { guise, lastPhase } = BOSSES[run.stop.boss];
-  return getWindRules(run.wind).lastPhase ? { ...guise, phases: [...guise.phases, lastPhase] } : guise;
+  const { guise, lastPhase, level } = BOSSES[run.stop.boss];
+  const { bossHp, lastPhase: hasLastPhase } = getWindRules(run.wind);
+  const moreLevels = getFoeLevel(run) - level;
+  const callUp = ({ summon, ...phase }) => (summon ? { ...phase, summon: summon.map((foe) => ({ ...foe, level: foe.level + moreLevels })) } : phase);
+  return { ...guise, hpScale: guise.hpScale * bossHp, phases: [...guise.phases, ...(hasLastPhase ? [lastPhase] : [])].map(callUp) };
 }
 
 function setUpFoes(run, tiles) {
@@ -44,7 +59,7 @@ function setUpFoes(run, tiles) {
   return [{ ...elite, guise: { ...elite.guise, quirks } }, ...others]; // the unit keeps the ids, for its card
 }
 
-/** The far tile is where the first foe stands when the battle begins. */
+/** The bell hangs where the first foe stands when the battle begins. */
 const setGoal = ({ goal }, foeTiles) => (goal === 'reach' ? { kind: goal, ...foeTiles[0] } : { kind: goal });
 
 /** What an event promised for this battle, and the Valor that The Loud Toast has kept, written like a card on the chart. */

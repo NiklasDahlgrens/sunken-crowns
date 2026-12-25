@@ -1141,9 +1141,11 @@ describe('cards on the chart', () => {
 
 // ---------------------------------------------------------------------------
 describe('the three bosses', () => {
+  // Always of the same size, whatever the dials in bosses.js say today: these tests are about the tricks.
+  const LEVELS = { reyna: 8, hadrik: 11, falconer: 12 };
   const createBoss = (id, gx, gz, more = {}) => {
-    const { archetype, level, guise } = BOSSES[id];
-    return createEnemyUnit({ archetype, level, gx, gz, guise: { ...guise, ...more } }, 0);
+    const { archetype, guise } = BOSSES[id];
+    return createEnemyUnit({ archetype, level: LEVELS[id], gx, gz, guise: { ...guise, hpScale: 1.3, ...more } }, 0);
   };
 
   test('they wear their guise', () => {

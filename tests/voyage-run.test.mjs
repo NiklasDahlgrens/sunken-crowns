@@ -143,7 +143,7 @@ describe('a whole voyage', () => {
 describe('battles', () => {
   test('foes grow from stop to stop, with the wind and with promises', () => {
     assert.deepEqual([0, 1, 2].map((region) => ['o', 'b', 'e', 'k'].map((letter) => getFoeLevel(at(letter, { region })))), [
-      [5, 6, 7, 8], [8, 9, 10, 11], [10, 11, 12, 12],
+      [5, 6, 8, 8], [9, 10, 11, 12], [11, 12, 13, 13],
     ]);
     assert.equal(getFoeLevel(at('b', { wind: 1, next: { foeLevel: 2 } })), 9);
     const { stop } = at('e');
@@ -652,10 +652,10 @@ describe('the old woman', () => {
 describe('the winds', () => {
   test('add up, and the plain one changes nothing', () => {
     assert.deepEqual(getWindRules(0), {
-      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, prices: 1, startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
+      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, bossHp: 1, prices: 1, startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
     });
     assert.deepEqual(getWindRules(8), {
-      foeLevel: 1, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, prices: 1.3, startButtons: 15, duelStars: 1, retellings: 0, lastPhase: true,
+      foeLevel: 2, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, bossHp: 1.6, prices: 1.3, startButtons: 15, duelStars: 1, retellings: 0, lastPhase: true,
     });
     assert.equal(begin(1, { wind: 5 }).buttons, 15);
     assert.equal(formatWind(2), 'II Thin Soup');

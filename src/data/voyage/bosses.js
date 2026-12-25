@@ -14,7 +14,7 @@ export const REYNA = {
   title: { code: 'THE SHALLOW SKY', title: 'Captain Reyna, Who Tells It Differently', subtitle: 'Two witnesses would settle it' },
   company: ['dock_reaver', 'imperial_archer'],
   guise: {
-    name: 'Captain Reyna', role: 'The Other Storyteller', speaksAs: 'captain_reyna', hpScale: 1.3, skills: ['broadside', 'parting_shot'],
+    name: 'Captain Reyna', role: 'The Other Storyteller', speaksAs: 'captain_reyna', hpScale: 1.4, skills: ['broadside', 'parting_shot'],
     phases: [
       { hpBelow: 0.66, trick: 'take_back', name: 'That Is Not How It Went', line: 'No, no, no. You missed. I remember it distinctly.', stats: { spd: 1 } },
       { hpBelow: 0.33, trick: 'take_back', name: 'And Then My Crew Arrived', line: 'And THEN, and this is my favorite part, my crew arrived.', stats: { atk: 3 }, summon: [{ archetype: 'sky_poacher', gx: 8, gz: 5, level: 7 }] },
@@ -37,11 +37,11 @@ export const REYNA = {
 };
 
 export const HADRIK = {
-  archetype: 'warlord_hadrik', level: 11, field: 'stormwall_ramparts', music: 'act2_boss',
+  archetype: 'warlord_hadrik', level: 12, field: 'stormwall_ramparts', music: 'act2_boss',
   title: { code: 'THE RED WEATHER', title: 'Warlord Hadrik, Who Married the Storm', subtitle: 'She listens to whoever stands highest' },
   company: ['storm_halberdier', 'tempest_harpy'],
   guise: {
-    name: 'Warlord Hadrik', role: 'Husband of the Storm', speaksAs: 'hadrik', hpScale: 1.3, trick: 'weather_wheel', skills: ['thunder_thrust'],
+    name: 'Warlord Hadrik', role: 'Husband of the Storm', speaksAs: 'hadrik', hpScale: 1.7, trick: 'weather_wheel', skills: ['thunder_thrust'],
     phases: [
       { hpBelow: 0.5, name: 'A Quarrel in the Family', line: 'She says I shout too much. SHE says I SHOUT too much!', stats: { atk: 4, spd: 2 } },
     ],
@@ -68,11 +68,11 @@ export const HADRIK = {
 };
 
 export const FALCONER = {
-  archetype: 'sky_sovereign_boss', level: 12, field: 'sovereign_summit', music: 'boss',
+  archetype: 'sky_sovereign_boss', level: 13, field: 'sovereign_summit', music: 'boss',
   title: { code: 'THE PAINTED EDGE', title: 'The First Falconer, Who Never Finished the Map', subtitle: 'Keep a good hand for her' },
   company: ['aether_valkyrie', 'chrono_monk'],
   guise: {
-    name: 'The First Falconer', role: 'Who Never Finished the Map', hpScale: 1.3, skills: ['haribon_dive', 'radiant_sunder'],
+    name: 'The First Falconer', role: 'Who Never Finished the Map', hpScale: 2, skills: ['haribon_dive', 'radiant_sunder'],
     phases: [
       { hpBelow: 0.5, trick: 'duel', name: 'One Hand of Cards', line: 'Wait. Everybody, stop. I have not sat across from anyone in six hundred years. Do you play?', stats: { spd: 1 } },
     ],

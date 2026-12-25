@@ -5,7 +5,7 @@ import { before, describe, test } from 'node:test';
 
 import { createEnemyUnit, createGrid } from '../src/battle/rules.js';
 import { CAPTAIN_AURAS } from '../src/data/skillTrees.js';
-import { FIELD_TILES } from '../src/data/voyage/battlefields.js';
+import { FIELD_TILES, REGIONS } from '../src/data/voyage/battlefields.js';
 import { BOSSES } from '../src/data/voyage/bosses.js';
 import { KEEPSAKES } from '../src/data/voyage/keepsakes.js';
 import { LAID_CARDS } from '../src/data/voyage/laidCards.js';
@@ -81,6 +81,17 @@ describe('an encounter from a stop', () => {
     const def = build('seed=8&region=1&goal=reach');
     const [{ gx, gz }] = def.enemies;
     assert.deepEqual(def.tale.goal, { kind: 'reach', gx, gz });
+  });
+
+  test('the bell and the one with the hat are at least two turns away', () => {
+    for (const id of REGIONS.flatMap(({ battlefields }) => battlefields)) {
+      for (const goal of ['reach', 'captain']) {
+        const def = build(`seed=8&region=1&goal=${goal}&field=${id}`);
+        const [first] = def.enemies;
+        const steps = def.heroSpawns.map(({ gx, gz }) => Math.abs(gx - first.gx) + Math.abs(gz - first.gz));
+        assert.ok(Math.min(...steps) >= 7, `${goal} on ${id}: ${Math.min(...steps)} steps`);
+      }
+    }
   });
 });
 
