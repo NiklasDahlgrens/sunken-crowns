@@ -205,6 +205,9 @@ const ONE_GOAT = {
   ],
 };
 
+// Lola Sabel's walk leads right past the weaver's door. While it is about secrets there, she stands with Mina.
+const SABEL_WITH_MINA = { x: 43.4, y: 37.6, facing: 'left' };
+
 const WHEN_THE_CLOTH_IS_DONE = {
   objective: 'Travel somewhere and come back. In the evening, the cloth will be done.',
   onReturn: 'In the evening, the cloth will be done.',
@@ -215,6 +218,7 @@ const WHEN_THE_CLOTH_IS_DONE = {
   people: {
     spot_bayani_terrace: { x: 32.2, y: 35.4, facing: 'left' },
     nila: { x: 16.9, y: 32.5, facing: 'right' },
+    tf_sabel: SABEL_WITH_MINA,
   },
 };
 
@@ -279,6 +283,7 @@ const CROOKED_STRIPE = {
       at: { person: 'dalisay' },
       hours: ['evening'],
       waiting: { who: 'dalisay', text: 'Not while there is light, child. Light is for thread. Come in the evening.' },
+      people: { tf_sabel: SABEL_WITH_MINA },
       carries: 'Lola Sabel’s rice cakes',
       scene: [
         say('dalisay', 'happy', 'Rice cakes. So you’ve been to Sabel. What is it at her house, still the late rain?'),
@@ -299,7 +304,7 @@ const CROOKED_STRIPE = {
       id: 'corn',
       objective: 'Ask Bayani about one evening, forty years ago. He is with his corn.',
       at: { person: 'spot_bayani_terrace' },
-      people: { spot_bayani_terrace: { x: 29, y: 37.6, facing: 'right' } },
+      people: { spot_bayani_terrace: { x: 40.4, y: 46.4, facing: 'left' }, tf_sabel: SABEL_WITH_MINA },
       scene: [
         say('bayani', 'happy', 'There! Up to my knee. And it’s a perfectly good knee.'),
         say('tala', 'thoughtful', 'Bayani, do you remember an evening forty years ago? Dalisay was weaving.'),
@@ -317,7 +322,7 @@ const CROOKED_STRIPE = {
       id: 'last_width',
       objective: 'Dalisay has come to the place where the stripe belongs. Go to her.',
       at: { person: 'dalisay' },
-      people: { nila: { x: 16.9, y: 32.5, facing: 'right' } },
+      people: { nila: { x: 16.9, y: 32.5, facing: 'right' }, tf_sabel: SABEL_WITH_MINA },
       scene: [
         say('dalisay', 'neutral', 'One hand’s width to go. This is the place.'),
         say('nila_b', 'thoughtful', 'I heard everything. I put the buckets down very quietly.'),
