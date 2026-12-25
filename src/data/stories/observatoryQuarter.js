@@ -110,13 +110,15 @@ const OTHER_WICK = {
       id: 'brothers',
       when: 'brother',
       objective: 'He takes the evening ship to Port Solis. Be in front of the Gilded Lantern when he arrives.',
-      at: { person: 'wick', sceneId: 'port_solis' },
+      at: { person: 'tf_wick', sceneId: 'port_solis' },
       ...IN_FRONT_OF_THE_INN,
       people: {
-        tf_wick: { x: 16.8, y: 64.4, facing: 'right' },
-        wick: { cast: 'wick_o', x: 21, y: 62.8, facing: 'left' },
+        tf_wick: { x: 21, y: 63, facing: 'left' },
+        wick: { cast: 'wick_o', x: 14.4, y: 69.6, facing: 'right' },
         tf_pell: { x: 43, y: 51.4, facing: 'left' },
       },
+      arrives: { wick: { x: 16.8, y: 64.4 } },
+      elsewhere: { observatory_quarter: { wick: null } },
       scene: [
         say('wick_o', 'happy', 'Brother!'),
         say('wick_s', 'surprised', '…Brother! How, how was the journey?'),
@@ -137,7 +139,7 @@ const OTHER_WICK = {
       ],
     },
     {
-      // He stands at the corner of the stairs all the while, behind the back of the one who reads.
+      // He stands at the corner of the stairs all the while, behind the back of the one who reads, until Tala says “Turn around.”
       id: 'dear_you',
       when: 'dear_you',
       objective: 'Bring “Dear you” to Wick in Port Solis, in front of the Gilded Lantern, in the evening.',
@@ -149,6 +151,8 @@ const OTHER_WICK = {
         wick: { cast: 'wick_o', x: 14.4, y: 69.6, facing: 'right' },
         tf_pell: { x: 43, y: 51.4, facing: 'left' },
       },
+      arrives: { wick: { x: 16.8, y: 64.4 } },
+      elsewhere: { observatory_quarter: { wick: null } },
       scene: [
         say('wick_s', 'thoughtful', '“Dear you. I know that he is dead. I have known it since the soup.”'),
         say('wick_s', 'thoughtful', '“I would like to go on writing to you. But I don’t know what your name is.”'),

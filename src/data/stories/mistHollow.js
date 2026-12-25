@@ -328,7 +328,11 @@ const FREE_DAY = {
       objective: 'Travel twice, and come back to see how Sir Aldric’s free day ended.',
       at: { person: 'spot_aldric' },
       afterJourneys: 2,
-      waiting: { who: 'aldric', text: 'I am sighing, my lady. Please come back later. I should not like to rush it.' },
+      waiting: {
+        who: 'aldric',
+        text: 'I am sighing, my lady. Please come back later. I should not like to rush it.',
+        people: { tf_oswin: null, spot_aldric: { x: 24, y: 94, facing: 'right' } },
+      },
       people: {
         tf_oswin: null,
         spot_aldric: { x: 24, y: 94, facing: 'right' },

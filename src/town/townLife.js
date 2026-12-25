@@ -233,6 +233,12 @@ class Worker extends Figure {
     this.isHurrying = true;
   }
 
+  /** In the middle of a scene: over to the others. */
+  comeTo({ x, y }) {
+    this.path = findPath(this.layout, this, { x, y });
+    this.isHurrying = true;
+  }
+
   attend() {
     this.attends = true;
     if (!this.isHurrying) this.path = [];

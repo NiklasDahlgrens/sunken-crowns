@@ -209,23 +209,31 @@ const STANDING = { route: null, job: 'rest', with: null, load: null }; // whoeve
 
 const asPlace = (place) => (Array.isArray(place) ? { x: place[0], y: place[1] } : place);
 
-/** What finished stories have changed in a scene, as it is at this hour. */
+/** What stories have changed in a scene, as it is at this hour: the finished ones, and with `isBefore` all the others. */
 export function getChanges(sceneId, campaign) {
   const { hour, travelCount } = campaign.world;
-  return getFinishedStories(campaign).flatMap((story) => {
-    const { chosen, journey } = getRecord(story, campaign);
+  return STORIES.flatMap((story) => {
+    const { chosen = [], journey = 0, done = false } = getRecord(story, campaign) ?? {};
     return (story.changes ?? [])
-      .filter((change) => (change.sceneId ?? story.cityId) === sceneId && fits(chosen)(change))
+      .filter((change) => (change.sceneId ?? story.cityId) === sceneId && Boolean(change.isBefore) !== done && fits(chosen)(change))
       .filter(({ hours, afterJourneys = 0 }) => (!hours || hours.includes(hour)) && travelCount - journey >= afterJourneys)
       .map((change) => ({ ...change, storyId: story.id }));
   });
 }
 
-/** The steps that can be played in a scene right now. */
-const getReadySteps = (sceneId, campaign) =>
-  getOpenStories(campaign).filter(
-    (progress) => hasScene(progress) && getStepScene(progress.story, progress.step) === sceneId && !getWait(progress, campaign),
-  );
+/** Where the open step of a story has people in a scene right now: { storyId, people, asked }, or null if it has no say there. */
+function getCall(progress, sceneId, campaign) {
+  const { story, step } = progress;
+  if (!hasScene(progress)) return null;
+  const isHere = getStepScene(story, step) === sceneId;
+  if (getWait(progress, campaign)) {
+    const { people, hours } = step.waiting ?? {};
+    const isNow = isHere && people && (!hours || hours.includes(campaign.world.hour));
+    return isNow ? { storyId: story.id, people, isWaiting: true } : null;
+  }
+  const people = isHere ? step.people : step.elsewhere?.[sceneId];
+  return isHere || people ? { storyId: story.id, people, asked: isHere ? step.at.person : null } : null;
+}
 
 /**
  * Where stories have put people in a scene: a Map of id -> null for somebody who is away, or a place and whatever else is
@@ -246,17 +254,18 @@ export function getStaging(sceneId, campaign, playing = null) {
   for (const [id, words] of lines) {
     if (staging.get(id)) staging.get(id).lines = Object.values(words).flat();
   }
-  const steps = getReadySteps(sceneId, campaign).sort((a, b) => (a.story.id === playing) - (b.story.id === playing));
-  for (const { step } of steps) {
-    for (const [id, place] of Object.entries(step.people ?? {})) {
+  // Whoever is only waiting makes room for a scene that can be played, and everybody for the one that is played right now.
+  const getRank = ({ storyId, isWaiting }) => (storyId === playing ? 2 : isWaiting ? 0 : 1);
+  const calls = getOpenStories(campaign).map((progress) => getCall(progress, sceneId, campaign)).filter(Boolean);
+  calls.sort((a, b) => getRank(a) - getRank(b));
+  for (const { people = {}, isWaiting } of calls) {
+    for (const [id, place] of Object.entries(people)) {
       const { lines: words } = staging.get(id) ?? {};
       // Whoever has a part in a scene stands and waits; whatever else he does now is done later.
-      staging.set(id, place && { ...STANDING, ...asPlace(place), ...(words && { lines: words }), isCalled: true });
+      staging.set(id, place && { ...STANDING, ...asPlace(place), ...(words && { lines: words }), ...(!isWaiting && { isCalled: true }) });
     }
   }
-  for (const { step } of steps) {
-    if (step.at.person) staging.set(step.at.person, { ...staging.get(step.at.person), isCalled: true });
-  }
+  for (const { asked } of calls) if (asked) staging.set(asked, { ...staging.get(asked), isCalled: true });
   return staging;
 }
 
@@ -330,7 +339,7 @@ export function getStoryMarks(sceneId, campaign) {
       const { step } = progress;
       const wait = getWait(progress, campaign);
       const { person = null, look = null } = step.at;
-      const place = person ? asPlace(step.people?.[person] ?? {}) : step.at;
+      const place = person ? asPlace((wait && step.waiting?.people?.[person]) || step.people?.[person] || {}) : step.at;
       return {
         ...progress, wait, person, look, x: place.x, y: place.y,
         spriteKey: wait && step.waiting ? CAST[step.waiting.who]?.spriteKey : null,

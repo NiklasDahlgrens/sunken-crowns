@@ -20,11 +20,15 @@
 //     hours,                    ['evening']; left out: any hour
 //     afterJourneys,            how many journeys Tala has to make since the last step
 //     waiting: { who, text },   what a key of CAST says while the hour or the journeys are missing. The player hears it from
-//                               that person if he is in the streets, and else at the place of the step
+//                               that person if he is in the streets, and else at the place of the step. With `people`, as below,
+//                               it also says where they are until then, and with `hours` at which hours; at night they
+//                               go home if they always do
 //     people,                   where people are while this step can be played (at its hour, after its journeys):
 //                               { '<id>': [x, y] | { x, y, facing } | null }. null: not in town, never for somebody who
 //                               trades, plays cards, joins or gives quests. Somebody who does not belong to the town:
 //                               { '<any id>': { cast: '<CAST key>', x, y, facing } }
+//     arrives,                  { '<id>': { x, y } }: who walks over to the others, to this place, only when he says his first line
+//     elsewhere,                { '<sceneId>': people }: the same for another painting, for whoever has left it to be here
 //     needs,                    { contract } has to be won after the scene; { duel, anyResult } is played instead of a talk at `at`,
 //                               and the lines from the first on('won') or on('notWon') onward are spoken after it. Without
 //                               anyResult only a victory counts. A step may be nothing but `needs`, without `at` and `scene`
@@ -37,6 +41,7 @@
 //                               Later entries win over earlier ones
 //     when, hours, sceneId,     sceneId: a city, an area, or the `id` of a room ('interior_stormwall_inn')
 //     afterJourneys,            how many journeys after the end it begins
+//     isBefore,                 true: this is how it was until then, from the first visit to the end of the story
 //     people,                   { '<id>': { x, y, route, job, with, leads, facing, lines, call, spriteKey, cast } }, null: gone.
 //                               `route`: [[x, y], …]; the jobs are those of ../town/townLife.js, and of two who `chat` the one
 //                               with `leads: true` speaks first. Whoever gets a new place without a `job` just stands there.
@@ -48,6 +53,7 @@
 //     call,                     { '<worker id>': '…' } what he calls out when Tala comes near
 //     windows, flocks, birds,   as in the town scene. All four are added; with `off: true` in the entry those with the same
 //                               text or the same x and y are taken away instead (not birds: they only ever come)
+//     spots,                    places of worldData.js that are new, such as one to `rest` at
 //   }],
 //   echoes: [{ who | banter, sceneId, when, text }],   what people (or a companion, by hero id) say about it afterward
 // }

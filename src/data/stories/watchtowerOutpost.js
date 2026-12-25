@@ -231,7 +231,7 @@ const BIG_ONE = {
   ],
 };
 
-const JORY_IN_BED = { wt_jory: null }; // “a shoulder full of beans”
+const IN_BED = { wt_jory: null, wt_bram: null }; // “a shoulder full of beans,” and one of the eleven who will watch over Ilse
 
 const EMPTY_COTS = {
   id: 'st_empty_cots',
@@ -244,7 +244,7 @@ const EMPTY_COTS = {
       id: 'report',
       objective: 'Quartermaster Hal is running out of healthy people.',
       at: { person: 'int_hal_keeper', roomId: 'watchtower_qm' },
-      people: JORY_IN_BED,
+      elsewhere: { watchtower_outpost: IN_BED },
       scene: [
         say('hal', 'thoughtful', 'Falconer. How do you feel?'),
         say('tala', 'happy', 'Very well, thank you.'),
@@ -259,7 +259,7 @@ const EMPTY_COTS = {
       id: 'gravely_ill',
       objective: 'Find out what Lookout Osk is suffering from.',
       at: { person: 'wt_osk' },
-      people: JORY_IN_BED,
+      people: IN_BED,
       scene: [
         say('osk', 'happy', 'Falconer. Forgive me if I don’t salute. I’m gravely ill.'),
         say('tala', 'neutral', 'You look very well.'),
@@ -273,7 +273,7 @@ const EMPTY_COTS = {
       id: 'eleven_planks',
       objective: 'Ask Maud about the garrison’s strange illness.',
       at: { person: 'tf_maud' },
-      people: { ...JORY_IN_BED, tf_maud: { x: 41, y: 59.4, facing: 'right' } },
+      people: { ...IN_BED, tf_maud: { x: 41, y: 59.4, facing: 'right' } },
       scene: [
         say('maud', 'fierce', 'Three days without a cup! This one? I’m holding this one for a friend.'),
         say('maud', 'thoughtful', 'Ilse sleeps at the other end of my bridge. All through the siege she had nineteen patients on twelve cots, and slept like a stone between two fevers.'),
@@ -288,7 +288,7 @@ const EMPTY_COTS = {
       id: 'hands',
       objective: 'Let Ilse look at your hands.',
       at: { person: 'tf_ilse' },
-      people: { ...JORY_IN_BED, tf_ilse: { x: 85, y: 82, facing: 'left' } }, // at night, too: she does not sleep
+      people: { ...IN_BED, tf_ilse: { x: 85, y: 82, facing: 'left' } }, // at night, too: she does not sleep
       scene: [
         say('ilse', 'happy', 'Show me your hands. …Oh, dear. Falconer’s wrist. No eagles for a week.'),
         say('tala', 'happy', 'He weighs the same every day, Ilse.'),
@@ -341,11 +341,11 @@ const EMPTY_COTS = {
       hours: ['night'],
       waiting: { who: 'maud', text: 'Tonight. Bring something to lie on. And whisper.' },
       people: {
-        tf_maud: { x: 86.4, y: 81, facing: 'left' },
-        wt_osk: { x: 88.6, y: 82.4, facing: 'left' },
-        wt_jory: { x: 90.8, y: 84, facing: 'left' },
-        spot_elowen: { x: 86.2, y: 84.2, facing: 'right' },
-        wt_bram: null, // one of the eleven
+        tf_maud: { x: 83.6, y: 80.8, facing: 'right' },
+        wt_osk: { x: 87.8, y: 81.2, facing: 'left' },
+        wt_jory: { x: 91.8, y: 83, facing: 'left' },
+        spot_elowen: { x: 86, y: 86.8, facing: 'right' },
+        wt_bram: null,
         tf_ilse: null,
       },
       scene: [
@@ -391,10 +391,10 @@ const EMPTY_COTS = {
       at: { person: 'tf_ilse' },
       afterJourneys: 1,
       hours: ['day'],
-      waiting: { who: 'maud', text: 'Still asleep! Two days now. We take turns at breathing.' },
+      waiting: { who: 'maud', text: 'Still asleep! Two days now. We take turns at breathing.', people: { tf_ilse: null } },
       people: {
-        tf_ilse: { x: 25.6, y: 58, facing: 'left' },
-        tf_teo: { x: 24.6, y: 60.6, facing: 'right' },
+        tf_ilse: { x: 27.6, y: 57, facing: 'left' },
+        tf_teo: { x: 23.2, y: 55, facing: 'right' },
       },
       scene: [
         say('ilse', 'happy', 'I slept for two days! When I woke up, somebody had watered the sage. And the soup.'),
@@ -424,6 +424,11 @@ const EMPTY_COTS = {
         wt_guest_east: { name: 'Traveler', spriteKey: 'villager_russet', x: 92.4, y: 84, facing: 'left', job: 'rest', lines: [] },
         wt_guest_west: { name: 'Traveler', spriteKey: 'villager_blue', x: 87.6, y: 86.2, facing: 'right', job: 'rest', lines: [] },
       },
+    },
+    // The outpost has no inn. Now it has twelve cots.
+    {
+      when: 'guests',
+      spots: [{ id: 'spot_infirmary_cots', kind: 'rest', name: 'Ilse’s Twelve Cots', role: 'Rest for Free', icon: '🛏', x: 82.2, y: 79 }],
     },
     {
       when: 'guests',

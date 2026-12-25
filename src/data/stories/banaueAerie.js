@@ -200,7 +200,7 @@ const ONE_GOAT = {
     { who: 'tf_berto', when: 'lift', text: 'Thunder walks to the tree by herself now. She thinks that it’s her job. It is.' },
     { who: 'tf_berto', when: 'birds', text: 'There was a young eagle on the rock today. I counted it. Now I have fourteen goats.' },
     { who: 'tf_bantay', text: 'My rope is back. With interest: half a ginger cake, and a drawing of the other half.' },
-    { banter: 'kaelen', text: 'What do I weigh, in wet dogs? …No, don’t answer that, boss.' },
+    { who: 'spot_kaelen', text: 'What do I weigh, in wet dogs? …No, don’t answer that, boss.' },
   ],
 };
 

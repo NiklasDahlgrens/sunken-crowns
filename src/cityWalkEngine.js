@@ -885,6 +885,12 @@ class Townsperson extends Figure {
     this.isHurrying = true;
   }
 
+  /** In the middle of a scene: over to the others. */
+  comeTo({ x, y }) {
+    this.path = findPath(this.layout, this, { x, y });
+    this.isHurrying = true;
+  }
+
   /** A scene begins: whoever strolls stops, and whoever is called to it still arrives. */
   attend() {
     this.attends = true;
@@ -1416,7 +1422,8 @@ export class CityWalkEngine {
   gatherSpots() {
     const isShown = ({ isHiddenUntil }) => !isHiddenUntil || isHiddenUntil(this.game.campaign);
     const own = this.city.spots.map((spot) => (spot.kind === 'npc' ? this.findPlace(spot) : spot)).filter(Boolean);
-    return [...own, ...this.guestSpots, ...this.findStoryPlaces()].filter(isShown);
+    const added = this.changes.flatMap(({ spots = [] }) => spots);
+    return [...own, ...added, ...this.guestSpots, ...this.findStoryPlaces()].filter(isShown);
   }
 
   /** Marks that hang over a place: something to look at, or where somebody will come later whom nobody can ask now. */
@@ -1519,6 +1526,11 @@ export class CityWalkEngine {
       if (figure.attend) figure.attend();
       else figure.attends = true;
     }
+    this.comingUp = new Map(); // figure -> where he walks as soon as he says something
+    for (const [id, place] of mark.wait ? [] : Object.entries(mark.step.arrives ?? {})) {
+      const figure = [...this.storyCast.values()].find((one) => one.id === id);
+      if (figure) this.comingUp.set(figure, place);
+    }
     this.storyVoice = { speaker: target instanceof Figure ? target : null, partner: this.player };
   }
 
@@ -1526,6 +1538,10 @@ export class CityWalkEngine {
   listenTo(spriteKey) {
     const speaker = spriteKey === 'tala' ? this.player : this.storyCast.get(spriteKey);
     const before = this.storyVoice.speaker;
+    if (this.comingUp.has(speaker)) {
+      speaker.comeTo(this.comingUp.get(speaker));
+      this.comingUp.delete(speaker);
+    }
     if (!speaker || speaker === before) return;
     this.storyVoice = { speaker, partner: before ?? this.player };
   }

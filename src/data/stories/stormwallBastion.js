@@ -35,6 +35,7 @@ const TELL_HIM = {
       id: 'osric',
       objective: 'Listen to what Osric really says about Orin.',
       at: { person: 'sb_osric' },
+      people: TAM_ON_HIS_WAY, // he is not meant to hear it
       scene: [
         say('osric', 'happy', 'Hear that? The steel sings back. There’s one note in this town that’s always in tune, and I’ve built everything around it.'),
         say('tala', 'neutral', 'You know Orin, behind that wall?'),
@@ -227,6 +228,7 @@ const TELL_HIM = {
   ],
 };
 
+const OVER_THE_LETTERS = { tf_lyra: { x: 50, y: 90, facing: 'right' }, spot_vespera_npc: { x: 53.8, y: 89.6, facing: 'left' } };
 const VESPERA_IN_THE_INN = { spot_vespera_npc: { cast: 'vespera', x: 56, y: 66, facing: 'right' } };
 const BY_THE_KETTLE = { cast: 'vespera', x: 67.2, y: 75.4, facing: 'left' };
 const HER_OWN_RAIN = 'It is loud when it rains. I had never heard rain from inside a bed that somebody had made.';
@@ -323,10 +325,7 @@ const ONE_BED = {
       when: 'letters',
       objective: 'Ask Lyra, the cartographer, where four hundred and twelve people have gone.',
       at: { person: 'tf_lyra' },
-      people: {
-        tf_lyra: { x: 50, y: 90, facing: 'right' },
-        spot_vespera_npc: { x: 53.8, y: 89.6, facing: 'left' },
-      },
+      people: OVER_THE_LETTERS,
       scene: [
         say('lyra', 'happy', 'I can find anybody! I’ve got every island on paper! Who is it?'),
         say('vespera', 'neutral', 'Four hundred and twelve people.'),
@@ -375,6 +374,8 @@ const ONE_BED = {
       waiting: {
         who: 'lyra',
         text: 'Eighty-eight letters are out! She writes slowly. She does every single one from the beginning.',
+        hours: ['morning', 'day'],
+        people: OVER_THE_LETTERS,
       },
       people: {
         spot_vespera_npc: { x: 78.4, y: 77.4, facing: 'right' },
@@ -404,6 +405,8 @@ const ONE_BED = {
       waiting: {
         who: 'marta',
         text: 'She comes in for soup now, every evening. We’re not talking. We’re not talking for longer every time.',
+        hours: ['evening'],
+        people: { spot_vespera_npc: BY_THE_KETTLE },
       },
       people: VESPERA_IN_THE_INN,
       scene: [
@@ -423,6 +426,8 @@ const ONE_BED = {
   rewards: { gold: 300, rep: 110, shards: 3, consumables: { phoenix_feather: 1 } },
   keepsake: 'A jar of blackberry jam, from Marta.',
   changes: [
+    // Until then nobody sleeps up there.
+    { isBefore: true, windows: [HER_WINDOW], off: true },
     // What Marta calls across the square.
     {
       when: 'letters',
@@ -470,7 +475,8 @@ const ONE_BED = {
     },
     { when: 'door', hours: ['night'], windows: OTHER_WINDOWS, off: true },
     { when: 'letters', windows: [HER_WINDOW], off: true }, // nobody sleeps up there until spring
-    // Edda, in spring.
+    // Edda, in spring. Now there is light up there.
+    { when: 'letters', afterJourneys: 8, windows: [HER_WINDOW] },
     {
       when: 'letters',
       afterJourneys: 8,
