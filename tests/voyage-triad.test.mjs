@@ -584,13 +584,15 @@ function playToTheEnd(triad) {
 }
 
 test('a guest match runs from the first card to the last without the campaign', () => {
-  const { triad, host, results } = sitDown();
+  const written = [];
+  const { triad, host, results } = sitDown({ onResult: (result) => written.push(result) });
   assert.equal(triad.container, host);
   playToTheEnd(triad);
   const { outcome, scores, rewardSummary, captures, lastLaid } = triad.match;
   assert.equal(scores.player + scores.opponent, 10);
   assert.equal(rewardSummary, null);
   assert.equal(results.length, 0, 'the result stays on the table until the player goes');
+  assert.deepEqual(written, [{ outcome, scores, captures, lastLaid }], 'but it is written down at once');
   triad.closeMatch();
   assert.deepEqual(results, [{ outcome, quit: false, scores, captures, lastLaid }]);
   assert.equal(Object.keys(lastLaid).length, 2);

@@ -483,7 +483,7 @@ export class UnitView {
 
   /** Reads the unit's statuses and lines up their badges above the HP bar. */
   showStatuses() {
-    const active = STATUS_ICONS.filter((status) => this.unit.statuses[status] > 0);
+    const active = STATUS_ICONS.filter((status) => this.unit.statuses[status] > 0 || (status === 'hat' && this.unit.wearsHat));
     if (active.join() === this.shownStatuses.join()) return;
     this.shownStatuses = active;
     const { position, uv } = this.badgeGeometry.attributes;

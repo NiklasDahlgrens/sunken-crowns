@@ -2411,10 +2411,10 @@ export class GameUI {
   /** What has to be done to win a battle of a voyage, and how far it is. */
   renderGoal() {
     const { units, world } = this.game;
-    const { text, rule, done, total } = describeGoal(units, world);
+    const { text, rule, done, total, who } = describeGoal(units, world);
     this.elBonusObj.hidden = false;
     this.elBonusObj.classList.remove('missed', 'ready');
-    this.elBonusObj.textContent = `✦ ${text}${total > 1 ? ` (${done}/${total})` : ''}`;
+    this.elBonusObj.textContent = `✦ ${text}${who ? ` Beat ${who}.` : ''}${total > 1 ? ` (${done}/${total})` : ''}`;
     this.elBonusObj.dataset.tipTitle = text;
     this.elBonusObj.dataset.tipKicker = 'HOW THIS BATTLE IS WON';
     this.elBonusObj.dataset.tipBody = rule ?? 'The battle is won when no foe is left standing.';

@@ -16,7 +16,7 @@ import { TRIAD_CARDS, getActiveRules } from './data/triad.js';
 import { BOSSES } from './data/voyage/bosses.js';
 import { BENCH_HEAL, CREW_SIZE, SMALLEST_HAND, TEA_PRICE } from './data/voyage/dials.js';
 import { VOYAGE_EVENTS } from './data/voyage/events.js';
-import { GREETING, HOT_SOUP, INTERRUPTIONS, NOT_YET, SHOP_ROOMS, STOP_WORDS } from './data/voyage/fireside.js';
+import { FIRST_TIME, GREETING, HOT_SOUP, INTERRUPTIONS, NOT_YET, SHOP_ROOMS, STOP_WORDS } from './data/voyage/fireside.js';
 import { KEEPSAKES } from './data/voyage/keepsakes.js';
 import { LAID_CARDS } from './data/voyage/laidCards.js';
 import { CARD_BUYBACK, MERCHANTS, SOUP_HEAL } from './data/voyage/merchants.js';
@@ -42,7 +42,7 @@ import {
   settleDuel, startDaily, startRun, turnHome,
 } from './voyage/run.js';
 import { getRegion, listFoes } from './voyage/stops.js';
-import { describeEvent, tellConditions, tellStop } from './voyage/telling.js';
+import { describeEvent, describeGain, tellConditions, tellStop } from './voyage/telling.js';
 import { computeTellersStats } from './voyage/tellersStats.js';
 import { formatDateKey, formatWind, getDateKey, getWhim, getWhimById, getWindRules } from './voyage/winds.js';
 import { getWayTo, layOutChart, renderInk, renderSign, renderTrail, toPath } from './voyageChart.js';
@@ -132,11 +132,15 @@ const CLICKS = {
   duelCard: (ui, cardId) => ui.toggleDuelCard(cardId),
   duelSlot: (ui, slot) => ui.changePick({ hand: ui.getDuelHand().toSpliced(Number(slot), 1) }, 'cardPick'),
   playDuel: (ui) => ui.playDuel(),
+  good: (ui, good) => ui.changePick({ good: ui.pick.good === good ? null : good }, 'cardPick'),
   buy: (ui, good) => ui.buy(...good.split('/')),
-  selling: (ui) => ui.changePick({ isSelling: !ui.pick.isSelling }),
-  sell: (ui, cardId) => ui.change(sellCard(ui.run, cardId), 'coin'),
+  selling: (ui) => ui.changePick({ isSelling: !ui.pick.isSelling, good: null, taken: null }),
+  sell: (ui, cardId) => ui.sell(cardId),
   rest: (ui) => ui.change(restAtFire(ui.run, { choice: 'rest' }), 'heal'),
-  embroider: (ui) => ui.change(restAtFire(ui.run, { choice: 'embroider', card: ui.pick.taken }), 'equip'),
+  embroider: (ui) => {
+    ui.sewn = ui.pick.taken;
+    ui.change(restAtFire(ui.run, { choice: 'embroider', card: ui.sewn }), 'equip');
+  },
   tellStory: (ui) => ui.change(restAtFire(ui.run, { choice: 'story', heroes: ui.pick.pair }), 'levelUp'),
   evening: (ui, evening) => ui.changePick({ evening, taken: null, pair: [] }),
   homeCard: (ui, cardId) => ui.changePick({ homeCard: ui.pick.homeCard === cardId ? null : cardId }, 'cardPick'),
@@ -171,6 +175,7 @@ export class VoyageUI {
     this.isPeeking = false; // at the chart, in the middle of a stop
     this.heard = null; // the lost battle whose “That is not how it went!” has been read
     this.drawnRegion = null; // the region whose chart has been drawn before the player's eyes
+    this.sewn = null; // the card that got its thread at the last fire, to be admired
     this.isSailing = false;
 
     this.root = null;
@@ -221,6 +226,18 @@ export class VoyageUI {
         <button class="${run ? 'btn-secondary' : 'btn-primary'} btn-sm" id="btn-voyage-fire" data-voyage="fire">Sit down by the fire</button>
         <div class="voyage-card-tonight">Tonight’s tale: ${tonight}</div>
       </div>`;
+  }
+
+  /** Her fire on the sky map itself, for whoever looks there and not at the panel beside it. */
+  buildMapFireHTML() {
+    if (!isVoyageOpen(this.campaign)) return '';
+    const { run, records } = this.campaign.world.voyage;
+    const words = run ? 'The tale goes on' : 'One more story';
+    return `
+      <button class="map-voyage-fire ${records.voyages === 0 && !run ? 'new' : ''}" data-voyage="${run ? 'tale' : 'fire'}">
+        ${this.renderFace('lola_sabel')}
+        <span class="island-caption"><strong>Lola Sabel’s Fire</strong><span>✦ ${words}</span></span>
+      </button>`;
   }
 
   /** From the sky map or from the camp. `where` is 'fire', or 'tale' to go on at once. */
@@ -334,6 +351,8 @@ export class VoyageUI {
     this.shown = { key: null, html: '', painting: '', className: '' };
     this.drawnRegion = null;
     host.replaceChildren(this.root);
+    // Whoever speaks on most of the pages. Cutting a portrait out of its sheet takes a moment.
+    this.game.spriteBank?.ensureReady?.(['lola_sabel', 'amihan', 'teo', ...(this.run?.crew ?? []).map(faceOf)]);
   }
 
   /** The page that is due, as { key, build }. A new key is a new page; with the same key only the changes are patched in. */
@@ -363,6 +382,7 @@ export class VoyageUI {
     }
     this.shown.painting = painting;
     const image = new Image();
+    image.fetchPriority = 'high'; // a page opened right after the game started stands in line behind a hundred other pictures
     Object.assign(image, { src: painting, alt: '', draggable: false });
     image.style.objectPosition = at;
     await image.decode().catch(() => {}); // without its painting a page can still be read
@@ -444,6 +464,7 @@ export class VoyageUI {
           <strong>${esc(getRegion(run).name)}</strong>
           <span>${stop === 0 ? `${STOP_COUNT} stops ahead` : `Stop ${stop} of ${STOP_COUNT}`}<i> · ${esc(tale)}</i></span>
         </div>
+        ${this.renderCarried(run)}
         <span class="vg-count" ${hint('Out here everything is paid in buttons.')}>${BUTTON_ICON}<b>${run.buttons}</b><i>${run.buttons === 1 ? 'button' : 'buttons'}</i></span>
         <span class="vg-count ${run.retellings === 0 ? 'none' : ''}" ${hint(retold)}>
           <b>↺ ${run.retellings}</b><i>${run.retellings === 1 ? 'telling left' : 'tellings left'}</i>
@@ -454,6 +475,14 @@ export class VoyageUI {
         <button class="vg-tool slim" data-settings="" aria-label="Settings" ${hint('Sound and settings')}><svg><use href="#icon-settings" /></svg></button>
         <button class="vg-tool slim" data-pause="" ${hint('The rest tomorrow (Esc)')}>Leave</button>
       </header>`;
+  }
+
+  /** The keepsakes on board, small, in the line on top. On a phone they are only in the satchel. */
+  renderCarried(run) {
+    const ids = getKeepsakes(run);
+    if (ids.length === 0) return '';
+    const icons = ids.map((id) => `<span role="img" aria-label="${esc(KEEPSAKES[id].name)}" ${hint(`${KEEPSAKES[id].name}: ${KEEPSAKES[id].text}`)}>${renderItemSvg(KEEPSAKES[id].icon, 'vg-icon')}</span>`);
+    return `<div class="vg-carried">${icons.join('')}</div>`;
   }
 
   /** Health and MP of a hero, measured with the kit of the tale. */
@@ -498,12 +527,12 @@ export class VoyageUI {
   }
 
   /** A card as it looks at every table of the game, with its golden threads. */
-  renderCard(id, { attr = '', isChosen = false, isOff = false, isMuted = false, badge = '' } = {}) {
+  renderCard(id, { attr = '', isChosen = false, isOff = false, isMuted = false, badge = '', says = '' } = {}) {
     return this.ui.triad.renderCardHTML(id, {
       owner: isMuted ? 'muted' : 'player',
       selected: isChosen,
       badgeText: badge,
-      clickableAttr: attr && `${attr} aria-pressed="${isChosen}" ${isOff ? 'disabled' : ''}`,
+      clickableAttr: attr && `${attr} aria-pressed="${isChosen}" ${isOff ? 'disabled' : ''} ${says && hint(says)}`,
       thread: this.view === 'tale' && this.run.hand[id] ? getThread(this.run, id) : null,
       lazy: true,
     });
@@ -615,6 +644,9 @@ export class VoyageUI {
     if (run) {
       const where = `${esc(getRegion(run).name)}, stop ${Math.max(1, getStopNumber(run))} of ${STOP_COUNT}`;
       return this.renderTale('tale', wish === 'tale', PAUSE.welcomeBack, `<p>${where}</p><p class="vg-small">${esc(formatWind(run.wind))}</p>`);
+    }
+    if (this.records.voyages === 0) {
+      return this.renderTale('tale', wish === 'tale', 'A new tale', `<p>${esc(FIRST_TIME.promise)}</p><p class="vg-small">${esc(FIRST_TIME.rules)}</p>`);
     }
     const arrow = (step, sign, label, isOff) => `<button class="vg-arrow" data-wind="${step}" aria-label="${label}" ${isOff ? 'disabled' : ''}>${sign}</button>`;
     return this.renderTale('tale', wish === 'tale', 'A new tale', `
@@ -731,7 +763,8 @@ export class VoyageUI {
     const confirm = (label, isReady = Boolean(taken)) => renderGo('data-confirm=""', label, { isReady });
     const takeCard = (verb, otherwise) => confirm(taken ? `${verb} ${esc(TRIAD_CARDS[taken].name)}` : otherwise);
     const attrsOf = (id) => ({ attr: `data-take="${id}" data-nth`, isChosen: taken === id });
-    const cards = () => `<div class="vg-cards">${options.map((id) => this.renderCardWithLine(id, attrsOf(id))).join('')}</div>`;
+    const owned = (id) => (this.run.hand[id] ? { badge: `you have ${this.run.hand[id]}` } : {});
+    const cards = () => `<div class="vg-cards">${options.map((id) => this.renderCardWithLine(id, { ...attrsOf(id), ...owned(id) })).join('')}</div>`;
     const asks = {
       keepsake: () => ({
         title: 'Take one',
@@ -809,7 +842,7 @@ export class VoyageUI {
         </div>
         <div class="vg-below">
           ${this.renderInterruption(run)}
-          <nav class="vc-choices" aria-label="Where to?">${this.isPeeking ? renderGo('data-show-chart=""', 'Back to what lies ahead') : this.renderNextStops(run)}</nav>
+          <nav class="vc-choices" aria-label="Where to?">${this.isPeeking ? renderGo('data-show-chart="" data-back', 'Back to what lies ahead') : this.renderNextStops(run)}</nav>
         </div>
         ${this.renderCrew()}`,
     };
@@ -885,7 +918,7 @@ export class VoyageUI {
     sheet.innerHTML = `
       ${renderInk(this.chart, size, isNew)}
       ${stops.map((stop) => this.renderStop(run, stop)).join('')}
-      <span class="vc-ship" style="left:${ship.x}px;top:${ship.y}px"><img src="./assets/map/sky_airship.png" alt="The ship" draggable="false" /></span>`;
+      <span class="vc-ship" style="left:${ship.x}px;top:${ship.y}px"><img src="./assets/map/sky_airship.png" alt="The ship" fetchpriority="high" draggable="false" /></span>`;
   }
 
   /** A stop as a round seal of paper. One can sail to the next ones by touching them. */
@@ -1018,7 +1051,7 @@ export class VoyageUI {
             ${this.renderParty(run, plan)}
             ${this.renderLaying(run, plan)}
             ${hasKeepsake(run, 'weathervane') ? this.renderWeathervane(plan) : ''}
-            ${renderActions(renderQuiet('data-show-chart=""', '← Chart'), renderGo('data-fight=""', 'And then—'))}
+            ${renderActions(renderQuiet('data-show-chart=""', '← Chart'), renderGo('data-fight=""', 'And then— <small>to battle</small>'))}
           </section>
         </div>`,
     };
@@ -1033,13 +1066,14 @@ export class VoyageUI {
 
   renderFoes(run, { weather }) {
     const counted = new Map();
-    for (const { archetype, level } of listFoes(run)) {
-      const key = `${archetype}/${level}`;
-      counted.set(key, { archetype, level, count: (counted.get(key)?.count ?? 0) + 1 });
-    }
-    const foes = [...counted.values()].map(({ archetype, level, count }) => {
+    listFoes(run).forEach(({ archetype, level }, i) => {
+      const wearsHat = i === 0 && run.stop.goal === 'captain'; // the first foe is the important one
+      const key = `${archetype}/${level}/${wearsHat}`;
+      counted.set(key, { archetype, level, wearsHat, count: (counted.get(key)?.count ?? 0) + 1 });
+    });
+    const foes = [...counted.values()].map(({ archetype, level, wearsHat, count }) => {
       const { name, spriteKey } = ENEMY_ARCHETYPES[archetype];
-      return `<li>${this.renderFace(spriteKey)}<span><b>${count > 1 ? `${count} × ` : ''}${esc(name)}</b><small>Level ${level}</small></span></li>`;
+      return `<li>${this.renderFace(spriteKey)}<span><b>${count > 1 ? `${count} × ` : ''}${esc(name)}</b><small>Level ${level}${wearsHat ? '. <em>Wears the hat</em>' : ''}</small></span></li>`;
     });
     const sky = BATTLE_WEATHERS[weather ?? run.stop.weather];
     return `
@@ -1072,7 +1106,7 @@ export class VoyageUI {
       <h2>${limit > 1 ? `Up to ${limit} cards` : 'A card'} on the chart? <small>${laid.length > 0 ? 'Sleeps afterward, until the next fire' : 'Only if you like'}</small></h2>
       ${this.renderHand('lay', ({ id, awake }) => {
         const times = countIn(laid, id);
-        return { isChosen: times > 0, isOff: awake === 0, badge: awake === 0 ? 'asleep' : times > 1 ? `laid ×${times}` : times === 1 ? 'laid' : awake > 1 ? `×${awake}` : '' };
+        return { isChosen: times > 0, isOff: awake === 0, says: describeLaid(id), badge: awake === 0 ? 'asleep' : times > 1 ? `laid ×${times}` : times === 1 ? 'laid' : awake > 1 ? `×${awake}` : '' };
       })}
       <p class="vg-laid" aria-live="polite">${words}</p>`;
   }
@@ -1127,7 +1161,7 @@ export class VoyageUI {
   // STEP: something odd
   // =========================================================================
   buildEvent(run) {
-    const { title, speaker, text, told, gains, answers } = describeEvent(run);
+    const { title, speaker, text, told, answers } = describeEvent(run);
     const ask = run.asks.length > 0 ? this.renderAsk() : null;
     const isAnswered = run.stop.answer !== null;
     const next = ask
@@ -1142,10 +1176,21 @@ export class VoyageUI {
         <div class="vg-paper vg-story" data-scrolls>
           <header>${this.renderFace(speaker, { cls: 'big' })}<h1>${esc(title)}</h1></header>
           ${(told ?? text).map((paragraph) => `<p>${esc(paragraph)}</p>`).join('')}
-          ${gains.length > 0 ? `<ul class="vg-gains">${gains.map((gain) => `<li>${esc(gain)}</li>`).join('')}</ul>` : ''}
+          ${this.renderGains(run.stop.gains)}
           ${next}
         </div>`,
     };
+  }
+
+  /** What came of it. A keepsake and a card say what they do, everything else is told in a few words. */
+  renderGains(gains) {
+    const isThing = ({ kind }) => kind === 'keepsake' || kind === 'loan' || kind === 'card';
+    const things = gains.filter(isThing).map((gain) => {
+      const { icon, text } = gain.kind === 'card' ? { icon: 'ivory_triad_deck', text: describeLaid(gain.id) } : KEEPSAKES[gain.id];
+      return `<div class="vg-good">${renderItemSvg(icon, 'vg-icon')}<span><b>${esc(describeGain(gain))}</b><small>${esc(text)}</small></span></div>`;
+    });
+    const rest = gains.filter((gain) => !isThing(gain)).map((gain) => `<li>${esc(describeGain(gain))}</li>`);
+    return `${things.join('')}${rest.length > 0 ? `<ul class="vg-gains">${rest.join('')}</ul>` : ''}`;
   }
 
   renderAnswer({ index, label, hint: note, price, bar }, i) {
@@ -1228,12 +1273,14 @@ export class VoyageUI {
     const table = setDuelTable(this.run, hand);
     if (!table) return;
     sfx.cardDraw();
+    const settle = ({ outcome, captures }) => this.store(settleDuel(this.run, { outcome, hand, deeds: listDuelDeeds(captures) }));
     this.ui.triad.startGuestMatch({
       ...table,
       stakes: this.describeStakes(this.run.stop),
-      onExit: ({ outcome, captures }) => {
-        const settled = settleDuel(this.run, { outcome, hand, deeds: listDuelDeeds(captures) });
-        this.change(settled, outcome === 'win' ? 'crowdCheer' : 'footstep');
+      onResult: settle, // written down before anybody looks at it: closing the window loses no victory and undoes no defeat
+      onExit: (result) => {
+        if (result.quit) settle(result);
+        this.show(result.outcome === 'win' ? 'crowdCheer' : 'footstep');
       },
     });
   }
@@ -1244,21 +1291,28 @@ export class VoyageUI {
   buildMerchant(run) {
     const { id, name, title, line } = MERCHANTS.find((merchant) => merchant.id === run.stop.merchant);
     const goods = listGoods(run);
-    const { isSelling = false } = this.pick;
+    const { isSelling = false, good: wanted = null, taken = null } = this.pick;
     const renderShelf = (kind, render) => `<div class="vg-shelf ${kind}">${goods.filter((good) => good.kind === kind).map(render).join('')}</div>`;
-    const attrOf = ({ kind, id: goodId }) => `data-buy="${kind}/${goodId ?? ''}" data-nth`;
+    const keyOf = ({ kind, id: goodId }) => `${kind}/${goodId ?? ''}`;
+    const lookOf = (good) => ({ attr: `data-good="${keyOf(good)}" data-nth`, isChosen: keyOf(good) === wanted, isOff: !good.canBuy });
     const shelves = () => `
       ${renderShelf('keepsake', (good) =>
-        this.renderKeepsake(good.id, { attr: attrOf(good), isOff: !good.canBuy, price: good.isSold ? null : good.price, note: good.isSold ? 'Sold' : '' }))}
+        this.renderKeepsake(good.id, { ...lookOf(good), price: good.isSold ? null : good.price, note: good.isSold ? 'Sold' : '' }))}
       ${renderShelf('card', (good) => `
         <div class="vg-card-line ${good.isSold ? 'sold' : ''}">
-          ${this.renderCard(good.id, { attr: attrOf(good), isOff: !good.canBuy, isMuted: !good.canBuy })}
+          ${this.renderCard(good.id, { ...lookOf(good), isMuted: !good.canBuy, badge: run.hand[good.id] && !good.isSold ? `you have ${run.hand[good.id]}` : '' })}
           <p>${good.isSold ? '<em>Sold</em>' : renderButtons(good.price)}${esc(describeLaid(good.id))}</p>
         </div>`)}
-      <div class="vg-shelf supply">${goods.filter(({ kind }) => kind === 'supply' || kind === 'soup').map((good) => this.renderSupply(run, good, attrOf(good))).join('')}</div>`;
+      <div class="vg-shelf supply">${goods.filter(({ kind }) => kind === 'supply' || kind === 'soup').map((good) => this.renderSupply(run, good, lookOf(good))).join('')}</div>`;
     const ownCards = () => `
       <h2>Which card may go? <small>${CARD_BUYBACK} buttons each, and ${SMALLEST_HAND} always stay</small></h2>
-      ${this.renderHand('sell', ({ copies }) => ({ isOff: !canLoseCard(run), badge: copies > 1 ? `×${copies}` : '' }))}`;
+      ${this.renderHand('take', ({ id: cardId, copies }) => ({ isChosen: taken === cardId, isOff: !canLoseCard(run), badge: copies > 1 ? `×${copies}` : '' }))}`;
+    const chosen = goods.find((good) => good.canBuy && keyOf(good) === wanted);
+    const canSell = isSelling && taken && canLoseCard(run) && run.hand[taken] > 0;
+    // What is chosen is paid with the big button, so that nobody buys anything with a careless tap.
+    const deal = chosen
+      ? renderGo(`data-buy="${wanted}"`, `Buy ${esc(this.nameGood(chosen))} ${renderButtons(`−${chosen.price}`)}`)
+      : canSell && renderGo(`data-sell="${taken}"`, `Let ${esc(TRIAD_CARDS[taken].name)} go ${renderButtons(`+${CARD_BUYBACK}`)}`);
     return {
       className: 'merchant', painting: this.findPainting(run), music: getRegion(run).music, faces: [id],
       html: `
@@ -1267,28 +1321,39 @@ export class VoyageUI {
           <header>${this.renderFace(id, { cls: 'big' })}<div><p class="vg-kicker">${esc(name)}</p><h1>${esc(title)}</h1><p class="vg-tell">${esc(line)}</p></div></header>
           ${isSelling ? ownCards() : shelves()}
           ${renderActions(
-            renderQuiet('data-selling=""', isSelling ? '← Back to the shelves' : `Let a card go ${renderButtons(`+${CARD_BUYBACK}`)}`, { isReady: isSelling || canLoseCard(run) }),
-            renderGo('data-leave-stop=""', 'Sail on'),
+            renderQuiet(`data-selling="" ${isSelling ? 'data-back' : ''}`, isSelling ? '← Back to the shelves' : `Let a card go ${renderButtons(`+${CARD_BUYBACK}`)}`, { isReady: isSelling || canLoseCard(run) }),
+            ...(deal ? [renderQuiet('data-leave-stop=""', 'Sail on'), deal] : [renderGo('data-leave-stop=""', 'Sail on')]),
           )}
         </div>`,
     };
   }
 
+  nameGood({ kind, id }) {
+    if (kind === 'soup') return HOT_SOUP.name;
+    return { keepsake: KEEPSAKES, card: TRIAD_CARDS, supply: CONSUMABLES }[kind][id].name;
+  }
+
   /** Something for the pouch, or the soup. */
-  renderSupply(run, { kind, id, price, isSold, canBuy }, attr) {
+  renderSupply(run, { kind, id, price, isSold, canBuy }, { attr, isChosen }) {
     const isSoup = kind === 'soup';
     const item = isSoup ? { name: HOT_SOUP.name, desc: `Everybody gets back ${toPercent(SOUP_HEAL)} health. ${HOT_SOUP.text}` } : CONSUMABLES[id];
     const has = isSoup ? 0 : run.supplies[id] ?? 0;
     const isFull = !canBuy && !isSold && run.buttons >= price;
     const note = isSold ? 'The pot is empty.' : isFull ? 'There is no room for more in the pouch.' : `${item.desc}${has > 0 ? ` You have ${has}.` : ''}`;
     return `
-      <button class="vg-good" ${attr} ${canBuy ? '' : 'disabled'}>
+      <button class="vg-good ${isChosen ? 'chosen' : ''}" ${attr} aria-pressed="${isChosen}" ${canBuy ? '' : 'disabled'}>
         ${isSoup ? renderSign('f', 'vg-sign vg-icon') : renderConsumableIcon(item, 'vg-icon')}<span><b>${esc(item.name)}</b><small>${esc(note)}</small></span>${isSold ? '' : renderButtons(price)}
       </button>`;
   }
 
   buy(kind, id) {
+    this.pick.good = null;
     this.change(buy(this.run, kind, id || null), kind === 'soup' ? 'heal' : 'buy');
+  }
+
+  sell(cardId) {
+    this.pick.taken = null;
+    this.change(sellCard(this.run, cardId), 'coin');
   }
 
   // =========================================================================
@@ -1326,7 +1391,7 @@ export class VoyageUI {
       <div class="vg-answers evenings">
         ${evening('data-rest=""', 'sanctuary_cloak', 'Rest', rest > 0 ? `Everybody gets back ${toPercent(rest)} health.` : 'Nobody sleeps well under a heavy crown. No health comes back.')}
         ${evening('data-evening="embroider"', 'gilded_triad_deck', 'Embroider a card', `Gold thread: +1 on all four sides, for good.${small}`, !isSewable)}
-        ${evening('data-evening="story"', 'valor_medal', 'Tell a story', `Two heroes become inseparable: bond A until the end.${small}`, !isStoryLeft)}
+        ${evening('data-evening="story"', 'valor_medal', 'Tell a story', `Two heroes become inseparable: side by side they hit harder and join in each other’s blows.${small}`, !isStoryLeft)}
       </div>`;
   }
 
@@ -1334,7 +1399,7 @@ export class VoyageUI {
     const { taken } = this.pick;
     const { title, body } = this.renderSewing();
     const label = taken ? `Embroider ${esc(TRIAD_CARDS[taken].name)}` : 'Embroider';
-    return `<h2>${title}</h2>${body}${renderActions(renderQuiet('data-evening=""', '← Something else'), renderGo('data-embroider=""', label, { isReady: Boolean(taken) }))}`;
+    return `<h2>${title}</h2>${body}${renderActions(renderQuiet('data-evening="" data-back', '← Something else'), renderGo('data-embroider=""', label, { isReady: Boolean(taken) }))}`;
   }
 
   renderStory(run) {
@@ -1344,13 +1409,14 @@ export class VoyageUI {
     return `
       <h2>Who begins, and who finishes it? <small>Bond A until the end of the tale</small></h2>
       ${this.renderFriends(pair)}
-      ${renderActions(renderQuiet('data-evening=""', '← Something else'), renderGo('data-tell-story=""', label, { isReady }))}`;
+      ${renderActions(renderQuiet('data-evening="" data-back', '← Something else'), renderGo('data-tell-story=""', label, { isReady }))}`;
   }
 
   renderMorning(run) {
     const words = { rest: 'They slept.', embroider: 'One card shines a little.', story: 'Two of them are still laughing.' }[run.stop.done];
     return `
       <h2>${words} <small>All cards are awake.</small></h2>
+      ${run.stop.done === 'embroider' && run.threads[this.sewn] ? `<div class="vg-admired">${this.renderCard(this.sewn)}</div>` : ''}
       ${run.stop.isThanked ? '<p class="vg-tell">And there was the parcel. Somebody said thank you for it.</p>' : ''}
       ${this.renderBonds()}
       ${renderActions(renderGo('data-leave-stop=""', 'In the morning they sailed on'))}`;
@@ -1623,6 +1689,8 @@ export class VoyageUI {
       return () => (forward ? forward.click() : choices[0]?.focus());
     }
     if (key === 'Escape') {
+      const back = page.querySelector('[data-back]'); // one step back, before anybody is asked about going home
+      if (back) return () => back.click();
       if (this.view === 'tale' && this.run.step !== 'ended') return () => this.askToLeave();
       return { book: () => this.closeBook(), fireside: () => this.goHome() }[this.view];
     }

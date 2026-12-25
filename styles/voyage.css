@@ -268,6 +268,12 @@ body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
   letter-spacing: 0.01em;
 }
 
+.vg-go small {
+  margin-left: 0.25em;
+  font: 500 0.74em/1 var(--font-ui, inherit);
+  opacity: 0.78;
+}
+
 .vg-quiet {
   display: inline-flex;
   align-items: center;
@@ -422,6 +428,24 @@ body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
 .vg-where i,
 .vg-count i {
   font-style: normal;
+}
+
+/* The keepsakes on board, beside the purse. */
+.vg-carried {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.1em;
+  max-height: 2.9em;
+}
+
+.vg-carried .vg-icon {
+  display: block;
+  width: 2em;
+  height: 2em;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(14, 6, 0, 0.8));
 }
 
 .vg-count,
@@ -1529,6 +1553,12 @@ button.vg-tag.chosen {
   color: var(--paper-soft);
 }
 
+.vg-foes em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--wax);
+}
+
 .vg-weather {
   margin-top: 0.9em;
 }
@@ -1754,6 +1784,23 @@ button.vg-tag.chosen {
   object-fit: contain;
 }
 
+/* The card with the new golden thread. */
+.vg-admired {
+  display: grid;
+  justify-items: center;
+  margin: 0.8em 0 0;
+}
+
+.vg-admired .triad-card {
+  width: 8.2em;
+  rotate: -2deg;
+}
+
+/* What was found says what it does. */
+.vg-story > .vg-good {
+  margin: 0.5em 0;
+}
+
 .vg-gains {
   display: flex;
   flex-wrap: wrap;
@@ -1872,6 +1919,11 @@ button.vg-tag.chosen {
 button.vg-good:hover:not(:disabled) {
   background: #fffaf0;
   box-shadow: 0 0.3em 0.9em rgba(92, 56, 14, 0.24);
+}
+
+button.vg-good.chosen {
+  background: #fffaf0;
+  box-shadow: 0 0 0 0.17em #d58f25, 0 0.5em 1.2em rgba(92, 56, 14, 0.3);
 }
 
 .vg-good:disabled {
@@ -2260,6 +2312,50 @@ button.vg-good:hover:not(:disabled) {
   color: var(--text-muted);
 }
 
+/* Her fire on the sky map itself, in the empty clouds below the islands. */
+.map-voyage-fire {
+  position: absolute;
+  top: 87%;
+  left: 63%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  translate: -50% -50%;
+  transition: scale 0.18s ease;
+}
+
+.map-voyage-fire:hover {
+  scale: 1.06;
+}
+
+.map-voyage-fire .vg-face {
+  width: 58px;
+  height: 58px;
+  border-width: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 178, 84, 0.45), 0 0 26px 8px rgba(255, 150, 50, 0.5);
+}
+
+.map-voyage-fire .island-caption {
+  z-index: 1;
+}
+
+.map-voyage-fire .island-caption span {
+  color: #ffcf86;
+}
+
+.map-voyage-fire.new .vg-face {
+  animation: map-fire 2.6s ease-in-out infinite;
+}
+
+@keyframes map-fire {
+  50% { box-shadow: 0 0 0 5px rgba(255, 178, 84, 0.65), 0 0 36px 15px rgba(255, 150, 50, 0.72); }
+}
+
 /* =========================================================================
    A NEW PAGE COMES TO THE TABLE
    ========================================================================= */
@@ -2324,6 +2420,7 @@ button.vg-good:hover:not(:disabled) {
   }
 
   .vg-tool[data-settings],
+  .vg-carried,
   .vg-where i,
   .vg-count i,
   .vg-tool span {

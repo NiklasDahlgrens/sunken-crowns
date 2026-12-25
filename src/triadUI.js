@@ -395,6 +395,7 @@ export class TriadController {
     this.modHeroId = 'tala';
 
     this.match = null;
+    this.onMatchResult = null;
     this.onMatchExit = null;
     this.els = null; // the parts of the arena that change during a match
     this.hoveredCell = null;
@@ -1242,6 +1243,8 @@ export class TriadController {
    *   player        { name, spriteKey } of whoever sits at the table for the company
    *   venue, painting         { name, place } for the bar, and the picture behind the table
    *   stakes        { win, draw, lose }: a sentence each, shown with the result
+   *   onResult      gets { outcome, scores, captures, lastLaid } the moment the last card lies, so that the caller can write it down
+   *                 before the player looks at it. A match that is left has no result.
    *   onExit        gets { outcome: 'win' | 'draw' | 'lose', quit, scores, captures, lastLaid } once the table is gone. Leaving
    *                 counts as lost. `captures` are { owner, by, card }, `lastLaid` is { player, opponent }.
    *
@@ -1262,6 +1265,7 @@ export class TriadController {
     painting = './assets/interior_sable_cards.jpg',
     stakes = {},
     backLabel = 'Back to the tale',
+    onResult = null,
     onExit = null,
   }) {
     for (const cards of [hand, deck]) {
@@ -1290,6 +1294,7 @@ export class TriadController {
       layer: null, // the element that covers the page if there is no host
       containerBefore: this.container,
     });
+    this.onMatchResult = onResult;
     this.onMatchExit = onExit;
     this.setGuestTable();
     this.renderMatch();
@@ -1367,7 +1372,10 @@ export class TriadController {
     m.scores = scores;
     m.busy = false;
     m.rewardClaimed = m.isGuest === true || outcome !== 'win';
-    if (m.isGuest) return; // whoever opened the table settles it
+    if (m.isGuest) {
+      this.onMatchResult?.({ outcome, scores, captures: m.captures, lastLaid: m.lastLaid }); // whoever opened the table settles it
+      return;
+    }
     m.masteryBefore = this.camp.getTriadMasteryBonuses().unlockedTiers.length;
     m.rewardSummary = this.camp.recordTriadMatch(m.challenger.id, outcome, { cityId: m.cityId });
     if (m.cup) m.cupResult = this.camp.finishTournamentRound(outcome);

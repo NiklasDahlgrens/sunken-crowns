@@ -10,6 +10,12 @@ export const GREETING = {
   ],
 };
 
+/** On the card of a new tale, until the first one has been told: what this is, and that nothing can be lost by it. */
+export const FIRST_TIME = {
+  promise: 'Eighteen stops to the painted edge of the sky, and three who would rather you turned back.',
+  rules: 'Swords, cards and buttons are lent, so nobody has to be strong and nothing is lost at home. It takes about an hour, and you may stop wherever you like.',
+};
+
 /** The stops of the chart by their letter: what is written under a seal, and what one can expect there. */
 export const STOP_WORDS = {
   o: { word: 'Battle', note: 'Somebody always stands at the front door.' },

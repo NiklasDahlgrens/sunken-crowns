@@ -4,7 +4,7 @@
 /** `fromRegion` counts from 1. Half of all battles are a `rout`, the others share the rest. */
 export const GOALS = {
   rout: { text: 'Defeat everyone.', fromRegion: 1 },
-  captain: { text: 'Only the one with the hat counts.', rule: 'Beat the marked foe. The others run away.', fromRegion: 1 },
+  captain: { text: 'Only the one with the hat counts.', rule: 'Beat that one, and the others run away.', fromRegion: 1 },
   hold: { text: 'Until the kettle boils: hold out five rounds.', rule: 'One more foe arrives in rounds 2 and 4.', fromRegion: 2, rounds: 5 },
   chests: { text: 'The story is about the chests.', rule: 'Open all three.', fromRegion: 1, chests: 3 },
   reach: { text: 'Somebody has to ring the bell.', rule: 'A hero ends a turn on the far tile.', fromRegion: 2 },

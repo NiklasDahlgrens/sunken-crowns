@@ -241,7 +241,10 @@ export function openBattle({ grid, units, random = Math.random, valor = 0 }) {
   const events = [];
   tale.cast = units;
   const roster = listFoes(units);
-  if (tale.goal.kind === 'captain') tale.goal.unitId = roster[0]?.id;
+  if (tale.goal.kind === 'captain' && roster[0]) {
+    tale.goal.unitId = roster[0].id;
+    roster[0].wearsHat = true; // everybody can see it: src/battle/unitView.js shows a badge
+  }
   units.forEach((unit) => welcome(tale, unit));
 
   if (tale.twist === 'wet_paint') soakEverything(grid);
@@ -833,7 +836,7 @@ function isGoalReached(units, { goal, round }, objects) {
   }
 }
 
-/** For the interface: { kind, text, rule, done, total, unitId, tiles }. `tiles` are to be marked on the ground. */
+/** For the interface: { kind, text, rule, done, total, unitId, who, tiles }. `tiles` are to be marked on the ground, `who` is a name. */
 export function describeGoal(units, { tale, objects }) {
   const { goal, round } = tale;
   const { text, rule = null } = GOALS[goal.kind];
@@ -846,7 +849,8 @@ export function describeGoal(units, { tale, objects }) {
     return { ...about, done: chests.length - closed.length, total: chests.length, tiles: closed.map(({ gx, gz }) => ({ gx, gz })) };
   }
   const beaten = units.filter((u) => u.team === 'enemy' && !u.alive).length;
-  return goal.kind === 'captain' ? { ...about, total: 1 } : { ...about, done: beaten, total: beaten + listFoes(units).length };
+  if (goal.kind === 'captain') return { ...about, total: 1, who: units.find(({ id }) => id === goal.unitId)?.name ?? null };
+  return { ...about, done: beaten, total: beaten + listFoes(units).length };
 }
 
 // ---------------------------------------------------------------------------

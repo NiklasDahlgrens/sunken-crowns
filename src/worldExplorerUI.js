@@ -854,6 +854,7 @@ export class WorldExplorerUI {
           <span class="ml-key"><i class="ml-dot locked"></i>Locked</span>
         </div>
         ${WORLD_CITIES.map((city) => this.buildIslandHTML(camp, city, city === selected, evt)).join('')}
+        ${this.ui.voyage.buildMapFireHTML()}
       </div>
       <aside class="map-detail-panel">
         ${camp.isCityUnlocked(selected.id) ? this.buildIslandDetailHTML(camp, selected) : this.buildLockedIslandHTML(selected)}
