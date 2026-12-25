@@ -12,6 +12,7 @@ import {
   TRIAD_TOURNAMENTS,
   chooseTriadAIMove,
   computeTriadScores,
+  countCardsToTide,
   evaluateTriadPlacement,
   formatRank,
   generateElementalBoard,
@@ -1342,8 +1343,8 @@ export class TriadController {
   updateFoot() {
     const m = this.match;
     if (m.rules.tide) {
-      const laid = m.board.filter(Boolean).length;
-      const change = laid < 6 ? `It turns after ${plural(3 - (laid % 3), 'more card')}.` : 'It stays until the end.';
+      const cards = countCardsToTide(m.board);
+      const change = cards > 0 ? `It turns after ${plural(cards, 'more card')}.` : 'It stays until the end.';
       const [name, winner] = isLowTide(m.board) ? ['Low tide', 'lower'] : ['High tide', 'higher'];
       this.els.foot.innerHTML = `<p><b>${name}: the ${winner} number wins.</b> ${change}</p>`;
       return;

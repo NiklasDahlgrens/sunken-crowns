@@ -1170,7 +1170,7 @@ export const TRIAD_CHALLENGERS = [
     maxStars: 10,
     rules: { same: false, plus: false, elemental: false, tide: true, fallenAce: true },
     rulesLabel: 'Harbor Pier · ★10 Cap · The Tide · Fallen Ace',
-    quote: '“Harbor rules, Falconer! Every third card the tide turns and low numbers win—so don’t leave your humble Lv.1 cards at home!”',
+    quote: '“Harbor rules, Falconer! After three cards the water drops, and for the next two the low numbers win—so don’t leave your humble Lv.1 cards at home!”',
     winQuote: '“Hah! You rode the low water like a born sailor. Pick a prize from my crate!”',
     loseQuote: '“Caught you at low tide! Save a Cloud Koi or Sparrow for when the water drops.”',
     drawQuote: '“Dead slack water! Wait for the next swell and deal again.”',
@@ -1492,8 +1492,8 @@ export const TRIAD_CHALLENGERS = [
     rulesLabel: 'Tidal Rules · Open · The Tide · Same',
     quote: '“I had forgotten that water can also play. Sit with me a while.”',
     winQuote: '“So light, to lose. Thank you.”',
-    loseQuote: '“The tide always comes back, dear one. Keep a humble card for the low water.”',
-    drawQuote: '“High water and low water, just as long. How lovely.”',
+    loseQuote: '“The tide always comes back, dear one. Low water lasts for two cards. Meet it with your smallest number.”',
+    drawQuote: '“The water cannot choose between us. How lovely.”',
     deck: ['drowned_queen_card', 'haribon_matriarch', 'mist_arcanist_card', 'cloud_koi', 'village_sparrow'],
     firstWinGold: 440,
     repeatWinGold: 145,
@@ -1737,7 +1737,7 @@ export const TRIAD_RULES = {
   tide: {
     id: 'tide',
     label: 'The Tide',
-    text: 'After every third card the tide turns. At low tide the lower number wins, until the water comes back.',
+    text: 'After three cards the water falls, and for the next two the lower number wins. Then the tide comes back.',
   },
   suddenDeath: {
     id: 'suddenDeath',
@@ -1807,11 +1807,23 @@ export function generateElementalBoard(enabled, random = Math.random) {
   return tiles;
 }
 
-/** Under the Tide rule lower ranks win at low tide. The tide turns after every third card, so the board tells it. */
+// So many cards lie on the board when the water falls and when it is back. Two cards are laid in between, one by each
+// side: with three, whoever did not begin the match would strike twice at low tide.
+const TIDE_FALLS = 3;
+const TIDE_RETURNS = 5;
+
+const countLaid = (board) => board.reduce((laid, cell) => laid + (cell ? 1 : 0), 0);
+
+/** Under the Tide rule lower ranks win at low tide. The tide follows the number of cards laid, so the board tells it. */
 export function isLowTide(board) {
-  let laid = 0;
-  for (const cell of board) if (cell) laid++;
-  return Math.floor(laid / 3) % 2 === 1;
+  const laid = countLaid(board);
+  return laid >= TIDE_FALLS && laid < TIDE_RETURNS;
+}
+
+/** How many more cards are laid before the tide turns, or 0 when it stays as it is until the end. */
+export function countCardsToTide(board) {
+  const laid = countLaid(board);
+  return Math.max(0, (laid < TIDE_FALLS ? TIDE_FALLS : TIDE_RETURNS) - laid);
 }
 
 function beats(attack, defend, fallenAce, lowTide) {
