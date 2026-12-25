@@ -365,6 +365,9 @@ export class GameUI {
     this.elWeatherPill = document.getElementById('hud-weather-pill');
     this.elFormationBar = document.getElementById('formation-bar');
     this.elFormationHint = document.getElementById('formation-hint');
+    // On a small window the card of the unit stands on this bar, which is as high as its hint is long.
+    const measureFormation = () => this.elHud.style.setProperty('--formation-height', `${this.elFormationBar.offsetHeight}px`);
+    new ResizeObserver(measureFormation).observe(this.elFormationBar);
     this.elBtnBeginBattle = document.getElementById('btn-begin-battle');
     this.elBossBars = document.getElementById('boss-bars');
     this.elPhaseBanner = document.getElementById('phase-banner');

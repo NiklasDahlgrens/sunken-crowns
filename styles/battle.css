@@ -1198,14 +1198,18 @@
 }
 
 /* Small windows: the panels leave as much of the island free as they can. */
+@media (max-width: 1240px), (max-height: 480px) {
+  /* Side by side there is no room for the card and the bar. src/ui.js measures how high the bar is. */
+  #battle-hud:has(#formation-bar:not([hidden])) .hud-bottom-left {
+    bottom: calc(var(--formation-height) + 22px);
+  }
+}
+
 @media (max-width: 780px), (max-height: 480px) {
   .hud-bottom-left {
     left: 10px;
     bottom: 10px;
     width: 208px;
-  }
-  #battle-hud:has(#formation-bar:not([hidden])) .hud-bottom-left {
-    bottom: 96px;
   }
   #btn-begin-battle {
     padding-inline: 14px;

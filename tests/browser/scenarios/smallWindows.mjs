@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { openPreview, reachPlayerTurn, winMatch, worldModal } from '../steps.mjs';
 
 const PHONE = { width: 390, height: 844, touch: true };
+const NARROW_PHONE = { width: 360, height: 640, touch: true };
+const TABLET = { width: 820, height: 1180, touch: true };
 const PHONE_ON_ITS_SIDE = { width: 844, height: 390, touch: true };
 const LARGE_LETTERS = { width: 683, height: 384 }; // a laptop at twice the size, for eyes that need it
 
@@ -130,6 +132,20 @@ export default {
   async fingers({ page, url, shot }) {
     await page.resize(PHONE);
     await openPreview(page, url, 'bounty1');
+    await page.waitFor(`(() => {
+      const game = window.__tactics;
+      if (game.dialogueActive) game.ui.skipStory();
+      return game.formationMode;
+    })()`);
+    for (const size of [PHONE, NARROW_PHONE, PHONE_ON_ITS_SIDE, TABLET]) {
+      await page.resize(size);
+      await page.sleep(200);
+      const panels = await boxes(page, '#formation-bar, #unit-card');
+      assert.equal(panels.length, 2);
+      assertApart(panels, 0, `a formation at ${size.width} × ${size.height}`);
+      await shot(`fingers-formation-${size.width}`);
+    }
+    await page.resize(PHONE);
     await reachPlayerTurn(page);
     await page.sleep(1800); // the camera glides to the hero first
     await shot('fingers');
