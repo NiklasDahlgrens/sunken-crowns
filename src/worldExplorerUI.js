@@ -47,7 +47,7 @@ import { sfx } from './sfx.js';
 import { surroundings } from './surroundings.js';
 import { music } from './music.js';
 import { StoryUI } from './storyUI.js';
-import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
+import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryAhead, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
@@ -562,13 +562,18 @@ export class WorldExplorerUI {
     return tale;
   }
 
+  /** The story the chip at the top speaks of: one that goes on here, or else the one that a journey would carry on. */
+  findTale(camp) {
+    return this.findTaleHere(camp, camp.world.currentCityId) ?? getStoryAhead(camp);
+  }
+
   buildCityHeaderHTML(camp, city) {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'All Secrets' : plural(total - done, 'Secret');
     const news = esc(`${evt.title}: ${evt.desc}`);
     const mainQuest = camp.world.activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
-    const tale = this.findTaleHere(camp, city.id);
+    const tale = this.findTale(camp);
     const goalText = tale
       ? getObjective(tale, camp)
       : mainQuest
@@ -1306,10 +1311,9 @@ export class WorldExplorerUI {
     if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
   }
 
-  /** The log opens at the story that goes on in this town: there may be a dozen other quests above it. */
+  /** The log opens at the story the chip speaks of: there may be a dozen other quests above it. */
   showTaleInLog() {
-    const { campaign } = this.game;
-    const tale = this.findTaleHere(campaign, campaign.world.currentCityId);
+    const tale = this.findTale(this.game.campaign);
     if (tale) this.frame.querySelector(`[data-story="${tale.story.id}"]`)?.scrollIntoView({ block: 'center' });
   }
 

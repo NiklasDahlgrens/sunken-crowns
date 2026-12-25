@@ -11,6 +11,8 @@
 //   result    'won' or 'notWon', if the duel of the step is over and the rest of its scene is still to be heard
 // There is no record before the first scene was played to its end. A scene writes nothing until then, so whoever closes
 // the page or walks away in the middle of one finds the same step open again, and nothing is ever half paid.
+//
+// campaign.world.latestStory is the id of the story whose record was written last, or null once the main quest has gone on.
 
 import { AREAS, getCityAreas, findWay } from './data/areas.js';
 import { getCitySpots } from './data/cityScenes.js';
@@ -158,6 +160,7 @@ export function finishScene(campaign, storyId, stepId, option = null) {
 function keepRecord(campaign, { story, step, chosen, journey }) {
   campaign.world.stories ??= {};
   campaign.world.stories[story.id] ??= { step: step.id, chosen: [...chosen], journey, done: false };
+  campaign.world.latestStory = story.id;
   return campaign.world.stories[story.id];
 }
 
@@ -382,6 +385,13 @@ export function getStoriesOnStreet(sceneId, campaign) {
   });
 }
 
+/** The story that was touched last, if its next step is a scene to travel to; null while it waits for a battle or a duel. */
+export function getStoryAhead(campaign) {
+  const story = getStory(campaign.world.latestStory);
+  const progress = story && getProgress(story, campaign);
+  return progress?.isBegun && progress.step.at && (!progress.told || progress.result) ? progress : null;
+}
+
 // =========================================================================
 // WHAT PEOPLE SAY AFTERWARD
 // =========================================================================
@@ -440,6 +450,9 @@ export function repairEchoes(raw) {
   return Array.isArray(raw) ? known.filter((key) => raw.includes(key)) : [];
 }
 
+/** `stories` are the records that were repaired. */
+export const repairLatestStory = (raw, stories) => (typeof raw === 'string' && Object.hasOwn(stories, raw) ? raw : null);
+
 function repairRecord(story, saved, travelCount) {
   if (!isPlainRecord(saved)) return null;
   const answers = Array.isArray(saved.chosen) ? saved.chosen : [];
@@ -490,7 +503,10 @@ export function openStoryAt(campaign, storyId, stepId, chosen = []) {
   const { world } = campaign;
   const step = story.steps.find(({ id }) => id === stepId) ?? (stepId === 'end' ? story.steps.at(-1) : story.steps[0]);
   const isNew = step === story.steps[0] && story.opensWhen(campaign); // then the log still shows its hook
-  if (!isNew) world.stories = { ...world.stories, [storyId]: { step: step.id, chosen, journey: world.travelCount, done: stepId === 'end' } };
+  if (!isNew) {
+    world.stories = { ...world.stories, [storyId]: { step: step.id, chosen, journey: world.travelCount, done: stepId === 'end' } };
+    world.latestStory = storyId;
+  }
   world.travelCount += step.afterJourneys ?? 0;
   if (step.hours) world.hour = step.hours[0];
   return { story, step, sceneId: getStepScene(story, step) ?? story.cityId };

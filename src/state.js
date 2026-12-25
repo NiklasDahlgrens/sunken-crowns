@@ -46,7 +46,7 @@ import {
   rollBoosterPack,
 } from './data/triad.js';
 import { STORY_CUTSCENES } from './data/cutscenes.js';
-import { noteContractWon, noteDuelPlayed, repairEchoes, repairStories } from './storyProgress.js';
+import { noteContractWon, noteDuelPlayed, repairEchoes, repairLatestStory, repairStories } from './storyProgress.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
 import { AREAS, getCityAreas } from './data/areas.js';
 import {
@@ -205,6 +205,7 @@ function createFreshWorldState() {
     tournamentsWon: [],
     seenCutscenes: [],
     stories: {}, // side stories by id, see storyProgress.js
+    latestStory: null, // the one that was touched last
     storyEchoes: [], // which lines about finished stories were heard
     packsOpened: 0,
     cardsModded: 0,
@@ -524,6 +525,7 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
   const currentCityId = isIdIn(WORLD_CITIES)(saved.currentCityId) ? saved.currentCityId : fresh.currentCityId;
   const rawVisited = Array.isArray(saved.visitedCities) ? saved.visitedCities : [];
   const visitedCities = knownOnly(['banaue_aerie', ...rawVisited, currentCityId], isIdIn(WORLD_CITIES));
+  const stories = repairStories(saved.stories, asCount(saved.travelCount));
   return {
     currentCityId,
     visitedCities,
@@ -540,7 +542,8 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
     achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
     tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
     seenCutscenes: knownOnly(saved.seenCutscenes, isIdIn(Object.values(STORY_CUTSCENES))),
-    stories: repairStories(saved.stories, asCount(saved.travelCount)),
+    stories,
+    latestStory: repairLatestStory(saved.latestStory, stories),
     storyEchoes: repairEchoes(saved.storyEchoes),
     packsOpened: asCount(saved.packsOpened),
     cardsModded: asCount(saved.cardsModded),
@@ -1145,6 +1148,7 @@ export class CampaignState {
     for (const quest of met) {
       this.world.activeQuests = this.world.activeQuests.filter((id) => id !== quest.id);
       this.world.completedQuests.push(quest.id);
+      if (quest.kind === 'main') this.world.latestStory = null;
       this.pushNote(`✓ Quest Complete: ${quest.title}! (${formatRewards(quest.rewards)})`, 'quest');
       this.grantRewards(quest.rewards);
     }

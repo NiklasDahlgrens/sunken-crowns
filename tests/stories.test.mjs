@@ -20,11 +20,11 @@ import { HOURS } from '../src/data/townHours.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
-import { WORLD_CITIES } from '../src/data/worldData.js';
+import { QUESTS, WORLD_CITIES } from '../src/data/worldData.js';
 import {
   decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getObjective, getOpenStories,
-  getProgress, getSceneNow, getStaging, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
-  findStepPlace, openStoryAt, placePerson, repairEchoes, repairStories,
+  getProgress, getSceneNow, getStaging, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryAhead, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
+  findStepPlace, openStoryAt, placePerson, repairEchoes, repairLatestStory, repairStories,
 } from '../src/storyProgress.js';
 
 installStorage();
@@ -694,6 +694,36 @@ test('whoever has something new to say about a story walks along, but never push
   assert.deepEqual(gather([], ['lucian', 'corvus']), ['lucian', 'corvus'], 'the news is no news any more');
 });
 
+test('the chip at the top speaks of the story touched last, until it waits for something else or the main quest goes on', () => {
+  const camp = createVeteran();
+  const getAhead = () => getStoryAhead(camp)?.story.id ?? null;
+  assert.equal(getAhead(), null);
+  eachStep((step, { id, steps }) => {
+    if (step === steps[0]) return;
+    openStoryAt(camp, id, step.id, step.when ? [step.when] : []);
+    assert.equal(getAhead(), step.at ? id : null, `${id}/${step.id}`);
+    if (!step.needs || !step.at) return;
+    camp.world.stories[id].told = true;
+    assert.equal(getAhead(), null, `${id}/${step.id} waits for a battle or a duel`);
+  });
+  openStoryAt(camp, 'st_crooked_stripe', 'end');
+  assert.equal(getAhead(), null, 'a finished story');
+
+  const [first] = getStory('st_one_goat').steps;
+  const option = Object.keys(getOptions(first))[0] ?? null;
+  camp.world.stories = {};
+  openStoryAt(camp, 'st_crooked_stripe', 'corn');
+  assert.equal(getAhead(), 'st_crooked_stripe');
+  finishScene(camp, 'st_one_goat', first.id, option);
+  assert.equal(camp.world.latestStory, 'st_one_goat');
+
+  const isMain = (id) => QUESTS[id].kind === 'main';
+  camp.world.completedQuests = camp.world.completedQuests.filter((id) => !isMain(id));
+  camp.world.activeQuests = [Object.keys(QUESTS).find(isMain)];
+  camp.commit();
+  assert.equal(camp.world.latestStory, null, 'the main quest was touched last');
+});
+
 // =========================================================================
 // SAVES
 // =========================================================================
@@ -726,8 +756,10 @@ test('a save keeps an open story, and a new cycle starts them all anew', () => {
   again.load(2);
   assert.equal(again.world.stories.st_crooked_stripe.step, 'corn');
   assert.deepEqual(again.world.storyEchoes, ['st_one_goat:tf_bantay:any']);
+  assert.equal(again.world.latestStory, 'st_crooked_stripe');
   again.startNewGamePlus();
-  assert.deepEqual([again.world.stories, again.world.storyEchoes], [{}, []]);
+  assert.deepEqual([again.world.stories, again.world.storyEchoes, again.world.latestStory], [{}, [], null]);
+  for (const raw of [undefined, 7, 'st_unknown', 'st_one_goat', 'toString']) assert.equal(repairLatestStory(raw, camp.world.stories), null, 'an old or a broken save');
 });
 
 test('a preview opens at every step, beside whoever or whatever goes on with the story', () => {
