@@ -21,8 +21,9 @@
 // }
 
 import { BANAUE_CAMP } from './areas/banaueCamp.js';
+import { STORMWALL_CAUSEWAY } from './areas/stormwallCauseway.js';
 
-const PAINTED = [BANAUE_CAMP];
+const PAINTED = [BANAUE_CAMP, STORMWALL_CAUSEWAY];
 
 export const AREAS = Object.fromEntries(PAINTED.map((area) => [area.id, area]));
 
