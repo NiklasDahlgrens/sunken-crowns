@@ -568,7 +568,7 @@ export const SOLIS_DOCKS = {
   subtitle: 'Sky-Dock Nine',
   summary: 'The long quay where ships from every island tie up.',
   skyGradient: 'linear-gradient(180deg, #d8c3c4 0%, #f4d9a4 55%, #d9b9b4 100%)',
-  plan: { x: 76, y: 80 },
+  plan: { x: 76, y: 73 },
   paths: [{ to: 'port_solis', here: { x: 2.4, y: 48 }, there: { x: 65, y: 97 } }],
   hours: {
     painted: 'evening',

@@ -317,7 +317,7 @@ export const WATCHTOWER_ANCHOR = {
   summary: 'A small balcony across from the Sky-Anchor. Everybody comes here to be alone, so it is usually full.',
   music: 'bond_camp',
   skyGradient: 'linear-gradient(180deg, #5b4a63 0%, #b0716a 55%, #f0b070 100%)',
-  plan: { x: 24, y: 24 },
+  plan: { x: 23, y: 27 },
   paths: [
     {
       // The view is the last thing the cutscene of Chapter II shows, so nobody sees it before.

@@ -418,7 +418,7 @@ export const MIST_SANCTUM = {
   summary: 'The court of the First Falconer, where the moon never quite sets.',
   music: 'lanterns_remember',
   skyGradient: 'linear-gradient(180deg, #0f2036 0%, #2f5c70 55%, #7fb0b8 100%)',
-  plan: { x: 32, y: 84 },
+  plan: { x: 24, y: 72 },
   // A full moon and stars are painted into this sky, so no hour here is brighter than the pale one before a sunrise.
   hours: {
     painted: 'night',

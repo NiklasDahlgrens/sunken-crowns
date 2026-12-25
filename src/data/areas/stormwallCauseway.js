@@ -407,7 +407,7 @@ export const STORMWALL_CAUSEWAY = {
   subtitle: 'The Narrow Way to the First Sky-Vault',
   summary: 'Nine hundred paces of old stone between the storm-gates and the First Sky-Vault.',
   skyGradient: 'linear-gradient(180deg, #2b2a48 0%, #6b5b86 55%, #3a3560 100%)',
-  plan: { x: 80, y: 24 },
+  plan: { x: 78, y: 27 },
   // The eclipse and its storm are painted into this sky: no noon and no stars, only more or less of the violet light.
   hours: {
     painted: 'evening', like: 'stormwall_bastion', nightSky: null,

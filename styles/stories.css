@@ -229,13 +229,6 @@
   margin-bottom: 16px;
 }
 
-/* Four signs over one island are too many for a phone. */
-@media (max-width: 560px) {
-  .tag-story .tag-word {
-    display: none;
-  }
-}
-
 #dlg-counter {
   flex-shrink: 0;
   white-space: nowrap;

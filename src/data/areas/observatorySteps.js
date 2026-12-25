@@ -282,7 +282,7 @@ export const OBSERVATORY_STEPS = {
   summary: 'The marble stairs to a throne that nobody sits on, and that everybody has plans for.',
   music: 'lanterns_remember',
   skyGradient: 'linear-gradient(180deg, #d9a48f 0%, #f3cf9b 55%, #cfa79c 100%)',
-  plan: { x: 72, y: 34 },
+  plan: { x: 77, y: 28 },
   // The sun has just come up behind the crystal. Below in the quarter the brightest hour is a blue one, with the first stars
   // still out, and up here it is the same sky.
   hours: {

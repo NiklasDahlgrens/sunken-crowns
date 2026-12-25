@@ -490,7 +490,7 @@ export const STORMWALL_VAULT = {
   summary: 'Marble pillars among the stars, and a broken crown that has never come down.',
   skyGradient: 'linear-gradient(180deg, #151333 0%, #43356f 55%, #1d1a3d 100%)',
   music: 'lanterns_remember',
-  plan: { x: 24, y: 24 },
+  plan: { x: 23, y: 26 },
   // The storm does not get in here. The splinters of the crown ring softly, and the great orreries turn in their hinges.
   sounds: {
     beds: { wind: { morning: 0.018, day: 0.02, evening: 0.017, night: 0.012 } },

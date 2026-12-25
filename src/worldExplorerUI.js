@@ -53,9 +53,9 @@ import { voice } from './voice.js';
 const MAX_UPGRADE_LEVEL = 3;
 const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_VISIBLE_NOTICES = 3;
-const CITY_ON_PLAN = { x: 50, y: 58 }; // where a city's first painting hangs on its plan, in percent
 const FLIGHT = 2.6; // seconds from one island to another
 const FLIGHT_HOUR = 1.1; // and for every further hour that passes on the way
+const SCROLL_KEYS = { ArrowDown: 0.2, ArrowUp: -0.2, PageDown: 0.85, PageUp: -0.85 }; // how far a list moves, in its own height
 
 // Sky-lanes drawn between the islands of the world map.
 const SKY_LANES = [
@@ -149,6 +149,9 @@ function buildEventNote(camp, subject) {
   const isAbout = bonusType === 'contract_boost' ? 'contracts' : 'duels';
   return cityId === camp.world.currentCityId && isAbout === subject ? `<p class="event-note">✦ ${esc(desc)}</p>` : '';
 }
+
+/** Where a city's own painting hangs on its plan, in percent: across from its areas. */
+const getCityOnPlan = (areas) => ({ x: 50, y: areas.every(({ plan }) => plan.y > 50) ? 26 : 72 });
 
 const isVisibleSpot = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(camp);
 
@@ -391,6 +394,8 @@ export class WorldExplorerUI {
     const { current: rank } = getReputationRank(world.reputation);
     music.setHour(world.hour);
     surroundings.look();
+    if (this.shownMode !== this.mode) this.ui.elCampBody.scrollTop = 0; // another page is read from its top
+    this.shownMode = this.mode;
     if (this.mode !== 'triad_match' && this.mode !== 'voyage') {
       const { music: ownTrack } = this.getActiveSceneCity(camp) ?? {};
       music.play(this.mode === 'map' ? 'map' : ownTrack ?? `city:${city.id}`, { preserveJukebox: true });
@@ -650,7 +655,8 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     const city = camp.getCurrentCity();
     const scenes = getCityScenes(city.id);
-    const placeOf = (sceneId) => scenes.find(({ id }) => id === sceneId).plan ?? CITY_ON_PLAN;
+    const cityOnPlan = getCityOnPlan(getCityAreas(city.id));
+    const placeOf = (sceneId) => scenes.find(({ id }) => id === sceneId).plan ?? cityOnPlan;
     const ways = scenes.flatMap(({ id }) => getPaths(id).filter(({ to }) => id < to).map(({ to, when }) => {
       const [a, b] = [placeOf(id), placeOf(to)];
       return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" ${!when || when(camp) ? 'class="open"' : ''} />`;
@@ -946,11 +952,11 @@ export class WorldExplorerUI {
     const stateClass = !isOpen ? 'locked' : isVisited ? 'unlocked visited' : 'unlocked available';
     const label = isOpen ? esc(city.name) : city.isSecretCity ? '??? (Shrouded Isle)' : esc(city.name);
     const badges = [];
-    if (!isOpen) badges.push('<span class="map-status-tag tag-locked">🔒 LOCKED</span>');
-    else if (!isVisited) badges.push('<span class="map-status-tag tag-open">✦ NEW</span>');
-    if (hasEvent) badges.push('<span class="map-status-tag tag-event">✦ EVENT</span>');
-    if (hasQuest) badges.push('<span class="map-status-tag tag-quest">! QUEST</span>');
-    if (hasBattle) badges.push('<span class="map-status-tag tag-battle">⚔ BATTLE</span>');
+    if (!isOpen) badges.push('<span class="map-status-tag tag-locked">🔒<span class="tag-word"> LOCKED</span></span>');
+    else if (!isVisited) badges.push('<span class="map-status-tag tag-open">✦<span class="tag-word"> NEW</span></span>');
+    if (hasEvent) badges.push('<span class="map-status-tag tag-event">✦<span class="tag-word"> EVENT</span></span>');
+    if (hasQuest) badges.push('<span class="map-status-tag tag-quest">!<span class="tag-word"> QUEST</span></span>');
+    if (hasBattle) badges.push('<span class="map-status-tag tag-battle">⚔<span class="tag-word"> BATTLE</span></span>');
     if (isOpen && getStoriesIn(city.id, camp).length > 0) badges.push('<span class="map-status-tag tag-story" title="A story goes on here">📖<span class="tag-word"> STORY</span></span>');
     const landmarkSrc = `./assets/map/landmark_${city.id}.png`;
     return `
@@ -1308,7 +1314,7 @@ export class WorldExplorerUI {
   }
 
   returnFocus() {
-    const opener = this.focusBeforeModal && this.frame.querySelector(this.focusBeforeModal);
+    const opener = this.focusBeforeModal && this.ui.elCamp.querySelector(this.focusBeforeModal);
     (opener || this.frame.querySelector('#city-walk-canvas'))?.focus({ preventScroll: true });
   }
 
@@ -1428,6 +1434,11 @@ export class WorldExplorerUI {
     if (e.key === 'Escape') {
       e.preventDefault();
       this.closeModal();
+    } else if (Object.hasOwn(SCROLL_KEYS, e.key)) {
+      const list = box.querySelector('.modal-scroll');
+      if (!list || list.contains(e.target)) return; // the browser scrolls what has the focus in it
+      e.preventDefault();
+      list.scrollBy({ top: SCROLL_KEYS[e.key] * list.clientHeight });
     } else if (e.key === 'Tab') {
       const controls = [...box.querySelectorAll('button:not(:disabled), summary')];
       const last = controls.at(-1);

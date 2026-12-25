@@ -8,7 +8,7 @@
 //   id, cityId, name, subtitle, skyGradient,   as for a city in worldData.js
 //   summary,    one sentence for the city plan
 //   music,      a track of music.js that plays here instead of the city's own
-//   plan,       { x, y } where it lies on the city plan, in percent; the city's first painting is at 50, 58
+//   plan,       { x, y } where it lies on the city plan, in percent; the city's first painting hangs in the middle, across from its areas
 //   paths,      [{ to, here, there, when?, lockText? }] a way between this area and `to`, another area or the city itself.
 //               `here` and `there` are { x, y }: where it leaves this painting and where it leaves the other one, close to
 //               an edge or an archway. Whoever comes along it arrives at that same spot. While `when(campaign)` is false

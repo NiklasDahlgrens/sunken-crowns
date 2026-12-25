@@ -247,7 +247,7 @@ export const MIST_CHAPEL = {
   summary: 'A sunken nave below the shrine, where bells ring when the tide turns.',
   music: 'lanterns_remember',
   skyGradient: 'linear-gradient(180deg, #16202e 0%, #2c4656 52%, #4d7a7c 100%)',
-  plan: { x: 64, y: 86 },
+  plan: { x: 76, y: 73 },
   // Water against the pillars, and drops from the vault. Now and then a bell, when a frog sits down on it.
   sounds: {
     beds: { waves: { morning: 0.018, day: 0.02, evening: 0.018, night: 0.013 } },

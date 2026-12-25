@@ -2449,7 +2449,6 @@ button.vg-good.chosen {
     white-space: nowrap;
   }
 
-  .vg-tool[data-settings],
   .vg-carried,
   .vg-where i,
   .vg-count i,
@@ -2460,7 +2459,7 @@ button.vg-good.chosen {
   .vg-count,
   .vg-tool {
     min-height: 2.95em;
-    padding: 0.2em 0.6em;
+    padding: 0.2em 0.45em;
   }
 
   .vg-page:is(.fireside, .campfire, .ending) {
@@ -2890,6 +2889,13 @@ button.vg-good.chosen {
 
   .voyage-dialog.satchel form {
     padding: 1em 0.8em;
+  }
+}
+
+/* Narrow and low: the chart keeps room for its words, and the page scrolls. */
+@media (max-width: 760px) and (max-height: 560px) {
+  .vg-page.chart {
+    grid-template-rows: auto 19em auto auto;
   }
 }
 

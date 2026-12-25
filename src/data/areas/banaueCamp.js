@@ -670,7 +670,7 @@ export const BANAUE_CAMP = {
   summary: 'The last fire before the open sky, and a kettle that belongs to everybody.',
   music: 'bond_camp',
   skyGradient: 'linear-gradient(180deg, #4c4a78 0%, #d99a86 58%, #5d6a4a 100%)',
-  plan: { x: 20, y: 30 },
+  plan: { x: 22, y: 28 },
   paths: [{ to: 'banaue_aerie', here: { x: 98.4, y: 79.6 }, there: { x: 3.5, y: 90 } }],
   // The moon is painted into this sky, and so are a few stars. By day it is as blue as it only gets high above the clouds.
   hours: {

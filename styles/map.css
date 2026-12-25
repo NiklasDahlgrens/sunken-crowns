@@ -124,6 +124,36 @@ img.is-covered { opacity: 0 !important; }
   }
 }
 
+/* On a phone the islands are close together: each is smaller, and only what can be seen of it can be tapped. */
+@media (max-width: 560px) {
+  .map-island-node {
+    pointer-events: none;
+  }
+
+  .island-landmark-wrap,
+  .island-caption {
+    pointer-events: auto;
+  }
+
+  .island-landmark-wrap,
+  .island-landmark-img {
+    width: 84px;
+    height: 84px;
+  }
+
+  .island-caption {
+    padding: 2px 6px;
+  }
+
+  .island-caption strong {
+    font-size: 10.5px;
+  }
+
+  .map-status-tag .tag-word {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-hour-layer > .map-shining { animation: none !important; }
 }
