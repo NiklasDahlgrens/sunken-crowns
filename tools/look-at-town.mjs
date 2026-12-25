@@ -30,19 +30,18 @@ const around = [[20, 88], [80, 88], [50, 74], [20, 62], [80, 62]].flatMap(([x, y
 const size = given[0]?.startsWith('size,') ? given.shift().split(',').slice(1).map(Number) : [1600, 900];
 const steps = given.length ? given : around;
 
-// Ends by itself and closes its browser; an outside `timeout` would leave the browser running.
+const server = await serve(0);
+const browser = await launchBrowser({ width: size[0], height: size[1] });
+// Ends by itself and closes its browser; an outside `timeout` would leave the browser running. LOOK_SECONDS allows more.
 setTimeout(() => {
   console.log('Gave up: this took too long.');
   process.exit(1);
-}, 100_000).unref();
-
-const server = await serve(0);
-const browser = await launchBrowser({ width: size[0], height: size[1] });
+}, (process.env.LOOK_SECONDS ?? 200) * 1000).unref();
 try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
   await page.goto(`${server.url}/?preview=${PREVIEWS[cityId]}`);
-  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 60000 }); // the painting that covers the arrival goes then
+  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 150_000 }); // the painting that covers the arrival goes then
   await mkdir(folder, { recursive: true });
   await page.sleep(1200);
   for (const step of steps) {
@@ -50,8 +49,8 @@ try {
     if (name === 'put') {
       await act(`const [x, y] = ${JSON.stringify(rest)}; const goal = y ? { x: +x, y: +y } : e.targets.find((t) => t.id === x);
         const at = { x: goal.x, y: goal.y }; Object.assign(e.player, at, { vx: 0, vy: 0 });
-        e.trail.points.forEach((p, i) => Object.assign(p, { x: at.x - i * 0.35, y: at.y })); e.walk = null;
-        e.companions.forEach((c, i) => Object.assign(c, { x: at.x - 0.6 - i * 0.6, y: at.y, vx: 0, vy: 0 }));
+        e.trail = e.trail.constructor.leadingTo(e.layout, e.player, e.player.facing); e.walk = null;
+        e.companions.forEach((c, i) => { e.trail.place(c, e.player, (e.companionGaps ?? [2.7, 5])[i]); c.vx = c.vy = 0; });
         Object.assign(e.stage.shot, at); e.hush(); e.banterIn = 99;`);
     } else if (name === 'walk') await act(`e.walkTo({ x: ${rest[0]}, y: ${rest[1]} });`);
     else if (name === 'use') await act(`e.interact(e.targets.find((t) => t.id === '${rest[0]}'));`);
