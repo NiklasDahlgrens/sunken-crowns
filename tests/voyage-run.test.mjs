@@ -670,10 +670,12 @@ describe('the old woman', () => {
 describe('the winds', () => {
   test('add up, and the plain one changes nothing', () => {
     assert.deepEqual(getWindRules(0), {
-      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, bossHp: 1, prices: 1, startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
+      foeLevel: 0, restHeal: 0.4, twistChance: 0.5, quirks: 1, eliteHp: 1.5, bossHp: 1, bossCompany: -2, bossHaste: false, prices: 1,
+      startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
     });
     assert.deepEqual(getWindRules(8), {
-      foeLevel: 2, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, bossHp: 1.6, prices: 1.3, startButtons: 15, duelStars: 1, retellings: 0, lastPhase: true,
+      foeLevel: 2, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, bossHp: 1.6, bossCompany: 0, bossHaste: true, prices: 1.3,
+      startButtons: 15, duelStars: 1, retellings: 0, lastPhase: true,
     });
     assert.equal(begin(1, { wind: 5 }).buttons, 15);
     assert.equal(formatWind(2), 'II Thin Soup');
