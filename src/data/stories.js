@@ -36,7 +36,8 @@
 //     carries,                  a few words for the quest log about what Tala has with her: 'Lola Sabel’s rice cakes'
 //     scene: [...],             say(…), at most one choose({…}), on('<option id>', […]); meanwhile({ '<id>': { x, y } }, say(…))
 //                               for a line during which somebody walks away, comes up, or climbs a tree (then with `feet`).
-//                               Whoever was sent somewhere goes back when the scene is over
+//                               Whoever was sent somewhere goes back when the scene is over. flare([lamp, …], say(…)) for one
+//                               as which lamps suddenly burn bright; a lamp is given like one of the `windows` below
 //   }],
 //   rewards,                    as in QUESTS: { gold, rep, shards, item, card, consumables }, or a function of the campaign
 //   keepsake,                   one sentence that stays in the quest log; only if there is something to keep

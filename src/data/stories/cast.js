@@ -65,6 +65,9 @@ export const say = (who, mood, line) => ({ ...CAST[who], who, mood, line });
  */
 export const meanwhile = (goes, line) => ({ ...line, goes });
 
+/** As this line begins, lamps flare up, by daylight as well, and shine on until the scene is over: `lamps` as in `windows`. */
+export const flare = (lamps, line) => ({ ...line, flares: lamps });
+
 /** The end of a scene that asks the player: { optionId: 'What the button says' }. */
 export const choose = (options) => ({ options });
 

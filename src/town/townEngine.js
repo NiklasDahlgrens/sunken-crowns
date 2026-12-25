@@ -615,6 +615,16 @@ export class TownEngine extends CityWalkEngine {
     this.gesture = { left: GESTURE };
   }
 
+  /** Lamps may flare up with a line; the view makes room for them. */
+  playBeat(beat) {
+    super.playBeat(beat);
+    if (!beat.flares || !this.storyCast) return;
+    this.stage.flareUp(beat.flares);
+    sfx.heal();
+    for (const { x, y, base } of beat.flares) this.scripted?.points?.push({ x, y: base, top: y - 8 });
+    this.reframeStory();
+  }
+
   /**
    * Up into a tree. Nobody has painted a ladder or a bucket on a rope, so he fades away where he stands and comes up again
    * behind the leaves; the view makes room for him.
@@ -688,6 +698,7 @@ export class TownEngine extends CityWalkEngine {
   endStory() {
     for (const figure of [this.player, ...(this.storyCast?.values() ?? [])]) Object.assign(figure, AT_EASE);
     this.gesture = null;
+    this.stage?.calmFlare();
     super.endStory();
     this.endScene();
   }

@@ -101,6 +101,39 @@ export class TownStage {
     this.lamps = findLamps({ ...this.plan, windows }, this.isRoom);
   }
 
+  /** Lamps, as in `windows`, suddenly burn bright at any hour, first as unsteadily as somebody laughs, until calmFlare(). */
+  flareUp(lamps) {
+    this.putOutFlare();
+    const strength = { value: 0 };
+    const group = new THREE.Group();
+    this.scene.add(group);
+    this.flare = { strength, group, time: 0, isOver: false, things: addWindows(group, lamps, { ...this.light, uWindows: strength }) };
+  }
+
+  calmFlare() {
+    if (this.flare) this.flare.isOver = true;
+  }
+
+  putOutFlare() {
+    for (const thing of this.flare?.things ?? []) thing.dispose();
+    this.flare?.group.removeFromParent();
+    this.flare = null;
+  }
+
+  updateFlare(dt) {
+    const { flare } = this;
+    if (!flare) return;
+    flare.time += dt;
+    const { strength, time } = flare;
+    if (flare.isOver) {
+      strength.value -= dt * 0.7;
+      if (strength.value <= 0) this.putOutFlare();
+      return;
+    }
+    const laugh = prefersReducedMotion() ? 0 : Math.exp(-time * 0.5) * (0.5 + 0.4 * Math.sin(time * 12));
+    strength.value = Math.min(1, time / 0.35) * (1 + laugh);
+  }
+
   /** A flat ring on the ground: { set(x, y, radius, color, alpha, fill), hide() }. */
   createRing() {
     const material = new THREE.ShaderMaterial({
@@ -227,6 +260,7 @@ export class TownStage {
   render(dt, frameTime, { skipSpeedWatch = false } = {}) {
     this.light.uTime.value += dt;
     this.daylight.update(dt);
+    this.updateFlare(dt);
     this.aim();
     const focus = this.toScreen(groundPoint(clamp(this.shot.x, 0, 100), clamp(this.shot.y, 20, 100)), this.focusPoint ??= {});
     this.lens.render(this.scene, this.camera, {
@@ -272,6 +306,7 @@ export class TownStage {
   }
 
   dispose() {
+    this.putOutFlare();
     for (const thing of [...this.disposables, ...this.windowThings]) thing.dispose();
     this.ringShape?.dispose();
     this.particles.dispose();
