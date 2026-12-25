@@ -68,10 +68,14 @@ function getPromise({ next, valor }) {
   return next?.opening || promise.valor > 0 ? [{ kind: 'opening', ...promise }] : [];
 }
 
-/** The captain's aura with that of the second hero, if there is another hat, and those of laid cards. */
-function combineAuras(run, party, laid) {
-  const wearers = [...party.slice(0, hasKeepsake(run, 'other_hat') ? 2 : 1), ...laid.filter(({ kind }) => kind === 'aura').map(({ heroId }) => heroId)];
-  return wearers.map((id) => CAPTAIN_AURAS[id] ?? null).reduce(mergeAuras, null);
+/**
+ * What every hero of a party gets, or null: the captain's aura with that of the second hero, if there is another hat, and those of
+ * laid cards. `laid` are ids of cards.
+ */
+export function getPartyAura(run, party, laid) {
+  const hats = party.slice(0, hasKeepsake(run, 'other_hat') ? 2 : 1);
+  const called = laid.map((id) => LAID_CARDS[id]).filter(({ kind }) => kind === 'aura').map(({ heroId }) => heroId);
+  return [...hats, ...called].map((id) => CAPTAIN_AURAS[id] ?? null).reduce(mergeAuras, null);
 }
 
 // The world is built for one map object and kept as long as the same one comes again (`loadMap` in src/world.js). A battle that is
@@ -116,7 +120,7 @@ export function buildBattle(run) {
     musicTrack: boss?.music ?? 'battle',
     isAnnounced: boss !== null,
     party,
-    captainAura: combineAuras(run, party, laid),
+    captainAura: getPartyAura(run, party, choices.laid),
     tale: {
       keepsakes, goal, twist: stop.twist, buttons: run.buttons, laid: [...laid, ...getPromise(run)],
       figureLevel: getTellersLevel(run.region), wheel: boss?.wheel ?? null,

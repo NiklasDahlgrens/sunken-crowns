@@ -10,7 +10,7 @@ import { getCaptain } from './crew.js';
 import { noteDeed } from './effects.js';
 import { getPlace } from './results.js';
 import { resumeRun, settleBattle } from './run.js';
-import { getSailorStats, getTellersEquip, getTellersLevel } from './tellersStats.js';
+import { getSailorStats, getSailorVitals, getTellersEquip, getTellersLevel } from './tellersStats.js';
 
 const GOLD_PER_BUTTON = 10;
 export const MOST_BUTTONS_FOUND = 10; // in one battle, however much gold lies about
@@ -51,13 +51,8 @@ export class VoyageLedger {
     return getSailorStats(this.run, heroId);
   }
 
-  /** Health and MP in points. The voyage keeps shares, and an aura that gives more health gives a share of that as well. */
   getHeroVitals(heroId, captainAura = null) {
-    const { total } = this.getHeroComputedStats(heroId);
-    const maxHp = total.maxHp + (captainAura?.statBonus?.maxHp ?? 0);
-    const maxMp = total.maxMp + (captainAura?.statBonus?.maxMp ?? 0);
-    const { hp, mp } = this.run.vitals[heroId];
-    return { hp: Math.max(1, Math.round(hp * maxHp)), maxHp, mp: Math.round(mp * maxMp), maxMp };
+    return getSailorVitals(this.run, heroId, captainAura);
   }
 
   /** No skill trees, runes or junctions: everybody has the skills of the level. */

@@ -32,3 +32,12 @@ export function getSailorStats(run, heroId) {
   if (!hasKeepsake(run, 'glass_kampilan')) return stats;
   return { ...stats, total: { ...stats.total, maxHp: Math.round(stats.total.maxHp / 2) } };
 }
+
+/** Health and MP in points. The voyage keeps shares, and an aura that gives more health gives a share of that as well. */
+export function getSailorVitals(run, heroId, captainAura = null) {
+  const { total } = getSailorStats(run, heroId);
+  const maxHp = total.maxHp + (captainAura?.statBonus?.maxHp ?? 0);
+  const maxMp = total.maxMp + (captainAura?.statBonus?.maxMp ?? 0);
+  const { hp, mp } = run.vitals[heroId];
+  return { hp: Math.max(1, Math.round(hp * maxHp)), maxHp, mp: Math.round(mp * maxMp), maxMp };
+}

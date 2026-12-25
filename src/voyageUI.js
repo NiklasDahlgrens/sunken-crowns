@@ -27,6 +27,7 @@ import { WINDS } from './data/voyage/winds.js';
 import { music } from './music.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
+import { getPartyAura } from './voyage/battleBuilder.js';
 import {
   DUEL_HAND, canEmbroider, canLoseCard, countCards, getKeepsakes, getLayLimit, getThread, hasKeepsake, isDuelHand, listHand,
   suggestDuelHand,
@@ -43,7 +44,7 @@ import {
 } from './voyage/run.js';
 import { getRegion, listFoes } from './voyage/stops.js';
 import { describeEvent, describeGain, tellConditions, tellStop } from './voyage/telling.js';
-import { getSailorStats } from './voyage/tellersStats.js';
+import { getSailorVitals } from './voyage/tellersStats.js';
 import { formatDateKey, formatWind, getDateKey, getWhim, getWhimById, getWindRules } from './voyage/winds.js';
 import { getWayTo, layOutChart, renderInk, renderSign, renderTrail, toPath } from './voyageChart.js';
 
@@ -490,16 +491,15 @@ export class VoyageUI {
     return `<div class="vg-carried">${icons.join('')}</div>`;
   }
 
-  /** Health and MP of a hero, measured with the kit of the tale. */
-  renderVitals(heroId) {
-    const { hp, mp } = this.run.vitals[heroId];
-    const { maxHp, maxMp } = getSailorStats(this.run, heroId).total;
-    const tone = hp < SHAKY ? 'low' : hp < WORN ? 'worn' : '';
-    const health = `Health ${Math.round(hp * maxHp)} of ${maxHp}`;
+  /** Health and MP of a hero, measured with the kit of the tale, and in a party with what its captain gives. */
+  renderVitals(heroId, captainAura = null) {
+    const shares = this.run.vitals[heroId];
+    const { hp, maxHp, mp, maxMp } = getSailorVitals(this.run, heroId, captainAura);
+    const tone = shares.hp < SHAKY ? 'low' : shares.hp < WORN ? 'worn' : '';
     return `
-      <span class="vg-vitals ${tone}" ${hint(`${health}, MP ${Math.round(mp * maxMp)} of ${maxMp}`)}>
-        <span class="vg-hp"><i style="width:${toPercent(hp)}"></i></span><small>${Math.round(hp * maxHp)}</small>
-        <span class="vg-mp"><i style="width:${toPercent(mp)}"></i></span>
+      <span class="vg-vitals ${tone}" ${hint(`Health ${hp} of ${maxHp}, MP ${mp} of ${maxMp}`)}>
+        <span class="vg-hp"><i style="width:${toPercent(shares.hp)}"></i></span><small>${hp}</small>
+        <span class="vg-mp"><i style="width:${toPercent(shares.mp)}"></i></span>
       </span>`;
   }
 
@@ -1097,13 +1097,14 @@ export class VoyageUI {
       <p class="vg-small vg-weather" ${hint(sky.desc)}><span aria-hidden="true">${sky.icon}</span><b>${esc(sky.name)}.</b> ${esc(sky.shortDesc)}</p>`;
   }
 
-  renderParty(run, { resting }) {
+  renderParty(run, { party, resting, laid }) {
+    const aura = getPartyAura(run, party, laid);
     const heroes = run.crew.map((id) => {
       const isResting = id === resting;
       return `
         <button class="vg-hero ${isResting ? 'resting' : 'chosen'}" data-resting="${id}" data-nth role="radio" aria-checked="${isResting}"
           aria-label="${esc(firstName(id))} ${isResting ? 'rests on the ship' : 'goes. Press to let them rest'}">
-          ${this.renderFace(faceOf(id), { mood: run.vitals[id].hp < SHAKY ? 'hurt' : 'neutral' })}<b>${esc(firstName(id))}</b>${this.renderVitals(id)}
+          ${this.renderFace(faceOf(id), { mood: run.vitals[id].hp < SHAKY ? 'hurt' : 'neutral' })}<b>${esc(firstName(id))}</b>${this.renderVitals(id, isResting ? null : aura)}
           ${id === getCaptain(run) ? '<em>⚑</em>' : ''}${isResting ? '<strong>rests</strong>' : ''}
         </button>`;
     });

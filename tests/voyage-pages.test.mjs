@@ -12,10 +12,11 @@ installStorage();
 const { CampaignState } = await import('../src/state.js');
 const { TriadController } = await import('../src/triadUI.js');
 const { VoyageUI } = await import('../src/voyageUI.js');
+const { buildBattle } = await import('../src/voyage/battleBuilder.js');
 const { suggestDuelHand } = await import('../src/voyage/cargo.js');
 const { VoyageLedger } = await import('../src/voyage/ledger.js');
 const { createPreviewRun } = await import('../src/voyage/preview.js');
-const { sitDown } = await import('../src/voyage/run.js');
+const { beginBattle, sitDown } = await import('../src/voyage/run.js');
 
 const HOLES = /undefined|NaN|Infinity|\[object|>null<|[{]\w+[}]/;
 
@@ -98,6 +99,29 @@ test('the crew has the health that it has in battle, also under The Glass Kampil
     return ledger.getHeroVitals(crew[0]).maxHp;
   };
   assert.equal(readHealth('glass_kampilan'), Math.round(readHealth('big_spoon') / 2));
+});
+
+test('before a battle everybody who goes has the health that the captain’s aura gives, and who rests has not', (t) => {
+  const screens = openScreens(t);
+  const crew = 'astrid,tala,kaelen,elowen,corvus';
+  const readPoints = (pick = {}) => {
+    Object.assign(screens, { view: 'tale', pick });
+    const { html } = screens.findPage().build();
+    return [...html.matchAll(/Health \d+ of (\d+),/g)].map(([, points]) => Number(points));
+  };
+  const open = (more) => (screens.campaign.world.voyage.run = createPreviewRun(new URLSearchParams(`crew=${crew}&seed=3&cards=astrid_card&${more}`)));
+
+  const plain = open('step=chart&column=1').crew.map((id) => new VoyageLedger(screens.campaign).getHeroVitals(id).maxHp);
+  open('step=prepare');
+  const gains = (pick) => readPoints(pick).map((points, i) => points - plain[i]);
+  assert.deepEqual(gains({ resting: 'corvus', laid: [] }), [10, 10, 10, 10, 0]);
+  assert.deepEqual(gains({ resting: 'astrid', laid: [] }), [0, 0, 0, 0, 0], 'without Astrid it is Tala’s aura');
+  assert.deepEqual(gains({ resting: 'corvus', laid: ['astrid_card'] }), [20, 20, 20, 20, 0], 'and her card brings it once more');
+
+  const { campaign } = screens;
+  const begun = beginBattle(campaign.world.voyage.run, { party: crew.split(',').slice(0, 4), laid: ['astrid_card'] });
+  const { captainAura } = buildBattle(begun);
+  assert.equal(new VoyageLedger({ world: { voyage: { run: begun } } }).getHeroVitals('tala', captainAura).maxHp, plain[1] + 20, 'as in the battle');
 });
 
 test('a game of cards goes on under its page, and has been interrupted once nobody sits at the table', (t) => {
