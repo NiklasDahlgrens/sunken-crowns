@@ -1,6 +1,5 @@
 // Port Solis: a harbour town at sunset, where the sea runs out into clouds. The fields are explained in ../townScenes.js.
 
-import { HOME_AT_NIGHT } from '../routines.js';
 import { asList } from '../../town/sheet.js';
 
 const WIDTH = 16 / 9; // of the painting, compared to its height
@@ -908,18 +907,32 @@ export const PORT_SOLIS = {
       },
       {
         id: 'solis_porter', name: 'Teo', spriteKey: 'solis_porter', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
-        hours: HOME_AT_NIGHT,
+        hours: {
+          evening: {
+            x: 69.2, y: 83.4, facing: 'right', route: undefined, load: undefined,
+            lines: ['Thirty-nine in, and one for tomorrow. A man needs something to get up for.', 'Sit down, they said, the harbor does not run away. So I stand.'],
+          },
+          night: null,
+        },
         load: { shape: CRATE, width: 30, at: [52, 66] },
         lines: ['Forty crates out, forty crates in.', 'The captain says it is feathers. Feathers do not rattle.'],
       },
       {
         id: 'solis_buyer', name: 'Marisol', spriteKey: 'marisol', x: 20.4, y: 88.8, facing: 'right', job: 'haggle', with: 'solis_trader',
-        hours: HOME_AT_NIGHT,
+        hours: {
+          morning: null,
+          evening: { lines: ['Seven. And you throw in the wick.', 'A pleasure, Benno. You old robber.', 'Same time tomorrow?'] },
+          night: null,
+        },
         lines: ['Nine coins for a lamp without a wick?', 'My grandmother sold this lamp to you.', 'Six, and I tell nobody.'],
       },
       {
         id: 'solis_trader', name: 'Old Benno', spriteKey: 'benno', x: 26, y: 88.2, facing: 'left', job: 'haggle', with: 'solis_buyer',
-        hours: HOME_AT_NIGHT,
+        hours: {
+          morning: { job: 'rest', with: undefined, lines: ['She comes at noon. She always comes at noon.', 'I polish the lamp. Not too much, or she thinks that I want to sell it.'] },
+          evening: { lines: ['Seven, with the wick. I am a ruined man.', 'The pleasure is mine, Marisol. All mine.', 'I will have found another lamp by then.'] },
+          night: null,
+        },
         lines: ['The wick is extra. Everybody knows that.', 'Then you know what it is worth!', 'Seven, and you tell everybody.'],
       },
     ],
@@ -927,6 +940,23 @@ export const PORT_SOLIS = {
       spriteKeys: ['child_boy', 'child_girl'], names: ['Pip', 'Alma'],
       route: [[52, 57.6], [58, 60.6], [60.4, 66], [55, 67.4], [50, 66.4]],
       shouts: ['Last one to the pier is a barnacle!', 'I saw the ship move first!', 'When I am big I sail on the clouds!'],
+      hours: {
+        evening: { shouts: ['The one by the forge is next! I bet you a shell!', 'Wick is faster than the dark! Look!', 'Last one to the pier is a barnacle!'] },
+        night: null,
+      },
+    },
+    ways: {
+      inn: [[19.6, 62.6], [19, 60.8]],
+      lane: [[1.5, 68], [-2.5, 68]],
+      uptown: [[33.6, 42.6], [33.4, 40.5]],
+      market: [[20, 96.5], [19, 101]],
+      pier: [[64.5, 96.5], [64, 101]],
+      ship: [[82, 63.2], [84.5, 62]],
+      emporium: [[50, 52.8], [50, 51.2]],
+    },
+    regulars: {
+      spot_astrid_solis: { hours: { night: { greeting: 'Still awake? Good. I was about to sharpen the same sword a third time.' } } },
+      spot_nando_pier: { hours: { morning: { greeting: 'These came in on the first boat. Still cold! Feel!' } } },
     },
     flocks: [
       { x: 87.6, y: 82, count: 3, spread: 2, kind: 'gull' },

@@ -59,8 +59,8 @@ try {
     else if (name === 'shot') await page.screenshot(path.join(folder, `${cityId}-${rest[0]}.jpg`));
     else if (name === 'js') console.log(JSON.stringify(await act(rest.join(','))));
     else if (name === 'hour' || name === 'pass') {
-      await act(`e.game.campaign.world.hour = '${rest[0]}'; e.refresh();`);
-      if (name === 'hour') await act(`e.stage.daylight.turnTo('${rest[0]}'); e.camera.wake(); [...e.people, ...e.life.figures].forEach((f) => (f.shownAs = 1)); e.leaving.forEach((f) => (f.shownAs = 0));`);
+      // An engine without an hour has only just opened its town: everybody is where they belong.
+      await act(`${name === 'hour' ? 'e.hour = null; e.camera.wake();' : ''} e.game.campaign.world.hour = '${rest[0]}'; e.refresh();`);
     } else if (name === 'wide') await act('e.camera.watch(Infinity); e.camera.cut(e.camera.getWideShot()); e.hush();');
     else if (name === 'bare') await act(`const s = document.createElement('style'); s.textContent = '.city-header-overlay, .city-controls-bar { opacity: 0 }'; document.head.append(s);`);
     else if (name === 'fps') {

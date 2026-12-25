@@ -6,8 +6,16 @@
 //             null           not in the streets: asleep, at home, or still on the way
 //             { ... }        the same person with other fields: { route }, { lines }, { x, y, job }, { speed } …
 //
-// So who only comes at night has `hours: { morning: null, day: null, evening: null }`. Whoever gives quests, trades or
-// plays cards is a spot of the city in worldData.js and always there: no hour takes anything away from the player.
+// So who only comes at night has `hours: { morning: null, day: null, evening: null }`. A field that is not true then is
+// taken away with `undefined`: { load: undefined }. A line for one hour only: { text, when: isHour('evening') } for
+// townsfolk, other `lines` for workers.
+//
+// Whoever gives quests, trades or plays cards is a spot of the city in worldData.js and always there: no hour takes
+// anything away from the player. But at some hours they stand somewhere else or greet Tala differently; that is in the
+// `life.regulars` of the town scene, see town/townLife.js.
+//
+// When the hour changes while the player watches, everybody walks: home through one of the town's `life.ways`, out of it,
+// or over to the new place. Who lights the lamps in the evening: town/lampRound.js.
 
 /** Who somebody is at an hour, or null for whoever is not in the streets then. */
 export function atHour(person, hour) {

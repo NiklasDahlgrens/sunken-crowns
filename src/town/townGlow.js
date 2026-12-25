@@ -61,13 +61,15 @@ const BEAT = /* glsl */ `
 `;
 
 // How strongly a light shines at this hour. Lamps are lit one after the other: each waits for its own moment.
+// `kindled` is 1, or how brightly somebody has lit this one: see LampSwitch and lampRound.js.
 const LIT = /* glsl */ `
+  attribute float kindled;
   uniform float uWindows;
   uniform float uDaylight;
   float litAt(float seed, float kind) {
     if (kind > 3.5) return uDaylight;
     float turn = fract(seed * 0.618) * 0.6;
-    return uWindows * smoothstep(turn, turn + 0.4, uWindows);
+    return kindled * uWindows * smoothstep(turn, turn + 0.4, uWindows);
   }
 `;
 
@@ -176,6 +178,27 @@ const PANE_FRAGMENT = /* glsl */ `
   }
 `;
 
+/** Lets single lamps of a town burn brighter, darker or not at all, besides what the hour does with all of them. */
+export class LampSwitch {
+  constructor() {
+    this.cards = new Map(); // lamp -> [{ attribute, first }], its glow and the pool of light on the ground
+  }
+
+  /** `geometry` has one card for each of the lamps, in this order. */
+  connect(geometry, lamps) {
+    const attribute = geometry.getAttribute('kindled');
+    lamps.forEach((lamp, i) => this.cards.set(lamp, [...(this.cards.get(lamp) ?? []), { attribute, first: i * 4 }]));
+  }
+
+  /** `share`: 0 dark, 1 as bright as this hour has it. */
+  set(lamp, share) {
+    for (const { attribute, first } of this.cards.get(lamp) ?? []) {
+      for (let k = 0; k < 4; k++) attribute.setX(first + k, share);
+      attribute.needsUpdate = true;
+    }
+  }
+}
+
 /** Cards in space that share one draw call. `cards`: [{ corners: [[x, y, z], ...], [attribute]: (cx, cy) => [...] }] */
 function buildCards(cards, attributes) {
   const geometry = new THREE.BufferGeometry();
@@ -249,10 +272,10 @@ function addPanes(scene, panes, light, image) {
 }
 
 /**
- * Lights of a scene (`windows` in data/townScenes.js). For a room, `room` is the address of its painting. Returns what has
- * to be disposed of.
+ * Lights of a scene (`windows` in data/townScenes.js). For a room, `room` is the address of its painting. `lampSwitch` gets
+ * hold of all of them. Returns what has to be disposed of.
  */
-export function addWindows(scene, windows = [], light, room = null) {
+export function addWindows(scene, windows = [], light, room = null, lampSwitch = null) {
   if (room) windows = windows.map((lamp) => ({ ...lamp, kind: (lamp.kind ?? 'window') === 'window' ? 'pane' : lamp.kind }));
   const uniforms = { ...light, uUnrest: { value: prefersReducedMotion() ? 0.15 : 1 } };
   // Light over paint like on a photograph exposed twice: it never burns out.
@@ -275,17 +298,19 @@ export function addWindows(scene, windows = [], light, room = null) {
         lamp: (cx, cy) => [cx * wide, cy * high, i * 2.7 + x, id],
         pane: () => [...half, far, glow],
         tint: () => lamp.color ?? color,
+        kindled: () => [1],
       };
     });
-    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3 });
+    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, kindled: 1 });
+    lampSwitch?.connect(geometry, group);
     disposables.push(addCards(scene, geometry, material, base + 0.05));
   }
   const panes = windows.filter(({ kind }) => kind === 'pane');
-  return [...disposables, ...addPanes(scene, panes, light, room), ...addPools(scene, windows.filter(({ pool }) => pool > 0), uniforms)];
+  return [...disposables, ...addPanes(scene, panes, light, room), ...addPools(scene, windows.filter(({ pool }) => pool > 0), uniforms, lampSwitch)];
 }
 
 /** The light that lamps and fires throw on the ground around them. */
-function addPools(scene, lamps, uniforms) {
+function addPools(scene, lamps, uniforms, lampSwitch) {
   if (lamps.length === 0) return [];
   const cards = lamps.map(({ x, y, base, pool, kind = 'window', color = KINDS[kind].color, glow = 1 }, i) => {
     const [middle] = uprightPoint(x, y, base);
@@ -294,6 +319,7 @@ function addPools(scene, lamps, uniforms) {
       position: (cx, cy) => [middle + cx * pool, 0, z - cy * pool],
       lamp: (cx, cy) => [cx, cy, i * 2.7 + x, KINDS[kind].id],
       tint: () => color.map((c) => c * glow * POOL_STRENGTH),
+      kindled: () => [1],
     };
   });
   // The paint of the ground itself gets brighter, so every stone stays visible.
@@ -301,7 +327,9 @@ function addPools(scene, lamps, uniforms) {
     ...SHINING, uniforms, vertexShader: POOL_VERTEX, fragmentShader: POOL_FRAGMENT,
     blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
   });
-  return [material, addCards(scene, buildCards(cards, { position: 3, lamp: 4, tint: 3 }), material, 3.2)];
+  const geometry = buildCards(cards, { position: 3, lamp: 4, tint: 3, kindled: 1 });
+  lampSwitch?.connect(geometry, lamps);
+  return [material, addCards(scene, geometry, material, 3.2)];
 }
 
 const FLAME_VERTEX = /* glsl */ `

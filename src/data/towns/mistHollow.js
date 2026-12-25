@@ -1,7 +1,5 @@
 // Mist-Hollow Shrine: a drifting isle above a sea of clouds. The fields are explained in ../townScenes.js.
 
-import { HOME_AT_NIGHT } from '../routines.js';
-
 export const MIST_HOLLOW = {
   ground: [
     [-8, 73], [3, 73], [6, 73.4], [8.5, 73.4], [10, 74], [19.5, 75], [21, 75.5], [22.5, 75.6], [24, 75.6], [26, 76.6], [28, 77.6], [28.5, 78.8], [28.8, 80.9], [29.6, 80.5], [30.5, 80.3], [32, 80.9], [33.5, 81.2], [34.6, 81.5], [36.7, 80.4],
@@ -620,7 +618,10 @@ export const MIST_HOLLOW = {
     workers: [
       {
         id: 'ines', name: 'Pilgrim Ines', spriteKey: 'ines', x: 23.4, y: 84.6, facing: 'left', job: 'pray', sound: false,
-        hours: HOME_AT_NIGHT,
+        hours: {
+          day: { x: 10, y: 82.6, facing: 'right', job: 'rest', lines: ['I took off my boots. After nine days, that is a prayer, too.', 'Even the First Falconer must have sat down once.'] },
+          night: null,
+        },
         lines: [
           'First Falconer, keep the ones who fly…',
           '…and the ones who wait for them.',
@@ -634,17 +635,24 @@ export const MIST_HOLLOW = {
           'The gate opens for the moon, not for keys.',
           'Listen. Under the stones, very softly: a bell.',
         ],
+        hours: { night: { lines: ['Count the lanterns for me, Pell.', 'I see five as well.', 'Then we have guests. Sit up straight.'] } },
       },
       {
-        id: 'pell', name: 'Pell', spriteKey: 'mist_pell', x: 78.6, y: 80.2, facing: 'left', job: 'chat', with: 'tamsin',
+        id: 'pell', name: 'Pell', spriteKey: 'mist_pell', x: 80, y: 81.2, facing: 'left', job: 'chat', with: 'tamsin',
         lines: [
           'Then who holds them up, if nobody hung them?',
           'And if the moon forgets?',
           'I hear it! No… that was my stomach.',
         ],
-      },      {
+        hours: { night: { lines: ['Five. Seven, if I squint.', 'And what if I squint again?', '…Good evening?'] } },
+      },
+      {
         id: 'bram', name: 'Bram', spriteKey: 'mist_bram', x: 81.4, y: 73.4, facing: 'left', job: 'rest',
-        hours: { day: null, night: null },
+        hours: {
+          day: null,
+          evening: { x: 78, y: 73.8, facing: 'right', lines: ['Suri lets me hold the ladder. There is no ladder. We like to pretend.', 'Wait for it… there. Good evening, little brother.'] },
+          night: null,
+        },
         lines: [
           'The lantern over there is my brother’s. It burns brighter when I tell it a joke.',
           'I come at every dawn. The tree keeps me company and never interrupts.',
@@ -657,6 +665,18 @@ export const MIST_HOLLOW = {
       names: ['Nilo', 'Wisp'],
       route: [[66, 80.4], [59, 80.6], [52, 81], [44, 83], [36, 84.4], [29, 88], [38, 86.6], [48, 82.6], [56, 78.6], [64, 76.6]],
       shouts: ['Catch a petal and make a wish!', 'Shh! The lanterns are sleeping.', 'I almost had it!', 'That one was mine!'],
+      hours: {
+        evening: { shouts: ['Suri! Wake up the big one next!', 'It blinked at me!', 'Catch a petal and make a wish!'] },
+        night: null,
+      },
+    },
+    ways: {
+      skiff: [[2, 80], [-2, 79]],
+      grass: [[17, 97], [16, 101]],
+      altar: [[73, 62.2], [73, 60.4]],
+    },
+    regulars: {
+      spot_sky_queen: { hours: { night: { greeting: 'You came by lantern light. So did the first of them.' } } },
     },
     flocks: [
       { x: 66.6, y: 75.4, count: 4, spread: 2.6, kind: 'dove' },

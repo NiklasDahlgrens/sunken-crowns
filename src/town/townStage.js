@@ -7,7 +7,7 @@ import { isIndoors } from './hourLight.js';
 import { findLamps } from './lamplight.js';
 import { buildLayers } from './layers.js';
 import { Lens } from './lens.js';
-import { addWindows } from './townGlow.js';
+import { LampSwitch, addWindows } from './townGlow.js';
 import { ParticleKit } from './particles.js';
 import { ASPECT, EYE_HEIGHT, HALF_FIELD, PITCH, UP, groundPoint, toPainting } from './perspective.js';
 import { fitView, frameOf } from './townCamera.js';
@@ -75,13 +75,21 @@ export class TownStage {
     this.lamps = findLamps(plan, isRoom);
     this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
     this.particles = new ParticleKit(this.light);
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null));
+    this.lampSwitch = new LampSwitch();
+    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null, this.lampSwitch));
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js
     this.indoors = 0;
     this.speed = { step: 0, frames: 0, time: 0 };
     this.lens = new Lens(this.renderer, this.daylight, this.light);
+  }
+
+  /** Lets a lamp of the scene's `windows` burn: 0 dark, 1 as bright as this hour has it. */
+  kindle(window, share) {
+    this.lampSwitch.set(window, share);
+    const lamp = this.lamps.find((other) => other.window === window);
+    if (lamp) lamp.share = share;
   }
 
   /** A flat ring on the ground: { set(x, y, radius, color, alpha, fill), hide() }. */

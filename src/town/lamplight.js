@@ -37,14 +37,16 @@ function insideOf(outline, [x, y]) {
 }
 
 /**
- * Every light of a scene: { at: [x, y, z], color, reach, strength, high, outline }; `high` makes the way up so much longer,
- * `outline` is that of the room they are in. The windows of a room are none.
+ * Every light of a scene: { at: [x, y, z], color, reach, strength, high, outline, window, share }; `high` makes the way up so
+ * much longer, `outline` is that of the room they are in. The windows of a room are none. `window` is what the scene says
+ * about the lamp, and `share` how brightly it burns for people who walk past, if somebody has to light it first.
  */
 export function findLamps({ windows = [], air = {}, outline = WHOLE_PAPER }, isRoom = false) {
   const shining = windows.filter(({ kind = 'window' }) => !(isRoom && kind === 'window'));
-  const lamps = shining.map(({ x, y, base, kind = 'window', color, glow = 1 }) => {
+  const lamps = shining.map((window) => {
+    const { x, y, base, kind = 'window', color, glow = 1 } = window;
     const look = KINDS[kind];
-    return { at: uprightPoint(x, y, base), color: color ?? look.color, reach: look.reach, strength: look.strength * glow ** 0.5 };
+    return { at: uprightPoint(x, y, base), color: color ?? look.color, reach: look.reach, strength: look.strength * glow ** 0.5, window };
   });
   const fires = [air.fires ?? []].flat().map(({ x, y, base, size, color }) => ({
     at: uprightPoint(x, y - size * 0.35, base), color: color ?? KINDS.hearth.color, reach: size * FIRE_REACH, strength: 1,
@@ -61,13 +63,13 @@ export function lampAt(lamps, point, result = [0, 0, 0]) {
   const share = outline ? insideOf(outline, spot) : 1;
   if (share === 0) return result;
   const [x, y, z] = outline ? flatten(spot) : point;
-  for (const { at, color, reach, strength, high = 1 } of lamps) {
+  for (const { at, color, reach, strength, high = 1, share: burning = 1 } of lamps) {
     const distance = Math.hypot(x - at[0], (y - at[1]) * (y > at[1] ? high : 1), z - at[2]);
     if (distance >= reach) continue;
     const fade = (1 - distance / reach) ** 2;
     const side = Math.min(1, Math.max(0.15, 1 - (z - at[2]) / BEHIND));
     // The ground is lit from above, however far in front of the lamp it lies.
-    const light = fade * strength * (y < 0.5 ? 1 : side);
+    const light = fade * strength * burning * (y < 0.5 ? 1 : side);
     for (let i = 0; i < 3; i++) result[i] += color[i] * light;
   }
   // Two lamps side by side do not burn a hole into the picture.
