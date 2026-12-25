@@ -25,7 +25,8 @@ import { addFlames, addWindows } from './townGlow.js';
 //   fog        { area, amount, size (in units, 20), alpha, color, up, base } wisps that glide over the ground
 //   sparkles   { x, y, w, h, base, amount, color, size } rise around a crystal
 //   stars      { area, amount, colors, size, shooting: [from, to] } twinkle; seconds between two shooting stars
-//   lightning  { places: [[x, y, radius], ...], every: [from, to], color } glows softly inside distant clouds
+//   lightning  { places: [[x, y, radius], ...], every: [from, to], color, byDay } glows softly inside distant clouds. In a bright
+//              blue sky it would look like a second sun: `byDay` is how strong it still is in the morning and by day, 1
 //   birds      { count, eagle, x, y: [from, to], color, size } gulls that circle far away around x; `eagle: true`
 // Players who asked for less motion get no lightning, shooting stars, birds, petals, embers, spray or steam.
 

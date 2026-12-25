@@ -228,6 +228,8 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
   const whole = [0, 0, ...sheet];
 
   // The sky. Its clouds drift, hardly noticeable.
+  const { base: wall } = plan.sky ?? {};
+  const [skyAt, skyCells] = wall === undefined ? [paintedSky, 1] : [(x, y) => uprightPoint(x, y, wall), CELLS[1]];
   const skyUniforms = {
     ...light,
     uTime: clock,
@@ -238,7 +240,7 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
     uHaze: { value: plan.sky?.haze ?? 0.12 },
     uSkyline: { value: toSheet([0, plan.sky?.line ?? 34])[1] / 100 },
   };
-  addMesh(createGrid(whole, sheet, [1, 1], paintedSky, whole, sheet), createMaterial(skyUniforms, FLAT_VERTEX, FLOW_FRAGMENT, { SKY: 1 }), 0);
+  addMesh(createGrid(whole, sheet, [skyCells, skyCells], skyAt, whole, sheet), createMaterial(skyUniforms, FLAT_VERTEX, FLOW_FRAGMENT, { SKY: 1 }), 0);
   light.uSky.value = skyUniforms.uPaint.value;
 
   // The land: flat up to its rim, a cliff below it.

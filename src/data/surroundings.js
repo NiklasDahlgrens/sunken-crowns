@@ -7,6 +7,10 @@
 // An hour that is not named is silent, and `always` stands for all four. The names are those of src/audio/ambience.js.
 // All of it stays far below the music: nobody should notice it, and everybody should miss it. The night is the quietest
 // hour of every place.
+//
+// An area sounds like the city it belongs to, unless it brings `sounds` of its own; see areas.js.
+
+import { collectFromAreas } from './areas.js';
 
 const always = (value) => ({ morning: value, day: value, evening: value, night: value });
 
@@ -123,9 +127,14 @@ export const SURROUNDINGS = {
     },
   },
 
+  ...collectFromAreas('sounds'),
+
   // Between the islands, on the sky map: high wind, and the ropes of the airship.
   sky: {
     beds: { wind: { morning: 0.04, day: 0.05, evening: 0.036, night: 0.024 } },
     calls: { creak: always([0.01, 16, 40]) },
   },
 };
+
+/** Whose sounds are heard in a scene: its own, or those of the city it belongs to. */
+export const getPlaceOfSounds = (sceneId, cityId) => (Object.hasOwn(SURROUNDINGS, sceneId) ? sceneId : cityId);

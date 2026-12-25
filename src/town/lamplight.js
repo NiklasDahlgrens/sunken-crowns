@@ -44,9 +44,9 @@ function insideOf(outline, [x, y]) {
 export function findLamps({ windows = [], air = {}, outline = WHOLE_PAPER }, isRoom = false) {
   const shining = windows.filter(({ kind = 'window' }) => !(isRoom && kind === 'window'));
   const lamps = shining.map((window) => {
-    const { x, y, base, kind = 'window', color, glow = 1 } = window;
+    const { x, y, base, kind = 'window', color, glow = 1, shine } = window;
     const look = KINDS[kind];
-    return { at: uprightPoint(x, y, base), color: color ?? look.color, reach: look.reach, strength: look.strength * glow ** 0.5, window };
+    return { at: uprightPoint(x, y, base), color: color ?? look.color, reach: shine ?? look.reach, strength: look.strength * glow ** 0.5, window };
   });
   const fires = [air.fires ?? []].flat().map(({ x, y, base, size, color }) => ({
     at: uprightPoint(x, y - size * 0.35, base), color: color ?? KINDS.hearth.color, reach: size * FIRE_REACH, strength: 1,

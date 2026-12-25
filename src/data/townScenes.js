@@ -38,7 +38,8 @@
 //     glow,     { color: [r, g, b], amount } its own colours light up and breathe
 //   }],
 //   waters,   [{ shape, flow: [x, y], speed, glint }] painted water that streams along `flow` (percent per beat)
-//   sky,      { line, drift: [x, y], haze } clouds drift above `line` only, so mountains stay where they are
+//   sky,      { line, drift: [x, y], haze, base } clouds drift above `line` only, so mountains stay where they are. With
+//             `base` it hangs no farther away than what stands there: for a hall, where every star belongs to its window
 //   erase,    [outline, …] painted details that shall go: repainted from their surroundings
 //   patches,  [{ at: outline, from: outline }] the empty stage in `at` is repainted with what is seen in `from`, where the
 //             cutter chose something unfitting
@@ -47,7 +48,7 @@
 //             beyond the edge of the painting
 //   mist,     [{ x, y, size, base, dense }] drifting banks of cloud; colours in `evening.mist: [top, bottom]`
 //   chimneys, [{ x, y, base, size, color }] smoke out of the painted opening at x, y
-//   windows,  [{ x, y, w, h, base, kind, color, glow, reach, pool }] what shines: x, y is its middle, `base` that of its
+//   windows,  [{ x, y, w, h, base, kind, color, glow, reach, pool, late }] what shines: x, y is its middle, `base` that of its
 //             house or post. kind: 'window' (default), 'lantern', 'hearth' (flickers) or 'crystal'. `pool` is the radius
 //             of the light on the ground below it, 5 .. 9; pale ground wants less. More in town/townGlow.js
 //   outline,  of a room: where its walls end on the paper around it. The light of its lamps goes no further

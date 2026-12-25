@@ -3,6 +3,7 @@
 import test, { beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { AREAS } from '../src/data/areas.js';
 import { CITY_LAYOUTS, findPath, nearestGround } from '../src/data/cityLayouts.js';
 import { SHOP_INTERIORS } from '../src/data/interiors.js';
 import { atHour, whoIsOut } from '../src/data/routines.js';
@@ -154,12 +155,13 @@ describe('the light', () => {
     }
   });
 
-  test('every town of the world says when it was painted, and only known fields are changed', () => {
+  test('every town and every area says when it was painted, and only known fields are changed', () => {
     const fields = new Set(['mist', 'beams', ...Object.keys(getLight('banaue_aerie', TOWN_SCENES.banaue_aerie.evening, 'day'))]);
-    for (const { id } of WORLD_CITIES) assert.ok(HOURS.includes(TOWN_HOURS[id]?.painted), id);
+    for (const { id } of [...WORLD_CITIES, ...Object.values(AREAS)]) assert.ok(HOURS.includes(getHoursOf(id).painted) && TOWN_HOURS[id], id);
     const changes = [...Object.values(LIGHT_FROM), ...Object.values(TOWN_HOURS)].flatMap((entry) => HOURS.map((hour) => entry[hour] ?? {}));
     for (const change of changes) for (const field of Object.keys(change)) assert.ok(fields.has(field), field);
     assert.equal(getHourLook('observatory_quarter', 'day').name, 'Blue Hour');
+    assert.equal(getHourLook('mist_sanctum', 'day').name, 'Pale Hour');
     assert.equal(getHourLook('interior_mina_curios', 'night').name, 'Night');
   });
 });
@@ -175,6 +177,13 @@ describe('the lamps', () => {
       }
       assert.deepEqual(lampAt(lamps, uprightPoint(400, 90, 60)), [0, 0, 0], id);
     }
+  });
+
+  test('on a high post light the people below only if they say so', () => {
+    const lamp = { x: 50, y: 20, base: 60, kind: 'lantern' };
+    const getLightBelow = (window) => lampAt(findLamps({ windows: [window] }), groundPoint(50, 62))[0];
+    assert.equal(getLightBelow(lamp), 0);
+    assert.ok(getLightBelow({ ...lamp, shine: 40 }) > 0.05);
   });
 
   test('of a room light both sides of an edge alike, however far apart its walls stand', () => {

@@ -491,6 +491,37 @@ export const STORMWALL_VAULT = {
   skyGradient: 'linear-gradient(180deg, #151333 0%, #43356f 55%, #1d1a3d 100%)',
   music: 'lanterns_remember',
   plan: { x: 24, y: 24 },
+  // The storm does not get in here. The splinters of the crown ring softly, and the great orreries turn in their hinges.
+  sounds: {
+    beds: { wind: { morning: 0.018, day: 0.02, evening: 0.017, night: 0.012 } },
+    calls: {
+      chimes: { morning: [0.016, 9, 24], day: [0.016, 9, 24], evening: [0.015, 11, 28], night: [0.012, 14, 36] },
+      creak: { morning: [0.009, 20, 50], day: [0.009, 20, 50], evening: [0.008, 24, 56] },
+    },
+  },
+  // No sun ever finds this hall, and its stars never set. What changes is how brightly the crown and the lines in the floor
+  // burn: they are all the light there is, and at night it is hardly more than theirs.
+  hours: {
+    painted: 'day',
+    sky: [0.12, 0.42, 0.85],
+    names: { morning: 'Early Stars', day: 'Starlit Noon' },
+    morning: {
+      lit: [1.05, 0.96, 0.9], dim: [1.04, 0.92, 0.95], skyLow: [0.2, 0.14, 0.32], skyMiddle: [0.72, 0.5, 0.66], skyHigh: [1, 0.93, 0.92],
+      skyTop: [1, 1, 1], skyOwn: 0.8, rim: [0, 0, 0], windows: 0.85, stars: 1,
+      haze: [0.6, 0.48, 0.7], beams: { color: [1, 0.88, 0.8], strength: 0.12, reach: 1 },
+    },
+    day: { stars: 1 },
+    evening: {
+      lit: [0.9, 0.79, 0.8], dim: [0.72, 0.64, 0.88], vivid: 1.05, skyLow: [0.1, 0.06, 0.22], skyMiddle: [0.52, 0.3, 0.62], skyHigh: [1, 0.86, 0.94],
+      skyTop: [1, 1, 1], skyOwn: 0.8, rim: [0, 0, 0], windows: 1.25, lamplight: 0.45, stars: 1,
+      haze: [0.42, 0.32, 0.62], beams: { color: [0.92, 0.72, 0.96], strength: 0.12, reach: 1 },
+    },
+    night: {
+      lit: [0.52, 0.52, 0.72], dim: [0.36, 0.37, 0.62], skyLow: [0.05, 0.05, 0.16], skyMiddle: [0.3, 0.26, 0.54], skyHigh: [0.94, 0.94, 1],
+      skyTop: [1, 1, 1], skyOwn: 0.85, rim: [0, 0, 0], windows: 1.5, stars: 1, motes: 1,
+      haze: [0.2, 0.18, 0.4], beams: { color: [0.86, 0.74, 1], strength: 0.16, reach: 1 },
+    },
+  },
   paths: [
     {
       to: 'stormwall_causeway', here: { x: 3.4, y: 95.6 }, there: { x: 53.7, y: 61.7 }, when: cleared(9),
@@ -748,6 +779,8 @@ export const STORMWALL_VAULT = {
     },
     windows: [
       { x: 69.3, y: 17, w: 5, h: 8, base: 63.3, kind: 'crystal', color: [0.86, 0.66, 1], reach: 6, glow: 0.55, pool: 6 },
+      // At night the crown gives back all the gold that it has seen by day.
+      { x: 69.3, y: 21, w: 7, h: 6, base: 63.2, kind: 'lantern', color: [1, 0.8, 0.46], reach: 5, glow: 0.4, shine: 20, late: true },
       { x: 63.4, y: 28, w: 4, h: 3, base: 59.2, kind: 'crystal', color: [0.96, 0.82, 1], reach: 2.6, glow: 0.5 },
       { x: 75.4, y: 28, w: 4, h: 3, base: 59.2, kind: 'crystal', color: [0.96, 0.82, 1], reach: 2.6, glow: 0.5 },
     ],
@@ -769,8 +802,25 @@ export const STORMWALL_VAULT = {
             'Every noon I throw Sixten a cheese sandwich. He says thank you so nicely.',
             'Three hundred years of dust, and not one footprint in it. I almost left it.',
           ],
+          home: 'gate',
+          hours: {
+            morning: { lines: ['All back! Every single one of them. What did I tell you?', 'I left this floor empty last night. Empty!'] },
+            evening: {
+              route: [[33.5, 91.5], [29, 94.5]],
+              lines: ['The big ones first. They roll.', 'Almost done! I say that every evening.', 'The crown? No, I only dust. I never tidy it away.'],
+              bye: 'Good night, all of you. And stay down there this time!',
+            },
+            night: null,
+          },
         },
       ],
+      ways: { gate: [[3.4, 95.6], [-14, 97]] },
+      regulars: {
+        spot_vault_halvdan: { hours: { morning: { greeting: 'Good morning! My watch insists on it. The stars have not been told.' } } },
+        spot_vault_sixten: { hours: { night: { greeting: 'Psst! At night the crown hums in its sleep. …No, I am not getting attached.' } } },
+        spot_vault_kasper: { hours: { evening: { greeting: 'Evening post! It is the same letter. I only say it in a deeper voice.' } } },
+        spot_vault_solveig: { hours: { evening: { greeting: 'It hums lower in the evening, dear. Like somebody taking off their boots.' } } },
+      },
     },
     camera: { near: 0.64, far: 0.47, wide: 1 },
     title: { top: 6, x: 34 },

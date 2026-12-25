@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { CityWalkEngine } from '../src/cityWalkEngine.js';
+import { AREAS } from '../src/data/areas.js';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { atHour, whoIsOut } from '../src/data/routines.js';
 import { CAST } from '../src/data/spriteCast.js';
@@ -18,11 +19,12 @@ import { UP, groundPoint, toPainting } from '../src/town/perspective.js';
 import { PEOPLE_SIZE, TownEngine } from '../src/town/townEngine.js';
 import { TownLife } from '../src/town/townLife.js';
 
+const SCENES = [...WORLD_CITIES, ...Object.values(AREAS)]; // the towns and the areas around them
 const GAP = 3.2; // how far apart two people stand at least; what lies behind counts less, as on the painting
 const PASSING = 2; // the same where somebody only passes: even there they pause for a moment
 const gapOf = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 0.6);
 const lifeOf = (id) => TOWN_SCENES[id].life ?? {};
-const getPeople = (id) => [...TOWNSFOLK[id], ...(lifeOf(id).workers ?? [])];
+const getPeople = (id) => [...(TOWNSFOLK[id] ?? []), ...(lifeOf(id).workers ?? [])];
 const getChildren = (id, hour) => {
   const { children } = lifeOf(id);
   return children && atHour({ hours: { night: null }, ...children }, hour);
@@ -31,7 +33,7 @@ const getPlaces = ({ x, y, route = [{ x, y }] }) => readStops(route);
 /** Where a quest giver or card player stands at an hour. */
 const getPost = (id, spot, hour) => ({ ...spot, ...lifeOf(id).regulars?.[spot.id]?.hours[hour] });
 const forEveryHour = (visit) => {
-  for (const city of WORLD_CITIES) for (const hour of HOURS) visit(city, hour, CITY_LAYOUTS[city.id], `${city.id}, ${hour}`);
+  for (const city of SCENES) for (const hour of HOURS) visit(city, hour, CITY_LAYOUTS[city.id], `${city.id}, ${hour}`);
 };
 
 describe('everybody has a place', () => {
@@ -64,7 +66,8 @@ describe('everybody has a place', () => {
         ...out.flatMap((person) => getPlaces(person).map(({ x, y, wait }) => ({ id: person.id, x, y, isPassing: person.route?.length > 2 && wait === undefined && !Array.isArray(person.route[0]) }))),
       ];
       places.forEach((a, i) => places.slice(i + 1).forEach((b) => {
-        if (a.id !== b.id && gapOf(a, b) < (a.isPassing || b.isPassing ? PASSING : GAP)) crowded.push(`${when}: ${a.id} (${a.x}, ${a.y}) and ${b.id} (${b.x}, ${b.y}): ${gapOf(a, b).toFixed(1)}`);
+        const isSuccessor = AREAS[city.id] && gapOf(a, b) === 0 && [a, b].every(({ id }) => posts.some((spot) => spot.id === id)); // one goes, the other comes
+        if (a.id !== b.id && !isSuccessor && gapOf(a, b) < (a.isPassing || b.isPassing ? PASSING : GAP)) crowded.push(`${when}: ${a.id} (${a.x}, ${a.y}) and ${b.id} (${b.x}, ${b.y}): ${gapOf(a, b).toFixed(1)}`);
       }));
     });
     assert.deepEqual(crowded, []);
@@ -73,7 +76,7 @@ describe('everybody has a place', () => {
   test('and strollers keep clear of what there is to find or to enter, at the other hours as well', () => {
     const hiding = [];
     forEveryHour((city, hour, layout, when) => {
-      const places = [...city.spots, city.secretSpot, ...city.extraSecrets];
+      const places = [...city.spots, ...(city.secrets ?? [city.secretSpot, ...city.extraSecrets])];
       for (const { id, route } of whoIsOut(TOWNSFOLK[city.id], hour)) {
         for (const { x, y, wait } of route) {
           for (const place of places) if (wait > 0 && gapOf({ x, y }, place) < GAP) hiding.push(`${when}: ${id} at ${x}, ${y} hides ${place.id}`);
@@ -150,7 +153,7 @@ describe('everybody has a place', () => {
 
 describe('nobody who is needed is ever missing', () => {
   test('quest givers and card players are moved, never taken away, and stand where Tala can reach them', () => {
-    for (const { id, spots } of WORLD_CITIES) {
+    for (const { id, spots } of SCENES) {
       const layout = CITY_LAYOUTS[id];
       for (const [spotId, { hours }] of Object.entries(lifeOf(id).regulars ?? {})) {
         assert.equal(spots.find((spot) => spot.id === spotId)?.kind, 'npc', `${id}: ${spotId}`);
@@ -164,12 +167,17 @@ describe('nobody who is needed is ever missing', () => {
     }
   });
 
-  test('who talks to somebody finds them, and three people at least have a day of their own', () => {
-    for (const { id } of WORLD_CITIES) {
+  test('who talks to somebody finds them, and three people at least have a day of their own, or one in an area', () => {
+    for (const { id } of SCENES) {
       const people = getPeople(id);
       for (const hour of HOURS) {
         const out = whoIsOut(people, hour);
         for (const person of out) if (person.with) assert.ok(out.some((other) => other.id === person.with), `${id}: ${person.id}, ${hour}`);
+      }
+      if (AREAS[id]) {
+        const everybody = [...people, ...Object.values(lifeOf(id).regulars ?? {})];
+        assert.ok(everybody.some(({ hours = {} }) => Object.values(hours).some((change) => change === null || change.x !== undefined || change.route)), id);
+        continue;
       }
       const isElsewhere = ({ hours = {} }) => Object.values(hours).some((change) => change && (change.route || change.x !== undefined || change.lines));
       assert.ok(people.filter(isElsewhere).length >= 3, id);
@@ -177,7 +185,7 @@ describe('nobody who is needed is ever missing', () => {
   });
 
   test('what they say fits into a bubble', () => {
-    for (const { life = {} } of WORLD_CITIES.map(({ id }) => TOWN_SCENES[id])) {
+    for (const { life = {} } of SCENES.map(({ id }) => TOWN_SCENES[id])) {
       const said = [...(life.workers ?? []), life.children ?? {}].flatMap((person) => [person, ...Object.values(person.hours ?? {})]).filter(Boolean)
         .flatMap(({ lines = [], shouts = [], call, bye }) => [...lines, ...shouts, call, bye]).filter(Boolean);
       const greetings = Object.values(life.regulars ?? {}).flatMap(({ hours }) => Object.values(hours).map(({ greeting }) => greeting)).filter(Boolean);
@@ -188,9 +196,10 @@ describe('nobody who is needed is ever missing', () => {
 
 describe('coming and going', () => {
   test('every town has ways out: a step on the ground, and one behind it that nobody can walk to', () => {
-    for (const { id } of WORLD_CITIES) {
-      const { ways } = lifeOf(id);
-      assert.ok(Object.keys(ways).length >= 3, id);
+    for (const { id } of SCENES) {
+      const { ways = {} } = lifeOf(id);
+      const isLeft = getPeople(id).some(({ hours = {} }) => Object.values(hours).includes(null));
+      assert.ok(Object.keys(ways).length >= (AREAS[id] ? Number(isLeft) : 3), id);
       for (const [name, [[x, y], [beyondX, beyondY]]] of Object.entries(ways)) {
         assert.ok(isWalkable(CITY_LAYOUTS[id], x, y), `${id}: ${name}`);
         assert.ok(!isWalkable(CITY_LAYOUTS[id], beyondX, beyondY), `${id}: ${name}`);
@@ -201,8 +210,8 @@ describe('coming and going', () => {
         const size = PEOPLE_SIZE * getPeopleFactor(TOWN_SCENES[id].people, beyondY);
         const [groundX, , groundZ] = groundPoint(beyondX, beyondY);
         const [, hat] = toPainting([groundX, UP[1] * size, groundZ + UP[2] * size]);
-        const [reach] = toPainting([groundX + size * 0.4, 0, groundZ]);
-        assert.ok(hat > 100 || reach < 0, `${id}: ${name} ends in the picture, hat at ${hat}, side at ${reach}`);
+        const [from, to] = [-0.4, 0.4].map((half) => toPainting([groundX + size * half, 0, groundZ])[0]);
+        assert.ok(hat > 100 || to < 0 || from > 100, `${id}: ${name} ends in the picture, hat at ${hat}, from ${from} to ${to}`);
       }
       for (const { id: personId, home } of getPeople(id)) assert.ok(!home || ways[home], `${id}: ${personId}`);
     }
@@ -212,6 +221,7 @@ describe('coming and going', () => {
     const FAR = 7.4 * 30;
     forEveryHour(({ id }, hour, layout, when) => {
       const { ways } = lifeOf(id);
+      if (!ways) return; // an area that nobody leaves
       const everybody = [...whoIsOut(getPeople(id), hour), { id: 'children', ...getChildren(id, hour) }];
       for (const person of everybody) {
         if (person.id === 'children' && !person.route) continue;

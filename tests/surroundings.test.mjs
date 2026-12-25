@@ -5,7 +5,8 @@ import { after, describe, test } from 'node:test';
 
 import { AMBIENCE, CALLS } from '../src/audio/ambience.js';
 import { renderSample } from '../src/audio/instruments.js';
-import { CALL_KINDS, SURROUNDINGS } from '../src/data/surroundings.js';
+import { AREAS } from '../src/data/areas.js';
+import { CALL_KINDS, SURROUNDINGS, getPlaceOfSounds } from '../src/data/surroundings.js';
 import { HOURS } from '../src/data/townHours.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { installStorage } from './helpers/browserless.mjs';
@@ -84,6 +85,17 @@ describe('what is heard', () => {
     assert.ok(levelOf('port_solis', 'murmur', 'evening') < levelOf('port_solis', 'murmur', 'day') / 2);
     for (const [place, name] of [['banaue_aerie', 'stream'], ['port_solis', 'waves'], ['watchtower_outpost', 'canyon'], ['stormwall_bastion', 'gale']]) {
       for (const hour of HOURS) assert.ok(levelOf(place, name, hour) > 0, `${place}: ${name} ${hour}`);
+    }
+  });
+
+  test('behind the walls of a hall nothing of the city is heard, and every other area sounds like its city', () => {
+    for (const { id, cityId, sounds } of Object.values(AREAS)) assert.equal(getPlaceOfSounds(id, cityId), sounds ? id : cityId);
+    assert.equal(getPlaceOfSounds('port_solis', 'port_solis'), 'port_solis');
+    for (const id of ['mist_chapel', 'stormwall_vault']) {
+      assert.ok(AREAS[id].sounds, id);
+      for (const hour of HOURS) {
+        for (const name of ['murmur', 'gale', 'thunder', 'hammer', 'crate', 'songbird', 'thrush']) assert.ok(!namesAt(id, hour).includes(name), `${id}: ${name}, ${hour}`);
+      }
     }
   });
 

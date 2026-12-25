@@ -641,10 +641,23 @@ const COVERS = [
 const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes(chapterId);
 const not = (condition) => (campaign) => !condition(campaign);
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
+const isHour = (...hours) => (campaign) => hours.includes(campaign.world.hour);
 const MIST_HOLLOW_IS_FOUND = (campaign) => campaign.isCityUnlocked('mist_hollow') || cleared(6)(campaign);
 
 /** The newest thing somebody has to say: `news` are [condition, text], the latest first; `otherwise` is for before. */
 const tell = (news, otherwise) => (campaign) => news.find(([isTrue]) => isTrue(campaign))?.[1] ?? otherwise;
+
+// Without Wren to argue with, she gets a lot done.
+const LYRA_ALONE = {
+  job: 'study',
+  with: undefined,
+  lines: [
+    'Left of the big cloud, says Wren. I count eleven big clouds.',
+    'One moment. I am measuring a mountain before it moves.',
+    'By day I measure. In the evening I am told that it is wrong.',
+  ],
+};
+const HOME_STONE = { morning: 'still cold from the night', day: 'warm from the sun', evening: 'still warm from the day', night: 'still warm from the day' };
 
 export const BANAUE_CAMP = {
   id: 'banaue_camp',
@@ -656,8 +669,19 @@ export const BANAUE_CAMP = {
   skyGradient: 'linear-gradient(180deg, #4c4a78 0%, #d99a86 58%, #5d6a4a 100%)',
   plan: { x: 20, y: 30 },
   paths: [{ to: 'banaue_aerie', here: { x: 98.4, y: 79.6 }, there: { x: 3.5, y: 90 } }],
-  // The moon is painted into this sky, so only the stars have to come out.
-  hours: { painted: 'evening', sky: [0.45, 0.68, 0.92], nightSky: { stars: { area: [0, 0, 100, 40], amount: 70, shooting: [12, 34] } } },
+  // The moon is painted into this sky, and so are a few stars. By day it is as blue as it only gets high above the clouds.
+  hours: {
+    painted: 'evening',
+    names: { day: 'Blue Noon' },
+    sky: [0.34, 0.6, 0.9],
+    nightSky: { stars: { area: [0, 0, 100, 40], amount: 70, shooting: [12, 34] } },
+    morning: { beams: { color: [1, 0.88, 0.76], strength: 0.08, reach: 1.4 } },
+    day: { skyTop: [0.5, 0.68, 0.98] },
+    evening: { stars: 0.45 },
+    night: {
+      skyMiddle: [0.11, 0.17, 0.35], skyHigh: [0.3, 0.42, 0.62], skyTop: [0.5, 0.56, 0.8], skyOwn: 0.1, rim: [0.1, 0.14, 0.22], beams: null,
+    },
+  },
   spots: [
     { id: 'spot_camp_rest', kind: 'rest', name: 'A Place by the Fire', role: 'Rest for Free', icon: '🔥', x: 50.6, y: 90.4 },
     // The old man looks for Mist-Hollow. Once it is found he is gone, and a child from there comes to see the stars.
@@ -674,6 +698,7 @@ export const BANAUE_CAMP = {
       getDialogue: tell([
         [cleared(2), '“The watchtower has lit its brazier again. One more light to steer by! My left knee says that the island is close.”'],
         [cleared(1), '“I saw your fight on the bridge from up here. I forgot to look for my island for a whole minute!”'],
+        [isHour('morning', 'day'), '“For sixty years I have looked for an island that hides in the mist. Today I let the tea do the looking.”'],
       ], '“For sixty years I have looked for an island that hides in the mist. Tonight I let the tea do the looking.”'),
     },
     {
@@ -689,6 +714,7 @@ export const BANAUE_CAMP = {
       getDialogue: tell([
         [cleared(10), '“I had counted to four hundred and two. Then one of them moved, and I had to start all over again!”'],
         [hasFound('secret_camp_wishes'), '“I put a wish under the flat stone, too. It is not about pudding. …It is a little about pudding.”'],
+        [isHour('day'), '“Wren let me hide under the sail. At home we only have lanterns, and here the stars stay up all day! Do they never get tired?”'],
       ], '“Wren let me hide under the sail. We only have lanterns at home. Is the sky always this big, or just tonight?”'),
     },
     {
@@ -754,9 +780,9 @@ export const BANAUE_CAMP = {
       {
         id: 'spot_camp_stone_home',
         isHiddenUntil: not(cleared(10)),
-        examineLines: [
+        examineLines: ({ world }) => [
           'The same carving as on the other stone. You touch that one when you leave, and this one when you are back.',
-          'It is still warm from the day. I touch it now, just in case. I will do it again on the way home.',
+          `It is ${HOME_STONE[world.hour]}. I touch it now, just in case. I will do it again on the way home.`,
         ],
       },
       {
@@ -805,13 +831,13 @@ export const BANAUE_CAMP = {
       y: 96,
       hint: 'The flat stone before the fire wobbles, and something under it rattles like a tea tin…',
       discoveryTitle: 'The Tin of Good Wishes!',
-      discoveryText: 'It is full of paper slips. “Good wind.” “Dry socks.” “Let her say yes.” At the bottom lies Gold for whoever is short of it tonight. Tala takes it, and leaves a slip of her own.',
+      discoveryText: 'It is full of paper slips. “Good wind.” “Dry socks.” “Let her say yes.” At the bottom lies Gold for whoever is short of it today. Tala takes it, and leaves a slip of her own.',
       rewards: { gold: 40, rep: 20 },
     },
   ],
   banter: [
     { id: 'bt_camp_tala', speakerId: 'tala', text: 'This is where the stairs end, Haribon. From here on it is only you, me and the wind.', when: not(cleared(10)) },
-    { id: 'bt_camp_tala_dawn', speakerId: 'tala', text: 'Nobody needs saving tonight. Sit down, Haribon. No, not on the teapot.', when: cleared(10) },
+    { id: 'bt_camp_tala_dawn', speakerId: 'tala', text: 'Nobody needs saving just now. Sit down, Haribon. No, not on the teapot.', when: cleared(10) },
     { id: 'bt_camp_kaelen', speakerId: 'kaelen', text: 'No roof, no rent and no landlord. I take back everything I ever said about nature.' },
     { id: 'bt_camp_astrid', speakerId: 'astrid', text: 'A fire at our backs and a cliff on three sides. A dreadful position. I will take the first watch.' },
     { id: 'bt_camp_lucian', speakerId: 'lucian', text: 'I came by here in my first winter alone. The kettle was warm. I have never found out whose it was.' },
@@ -930,9 +956,15 @@ export const BANAUE_CAMP = {
     people: [[70, 1.8], [98, 2.1]],
     title: { top: 17 }, // below the moon
     life: {
+      ways: { path: [[98.4, 80], [110, 80]] },
+      regulars: {
+        spot_camp_oswin: { hours: { night: { greeting: 'Sit, sit. At night the fire does most of the talking.' } } },
+        spot_camp_suna: { hours: { morning: { greeting: 'Shh. I am saying good night to them, one by one.' } } },
+      },
+      // Wren flies by day, and is in Mist-Hollow in the morning; see data/townsfolk.js.
       workers: [
         {
-          id: 'camp_lyra', name: 'Lyra', spriteKey: 'lyra', x: 23.6, y: 85.6, facing: 'right', job: 'chat', with: 'camp_wren',
+          id: 'camp_lyra', name: 'Lyra', spriteKey: 'lyra', x: 23.6, y: 85.6, facing: 'right', job: 'chat', with: 'camp_wren', hours: { morning: LYRA_ALONE, day: LYRA_ALONE },
           lines: [
             'You have flown to that island twice. Where is it?',
             'That is not a bearing, Wren.',
@@ -942,7 +974,8 @@ export const BANAUE_CAMP = {
           ],
         },
         {
-          id: 'camp_wren', name: 'Wren', spriteKey: 'wren', x: 33.8, y: 86.2, facing: 'left', job: 'chat', with: 'camp_lyra',
+          id: 'camp_wren', name: 'Wren', spriteKey: 'wren', x: 33.8, y: 86.2, facing: 'left', job: 'chat', with: 'camp_lyra', hours: { morning: null, day: null },
+          bye: 'Off I go! Left of the big cloud, as always.',
           lines: [
             'Left of the big cloud. No, the other big cloud.',
             'It has never missed yet. I have, but it hasn’t.',

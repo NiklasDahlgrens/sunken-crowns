@@ -409,7 +409,13 @@ export const STORMWALL_CAUSEWAY = {
   skyGradient: 'linear-gradient(180deg, #2b2a48 0%, #6b5b86 55%, #3a3560 100%)',
   plan: { x: 80, y: 24 },
   // The eclipse and its storm are painted into this sky: no noon and no stars, only more or less of the violet light.
-  hours: { painted: 'evening', like: 'stormwall_bastion', nightSky: null },
+  hours: {
+    painted: 'evening', like: 'stormwall_bastion', nightSky: null,
+    names: { day: 'Dark Noon' }, // the black sun is always up there
+    morning: { lit: [1.08, 0.95, 0.96], dim: [1.02, 0.9, 1.1], windows: 0.7 },
+    day: { windows: 0.45 },
+    night: { lit: [0.47, 0.51, 0.72], dim: [0.25, 0.3, 0.48], vivid: 0.7 }, // its crown turns to silver
+  },
   paths: [
     {
       to: 'stormwall_bastion', here: { x: 31.2, y: 97.6 }, there: { x: 95.5, y: 88 }, when: cleared(8),
@@ -656,11 +662,31 @@ export const STORMWALL_CAUSEWAY = {
       workers: [
         {
           id: 'vc_hild', name: 'Wallguard Hild', spriteKey: 'brenna', job: 'guard', pause: 7, pace: 3.6, facing: 'right',
-          route: [[47.9, 70.8], [38.8, 84.8]],
+          route: [[47, 73], [40.4, 82]],
           call: 'Stay off the parapet, please!',
           lines: ['Nine hundred paces there. Nine hundred and four back.', 'The wind counts along with me. It cheats.'],
+          home: 'gates',
+          hours: {
+            evening: {
+              lines: ['Last round. My feet have counted along.', 'Nine hundred and two! It gets shorter toward supper.'],
+              bye: 'All yours, Ylva! It is still there. I have counted it.',
+            },
+            night: null,
+          },
         },
       ],
+      ways: { gates: [[31.2, 97.6], [31.2, 120]] },
+      regulars: {
+        spot_causeway_ylva: { hours: { night: { greeting: 'At night I keep the gates alone. Hild is soaking her feet. All nine hundred paces of them.' } } },
+        spot_causeway_isaura: {
+          hours: {
+            morning: { greeting: 'In the morning the light holds still for exactly as long as I need to find my brush.' },
+            night: { x: 35.6, y: 92.4, facing: 'right', greeting: 'Too dark for violet, so I have moved closer to the fires. Tonight everything is black and gold.' },
+          },
+        },
+        spot_causeway_edvin: { hours: { night: { greeting: 'After dark I measure by ear. It sounds like one finger. Perhaps a thumb.' } } },
+        spot_causeway_oda: { hours: { evening: { greeting: 'The reading room is closed. The books have not noticed. Listen!' } } },
+      },
     },
     people: [[60, 0.32], [65, 0.375], [70, 0.465], [75, 0.56], [80, 0.65], [85, 0.73], [90, 0.8], [100, 0.95]],
     camera: { near: 1.05, far: 2.4, wide: 1 },
