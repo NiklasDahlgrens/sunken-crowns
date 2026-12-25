@@ -671,8 +671,8 @@ export const MIST_HOLLOW = {
       },
     },
     ways: {
-      skiff: [[2, 80], [-2, 79]],
-      grass: [[17, 97], [16, 101]],
+      skiff: [[2, 80], [-5, 79]],
+      grass: [[17, 97], [15, 117]],
       altar: [[73, 62.2], [73, 60.4]],
     },
     regulars: {

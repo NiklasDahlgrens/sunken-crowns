@@ -711,7 +711,7 @@ export const OBSERVATORY_QUARTER = {
       gallery: [[46.5, 64.5], [46.8, 63.2]],
       arcade: [[33.5, 65.5], [32.8, 64]],
       citadel: [[74.5, 41.2], [75.6, 40]],
-      landing: [[80, 97.5], [79.5, 101]],
+      landing: [[80, 97.5], [79.5, 116]],
     },
     regulars: {
       spot_corvus: { hours: { morning: { greeting: 'Morning already? I was hoping that it was still last night.' } } },

@@ -73,7 +73,8 @@ export class LampRound {
   /** Lights what hangs above the stop where the lamplighter has just come to stand. */
   lightUp() {
     const { figure } = this;
-    if (!figure || figure.moving || figure.path?.length > 0) return;
+    // Whoever is still to come into town already stands at the first stop, but nobody can see them there.
+    if (!figure || figure.shownAs < 1 || figure.moving || figure.path?.length > 0) return;
     const stop = this.stops.find(({ x, y, isLit }) => !isLit && groundDistance(x, y, figure.x, figure.y) < REACH);
     if (!stop) return;
     stop.isLit = true;

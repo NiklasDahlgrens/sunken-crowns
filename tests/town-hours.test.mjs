@@ -137,6 +137,23 @@ describe('the light', () => {
     assert.ok(half.lit.every((v, i) => v < from.lit[i] && v > to.lit[i]));
   });
 
+  test('from the painted sky to another one, no darker sky comes in between', () => {
+    for (const [id, { evening }] of SCENES) {
+      const painted = getLight(id, evening, getPaintedHour(id));
+      assert.equal(painted.skyOwn, 1, id);
+      for (const hour of HOURS.filter((other) => other !== getPaintedHour(id))) {
+        const light = getLight(id, evening, hour);
+        for (const share of [0.1, 0.5, 0.9]) {
+          for (const half of [blendLight(painted, light, share), blendLight(light, painted, 1 - share)]) {
+            for (const key of ['skyLow', 'skyMiddle', 'skyHigh', 'skyTop']) {
+              [half[key]].flat().forEach((v, i) => assert.ok(Math.abs(v - [light[key]].flat()[i]) < 1e-9, `${id}, ${hour}: ${key} ${half[key]}`));
+            }
+          }
+        }
+      }
+    }
+  });
+
   test('every town of the world says when it was painted, and only known fields are changed', () => {
     const fields = new Set(['mist', 'beams', ...Object.keys(getLight('banaue_aerie', TOWN_SCENES.banaue_aerie.evening, 'day'))]);
     for (const { id } of WORLD_CITIES) assert.ok(HOURS.includes(TOWN_HOURS[id]?.painted), id);

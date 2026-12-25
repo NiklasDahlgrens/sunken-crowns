@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { CityWalkEngine } from '../src/cityWalkEngine.js';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { atHour, whoIsOut } from '../src/data/routines.js';
 import { CAST } from '../src/data/spriteCast.js';
@@ -10,10 +11,15 @@ import { HOURS } from '../src/data/townHours.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
-import { Passage, findWay } from '../src/town/comings.js';
+import { Passage, findWay, isOverEdge } from '../src/town/comings.js';
+import { getPeopleFactor } from '../src/town/figureModel.js';
 import { LampRound, findLamp, isRound, readStops } from '../src/town/lampRound.js';
+import { UP, groundPoint, toPainting } from '../src/town/perspective.js';
+import { PEOPLE_SIZE, TownEngine } from '../src/town/townEngine.js';
+import { TownLife } from '../src/town/townLife.js';
 
 const GAP = 3.2; // how far apart two people stand at least; what lies behind counts less, as on the painting
+const PASSING = 2; // the same where somebody only passes: even there they pause for a moment
 const gapOf = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 0.6);
 const lifeOf = (id) => TOWN_SCENES[id].life ?? {};
 const getPeople = (id) => [...TOWNSFOLK[id], ...(lifeOf(id).workers ?? [])];
@@ -56,9 +62,9 @@ describe('everybody has a place', () => {
       const places = [
         ...regulars.map(({ id, x, y }) => ({ id, x, y })),
         ...out.flatMap((person) => getPlaces(person).map(({ x, y, wait }) => ({ id: person.id, x, y, isPassing: person.route?.length > 2 && wait === undefined && !Array.isArray(person.route[0]) }))),
-      ].filter(({ isPassing }) => !isPassing);
+      ];
       places.forEach((a, i) => places.slice(i + 1).forEach((b) => {
-        if (a.id !== b.id && gapOf(a, b) < GAP) crowded.push(`${when}: ${a.id} (${a.x}, ${a.y}) and ${b.id} (${b.x}, ${b.y}): ${gapOf(a, b).toFixed(1)}`);
+        if (a.id !== b.id && gapOf(a, b) < (a.isPassing || b.isPassing ? PASSING : GAP)) crowded.push(`${when}: ${a.id} (${a.x}, ${a.y}) and ${b.id} (${b.x}, ${b.y}): ${gapOf(a, b).toFixed(1)}`);
       }));
     });
     assert.deepEqual(crowded, []);
@@ -75,6 +81,54 @@ describe('everybody has a place', () => {
       }
     });
     assert.deepEqual(hiding, []);
+  });
+
+  test('and nobody walks through somebody who stands, unless the ground is too narrow for two', () => {
+    const through = [];
+    forEveryHour((city, hour, layout, when) => {
+      const people = whoIsOut(getPeople(city.id), hour);
+      const standing = [
+        ...city.spots.filter(({ kind }) => kind === 'npc').map((spot) => getPost(city.id, spot, hour)),
+        ...people.flatMap((person) => getPlaces(person).filter(({ wait }) => wait > 0 || !(person.route?.length > 1)).map(({ x, y }) => ({ id: person.id, x, y }))),
+      ];
+      for (const person of people) {
+        const stops = getPlaces(person);
+        stops.forEach((from, i) => {
+          const to = stops[(i + 1) % stops.length];
+          const others = standing.filter(({ id, x, y }) => id !== person.id && [from, to].every((end) => groundDistance(x, y, end.x, end.y) > 2.2));
+          let at = from;
+          for (const goal of findPath(layout, from, to, others)) {
+            for (let share = 0; share <= 1; share += 0.05) {
+              const [x, y] = [at.x + (goal.x - at.x) * share, at.y + (goal.y - at.y) * share];
+              for (const other of others) if (groundDistance(x, y, other.x, other.y) < 1) through.push(`${when}: ${person.id}, ${other.id}`);
+            }
+            at = goal;
+          }
+        });
+      }
+    });
+    // On top of the wall there is room for one.
+    assert.deepEqual([...new Set(through)], ['morning', 'day', 'evening'].map((hour) => `watchtower_outpost, ${hour}: tf_garrick, wt_ansel`));
+  });
+
+  test('whoever sets off sees who stands there just then', () => {
+    const { life, people } = TOWN_SCENES.port_solis;
+    const isAround = ({ path, x, y }, other) => [{ x, y }, ...path].every((spot) => groundDistance(spot.x, spot.y, other.x, other.y) > 1.2);
+    const tala = { x: 33.4, y: 50.8, spriteKey: 'tala', moving: false };
+    const engine = Object.assign(Object.create(CityWalkEngine.prototype), {
+      city: { id: 'port_solis' }, layout: CITY_LAYOUTS.port_solis, people: [], actors: [tala], showHour() {},
+    });
+    engine.changeHour('day');
+    const pell = engine.people.find(({ id }) => id === 'tf_pell');
+    pell.setOff();
+    assert.ok(pell.path.length > 2 && isAround(pell, tala), JSON.stringify(pell.path));
+
+    const crate = { x: 72, y: 87 };
+    const town = new TownLife({ ...life, workers: [{ ...life.workers[0], hours: {}, route: [[66, 90], [78, 84]] }] }, CITY_LAYOUTS.port_solis, people, () => [crate]);
+    town.gather('day');
+    const [worker] = town.workers;
+    worker.leave();
+    assert.ok(worker.path.length > 1 && isAround(worker, crate), JSON.stringify(worker.path));
   });
 
   test('and nobody is there twice, or looks like somebody else', () => {
@@ -140,7 +194,15 @@ describe('coming and going', () => {
       for (const [name, [[x, y], [beyondX, beyondY]]] of Object.entries(ways)) {
         assert.ok(isWalkable(CITY_LAYOUTS[id], x, y), `${id}: ${name}`);
         assert.ok(!isWalkable(CITY_LAYOUTS[id], beyondX, beyondY), `${id}: ${name}`);
-        assert.ok(groundDistance(x, y, beyondX, beyondY) < 9, `${id}: ${name}`);
+        const isEdge = isOverEdge({ into: { x: beyondX, y: beyondY } });
+        assert.ok(isEdge || groundDistance(x, y, beyondX, beyondY) < 6, `${id}: ${name}`);
+        // Whoever goes over the edge does not fade: they have to be out of the picture from hat to boots.
+        if (!isEdge) continue;
+        const size = PEOPLE_SIZE * getPeopleFactor(TOWN_SCENES[id].people, beyondY);
+        const [groundX, , groundZ] = groundPoint(beyondX, beyondY);
+        const [, hat] = toPainting([groundX, UP[1] * size, groundZ + UP[2] * size]);
+        const [reach] = toPainting([groundX + size * 0.4, 0, groundZ]);
+        assert.ok(hat > 100 || reach < 0, `${id}: ${name} ends in the picture, hat at ${hat}, side at ${reach}`);
       }
       for (const { id: personId, home } of getPeople(id)) assert.ok(!home || ways[home], `${id}: ${personId}`);
     }
@@ -180,6 +242,53 @@ describe('coming and going', () => {
     }
     assert.equal(figure.shownAs, 0);
     assert.ok(Math.abs(figure.x - way.into.x) + Math.abs(figure.y - way.into.y) < 1e-6);
+  });
+
+  test('over the edge of the picture they walk without fading, out and in', () => {
+    const figure = createFigure(24, 92);
+    const way = findWay(layout, ways, 'market', figure);
+    const leaving = new Passage(figure, () => way, { isLeaving: true });
+    while (!leaving.update(1 / 30)) assert.equal(figure.shownAs, 1);
+    assert.ok(groundDistance(figure.x, figure.y, ...ways.market[1]) < 0.01);
+    const coming = new Passage(figure, () => way, {});
+    assert.equal(figure.shownAs, 0, 'nobody is seen before they set off');
+    while (!coming.update(1 / 30)) assert.equal(figure.shownAs, 1);
+    assert.deepEqual([figure.x, figure.y], ways.market[0]);
+  });
+
+  test('whoever turns back on the way in is fully there again on the way out', () => {
+    const figure = Object.assign(createFigure(22, 60), { shownAs: 0.3 });
+    const passage = new Passage(figure, () => findWay(layout, ways, 'market', figure), { isLeaving: true });
+    for (let t = 0; t < 1; t += 1 / 30) passage.update(1 / 30);
+    assert.equal(figure.shownAs, 1);
+  });
+
+  test('a quest giver whose hour changes twice on the way ends up where the last hour has them', () => {
+    const tomas = { ...createFigure(24, 74), id: 'spot_tomas', data: { x: 24, y: 74 }, look() {} };
+    const engine = Object.assign(Object.create(TownEngine.prototype), {
+      layout: CITY_LAYOUTS.banaue_aerie, plan: TOWN_SCENES.banaue_aerie, targets: [tomas], actors: [], moving: [], hour: 'night',
+    });
+    engine.placeRegulars();
+    engine.isHourWatched = true;
+    for (const hour of ['morning', 'day']) {
+      engine.hour = hour;
+      engine.placeRegulars();
+    }
+    for (let t = 0; t < 30; t += 1 / 30) engine.moveRegulars(1 / 30);
+    assert.ok(groundDistance(tomas.x, tomas.y, 24, 74) < 0.5, `${tomas.x}, ${tomas.y}`);
+  });
+
+  test('Tala does not walk up to somebody who has gone home', () => {
+    const people = whoIsOut(TOWNSFOLK.port_solis, 'evening').map(({ id }) => ({ id }));
+    const engine = Object.assign(Object.create(CityWalkEngine.prototype), {
+      city: { id: 'port_solis', spots: [] }, targets: [], people, companions: [], hour: 'evening', walk: { path: [], target: people[0] },
+      game: { campaign: { world: { hour: 'evening' }, getCitySecrets: () => [] } }, gatherCompanions() {}, arrangeSigns() {},
+    });
+    engine.refresh();
+    assert.equal(engine.walk.target, people[0], 'still there');
+    engine.people = people.slice(1);
+    engine.refresh();
+    assert.equal(engine.walk, null);
   });
 
   test('whoever comes steps out of the door, and one with a home comes from there', () => {
@@ -253,6 +362,35 @@ describe('the lamplighters', () => {
     assert.ok(getShares()[1] > 0 && getShares()[2] === 0, 'one after the other');
     wait(3);
     assert.deepEqual(getShares(), [1, 1, 1]);
+  });
+
+  test('nothing burns before the lamplighter has come into town', () => {
+    const { figure, wait, getShares } = follow(null);
+    figure.shownAs = 0; // already at the first stop, but still to come in, see comings.js
+    wait(4);
+    assert.deepEqual(getShares(), [0, 0, 0]);
+    figure.shownAs = 1;
+    wait(4);
+    assert.deepEqual(getShares(), [1, 0, 0]);
+  });
+
+  test('a visit to a shop does not begin the round anew, another evening does', () => {
+    const { life, windows: lamps } = TOWN_SCENES.port_solis;
+    const memory = {};
+    const enter = (hour) => {
+      const wick = { data: atHour(TOWNSFOLK.port_solis.find(({ id }) => id === 'tf_wick'), hour), path: [], lookAt() {} };
+      const engine = Object.assign(Object.create(TownEngine.prototype), {
+        memory, hour, city: { id: 'port_solis' }, layout: CITY_LAYOUTS.port_solis, plan: { life, windows: lamps }, passages: [],
+        people: wick.data ? [wick] : [], townLife: { figures: [] }, stage: { kindle() {} }, game: { campaign: { world: { travelCount: 0 } } },
+      });
+      engine.startLampRound(false);
+      return engine.lampRound;
+    };
+    const first = enter('evening');
+    memory.lamps.port_solis.done = first.stops.length; // all of it, while Tala was there
+    assert.equal(enter('evening').waiting.size, 0);
+    enter('night');
+    assert.ok(enter('evening').waiting.size > 0);
   });
 
   test('a round that was begun goes on, and when the evening is over nothing stays dark', () => {

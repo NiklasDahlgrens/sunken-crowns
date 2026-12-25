@@ -218,6 +218,7 @@ export class TownStage {
   // ONE FRAME
   // =========================================================================
   render(dt, frameTime, { skipSpeedWatch = false } = {}) {
+    if (!skipSpeedWatch) this.watchSpeed(frameTime); // first, because another resolution empties the canvas
     this.light.uTime.value += dt;
     this.daylight.update(dt);
     this.aim();
@@ -229,7 +230,6 @@ export class TownStage {
       indoors: this.indoors,
       isFast: this.speed.step === 0,
     });
-    if (!skipSpeedWatch) this.watchSpeed(frameTime);
   }
 
   /** Steps resolution down when genuinely slow, and steps back up when frames stay comfortably fast. */

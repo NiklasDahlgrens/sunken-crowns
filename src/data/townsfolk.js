@@ -174,10 +174,7 @@ export const TOWNSFOLK = {
       spriteKey: 'pell',
       speed: 5,
       hours: HOME_AT_NIGHT,
-      route: [
-        { x: 23.5, y: 60.6 }, { x: 31.3, y: 53.4 }, { x: 35, y: 48.8, wait: 3 }, { x: 43, y: 51.4, wait: 3 },
-        { x: 35, y: 48.8 }, { x: 31.3, y: 53.4 },
-      ],
+      route: [{ x: 23.5, y: 60.6 }, { x: 36, y: 48.4, wait: 3 }, { x: 41.8, y: 49.6, wait: 3 }, { x: 36, y: 48.4 }],
       lines: [
         {
           text: 'The trade winds are up! Everybody plays for higher stakes while they blow.',
@@ -295,7 +292,7 @@ export const TOWNSFOLK = {
             { x: 2.2, y: 67.2, wait: 3, lights: [[2.4, 52.1]] },
             { x: 17, y: 64.4, wait: 4, lights: [[16.28, 49], [10.2, 59.4], [16.8, 57.4]] },
             { x: 21.2, y: 62, wait: 3.6, lights: [[21.8, 48.2], [25.7, 54.2]] },
-            { x: 31.2, y: 53.6, wait: 3, lights: [[29.55, 36.8]] },
+            { x: 31.4, y: 56.4, wait: 3, lights: [[29.55, 36.8]] },
             { x: 54.4, y: 55.8, wait: 3, lights: [[59.35, 46.1]] },
             { x: 18, y: 94, wait: 9 },
           ],

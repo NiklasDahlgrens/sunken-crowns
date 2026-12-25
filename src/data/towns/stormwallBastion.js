@@ -772,7 +772,7 @@ export const STORMWALL_BASTION = {
       foundry: [[20.5, 71.2], [20.5, 69.4]],
       arch: [[50, 67], [50, 65]],
       turret: [[72.6, 72.7], [72.9, 71.2]],
-      square: [[48.5, 94.5], [48.5, 101]],
+      square: [[48.5, 94.5], [48.5, 125]],
     },
     regulars: {
       spot_signe_rampart: { hours: { night: { greeting: 'Halt! Who walks so softly at this hour? …Ah. Of course.' } } },

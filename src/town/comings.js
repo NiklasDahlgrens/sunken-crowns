@@ -5,8 +5,9 @@ import { getPeopleFactor } from './figureModel.js';
 // the picture, and on foot all the way. Nobody appears or fades in the middle of the street.
 //
 // A town names these ways in its scene, as `life.ways`: { name: [[x, y], [x, y]] }, the last step on the ground, and the
-// spot behind it (in the doorway, beyond the edge) where nobody can see them any more. Everybody takes the way that is
-// closest on foot, or the one that their `home` names.
+// spot behind it where nobody can see them any more: in the dark of a doorway, where they fade, or so far beyond the edge
+// that not even a hat is left in the picture. Everybody takes the way that is closest on foot, or the one that their
+// `home` names.
 
 const PACE = 7.4; // percent per second, of somebody on the way home
 const THROUGH = 0.55; // seconds that the step through a door takes
@@ -23,8 +24,11 @@ export function lengthOf(path, { x, y }) {
   return length;
 }
 
-/** The way that somebody takes from (or to) a place: { at, into, path, length }. `path` leads from the place to `at`. */
-export function findWay(layout, ways, home, place) {
+/**
+ * The way that somebody takes from (or to) a place: { at, into, path, length }. `path` leads from the place to `at`,
+ * around `people` who stand there.
+ */
+export function findWay(layout, ways, home, place, people) {
   const names = ways[home] ? [home] : Object.keys(ways);
   const all = names.map((name) => {
     const [at, into] = ways[name].map(([x, y]) => ({ x, y }));
@@ -33,12 +37,15 @@ export function findWay(layout, ways, home, place) {
   let best = null;
   for (const { at, into, straight } of all) {
     if (best && straight >= best.length) break; // finding a path takes time, and this one cannot be shorter
-    const path = findPath(layout, place, at);
+    const path = findPath(layout, place, at, people);
     const length = lengthOf(path, place);
     if (!best || length < best.length) best = { at, into, path, length };
   }
   return best;
 }
+
+/** Whether a way leads out of the picture, and not into a house. */
+export const isOverEdge = ({ into }) => into.x < 0 || into.x > 100 || into.y > 100;
 
 /** When the one who sets off as number `i` does so, in seconds. */
 export const getDelay = (i) => Math.min(LAST, i * NEXT) + Math.random() * NEXT;
@@ -79,12 +86,14 @@ export class Passage {
   setOff() {
     const { figure, isLeaving } = this;
     this.way = this.getWay();
+    const { at, into, path } = this.way;
+    this.hasDoor = !isOverEdge(this.way);
     if (isLeaving) {
-      figure.path = [...this.way.path];
+      figure.path = this.hasDoor ? [...path] : [...path, into];
       return;
     }
-    Object.assign(figure, { x: this.way.into.x, y: this.way.into.y });
-    figure.lookAt(this.way.at.x);
+    Object.assign(figure, this.hasDoor ? into : { ...into, path: [at], shownAs: 1 });
+    figure.lookAt(at.x);
   }
 
   /** One moment. True as soon as they are through: gone, or standing on the first step inside the town. */
@@ -97,9 +106,10 @@ export class Passage {
     }
     if (!this.way) this.setOff();
     const { way } = this;
-    if (isLeaving && figure.path.length > 0) {
-      goAlong(figure, dt, this.pace, this.people);
-      return false;
+    if (figure.path.length > 0) {
+      figure.shownAs = Math.min(1, (figure.shownAs ?? 1) + dt * 2); // of somebody who turned back in a doorway
+      const isOnTheWay = goAlong(figure, dt, this.pace, this.people);
+      return !isOnTheWay && !this.hasDoor;
     }
     this.start ??= { x: figure.x, y: figure.y };
     // The step through the door. The doorway belongs to a house, but whoever stands in it is not behind the house.

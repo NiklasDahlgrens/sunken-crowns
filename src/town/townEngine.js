@@ -25,7 +25,7 @@ import { TownStage } from './townStage.js';
 // A living town. Walking, paths, companions, chats and errands are those of CityWalkEngine; this class shows them in
 // depth, with figures that really walk, and directs the camera for conversations and doors.
 
-const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
+export const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
 const PACE = { walk: 14.5, click: 16, sprint: 22.5 };
 const CHEST = 2.6; // units above the ground: where lamps are measured for people
 const LABEL_REACH = 13; // names appear from this close
@@ -105,7 +105,7 @@ export class TownEngine extends CityWalkEngine {
   }
 
   get life() {
-    this.townLife ??= new TownLife(this.plan.life, this.layout, this.plan.people);
+    this.townLife ??= new TownLife(this.plan.life, this.layout, this.plan.people, () => this.getStanding());
     return this.townLife;
   }
 
@@ -263,7 +263,7 @@ export class TownEngine extends CityWalkEngine {
       const [first] = route ?? [[x, y]];
       const place = isLeaving ? figure : Array.isArray(first) ? { x: first[0], y: first[1] } : first;
       const pace = figure.order === undefined ? undefined : RUN;
-      return new Passage(figure, () => findWay(layout, ways, home, place), { isLeaving, delay: getDelay(i), pace, people: this.plan.people });
+      return new Passage(figure, () => findWay(layout, ways, home, place, this.getStanding()), { isLeaving, delay: getDelay(i), pace, people: this.plan.people });
     };
     this.passages = [...leavers.map((figure, i) => pass(figure, i, true)), ...newcomers.map((figure, i) => pass(figure, i, false))];
     const { bye, figure } = leavers.map((leaver) => ({ bye: (leaver.data ?? leaver.plan).bye, figure: leaver })).find((leaver) => leaver.bye) ?? {};
@@ -315,10 +315,9 @@ export class TownEngine extends CityWalkEngine {
       const { x, y, facing = 'left' } = { ...target.data, ...change };
       const isInFront = (change.x === undefined ? target.data.isInFront : undefined) ?? !isWalkable(layout, x, y);
       Object.assign(target, { settledAt: hour, greeting: change.greeting, door: nearestDoorstep(layout, x, y), isInFront });
-      if (groundDistance(target.x, target.y, x, y) < 0.5) continue;
-      this.moving = this.moving.filter(({ figure }) => figure !== target);
-      if (isWalking) {
-        target.path = [...findPath(layout, target, { x, y }), { x, y }];
+      this.moving = this.moving.filter(({ figure }) => figure !== target); // the hour may change again on the way
+      if (isWalking && groundDistance(target.x, target.y, x, y) > 0.5) {
+        target.path = [...findPath(layout, target, { x, y }, this.getStanding()), { x, y }];
         this.moving.push({ figure: target, facing });
       } else {
         Object.assign(target, { x, y });
@@ -346,9 +345,9 @@ export class TownEngine extends CityWalkEngine {
     const { travelCount } = this.game.campaign.world;
     const everybody = [...this.people, ...this.life.figures, ...this.passages.filter((p) => !p.isLeaving).map(({ figure }) => figure)];
     const lighter = hour === 'evening' ? everybody.find((figure) => isRound((figure.data ?? figure.plan).route)) : null;
-    memory.lamps ??= {}; // how far the round is, for whoever only goes into a shop
+    // How far the round is, for whoever only goes into a shop. Whoever waits for the next evening in there finds it new.
+    if (!memory.lamps || hour !== 'evening') memory.lamps = {};
     if (!lighter) {
-      delete memory.lamps[city.id];
       this.lampRound?.finish();
       return;
     }
@@ -368,7 +367,7 @@ export class TownEngine extends CityWalkEngine {
     if (!lampRound) return;
     lampRound.update(dt);
     if (lampRound.isOver) this.lampRound = null;
-    else if (memory.lamps?.[city.id]) memory.lamps[city.id].done = lampRound.done;
+    else if (memory.lamps[city.id]) memory.lamps[city.id].done = lampRound.done;
   }
 
   showHour() {

@@ -43,9 +43,16 @@ export function getLight(sceneId, evening, hour) {
 const mix = (from, to, share) =>
   (typeof from === 'number' ? from + (to - from) * share : from.map((v, i) => v + (to[i] - v) * share));
 
+const SKY_COLORS = ['skyLow', 'skyMiddle', 'skyHigh', 'skyTop'];
+
 /** A light between two others. */
 export function blendLight(from, to, share) {
-  return Object.fromEntries(Object.keys(to).map((key) => [key, mix(from[key], to[key], share)]));
+  const light = Object.fromEntries(Object.keys(to).map((key) => [key, mix(from[key], to[key], share)]));
+  // The colors of the sky count as much as they cover the painted one. At the painted hour they cover nothing and are black,
+  // and a mere half of each would take the town through a muddy sky.
+  const [before, after] = [(1 - from.skyOwn) * (1 - share), (1 - to.skyOwn) * share];
+  if (before + after > 0) for (const key of SKY_COLORS) light[key] = mix(from[key], to[key], after / (before + after));
+  return light;
 }
 
 /** The hours that pass from one to another, without the first: from day to morning it gets evening and night. */

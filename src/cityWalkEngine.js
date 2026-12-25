@@ -839,12 +839,14 @@ export class Figure {
 
 /** Someone from townsfolk.js who strolls along a route and stops to chat. */
 class Townsperson extends Figure {
-  constructor(person, layout) {
+  /** `getStanding()` returns the people to walk around. */
+  constructor(person, layout, getStanding) {
     const start = nearestGround(layout, person.route[0].x, person.route[0].y);
     super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, scale: person.scale ?? 0.88 });
     this.kind = 'person';
     this.data = person;
     this.layout = layout;
+    this.getStanding = getStanding;
     this.stop = 0;
     this.path = [];
     this.moveSpeed = 0;
@@ -882,7 +884,7 @@ class Townsperson extends Figure {
       return;
     }
     this.stop = (this.stop + 1) % route.length;
-    this.path = findPath(this.layout, this, route[this.stop]);
+    this.path = findPath(this.layout, this, route[this.stop], this.getStanding());
   }
 
   stroll(dt) {
@@ -1261,6 +1263,7 @@ export class CityWalkEngine {
     this.targets = [...spots, ...secrets, ...this.people];
     this.near = null;
     this.hovered = null;
+    if (this.walk?.target && !this.targets.includes(this.walk.target)) this.walk = null; // they have gone home
     this.gatherCompanions();
     this.actors = [this.player, ...this.companions, ...this.targets];
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
@@ -1273,10 +1276,15 @@ export class CityWalkEngine {
     const known = new Map(this.people.map((person) => [person.id, person]));
     this.people = whoIsOut(TOWNSFOLK[this.city.id], hour).map((person) => {
       const figure = known.get(person.id);
-      if (figure?.data.route !== person.route) return new Townsperson(person, this.layout);
+      if (figure?.data.route !== person.route) return new Townsperson(person, this.layout, () => this.getStanding());
       return Object.assign(figure, { data: person }); // goes on as before
     });
     this.showHour();
+  }
+
+  /** Everybody who stands somewhere just now, Tala and her companions as well. */
+  getStanding() {
+    return this.actors.filter((actor) => actor.spriteKey && !actor.moving);
   }
 
   /** The light of the hour on the painting and on everybody. */

@@ -207,11 +207,11 @@ function converse(worker, dt, scene, temper) {
 
 /** Someone with a job, at one place or on a beat between several. */
 class Worker extends Figure {
-  constructor(plan, layout) {
+  constructor(plan, layout, getStanding) {
     const [startX, startY] = plan.route?.[0] ?? [plan.x, plan.y];
     const { x, y } = nearestGround(layout, startX, startY);
     super(plan.spriteKey, x, y, { id: plan.id, name: plan.name, facing: plan.facing, scale: plan.scale ?? 0.94 });
-    Object.assign(this, { layout, clock: random(0, 9), path: [] });
+    Object.assign(this, { layout, getStanding, clock: random(0, 9), path: [] });
     this.take(plan);
   }
 
@@ -227,7 +227,7 @@ class Worker extends Figure {
   setOut() {
     const { route, x, y } = this.plan;
     const [goalX, goalY] = route?.[0] ?? [x, y];
-    this.path = findPath(this.layout, this, { x: goalX, y: goalY });
+    this.path = findPath(this.layout, this, { x: goalX, y: goalY }, this.getStanding());
   }
 
   update(dt, scene) {
@@ -260,7 +260,7 @@ class Worker extends Figure {
     const { route } = this.plan;
     this.stop = (this.stop + 1) % route.length;
     const [x, y] = route[this.stop];
-    this.path = findPath(this.layout, this, { x, y });
+    this.path = findPath(this.layout, this, { x, y }, this.getStanding());
     this.stayLeft = this.plan.pause ?? 6;
     this.isLoaded = this.stop % 2 === 1;
   }
@@ -285,12 +285,12 @@ class Worker extends Figure {
 // =========================================================================
 /** A child that runs along a loop, after a friend if there is one, and stops to stare at a real eagle. */
 class Child extends Figure {
-  constructor(plan, order, layout) {
+  constructor(plan, order, layout, getStanding) {
     const stop = order === 0 ? 1 : 0; // whoever runs away is ahead by one
     const [x, y] = plan.route[stop];
     const name = (plan.names ?? CHILD_NAMES)[order];
     super(plan.spriteKeys[order], x, y, { id: `child_${order}`, name, scale: order === 0 ? 0.6 : 0.64 });
-    Object.assign(this, { order, layout, plan, route: plan.route, stop, path: [], stare: 0, courage: random(3, 7) });
+    Object.assign(this, { order, layout, getStanding, plan, route: plan.route, stop, path: [], stare: 0, courage: random(3, 7) });
   }
 
   /** Plays somewhere else from now on. */
@@ -331,7 +331,7 @@ class Child extends Figure {
     if (this.path.length === 0) {
       this.stop = (this.stop + 1) % this.route.length;
       const [x, y] = this.route[this.stop];
-      this.path = findPath(this.layout, this, { x, y });
+      this.path = findPath(this.layout, this, { x, y }, this.getStanding());
     }
     if (this.path.length > 0) advance(this, distance);
   }
@@ -439,10 +439,10 @@ function cutLoad(file, { shape, width = 30, at = [52, 64] }) {
 }
 
 export class TownLife {
-  /** `people` is the scene's size curve, see getPeopleFactor(). */
-  constructor(plan = {}, layout, people = null) {
+  /** `people` is the scene's size curve, see getPeopleFactor(). `getStanding()` returns the people to walk around. */
+  constructor(plan = {}, layout, people = null, getStanding = () => []) {
     const { workers = [], children, flocks = [], ways } = plan;
-    Object.assign(this, { layout, people, ways, flockPlans: flocks, workerPlans: workers, childrenPlan: children });
+    Object.assign(this, { layout, people, getStanding, ways, flockPlans: flocks, workerPlans: workers, childrenPlan: children });
     this.workers = [];
     this.children = [];
     this.shoutIn = 5;
@@ -455,7 +455,7 @@ export class TownLife {
    * still have to come into the town, see welcome(). Without `around` everybody is where they belong at once.
    */
   gather(hour, around = null) {
-    const { layout, figures } = this;
+    const { layout, figures, getStanding } = this;
     const known = around ?? new Map(figures.map((figure) => [figure.id, figure]));
     const newcomers = [];
     const settle = (id, change, plan, create) => {
@@ -473,7 +473,7 @@ export class TownLife {
 
     this.workers = this.workerPlans.filter((plan) => atHour(plan, hour)).map((person) => {
       const plan = atHour(person, hour);
-      return settle(person.id, person.hours?.[hour], plan, () => new Worker(plan, layout));
+      return settle(person.id, person.hours?.[hour], plan, () => new Worker(plan, layout, getStanding));
     }).filter(Boolean);
     for (const worker of [...this.workers, ...newcomers]) {
       if (worker.plan.load && !worker.load) cutLoad(layout.image, worker.plan.load).then((load) => (worker.load = load), () => {});
@@ -483,7 +483,7 @@ export class TownLife {
     const { hours = HOME_AT_NIGHT } = this.childrenPlan ?? {};
     const play = this.childrenPlan && atHour({ ...this.childrenPlan, hours }, hour);
     const players = play ? play.spriteKeys.slice(0, 2) : [];
-    this.children = players.map((_, i) => settle(`child_${i}`, hours[hour], play, () => new Child(play, i, layout))).filter(Boolean);
+    this.children = players.map((_, i) => settle(`child_${i}`, hours[hour], play, () => new Child(play, i, layout, getStanding))).filter(Boolean);
     if (isNew) this.children[0]?.run(CHILD_GAP * 1.5);
     this.pairUp();
     return newcomers;

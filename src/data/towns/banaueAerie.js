@@ -895,8 +895,8 @@ export const BANAUE_AERIE = {
       loft: [[15.6, 31.9], [15.6, 31]],
       mina: [[37, 36.9], [37, 35.9]],
       smithy: [[54, 52.8], [54, 51.6]],
-      road: [[2.5, 94], [-2, 95.5]],
-      meadow: [[2, 51], [-2, 50.8]],
+      road: [[2.5, 94], [-5, 95.5]],
+      meadow: [[2, 51], [-4, 50.8]],
     },
     regulars: {
       spot_kaelen: { hours: { night: { greeting: 'You too? I have counted every goat in the valley. Twice.' } } },
