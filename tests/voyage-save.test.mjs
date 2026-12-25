@@ -17,7 +17,7 @@ const { createFreshVoyage, repairRun, repairVoyage } = await import('../src/voya
 const { getTakenHome, isTold, rememberTelling } = await import('../src/voyage/results.js');
 const { isVoyageOpen, listSailors } = await import('../src/voyage/entrance.js');
 const { resumeRun, startDaily, turnHome } = await import('../src/voyage/run.js');
-const { CREW, begin, playVoyage } = await import('./helpers/voyage.mjs');
+const { CREW, begin, hearEveryTale, playVoyage } = await import('./helpers/voyage.mjs');
 
 const SLOT = 'sunken_crowns_save_slot_1';
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -157,13 +157,14 @@ describe('the records', () => {
     const voyage = repairVoyage({ run: copy(run), records: 'gone' });
     assert.deepEqual(voyage.run, run);
     assert.deepEqual(voyage.records, createFreshVoyage().records);
+    const told = { kind: 'tale', wind: 99, crew: ['tala', 'x'], isWon: 'yes', trail: 'obv', keepsakes: ['x', 'big_spoon'], dateKey: '2026-12-24' };
     const mended = repairVoyage({
       run: { version: 1 },
       daily: copy(run),
       records: {
         voyages: 12, wins: 3, returns: -4, openWind: 44, pages: 10, bestTrail: 99, seenKeepsakes: ['big_spoon', 'x', 'big_spoon'], seenEvents: { paper_boat: [2, 0, 9, 'a'], x: [1] },
         beatenBosses: ['reyna', 'x'], deeds: ['witness', 'x'], sailors: ['vaan', 'x'], dailyLast: { dateKey: 'yesterday' }, lastTelling: { isWon: false, boss: 'x' },
-        tellings: [...Array(14).fill({ kind: 'tale', wind: 99, crew: ['tala', 'x'], isWon: 'yes', trail: 'obv', keepsakes: ['x', 'big_spoon'], dateKey: 5 }), null],
+        tellings: [null, { ...told, dateKey: 5 }, ...Array(14).fill(told)],
       },
     });
     assert.deepEqual([mended.run, mended.daily, mended.wetPage], [null, null, true]);
@@ -173,7 +174,8 @@ describe('the records', () => {
       deeds: ['witness'], sailors: ['vaan'], dailyLast: null, lastTelling: null,
     });
     assert.equal(tellings.length, 10);
-    assert.deepEqual(tellings[0], { dateKey: null, kind: 'tale', wind: 8, crew: ['tala'], isWon: false, trail: 'obv', keepsakes: ['big_spoon'] });
+    // One without a day is left out, because the book writes the day above each of them
+    assert.deepEqual(tellings[0], { dateKey: '2026-12-24', kind: 'tale', wind: 8, crew: ['tala'], isWon: false, trail: 'obv', keepsakes: ['big_spoon'] });
   });
 
   test('of real tales come back exactly as they were', () => {
@@ -260,6 +262,7 @@ describe('what the campaign gets', () => {
 
   test('is a smile for a tale told to the end, and a new page and a new wind', () => {
     const campaign = createCampaign();
+    campaign.world.achievements.push(...VOYAGE_FEATS.map(({ id }) => id)); // they pay on their own
     const run = { ...ended(true), wind: 0 };
     campaign.world.voyage.run = run;
     const { gold } = campaign;
@@ -318,15 +321,18 @@ describe('what the campaign gets', () => {
       const both = a?.[key] && b?.[key] && typeof a[key] === 'object' && !Array.isArray(a[key]);
       return both ? changed(a[key], b[key], `${place}${key}.`) : [`${place}${key}`];
     });
-    const allowed = /^(gold|world\.shards|world\.voyage\.|world\.achievements|triad\.ownedCards\.|heroes\.\w+\.sp$|savedAt)/;
+    const allowed = /^(gold|world\.shards|world\.voyage\.|world\.achievements|pendingNotifications|triad\.ownedCards\.|heroes\.\w+\.sp$|savedAt)/;
     assert.deepEqual(changed(before, after).filter((place) => !allowed.test(place)), []);
   });
 
-  test('includes the feats, once they are in the list of all feats', () => {
+  test('brings the seven feats, and each is paid once', () => {
     const campaign = createCampaign();
-    const { records } = campaign.world.voyage;
-    assert.deepEqual(VOYAGE_FEATS.filter(({ check }) => check(campaign)), []);
-    Object.assign(records, { wins: 1, returns: 10, deeds: ['all_equal', 'sparrow_queen', 'witness', 'boat_grown', 'real_ending'] });
-    assert.equal(VOYAGE_FEATS.filter(({ check }) => check(campaign)).length, 7);
+    const listFeats = () => campaign.world.achievements.filter((id) => id.startsWith('voyage_'));
+    campaign.commit();
+    assert.deepEqual(listFeats(), []);
+    hearEveryTale(campaign);
+    assert.deepEqual(listFeats().sort(), VOYAGE_FEATS.map(({ id }) => id).sort());
+    const isAboutVoyage = ({ text }) => VOYAGE_FEATS.some(({ name }) => text.includes(`Achievement: ${name} (`));
+    assert.equal(campaign.popNotifications().filter(isAboutVoyage).length, 7);
   });
 });

@@ -86,7 +86,7 @@ function repairRecords(raw) {
     sailors: knownOnly(saved.sailors, isHero),
     dailyLast: repairDailyLast(saved.dailyLast),
     lastTelling: repairLastTelling(saved.lastTelling),
-    tellings: asList(saved.tellings).filter(isRecord).slice(0, MOST_TELLINGS).map(repairTelling),
+    tellings: asList(saved.tellings).filter((telling) => isDateKey(asRecord(telling).dateKey)).slice(0, MOST_TELLINGS).map(repairTelling),
   };
 }
 
@@ -108,7 +108,7 @@ function repairLastTelling(raw) {
 }
 
 const repairTelling = ({ dateKey, kind, wind, crew, isWon, trail, keepsakes }) => ({
-  dateKey: isDateKey(dateKey) ? dateKey : null,
+  dateKey,
   kind: kind === 'daily' ? 'daily' : 'tale',
   wind: atMost(wind, STRONGEST_WIND),
   crew: knownOnly(crew, isHero),

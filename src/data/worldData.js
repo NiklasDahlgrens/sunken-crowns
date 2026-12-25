@@ -5,6 +5,7 @@ import { CONTRACTS, getCityContracts } from './contracts.js';
 import { ITEMS } from './items.js';
 import { getAllTownsfolk } from './townsfolk.js';
 import { TRIAD_CARDS, TRIAD_CARD_ORDER, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS } from './triad.js';
+import { VOYAGE_FEATS } from './voyage/feats.js';
 
 export const REPUTATION_RANKS = [
   { rank: 1, minRep: 0, title: 'Sky-Wanderer', perk: 'Begin your journey in Banaue Aerie.' },
@@ -2115,4 +2116,5 @@ export const ACHIEVEMENTS = [
     rewards: { gold: 210, rep: 90, shards: 2 },
     check: (camp) => (camp.unlockedHeroes || []).includes('vaan'),
   },
+  ...VOYAGE_FEATS,
 ];

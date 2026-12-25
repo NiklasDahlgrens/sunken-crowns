@@ -1,5 +1,7 @@
 // A simple player who sails through a voyage by rolling dice, without any screen and without fighting the battles.
 
+import { DEEDS } from '../../src/data/voyage/feats.js';
+import { WINDS } from '../../src/data/voyage/winds.js';
 import { createDice, pickOne } from '../../src/voyage/random.js';
 import { getLayLimit, listHand, suggestDuelHand } from '../../src/voyage/cargo.js';
 import { suggestParty } from '../../src/voyage/crew.js';
@@ -7,6 +9,7 @@ import { describeEvent } from '../../src/voyage/telling.js';
 import { listNextStops } from '../../src/voyage/route.js';
 import {
   answerEvent, beginBattle, buy, canLeave, choose, leaveStop, listGoods, restAtFire, sailTo, sellCard, settleBattle, settleDuel, startRun,
+  turnHome,
 } from '../../src/voyage/run.js';
 
 export const CREW = ['tala', 'kaelen', 'astrid', 'elowen', 'corvus'];
@@ -84,4 +87,15 @@ export function playVoyage(run, { winChance = 0.9, playerSeed = run.seed, onStep
     current = next;
   }
   return current;
+}
+
+/** Tells a tale to its end at every wind and turns for home ten times, with a deed of each kind: whatever a voyage can bring a campaign. */
+export function hearEveryTale(campaign) {
+  const tell = (run) => {
+    campaign.world.voyage.run = run;
+    campaign.closeVoyage('tale');
+  };
+  const deeds = Object.keys(DEEDS).filter((deed) => deed !== 'real_ending'); // that one is noted at the end
+  for (const wind of WINDS.keys()) tell({ ...playVoyage(begin(wind + 1, { wind }), { winChance: 1 }), deeds });
+  for (let i = 0; i < 10; i++) tell({ ...turnHome(begin(i)), tally: { ...begin(i).tally, battles: 1 } });
 }
