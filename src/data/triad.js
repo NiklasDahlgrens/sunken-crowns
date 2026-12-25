@@ -1746,9 +1746,62 @@ export const TRIAD_RULES = {
   },
 };
 
+/**
+ * What only a table inside a voyage's tale can add. In a `rules` object `lowWins` is a flag, `nearSame` and `nailed`
+ * name the side they help ('player' or 'opponent'), and `threads` holds the embroidery of both hands as
+ * { player: { cardId: [top, right, bottom, left] }, opponent: {} }, in points on each side.
+ * `rivalText` is the explanation when the rule helps the other side.
+ */
+export const TALE_RULES = {
+  lowWins: {
+    id: 'lowWins',
+    label: 'Upside Down',
+    text: 'This table stands on its head. Where your number is lower than a rival’s, that card is yours.',
+  },
+  nearSame: {
+    id: 'nearSame',
+    label: 'Nearly the Same',
+    text: 'For you, numbers that differ by one count as equal when Same is checked.',
+    rivalText: 'For your rival, numbers that differ by one count as equal when Same is checked.',
+  },
+  nailed: {
+    id: 'nailed',
+    label: 'Nailed Card',
+    text: 'The card you lay in the middle is nailed down. Nobody can turn it.',
+    rivalText: 'The card your rival lays in the middle is nailed down. Nobody can turn it.',
+  },
+  threads: {
+    id: 'threads',
+    label: 'Embroidery',
+    text: 'Numbers sewn in gold thread are higher than printed, up to A. The thread stays on a card that is turned.',
+  },
+};
+
+// Two rules read the other way around on a table that stands on its head.
+const UPSIDE_DOWN_TEXTS = {
+  fallenAce: 'Pride goes before the fall: here an A captures a humble 1 or 2.',
+  tide: 'After every third card the tide turns. At low tide the higher number wins, until the water comes back.',
+};
+
+function hasThreads({ threads }) {
+  return Object.values(threads ?? {}).some((cards) => Object.values(cards ?? {}).some(isSewn));
+}
+
 /** The special rules in force at a table, in the order they are best explained. Empty means plain capturing. */
 export function getActiveRules(rules) {
-  return Object.values(TRIAD_RULES).filter(({ id }) => (id === 'combo' ? rules.same || rules.plus : rules[id]));
+  const usual = Object.values(TRIAD_RULES)
+    .filter(({ id }) => (id === 'combo' ? rules.same || rules.plus : rules[id]))
+    .map((rule) => (rules.lowWins && UPSIDE_DOWN_TEXTS[rule.id] ? { ...rule, text: UPSIDE_DOWN_TEXTS[rule.id] } : rule));
+  const { lowWins, ...others } = TALE_RULES;
+  const told = Object.values(others)
+    .filter(({ id }) => (id === 'threads' ? hasThreads(rules) : rules[id]))
+    .map((rule) => (rules[rule.id] === 'opponent' ? { ...rule, text: rule.rivalText } : rule));
+  return [...(rules.lowWins ? [lowWins] : []), ...usual, ...told];
+}
+
+/** Everything a player has to know at a table: how cards are captured there, then the special rules. */
+export function getTableRules(rules) {
+  return rules.lowWins ? getActiveRules(rules) : [TRIAD_RULES.capture, ...getActiveRules(rules)];
 }
 
 // =========================================================================
@@ -1757,6 +1810,7 @@ export function getActiveRules(rules) {
 
 const ACE = 10;
 const HUMBLE = 2; // the ranks up to here topple an Ace under Fallen Ace
+const MIDDLE = 4; // the cell where a card can be nailed down
 
 // Sides are 0 top, 1 right, 2 bottom, 3 left. NEIGHBORS lists the cells around each cell with the side that touches
 // them and the side of theirs that faces back; RIM_SIDES lists the sides that lie against the edge of the board.
@@ -1786,10 +1840,25 @@ export function getElementModifier(cardId, tileElement) {
   return card.element === tileElement ? 1 : -1;
 }
 
-export function getEffectiveRank(cardId, sideIdx, tileElement) {
-  const card = TRIAD_CARDS[cardId];
-  if (!card) return 1;
-  return Math.max(1, Math.min(ACE, card.ranks[sideIdx] + getElementModifier(cardId, tileElement)));
+const isSewn = (thread) => thread?.some((points) => points > 0) === true;
+
+/** The embroidery of a card in somebody's hand as [top, right, bottom, left], or null. It belongs to the card id. */
+export function getTriadThread(rules, owner, cardId) {
+  const thread = rules.threads?.[owner]?.[cardId];
+  return isSewn(thread) ? thread : null;
+}
+
+/** The four numbers as they stand on a card: what is printed there plus its embroidery, never above A. */
+export function getShownRanks(cardId, thread = null) {
+  const { ranks } = TRIAD_CARDS[cardId];
+  return thread ? ranks.map((rank, side) => Math.min(ACE, rank + thread[side])) : ranks;
+}
+
+/** The number a card strikes and defends with: the one it shows, one more or less for the tile it lies on. */
+export function getEffectiveRank(cardId, sideIdx, tileElement, thread = null) {
+  if (!TRIAD_CARDS[cardId]) return 1;
+  const shown = getShownRanks(cardId, thread)[sideIdx];
+  return Math.max(1, Math.min(ACE, shown + getElementModifier(cardId, tileElement)));
 }
 
 export function generateElementalBoard(enabled, random = Math.random) {
@@ -1814,20 +1883,25 @@ export function isLowTide(board) {
   return Math.floor(laid / 3) % 2 === 1;
 }
 
-function beats(attack, defend, fallenAce, lowTide) {
-  const winner = lowTide ? defend : attack;
-  const loser = lowTide ? attack : defend;
+/** Whether the lower number wins at the moment: at low tide, or upside down. Both together cancel out. */
+export function doesLowerWin(board, rules) {
+  return (rules.tide === true && isLowTide(board)) !== (rules.lowWins === true);
+}
+
+function beats(attack, defend, fallenAce, lowerWins) {
+  const winner = lowerWins ? defend : attack;
+  const loser = lowerWins ? attack : defend;
   return winner > loser || (fallenAce === true && winner <= HUMBLE && loser === ACE);
 }
 
-/** The cards around a cell as a newly laid card meets them, number against number as printed. */
-export function getTriadContacts(board, cellIdx, cardId, owner) {
-  const { ranks } = TRIAD_CARDS[cardId];
+/** The cards around a cell as a newly laid card meets them, number against number as the cards show them. */
+export function getTriadContacts(board, cellIdx, cardId, owner, thread = null) {
+  const ranks = getShownRanks(cardId, thread);
   const contacts = [];
   for (const { side, facing, cell } of NEIGHBORS[cellIdx]) {
     const other = board[cell];
     if (!other) continue;
-    const theirs = TRIAD_CARDS[other.cardId].ranks[facing];
+    const theirs = getShownRanks(other.cardId, other.thread)[facing];
     contacts.push({ cell, side, rival: other.owner !== owner, mine: ranks[side], theirs, sum: ranks[side] + theirs });
   }
   return contacts;
@@ -1839,40 +1913,49 @@ export function getTriadContacts(board, cellIdx, cardId, owner) {
  *
  * `triggers` retells it in that order as { kind: 'SAME' | 'PLUS' | 'BASIC' | 'COMBO', from, cells }: the cell that
  * captured and the cells it took. Same and Plus add `sides`, the matching sides of the laid card.
+ *
+ * A cell of the board is { cardId, owner }, with `thread` if the card is embroidered and `nailed` if nobody can turn it.
  */
 export function evaluateTriadPlacement(board, tileElements, rules, cellIdx, cardId, owner) {
   const nextBoard = board.slice();
+  const thread = getTriadThread(rules, owner, cardId);
   nextBoard[cellIdx] = { cardId, owner };
+  if (thread) nextBoard[cellIdx].thread = thread;
+  if (rules.nailed === owner && cellIdx === MIDDLE) nextBoard[cellIdx].nailed = true;
   const flippedCells = [];
   const triggers = [];
-  const contacts = getTriadContacts(board, cellIdx, cardId, owner);
+  const contacts = getTriadContacts(board, cellIdx, cardId, owner, thread);
   if (contacts.length === 0) return { nextBoard, flippedCells, triggers };
 
-  const lowTide = rules.tide === true && isLowTide(board);
-  const isRival = (cell) => nextBoard[cell] !== null && nextBoard[cell].owner !== owner;
+  const lowerWins = doesLowerWin(board, rules);
+  const isRival = (cell) => nextBoard[cell] !== null && nextBoard[cell].owner !== owner && !nextBoard[cell].nailed;
   const capture = (kind, from, cells, details) => {
     if (cells.length === 0) return;
-    for (const cell of cells) nextBoard[cell] = { cardId: nextBoard[cell].cardId, owner };
+    for (const cell of cells) nextBoard[cell] = { ...nextBoard[cell], owner };
     flippedCells.push(...cells);
     triggers.push({ kind, from, cells, ...details });
   };
   const captureAround = (kind, from) => {
-    const { cardId: attacker } = nextBoard[from];
+    const attacker = nextBoard[from];
     const cells = [];
     for (const { side, facing, cell } of NEIGHBORS[from]) {
       if (!isRival(cell)) continue;
-      const attack = getEffectiveRank(attacker, side, tileElements?.[from]);
-      const defend = getEffectiveRank(nextBoard[cell].cardId, facing, tileElements?.[cell]);
-      if (beats(attack, defend, rules.fallenAce, lowTide)) cells.push(cell);
+      const defender = nextBoard[cell];
+      const attack = getEffectiveRank(attacker.cardId, side, tileElements?.[from], attacker.thread);
+      const defend = getEffectiveRank(defender.cardId, facing, tileElements?.[cell], defender.thread);
+      if (beats(attack, defend, rules.fallenAce, lowerWins)) cells.push(cell);
     }
     capture(kind, from, cells);
   };
 
   if (rules.same) {
-    const matches = contacts.filter((c) => c.mine === c.theirs);
-    const walls = rules.sameWall ? RIM_SIDES[cellIdx].filter((side) => TRIAD_CARDS[cardId].ranks[side] === ACE) : [];
+    const tolerance = rules.nearSame === owner ? 1 : 0;
+    const isSame = (a, b) => Math.abs(a - b) <= tolerance;
+    const ranks = getShownRanks(cardId, thread);
+    const matches = contacts.filter((c) => isSame(c.mine, c.theirs));
+    const walls = rules.sameWall ? RIM_SIDES[cellIdx].filter((side) => isSame(ranks[side], ACE)) : [];
     if (matches.length + walls.length >= 2) {
-      const cells = matches.filter((c) => c.rival).map((c) => c.cell);
+      const cells = matches.map((c) => c.cell).filter(isRival);
       capture('SAME', cellIdx, cells, { sides: [...matches.map((c) => c.side), ...walls] });
     }
   }
@@ -1978,10 +2061,10 @@ function playOut(board, tileElements, rules, hand, rivalHand, owner, alpha, beta
 }
 
 /** How well a card's sides suit a cell: strong ones toward open cells, weak ones against the rim. */
-function ratePlacement(board, tileElements, cellIdx, cardId, lowTide) {
+function ratePlacement(board, tileElements, cellIdx, { cardId, thread }, lowerWins) {
   const strength = (side) => {
-    const rank = getEffectiveRank(cardId, side, tileElements?.[cellIdx]);
-    return lowTide ? ACE + 1 - rank : rank;
+    const rank = getEffectiveRank(cardId, side, tileElements?.[cellIdx], thread);
+    return lowerWins ? ACE + 1 - rank : rank;
   };
   let rating = 0;
   for (const side of RIM_SIDES[cellIdx]) rating += (7 - strength(side)) * 0.03;
@@ -2008,15 +2091,17 @@ export function chooseTriadAIMove(
   const moves = listMoves(board, aiHand);
   if (moves.length === 0) return null;
   const style = PLAY_STYLES[Math.max(1, Math.min(PLAY_STYLES.length, difficulty)) - 1];
-  const knownRules = random() < style.rulesSense ? rules : { tide: rules.tide };
+  // Whoever forgets the special rules still sees what lies on the table: the tide, the thread, the nail.
+  const { tide, lowWins, threads, nailed } = rules;
+  const knownRules = random() < style.rulesSense ? rules : { tide, lowWins, threads, nailed };
   const noticed = moves.filter(() => random() < style.attention);
 
   const options = (noticed.length > 0 ? noticed : moves).map((move) => {
     const { cardId, cellIdx } = move;
     const placed = evaluateTriadPlacement(board, tileElements, knownRules, cellIdx, cardId, 'opponent');
-    const lowTideNext = rules.tide === true && isLowTide(placed.nextBoard);
+    const lowerWinsNext = doesLowerWin(placed.nextBoard, rules);
     let liking = placed.flippedCells.length + random() * style.whim;
-    liking += style.placement * ratePlacement(board, tileElements, cellIdx, cardId, lowTideNext);
+    liking += style.placement * ratePlacement(board, tileElements, cellIdx, placed.nextBoard[cellIdx], lowerWinsNext);
     if (style.foresight > 0) {
       liking -= style.foresight * countBestCapture(placed.nextBoard, tileElements, knownRules, playerHand, 'player');
     }

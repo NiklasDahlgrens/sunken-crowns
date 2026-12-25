@@ -28,6 +28,7 @@ import { loadOverlordSprites } from './sprites.js';
 import { Stage } from './stage.js';
 import { CampaignState } from './state.js';
 import { createTextures } from './textures.js';
+import { openGuestPreview } from './triadUI.js';
 import { GameUI } from './ui.js';
 import { DioramaWorld } from './world.js';
 
@@ -97,6 +98,8 @@ const PREVIEW_ROUTES = {
     open: (game, params) =>
       game.startContract(params.get('id'), { veteran: params.has('veteran'), force: true }) || game.openCamp(),
   },
+  // ?preview=guest_match[&rules=same+nailed+threads][&stars=3][&in=page]: a card match as a voyage opens it
+  guest_match: { chapters: [1, 2, 3], heroes: FULL_COMPANY, open: (game, params) => openGuestPreview(game, params) },
   world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
   // ?preview=area&id=<areaId>
   area: {
