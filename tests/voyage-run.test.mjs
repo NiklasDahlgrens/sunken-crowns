@@ -622,6 +622,33 @@ describe('the letter in the bottle', () => {
   });
 });
 
+describe('the old woman', () => {
+  test('tells no line twice before she has told them all, and says the same when asked again', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const told = { fire: [], elite: [], treasure: [] };
+      playVoyage(begin(seed), {
+        winChance: 1,
+        onStep: (run, before) => {
+          const kind = run.stop?.kind;
+          if (!told[kind] || run.trail === before.trail) return;
+          assert.deepEqual(tellStop(run), tellStop(run));
+          told[kind].push(tellStop(run).line);
+        },
+      });
+      for (const lines of Object.values(told)) assert.equal(new Set(lines).size, lines.length, `seed ${seed}: ${lines}`);
+    }
+  });
+
+  test('knows how to say a name in the middle of a sentence', () => {
+    assert.equal(tellStop(at('f', { region: 2 })).title, 'The Last Fire before the First Falconer');
+    assert.equal(tellStop(at('f')).title, 'The Last Fire before Captain Reyna');
+    const elite = at('e');
+    const { title, line } = tellStop({ ...elite, stop: { ...elite.stop, name: 'The Man from Before' } });
+    assert.match(title, /^The Man from Before/);
+    assert.match(line, / the Man from Before/);
+  });
+});
+
 describe('the winds', () => {
   test('add up, and the plain one changes nothing', () => {
     assert.deepEqual(getWindRules(0), {

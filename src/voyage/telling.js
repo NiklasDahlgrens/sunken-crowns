@@ -13,7 +13,7 @@ import {
 import { GOALS, TWISTS, getEliteName } from '../data/voyage/twists.js';
 import { VOYAGE_DUELISTS } from '../data/voyage/duelists.js';
 import { getAnswerBar, getEvent, getRiddle } from './effects.js';
-import { openStream, pickOne } from './random.js';
+import { openStream, pickOne, shuffle } from './random.js';
 import { getStopNumber } from './route.js';
 import { describeClaims } from './riddle.js';
 import { getRegion, listFoes } from './stops.js';
@@ -24,15 +24,26 @@ const capitalize = (word) => word[0].toUpperCase() + word.slice(1);
 /** Fills `{name}` and the like into a text. */
 const fill = (text, words) => text.replace(/\{(\w+)\}/g, (whole, key) => words[key] ?? whole);
 
-const pickLine = (run, lines, label = 'line') => pickOne(lines, openStream(run.seed, 'telling', getStopNumber(run), label));
+const pickLine = (run, lines) => pickOne(lines, openStream(run.seed, 'telling', getStopNumber(run)));
+
+/** One line after the other in an order of the voyage's own, so that nothing is told twice before everything has been told. */
+const takeTurns = (run, label, lines, turn) => shuffle(lines, openStream(run.seed, 'telling', label))[turn % lines.length];
+/** How many stops of a kind the ship has met before this one. */
+const countBefore = (run, letter) => run.trail.slice(0, -1).split(letter).length - 1;
+
+/** A name in the middle of a sentence: “before the First Falconer”. */
+const inSentence = (name) => name.replace(/^The /, 'the ');
 const getBossName = (id) => BOSSES[id].guise.name;
 
 const tellBattle = (run) => {
   const { battlefield, isElite, name, quirks } = run.stop;
   const { title, lines } = FIELD_TALES[battlefield];
   const count = NUMBERS[listFoes(run).length];
-  const line = pickLine(run, isElite ? ELITE_LINES : lines);
-  return { title: isElite ? getEliteName(name, quirks) : title, line: fill(line, { count, Count: capitalize(count), name }) };
+  if (isElite) {
+    const line = takeTurns(run, 'elite', ELITE_LINES, countBefore(run, 'e'));
+    return { title: getEliteName(name, quirks), line: fill(line, { name: inSentence(name) }) };
+  }
+  return { title, line: fill(pickLine(run, lines), { count, Count: capitalize(count) }) };
 };
 
 const TELL = {
@@ -47,14 +58,17 @@ const TELL = {
     return { title: duelist.name, line: duelist.quote };
   },
   merchant: ({ stop }) => MERCHANTS.find(({ id }) => id === stop.merchant),
-  treasure: (run) => pickLine(run, TREASURE_TALES),
-  fire: (run) => ({ title: fill(FIRE_TALE.title, { boss: getBossName(getRegion(run).boss) }), line: pickLine(run, FIRE_TALE.lines) }),
+  treasure: (run) => takeTurns(run, 'treasure', TREASURE_TALES, countBefore(run, 't')),
+  fire: (run) => ({
+    title: fill(FIRE_TALE.title, { boss: inSentence(getBossName(getRegion(run).boss)) }),
+    line: takeTurns(run, 'fire', FIRE_TALE.lines, run.region),
+  }),
   reward: (run) => {
     const { from, outcome } = run.stop;
     if (from === 'duel' || from === 'mirror') return { title: null, line: (from === 'duel' ? DUEL_LINES : MIRROR_LINES)[outcome] };
     return from === 'boss'
       ? { title: null, line: BOSSES[getRegion(run).boss].beaten }
-      : { title: pickLine(run, VICTORY_LINES), line: null };
+      : { title: takeTurns(run, 'victory', VICTORY_LINES, run.tally.battles), line: null };
   },
 };
 
