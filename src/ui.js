@@ -264,7 +264,13 @@ function countUp(el) {
   requestAnimationFrame(step);
 }
 
-/** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
+/** Not every phase brings its boss the next turn: a card game may cost him that, and at a gentle wind he waits for his own. */
+const tellTurn = ({ phase }) => (phase.trick === 'duel' || phase.waits ? '' : ' · acts next');
+
+/**
+ * Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type, `phaseByCrit` the phase that
+ * only a critical hit would start.
+ */
 function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase, phaseName }, phaseByCrit) {
   const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
   const survives = damage && !damage.killed;
@@ -277,11 +283,11 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
     heal?.mp && `+${heal.mp} MP`,
     survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
     survives && skill.delayCt && 'Turn delayed',
-    // The trick of a boss of a voyage has a line of its own, and his card game may cost him the turn.
+    // The trick of a boss of a voyage has a line of its own.
     phaseName && damage?.stopped && '♛ Blow stops here',
-    phaseName && `♛ ${esc(phaseName)}${phase.phase.trick === 'duel' ? '' : ' · acts next'}`,
-    phase && !phaseName && `♛ ${damage?.stopped ? 'Blow stops at next phase' : 'Next phase'} · acts next`,
-    !phase && phaseByCrit && '♛ Crit: next phase · acts next',
+    phaseName && `♛ ${esc(phaseName)}${tellTurn(phase)}`,
+    phase && !phaseName && `♛ ${damage?.stopped ? 'Blow stops at next phase' : 'Next phase'}${tellTurn(phase)}`,
+    !phase && phaseByCrit && `♛ Crit: next phase${tellTurn(phaseByCrit)}`,
   ].filter(Boolean);
   return [
     ...outcome.tags.filter((tag) => tag.endsWith('%')).map((tag) => `<span>${esc(tag)}</span>`),
@@ -3200,8 +3206,8 @@ export class GameUI {
       }
       const bonusDmg = unitEvents.filter((e) => e.type === 'damage' && e.source !== 'skill');
       const critHit = critHits.find((event) => event.unit?.id === unit.id);
-      const phaseByCrit = critEvents.some((event) => event.type === 'phase' && event.unit.id === unit.id);
-      const tags = listForecastTags(skill, outcome, own, phaseByCrit && outcome.critChance > 0);
+      const phaseByCrit = critEvents.find((event) => event.type === 'phase' && event.unit.id === unit.id);
+      const tags = listForecastTags(skill, outcome, own, outcome.critChance > 0 && phaseByCrit);
       for (const b of bonusDmg) {
         if (b.tags?.[0]) tags.push(`<span class="effect">${esc(b.tags[0])} -${b.amount}</span>`);
       }

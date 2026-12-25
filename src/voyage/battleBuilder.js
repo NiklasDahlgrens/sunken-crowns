@@ -42,13 +42,20 @@ function getTiles({ battlefield, goal }) {
   return { heroes, foes };
 }
 
-/** What a boss wears. Strong winds give more health, the hardest knows one more phase, and whoever is called is no weaker for it. */
+/**
+ * What a boss wears. Strong winds give more health and no time to breathe when a phase begins, the hardest knows one more phase, and
+ * whoever is called is no weaker for it.
+ */
 function getBossGuise(run) {
   const { guise, lastPhase, level } = BOSSES[run.stop.boss];
-  const { bossHp, lastPhase: hasLastPhase } = getWindRules(run.wind);
+  const { bossHp, bossHaste, lastPhase: hasLastPhase } = getWindRules(run.wind);
   const moreLevels = getFoeLevel(run) - level;
-  const callUp = ({ summon, ...phase }) => (summon ? { ...phase, summon: summon.map((foe) => ({ ...foe, level: foe.level + moreLevels })) } : phase);
-  return { ...guise, hpScale: guise.hpScale * bossHp, phases: [...guise.phases, ...(hasLastPhase ? [lastPhase] : [])].map(callUp) };
+  const blowHarder = ({ summon, ...phase }) => ({
+    ...phase,
+    ...(summon && { summon: summon.map((foe) => ({ ...foe, level: foe.level + moreLevels })) }),
+    ...(!bossHaste && { waits: true }),
+  });
+  return { ...guise, hpScale: guise.hpScale * bossHp, phases: [...guise.phases, ...(hasLastPhase ? [lastPhase] : [])].map(blowHarder) };
 }
 
 function setUpFoes(run, tiles) {

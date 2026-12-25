@@ -1647,7 +1647,7 @@ function getPhaseLine(unit) {
 /**
  * Starts the phase the unit has been beaten down to: new stats, new skills, the help it calls, and the next turn. That
  * turn is not a gift, it only comes early. Who enters a phase in the middle of his own turn, by a burn or a
- * counter-strike, has to be content with that one.
+ * counter-strike, has to be content with that one, and a phase that `waits` comes without it (the gentle winds of a voyage).
  */
 function enterDuePhases(grid, units, unit, events) {
   while (unit.alive && isPhaseDue(unit, unit.hp)) {
@@ -1655,7 +1655,7 @@ function enterDuePhases(grid, units, unit, events) {
     unit.phaseIndex += 1;
     for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
     if (phase.skills) unit.skills = [...phase.skills];
-    if (!unit.onTurn) unit.actsNext = true;
+    if (!unit.onTurn && !phase.waits) unit.actsNext = true;
     events.push({ type: 'phase', unit, phase });
     if (phase.trick) playTrick({ grid, units, unit, phase, events });
     for (const spawn of phase.summon || []) {

@@ -22,10 +22,10 @@ before(async () => {
  * A hero beside a boss with 100 HP whose next phase starts below 50, and the text of a basic attack on him. With a `trick` he is
  * one of The Endless Sky.
  */
-function aimAtBoss({ atk, crit = 0, hp = 100, trick = null }) {
+function aimAtBoss({ atk, crit = 0, hp = 100, trick = null, waits = false }) {
   const world = createGrid(openField(4, 4));
   const hero = createFighter({ id: 'hero', team: 'player', gx: 1, gz: 2, stats: { atk, crit } });
-  const boss = createFighter({ id: 'boss', name: 'Boss', gx: 1, gz: 1, hp, isBoss: true, phases: [{ hpBelow: 0.5, name: 'Rage', trick }] });
+  const boss = createFighter({ id: 'boss', name: 'Boss', gx: 1, gz: 1, hp, isBoss: true, phases: [{ hpBelow: 0.5, name: 'Rage', trick, waits }] });
   const units = [hero, boss];
   if (trick) {
     world.tale = createTale({ keepsakes: [] });
@@ -95,5 +95,15 @@ describe('the forecast of a blow at a boss', () => {
     const cards = aimAtBoss({ atk: 400, trick: 'duel' }).text;
     assert.match(cards, /♛ Blow stops here ♛ She sits down to play/);
     assert.doesNotMatch(cards, /acts next/);
+  });
+
+  test('does not say that a boss acts next who waits for his turn', () => {
+    const { text, strike, boss } = aimAtBoss({ atk: 400, trick: 'take_back', waits: true });
+    assert.match(text, /♛ She takes it back: \+20/);
+    const byCrit = aimAtBoss({ atk: 24, crit: 30, hp: 80, waits: true }).text;
+    assert.match(byCrit, /Crit: next phase/);
+    for (const told of [text, byCrit]) assert.doesNotMatch(told, /acts next/);
+    strike(0.99);
+    assert.equal(boss.actsNext, false);
   });
 });

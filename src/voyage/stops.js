@@ -65,9 +65,11 @@ export function getFoeLevel(run) {
 /** Who stands on the other side as { archetype, level }, before a twist or a quirk changes them. The first is the important one. */
 export function listFoes(run) {
   const { boss, roster } = run.stop;
-  const { archetype, company } = boss ? BOSSES[boss] : {};
   const level = getFoeLevel(run);
-  return (boss ? [archetype, ...company] : ROSTERS[run.region][roster]).map((id) => ({ archetype: id, level }));
+  const giveLevel = (archetypes, own) => archetypes.map((archetype) => ({ archetype, level: own }));
+  if (!boss) return giveLevel(ROSTERS[run.region][roster], level);
+  const { archetype, company } = BOSSES[boss];
+  return [{ archetype, level }, ...giveLevel(company, level + getWindRules(run.wind).bossCompany)];
 }
 
 // ---------------------------------------------------------------------------

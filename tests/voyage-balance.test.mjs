@@ -62,7 +62,7 @@ describe('the dials', () => {
     for (const [i, now] of rules.entries()) {
       if (i === 0) continue;
       const past = rules[i - 1];
-      for (const key of ['foeLevel', 'quirks', 'eliteHp', 'bossHp', 'prices', 'twistChance']) assert.ok(now[key] >= past[key], `${key} at ${WINDS[i].name}`);
+      for (const key of ['foeLevel', 'quirks', 'eliteHp', 'bossHp', 'bossCompany', 'bossHaste', 'prices', 'twistChance']) assert.ok(now[key] >= past[key], `${key} at ${WINDS[i].name}`);
       assert.ok(now.restHeal <= past.restHeal && now.retellings <= past.retellings, WINDS[i].name);
     }
   });
@@ -72,6 +72,18 @@ describe('the dials', () => {
       for (const wind of WINDS.keys()) {
         const { hpScale } = BOSSES[id].guise;
         assert.equal(buildBoss(region, wind).guise.hpScale, hpScale * getWindRules(wind).bossHp, `${id} at wind ${wind}`);
+      }
+    }
+  });
+
+  test('a gentle wind gives a boss a weaker company and no early turn, and Long Shadows ends that', () => {
+    for (const region of [0, 1, 2]) {
+      for (const wind of WINDS.keys()) {
+        const isGentle = wind < 4;
+        const { enemies } = buildBattle(createPreviewRun(new URLSearchParams({ seed: 5, region, wind, step: 'boss' })));
+        const [boss, ...company] = enemies;
+        assert.deepEqual(company.map(({ level }) => level - boss.level), isGentle ? [-2, -2] : [0, 0], `region ${region}, wind ${wind}`);
+        assert.ok(boss.guise.phases.every(({ waits = false }) => waits === isGentle), `region ${region}, wind ${wind}`);
       }
     }
   });
@@ -96,6 +108,8 @@ describe('the dials', () => {
       if (rules.bossHp > 1) assert.ok(Object.entries(shares).some(([words, factor]) => text.toLowerCase().includes(words) && factor === rules.bossHp), name);
       if (rules.eliteHp) assert.match(text, new RegExp(`${rules.eliteHp} times`), name);
       if (rules.foeLevel) assert.match(text, /level higher/, name);
+      if (rules.bossHaste) assert.match(text, /act at once in a new phase/, name);
+      if (rules.bossCompany === 0) assert.match(text, /company of their own level/, name);
       if (rules.restHeal) assert.match(text, new RegExp(`${rules.restHeal * 100}%`), name);
     }
   });

@@ -126,6 +126,17 @@ describe('a boss who enters a phase', () => {
     assert.ok(!boss.actsNext);
   });
 
+  test('waits for his turn when the phase says so', () => {
+    const { hero, boss, units } = bossFight([{ ...phases[0], waits: true }], { hero: { stats: { atk: 900 } } });
+    const fast = createFighter({ id: 'fast', team: 'player', gx: 0, gz: 0, ct: 120, stats: { spd: 30 } });
+    units.push(fast);
+    boss.ct = 3;
+    startTurn(field, hero, units);
+    strike(hero, boss, units);
+    assert.equal(boss.phaseIndex, 1);
+    assert.equal(advanceClock(units), fast);
+  });
+
   test('gets his turn early and not on top: in the end he has had as many as ever', () => {
     const countTurns = (blows) => {
       const { hero, boss, units } = bossFight(phases.map(({ name, hpBelow }) => ({ name, hpBelow })), { hero: { stats: { atk: 900 } } });
