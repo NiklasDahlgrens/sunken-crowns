@@ -980,11 +980,15 @@ export class Townsperson extends Resident {
     }
   }
 
-  /** On to the next stop that is free: a story may have put somebody where he usually pauses. If none is, the one with the most room will do. */
-  setOff() {
+  /**
+   * On to the next stop that is free: a story may have put somebody where he usually pauses. If none is, the one with the most
+   * room will do, and that may be this one, unless he was asked to go.
+   */
+  setOff({ isAsked = false } = {}) {
     const { stops, data } = this;
     const others = stops.slice(1).map((_, i) => (this.stop + 1 + i) % stops.length);
-    const next = others.find((i) => stops[i].lights || this.getRoomAt(stops[i]) >= ELBOW_ROOM) ?? this.findRoomiestStop();
+    const isFree = (i) => stops[i].lights || this.getRoomAt(stops[i]) >= ELBOW_ROOM;
+    const next = others.find(isFree) ?? this.findRoomiest(isAsked ? others : [this.stop, ...others]);
     if (next === this.stop) {
       this.waitLeft = pick([4, 8]);
       this.look(data.facing ?? (this.facing === 'right' ? 'left' : 'right'));
@@ -994,9 +998,9 @@ export class Townsperson extends Resident {
     this.path = this.findWayTo(stops[next]);
   }
 
-  findRoomiestStop() {
-    const rooms = this.stops.map((stop) => this.getRoomAt(stop));
-    return rooms.indexOf(Math.max(...rooms));
+  findRoomiest(indices) {
+    const rooms = indices.map((i) => this.getRoomAt(this.stops[i]));
+    return indices[rooms.indexOf(Math.max(...rooms))];
   }
 
   /** How far away the closest of the others stands. */

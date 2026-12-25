@@ -701,7 +701,9 @@ export class TownEngine extends CityWalkEngine {
     const isBetween = ({ x, y }) => x > left - 2 && x < right + 2 && Math.abs(y - (spot.y + target.y) / 2) < 7;
     for (const person of this.people) {
       const isResting = !person.attends && person.waitLeft > 0 && person.stops.length > 1;
-      if (isResting && isBetween(person)) person.waitLeft = 0.01;
+      if (!isResting || !isBetween(person)) continue;
+      person.waitLeft = 0;
+      person.setOff({ isAsked: true });
     }
   }
 

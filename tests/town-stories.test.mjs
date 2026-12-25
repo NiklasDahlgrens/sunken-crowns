@@ -161,6 +161,9 @@ describe('the people of a story', () => {
     assert.equal(setOff(), 0, 'past the one that is taken');
     others.push({ x: 41, y: 80 });
     assert.equal(setOff(), 0, 'nowhere to go');
+    stroller.setOff({ isAsked: true });
+    assert.equal(stroller.stop, 1, 'but not if he stands between two who talk');
+    stroller.stop = 0;
     others.push({ x: 20.5, y: 80 });
     assert.equal(setOff(), 1, 'the most room, when all are taken');
   });
