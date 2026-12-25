@@ -181,6 +181,7 @@ const VICTORY_ORBIT = 0.07;
 const TELEGRAPH_TIME = 0.42; // how long an enemy's target tiles show before it strikes, in battle seconds
 const FALL_PAUSE = 0.7; // between the last knock-out and the end of the battle
 const PHASE_PAUSE = 0.9; // for the banner of a boss phase
+const INVITATION_PAUSE = 2.4; // on top of it, to read what the First Falconer says before her table covers it
 const TALE_PAUSE = 1.6; // between the end of a battle in a voyage and the chart
 const CUTIN_TIME = 0.94; // the painted banner of a special ability; a click ends it early
 const STORY_GRACE = 350; // milliseconds after a story in which Space does not end the turn yet
@@ -1096,6 +1097,7 @@ export class SunkenCrownsGame {
     }
     await this.timeline.wait(TALE_PAUSE);
     if (this.battleSessionId !== battleSessionId) return;
+    this.ui.hidePhaseBanner(); // the last phase may have been short
     await this.playBattleBanter(lastWords, { isOver: true });
     if (this.battleSessionId === battleSessionId) this.openVoyage();
   }
@@ -2004,6 +2006,9 @@ export class SunkenCrownsGame {
     const { run } = this.ledger;
     const session = this.battleSessionId;
     if (!unit.alive || rules.getBattleResult(this.units, this.world)) return; // nobody is left to sit down
+    await this.timeline.wait(INVITATION_PAUSE);
+    if (this.battleSessionId !== session) return;
+    this.ui.hidePhaseBanner();
     this.dialogueActive = true;
     music.play('wings_free_sky', { fadeSeconds: 0.9 });
     const table = setFalconerTable(run, suggestDuelHand(run));
