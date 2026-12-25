@@ -31,9 +31,10 @@ const PART_Z = {
 // completely before nearer units AND draws each unit's parts in exact order: farLeg -> nearLeg -> body -> arm.
 const PART_RENDER_ORDER = 0;
 
-// WeakMap cache: sourceImage -> Map<cacheKey, { textures, geometries }>
-// Spawning multiple soldiers or switching battles never re-slices or re-uploads the same sprite twice.
+// WeakMap caches: textures per (sourceImage, spriteKey:facingKey), geometries shared per rig object.
+// Spawning multiple soldiers, flipping facing, or switching battles never duplicates part geometries.
 const partCache = new WeakMap();
+const partGeoCache = new WeakMap();
 
 const lerp = (from, to, t) => from + (to - from) * t;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -230,7 +231,7 @@ function createPartGeometries(rig) {
   return geometries;
 }
 
-/** Retrieves or builds cached sliced textures & part geometries for `(sourceImage, spriteKey, facingKey)`. */
+/** Retrieves or builds cached sliced textures & shared part geometries for `(sourceImage, spriteKey, facingKey)`. */
 function getCachedParts(sourceImage, spriteKey, rig, facingKey = 'right') {
   let byKey = partCache.get(sourceImage);
   if (!byKey) {
@@ -240,9 +241,14 @@ function getCachedParts(sourceImage, spriteKey, rig, facingKey = 'right') {
   const cacheKey = `${spriteKey}:${facingKey}`;
   let entry = byKey.get(cacheKey);
   if (!entry) {
+    let geometries = partGeoCache.get(rig);
+    if (!geometries) {
+      geometries = createPartGeometries(rig);
+      partGeoCache.set(rig, geometries);
+    }
     entry = {
       textures: cutPartTextures(sourceImage, rig),
-      geometries: createPartGeometries(rig),
+      geometries,
     };
     byKey.set(cacheKey, entry);
   }

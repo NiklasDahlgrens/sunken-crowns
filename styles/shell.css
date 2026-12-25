@@ -761,6 +761,7 @@ label.set-row {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 12px 16px;
 }
 
@@ -816,7 +817,7 @@ label.set-row {
 #battle-hud.show ~ #voice-bark-pill {
   left: 50%;
   bottom: auto;
-  top: 60px;
+  top: 126px;
   transform: translateX(-50%) translateY(-8px);
 }
 
@@ -1132,7 +1133,8 @@ label.set-row {
 .pc-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   font-size: 13px;
   color: #fff6e0;
   margin-bottom: 3px;
@@ -1199,7 +1201,7 @@ label.set-row {
 
 .sp-bank-banner {
   position: sticky;
-  top: -14px;
+  top: 0;
   z-index: 4;
   display: flex;
   align-items: center;
@@ -1733,14 +1735,14 @@ label.set-row {
   position: fixed;
   right: 16px;
   bottom: 14px;
-  z-index: 82;
+  z-index: 34;
   pointer-events: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(18, 15, 22, 0.84);
+  background: rgba(18, 15, 22, 0.88);
   border: 1px solid rgba(242, 206, 126, 0.42);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
   color: #f8ecd2;
@@ -1754,9 +1756,14 @@ label.set-row {
   opacity: 1;
   transform: translateY(0);
 }
+/* Suppress floating OST pill behind fullscreen cinematics, wipes, title cards & cut-ins */
+body:has(#cutscene-theater.show, #ending-credits-stage.show, #chapter-title-card.show, #scene-transition-wipe.active, #cutin-stage.show) #now-playing-pill {
+  opacity: 0 !important;
+  visibility: hidden;
+}
 /* In tactical battles, keep the music toast clear of the bottom-right Command Dock */
 #battle-hud.show ~ #now-playing-pill {
-  top: 52px;
+  top: 50px;
   left: 50%;
   right: auto;
   bottom: auto;
@@ -2109,6 +2116,9 @@ label.set-row {
 .lc-pill.reaction { border-color: rgba(255, 168, 86, 0.48); color: #ffd49c; }
 .lc-pill.support { border-color: rgba(94, 240, 224, 0.42); color: #9bf7ee; }
 .rank-badge {
+  display: inline-block;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-style: normal;
   font-family: var(--font-mono);
   font-size: 10px;

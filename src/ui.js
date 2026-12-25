@@ -141,7 +141,7 @@ const KEY_HELP = [
     ['C', 'Center on the hero whose turn it is'],
     ['T', 'Show every tile your foes can strike'],
     ['F', 'Change the battle speed'],
-    ['1 – 6', 'Move, strike and use equipped arts'],
+    ['1 – 7', 'Move, strike and use equipped arts'],
     ['I', 'Open Tactical Battle Pouch consumables'],
     ['Space', 'Wait, or go on with a conversation'],
     ['Z', 'Take back a move, like a right-click'],
@@ -286,7 +286,11 @@ export class GameUI {
     this.gearSlot = 'all'; // or a key of GEAR_SLOTS
     this.gearSort = 'best'; // key of GEAR_SORTS
     this.partyView = ''; // hero, tab, slot and sorting of the last drawing
+    this.upgradeAdviceCache = null;
+    this.lastPreviewRow = undefined;
+    this.cachedSelectedStats = null;
     this.pouchOpen = false;
+    this.openDialogCount = 0;
 
     // Dialogue state
     this.dialogueLines = [];
@@ -301,6 +305,7 @@ export class GameUI {
     this.shownHp = new Map(); // see getShownHp()
     this.cardUnit = null;
     this.forecastAim = null; // attacker, skill and tile the forecast is about
+    this.forecastSize = null; // cached { width, height } to avoid offsetWidth reflows on pointermove
     this.forecastPointer = []; // the last arguments of updateForecast()
     this.previousBestTurns = null;
     this.levelsAtStart = {}; // hero id -> level when the battle began
@@ -379,14 +384,18 @@ export class GameUI {
     music.onTrackChange((track) => this.showNowPlaying(track));
   }
 
-  /** Shows a subtle bottom-left translucent pill whenever the orchestral theme changes. */
+  /** Shows a subtle bottom-left translucent pill whenever the orchestral theme changes, or hides on silence. */
   showNowPlaying(track) {
-    if (!track?.title || !this.elNowPlaying) return;
+    if (!this.elNowPlaying) return;
+    clearTimeout(this.nowPlayingTimer);
+    if (!track?.title) {
+      this.elNowPlaying.classList.remove('show');
+      return;
+    }
     this.elNowPlaying.innerHTML = `<span class="np-note">♪</span> <span class="np-title">${esc(track.title)}</span>${
       track.subtitle ? ` <span class="np-sub">· ${esc(track.subtitle)}</span>` : ''
     }`;
     this.elNowPlaying.classList.add('show');
-    clearTimeout(this.nowPlayingTimer);
     this.nowPlayingTimer = setTimeout(() => this.elNowPlaying?.classList.remove('show'), 2800);
   }
 
@@ -408,6 +417,7 @@ export class GameUI {
 
   /** Moods without a painting of their own show the usual face. */
   getPortraitUrl(spriteKey, mood = 'neutral') {
+    this.game.spriteBank?.ensureKey?.(spriteKey);
     return this.game.spriteBank?.[spriteKey]?.getPortraitUrl(mood) || '';
   }
 
@@ -444,9 +454,27 @@ export class GameUI {
     });
     document.body.append(dialog);
     sfx.open();
+    this.openDialogCount += 1;
+    const pausedWalk =
+      this.openDialogCount === 1 &&
+      this.game.screen === 'camp' &&
+      this.worldUI?.mode === 'city' &&
+      Boolean(this.worldUI.walkEngine);
+    if (pausedWalk) this.worldUI.walkEngine.pause({ render: false });
     dialog.showModal();
     return new Promise((resolve) => {
       dialog.addEventListener('close', () => {
+        this.openDialogCount = Math.max(0, this.openDialogCount - 1);
+        if (
+          pausedWalk &&
+          this.openDialogCount === 0 &&
+          this.game.screen === 'camp' &&
+          this.worldUI?.mode === 'city' &&
+          !this.worldUI.modal &&
+          !this.cutscene?.isFullscreenActive
+        ) {
+          this.worldUI.walkEngine?.resume();
+        }
         setTimeout(() => dialog.remove(), 200); // after the closing transition
         resolve(dialog.returnValue);
       });
@@ -630,7 +658,11 @@ export class GameUI {
       sfx.select();
       if (!settings.get('music')) settings.set('music', true);
       if (settings.get('muted')) settings.set('muted', false);
-      music.play(jb.dataset.jukeboxTrack);
+      const musicSwitch = dialog.querySelector('input[data-setting="music"]');
+      if (musicSwitch) musicSwitch.checked = true;
+      const muteSwitch = dialog.querySelector('input[data-setting="muted"]');
+      if (muteSwitch) muteSwitch.checked = true;
+      music.play(jb.dataset.jukeboxTrack, { fromJukebox: true });
       dialog.querySelectorAll('.jukebox-item').forEach((el) => {
         const active = el === jb;
         el.classList.toggle('playing', active);
@@ -846,16 +878,19 @@ export class GameUI {
     this.stopTyping();
     this.dialogueCallback = null;
     this.recruitCallback = null;
+    this.game.dialogueActive = false;
     this.elDialogue.classList.remove('show', 'rival');
     this.elHud.classList.remove('cutscene-mode');
     this.closePanel(this.elRecruitModal);
     this.closePanel(this.elResultModal);
+    this.tooltips?.hide();
     this.hideForecast();
     this.hidePhaseBanner();
-    this.hideCutIn();
+    this.hideCutIn(true);
   }
 
   showTitle() {
+    this.worldUI.destroyWalkEngine();
     this.hideAllModals();
     this.game.screen = 'title';
     this.game.dialogueActive = false;
@@ -965,6 +1000,9 @@ export class GameUI {
     const camp = this.game.campaign;
     if (!camp.unlockedHeroes.includes(this.selectedHeroId)) [this.selectedHeroId] = camp.unlockedHeroes;
     const heroId = this.selectedHeroId;
+    this.upgradeAdviceCache = new Map();
+    this.lastPreviewRow = undefined;
+    this.cachedSelectedStats = camp.getHeroComputedStats(heroId).total;
     const gear = this.listGearFor(heroId);
 
     // Wearing something redraws the page; scroll positions and the focused control survive it.
@@ -1001,6 +1039,7 @@ export class GameUI {
       this.gearSort = e.target.value;
       this.renderCampParty();
     });
+    this.upgradeAdviceCache = null;
   }
 
   handlePartyClick(e, rows) {
@@ -1132,7 +1171,6 @@ export class GameUI {
       this.renderCampParty();
     } else if (control.id === 'btn-party-rest') {
       this.worldUI.restAtCurrentCity();
-      this.renderCampParty();
     } else if (control.id === 'btn-auto-equip') {
       const names = camp.autoEquipBest(heroId);
       if (names.length === 0) {
@@ -1242,12 +1280,12 @@ export class GameUI {
         unvoiced: true,
         beats,
       },
-      { exitTrack: `city:${camp.world.currentCityId}` }
+      { exitTrack: this.worldUI.mode === 'map' ? 'map' : `city:${camp.world.currentCityId}` }
     );
 
     if (res.firstView && res.charm) {
       const gain = Object.entries(res.charm)
-        .map(([k, v]) => `+${v}${k === 'crit' ? '%' : ''} ${k.toUpperCase()}`)
+        .map(([k, v]) => `+${v}${k === 'crit' ? '%' : ''} ${k.replace(/^max/, '').toUpperCase()}`)
         .join(', ');
       sfx.levelUp();
       this.showToast(`♥ Bond Rank ${rank} Charm Unlocked (${res.pair.title}): ${gain} to both heroes!`);
@@ -1299,12 +1337,20 @@ export class GameUI {
   }
 
   isUpgradeFor(heroId, itemId) {
-    return this.game.campaign.getItemUpgradeAdvice(itemId).upgradedFor.some((hero) => hero.heroId === heroId);
+    let advice = this.upgradeAdviceCache?.get(itemId);
+    if (!advice) {
+      advice = this.game.campaign.getItemUpgradeAdvice(itemId);
+      this.upgradeAdviceCache?.set(itemId, advice);
+    }
+    return advice.upgradedFor.some((hero) => hero.heroId === heroId);
   }
 
   /** Shows in the attribute grid what the hero's stats would become with a row of the list. */
   previewGear(row) {
-    const { total } = this.game.campaign.getHeroComputedStats(this.selectedHeroId);
+    if (this.dossierTab !== 'overview') return;
+    if (row === this.lastPreviewRow) return;
+    this.lastPreviewRow = row;
+    const total = this.cachedSelectedStats || this.game.campaign.getHeroComputedStats(this.selectedHeroId).total;
     this.elCampBody.querySelectorAll('.stat-box').forEach((box) => {
       const key = box.dataset.stat;
       const change = row?.diff[key] || 0;
@@ -1754,7 +1800,6 @@ export class GameUI {
       }
       <div class="junction-card-grid">
         ${ownedCards
-          .slice(0, 18)
           .map(({ card }) => {
             const j = getCardJunctionBonus(card.id);
             const isHere = currentCardId === card.id;
@@ -2039,10 +2084,12 @@ export class GameUI {
   // =========================================================================
   playDialogue(lines, onComplete) {
     this.stopTyping();
+    voice.stop();
     this.dialogueLines = lines || [];
     this.dialogueIndex = 0;
     this.dialogueCallback = onComplete;
     if (this.dialogueLines.length === 0) {
+      this.dialogueCallback = null;
       if (onComplete) onComplete();
       return;
     }
@@ -2113,6 +2160,10 @@ export class GameUI {
 
   /** Ends whatever part of the story is being told. */
   skipStory() {
+    if (this.game.introPending) {
+      this.game.introSkipRequested = true;
+      return;
+    }
     if (this.cutscene.skip()) return;
     if (this.elRecruitModal.classList.contains('show')) this.elRecruitContinue.click();
     else this.skipDialogue();
@@ -2588,15 +2639,35 @@ export class GameUI {
     sfx.cutin();
     if (picked?.clipId) voice.play(picked.clipId);
     else if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
-    const cutIn = { skipped: false };
-    this.elCutIn.onpointerdown = () => (cutIn.skipped = true);
+    let resolveSkip = null;
+    const skipPromise = new Promise((res) => {
+      resolveSkip = res;
+    });
+    const cutIn = {
+      skipped: false,
+      skipPromise,
+      skip() {
+        if (this.skipped) return;
+        this.skipped = true;
+        resolveSkip?.();
+      },
+    };
+    this.activeCutIn?.skip();
+    this.activeCutIn = cutIn;
+    this.elCutIn.onpointerdown = () => cutIn.skip();
     return cutIn;
   }
 
-  hideCutIn() {
+  hideCutIn(immediate = false) {
+    clearTimeout(this.cutInHideTimer);
+    this.activeCutIn?.skip();
+    this.activeCutIn = null;
+    if (immediate) {
+      this.elCutIn.classList.remove('show', 'closing');
+      return;
+    }
     if (!this.elCutIn.classList.contains('show')) return;
     this.elCutIn.classList.add('closing');
-    clearTimeout(this.cutInHideTimer);
     this.cutInHideTimer = setTimeout(() => {
       this.elCutIn.classList.remove('show', 'closing');
     }, 150);
@@ -2708,16 +2779,18 @@ export class GameUI {
       setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
     }
 
-    // Battle Pouch Drawer (opens on clicking Pouch or when in item mode)
-    const pouchCounts = this.game.campaign.world.consumables || {};
-    const totalPouch = Object.keys(CONSUMABLES).reduce((s, cid) => s + (pouchCounts[cid] || 0), 0);
+    // Battle Pouch Drawer (opens on clicking Pouch or when in item mode; only shows unlocked consumables)
+    const camp = this.game.campaign;
+    const pouchCounts = camp.world.consumables || {};
+    const unlockedConsumables = Object.values(CONSUMABLES).filter((c) => camp.isConsumableUnlocked(c.id));
+    const totalPouch = unlockedConsumables.reduce((s, c) => s + (pouchCounts[c.id] || 0), 0);
     if (this.elPouchDrawer) {
       const showPouch = (this.pouchOpen || isItem) && !u.acted && !busy;
       this.elPouchDrawer.hidden = !showPouch;
       if (showPouch) {
         setHtml(
           this.elPouchDrawer,
-          Object.values(CONSUMABLES)
+          unlockedConsumables
             .map((c) => {
               const cnt = pouchCounts[c.id] || 0;
               const tip = tipAttrs({
@@ -2813,7 +2886,7 @@ export class GameUI {
   formatMoveInfo(u) {
     return `
       <span class="si-badge move">MOVE</span>
-      <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u)}, JMP ${u.stats.jmp})${
+      <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u, this.game.world)}, JMP ${u.stats.jmp})${
         u.acted ? '.' : ' — or click a gold-lit foe to strike!'
       }</span>`;
   }
@@ -2852,33 +2925,38 @@ export class GameUI {
       this.forecastAim = aim;
       this.elForecast.innerHTML = html;
       this.elForecast.classList.add('show');
+      this.forecastSize = { width: this.elForecast.offsetWidth, height: this.elForecast.offsetHeight };
     }
     this.placeForecast(clientX, clientY);
   }
 
   /** Beside the pointer, far enough away to leave the target and its neighbors in view. */
   placeForecast(clientX, clientY) {
-    const { offsetWidth: width, offsetHeight: height } = this.elForecast;
+    const width = this.forecastSize?.width || this.elForecast.offsetWidth;
+    const height = this.forecastSize?.height || this.elForecast.offsetHeight;
     const onRight = clientX + FORECAST_DISTANCE + width < window.innerWidth - 8;
     const left = onRight ? clientX + FORECAST_DISTANCE : clientX - FORECAST_DISTANCE - width;
-    const top = Math.min(Math.max(clientY - height / 2, 8), window.innerHeight - height - 8);
+    const top = Math.max(8, Math.min(Math.max(clientY - height / 2, 8), window.innerHeight - height - 8));
     this.elForecast.style.translate = `${Math.max(8, left)}px ${top}px`;
   }
 
   hideForecast() {
     this.forecastAim = null;
+    this.forecastSize = null;
     this.elForecast.classList.remove('show');
   }
 
-  /** The skill a click on `tile` would use: the chosen one, or the basic attack on a foe in reach while moving. */
+  /** The skill a click on `tile` would use: the chosen one, or the basic attack on a foe/keg in reach while moving. */
   getSkillAimedAt(unit, { gx, gz }) {
+    if (this.game.commandMode === 'item') return null;
     const key = tileKey(gx, gz);
     if (this.game.commandMode === 'skill') {
       return this.game.skillTargetSet.has(key) ? this.game.getSelectedSkill() : null;
     }
-    const basic = getEffectiveSkill(unit, unit.basicSkill);
+    const basic = getEffectiveSkill(unit, unit.basicSkill, this.game.world);
     const isFoe = this.game.getUnitAt(gx, gz)?.team === 'enemy';
-    return isFoe && this.game.computeSkillTiles(unit, basic).has(key) ? basic : null;
+    const isKeg = Boolean(getObjectAt(this.game.world, gx, gz, 'keg'));
+    return (isFoe || isKeg) && this.game.computeSkillTiles(unit, basic).has(key) ? basic : null;
   }
 
   /**
@@ -2959,7 +3037,7 @@ export class GameUI {
   formatForecastRow({ unit, isSplash, outcome, critHit, events: { damage, heal }, tags }, shared) {
     const after = (damage || heal)?.hp ?? unit.hp;
     const share = (hp) => `${(hp / unit.stats.maxHp) * 100}%`;
-    const crit = damage && !damage.killed ? (critHit.killed ? '<b>KO</b>' : `-${critHit.amount}`) : null;
+    const crit = damage && !damage.killed && critHit ? (critHit.killed ? '<b>KO</b>' : `-${critHit.amount}`) : null;
     let change = '<span class="fc-val none">HP full</span>';
     if (damage) change = `<span class="fc-val dmg">${damage.killed ? '<b>KO</b> ' : ''}-${damage.amount}</span>`;
     else if (heal?.amount) change = `<span class="fc-val heal">+${heal.amount}</span>`;
@@ -3015,8 +3093,9 @@ export class GameUI {
     const isArena = encounter.kind === 'arena';
     const next = isContract || isArena ? null : getNextStoryChapter(def.id);
     const nextCity = next && WORLD_CITIES.find((c) => c.spots.some((spot) => spot.chapterId === next.id));
-    const canFightNext =
-      next && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id);
+    const canFightNext = Boolean(
+      next && nextCity && !campaign.completedChapters.includes(next.id) && campaign.isCityUnlocked(nextCity.id)
+    );
     const hasUpgrade = lootItems.some((id) => campaign.getItemUpgradeAdvice(id).upgradedFor.length > 0);
 
     const kicker = isArena
@@ -3031,7 +3110,7 @@ export class GameUI {
       } for larger Gold &amp; Shard payouts!</div>`;
     } else if (def.victoryNote) {
       note = `<div class="res-note finale">${esc(def.victoryNote)}${this.formatJourneyChips()}</div>`;
-    } else if (firstClear && next) {
+    } else if (firstClear && next && nextCity) {
       const place = canFightNext ? `The battle waits at ${nextCity.name}.` : `To get there: ${nextCity.unlockHint}.`;
       note = `<div class="res-note">✦ Unlocked <b>${esc(next.code)}: ${esc(next.title)}</b>. ${esc(place)}</div>`;
     } else if (firstClear && isContract && !encounter.veteran) {
@@ -3189,7 +3268,7 @@ export class GameUI {
     const chips = [
       `🗺 ${islands}/${WORLD_CITIES.length} islands`,
       `⚔ ${campaign.getClearedContractCount()}/${CONTRACTS.length} contracts`,
-      `🃏 ${Object.keys(campaign.triad.ownedCards).length}/${TRIAD_CARD_ORDER.length} cards`,
+      `🃏 ${campaign.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length} cards`,
       `🏆 ${campaign.world.achievements.length}/${ACHIEVEMENTS.length} feats`,
     ];
     return `<div class="res-journey">${chips.map((chip) => `<span>${chip}</span>`).join('')}</div>`;

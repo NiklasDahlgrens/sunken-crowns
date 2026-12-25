@@ -10,6 +10,29 @@ import { STEP_RISE } from './terrain.js';
 const CHEST_OPEN_ANGLE = -Math.PI * 0.62;
 
 let sharedTextures = null;
+let sharedSurfaceGeos = null;
+
+function markShared(geo) {
+  geo.userData.shared = true;
+  return geo;
+}
+
+function getSharedSurfaceGeos() {
+  if (sharedSurfaceGeos) return sharedSurfaceGeos;
+  sharedSurfaceGeos = {
+    plane92: markShared(new THREE.PlaneGeometry(0.92, 0.92)),
+    plane94: markShared(new THREE.PlaneGeometry(0.94, 0.94)),
+    plane95: markShared(new THREE.PlaneGeometry(0.95, 0.95)),
+    unitPlane: markShared(new THREE.PlaneGeometry(1, 1)),
+    sparkOcta: markShared(new THREE.OctahedronGeometry(0.028, 0)),
+    frostSlabWater: markShared(new THREE.BoxGeometry(0.96, 0.16, 0.96)),
+    frostSlabLand: markShared(new THREE.BoxGeometry(0.96, 0.085, 0.96)),
+    frostRim: markShared(new THREE.BoxGeometry(0.985, 0.022, 0.985)),
+    frostCone: markShared(new THREE.ConeGeometry(0.055, 0.16, 5)),
+    wetRing: markShared(new THREE.RingGeometry(0.14, 0.22, 20)),
+  };
+  return sharedSurfaceGeos;
+}
 
 function getSharedTextures() {
   if (sharedTextures || typeof document === 'undefined') return sharedTextures;
@@ -359,7 +382,7 @@ export class InteractiveBattleProps {
       polygonOffset: true,
       polygonOffsetFactor: -1,
     });
-    const scorchMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), scorchMat);
+    const scorchMesh = new THREE.Mesh(getSharedSurfaceGeos().plane92, scorchMat);
     scorchMesh.rotation.x = -Math.PI / 2;
     scorchMesh.position.y = 0.015;
     scorchMesh.visible = false;
@@ -585,6 +608,8 @@ export class InteractiveBattleProps {
     root.position.copy(pos);
     const phase = hash2(gx * 17, gz * 23) * Math.PI * 2;
 
+    const geos = getSharedSurfaceGeos();
+
     if (kind === 'burning') {
       const decalMat = new THREE.MeshBasicMaterial({
         map: textures?.burning ?? null,
@@ -595,12 +620,12 @@ export class InteractiveBattleProps {
         polygonOffset: true,
         polygonOffsetFactor: -1,
       });
-      const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), decalMat);
+      const decal = new THREE.Mesh(geos.plane95, decalMat);
       decal.rotation.x = -Math.PI / 2;
       decal.position.y = 0.022;
       root.add(decal);
 
-      // Flickering flame tongues
+      // Flickering flame tongues (shared unit quad + single material per burning tile)
       const flames = [];
       const flameOffsets = [
         [0, 0, 0.36, 0.56],
@@ -608,33 +633,34 @@ export class InteractiveBattleProps {
         [0.22, -0.2, 0.26, 0.42],
         [0.18, 0.22, 0.22, 0.34],
       ];
+      const fMat = new THREE.MeshBasicMaterial({
+        map: textures?.flame ?? null,
+        color: 0xffc864,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       for (let i = 0; i < flameOffsets.length; i++) {
         const [ox, oz, fw, fh] = flameOffsets[i];
-        const fMat = new THREE.MeshBasicMaterial({
-          map: textures?.flame ?? null,
-          color: 0xffc864,
-          transparent: true,
-          opacity: 0.88,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        });
-        const cardA = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), fMat);
+        const cardA = new THREE.Mesh(geos.unitPlane, fMat);
         cardA.position.set(ox, fh * 0.46, oz);
+        cardA.scale.set(fw, fh, 1);
         cardA.rotation.y = i * 0.85 + 0.35;
-        const cardB = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), fMat);
+        const cardB = new THREE.Mesh(geos.unitPlane, fMat);
         cardB.position.set(ox, fh * 0.46, oz);
+        cardB.scale.set(fw, fh, 1);
         cardB.rotation.y = i * 0.85 + 0.35 + Math.PI / 2;
         root.add(cardA, cardB);
-        flames.push({ a: cardA, b: cardB, baseH: fh, seed: phase + i * 1.9 });
+        flames.push({ a: cardA, b: cardB, baseW: fw, baseH: fh, seed: phase + i * 1.9 });
       }
 
       // Rising ember sparks
       const sparks = [];
       const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd268 });
-      const sparkGeo = new THREE.OctahedronGeometry(0.028, 0);
       for (let i = 0; i < 4; i++) {
-        const sp = new THREE.Mesh(sparkGeo, sparkMat);
+        const sp = new THREE.Mesh(geos.sparkOcta, sparkMat);
         root.add(sp);
         sparks.push({
           mesh: sp,
@@ -663,7 +689,7 @@ export class InteractiveBattleProps {
         transparent: true,
         opacity: isWater ? 0.9 : 0.82,
       });
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.96, thickness, 0.96), slabMat);
+      const slab = new THREE.Mesh(isWater ? geos.frostSlabWater : geos.frostSlabLand, slabMat);
       slab.position.y = slabY;
       slab.receiveShadow = true;
       root.add(slab);
@@ -674,7 +700,7 @@ export class InteractiveBattleProps {
         transparent: true,
         opacity: isWater ? 0.72 : 0.48,
       });
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.985, 0.022, 0.985), rimMat);
+      const rim = new THREE.Mesh(geos.frostRim, rimMat);
       rim.position.y = slabY + thickness * 0.5 + 0.004;
       root.add(rim);
 
@@ -691,7 +717,8 @@ export class InteractiveBattleProps {
         [0.37, 0.33, 0.85],
         [-0.34, 0.36, 0.72],
       ]) {
-        const shard = new THREE.Mesh(new THREE.ConeGeometry(0.055 * s, 0.16 * s, 5), shardMat);
+        const shard = new THREE.Mesh(geos.frostCone, shardMat);
+        shard.scale.setScalar(s);
         shard.position.set(cx, slabY + thickness * 0.5 + 0.06 * s, cz);
         shard.rotation.set((cx > 0 ? 1 : -1) * 0.22, cx * 3, (cz > 0 ? -1 : 1) * 0.22);
         root.add(shard);
@@ -710,7 +737,7 @@ export class InteractiveBattleProps {
         polygonOffset: true,
         polygonOffsetFactor: -1,
       });
-      const puddle = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.94), puddleMat);
+      const puddle = new THREE.Mesh(geos.plane94, puddleMat);
       puddle.rotation.x = -Math.PI / 2;
       puddle.position.y = 0.019;
       root.add(puddle);
@@ -722,7 +749,7 @@ export class InteractiveBattleProps {
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const sheenRing = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.22, 20), sheenMat);
+      const sheenRing = new THREE.Mesh(geos.wetRing, sheenMat);
       sheenRing.rotation.x = -Math.PI / 2;
       sheenRing.position.y = 0.023;
       root.add(sheenRing);
@@ -785,8 +812,8 @@ export class InteractiveBattleProps {
         for (const f of entry.flames) {
           const flick = 0.8 + 0.26 * Math.sin(t * 11.5 + f.seed) + 0.12 * Math.cos(t * 17.2 + f.seed);
           const sway = Math.sin(t * 7.2 + f.seed) * 0.08;
-          f.a.scale.set(0.92 + flick * 0.14, flick, 1);
-          f.b.scale.set(0.92 + flick * 0.14, flick, 1);
+          f.a.scale.set(f.baseW * (0.92 + flick * 0.14), f.baseH * flick, 1);
+          f.b.scale.set(f.baseW * (0.92 + flick * 0.14), f.baseH * flick, 1);
           f.a.position.y = f.baseH * 0.46 * flick;
           f.b.position.y = f.baseH * 0.46 * flick;
           f.a.rotation.z = sway;
@@ -819,7 +846,7 @@ export class InteractiveBattleProps {
     const geometries = new Set();
     const materials = new Set();
     node.traverse((obj) => {
-      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.geometry && !obj.geometry.userData?.shared) geometries.add(obj.geometry);
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) materials.add(mat);

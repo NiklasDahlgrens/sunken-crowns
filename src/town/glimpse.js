@@ -80,9 +80,12 @@ export class Glimpse {
     Object.assign(body.material, { blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   }
 
-  follow() {
-    for (const mesh of this.meshes) mesh.position.copy(this.body.position);
-    this.wipe.renderOrder = this.body.renderOrder + 0.00001;
+  follow(visible = true) {
+    for (const mesh of this.meshes) {
+      mesh.visible = visible;
+      if (visible) mesh.position.copy(this.body.position);
+    }
+    if (visible) this.wipe.renderOrder = this.body.renderOrder + 0.00001;
   }
 
   dispose() {

@@ -928,20 +928,40 @@ export class Trail {
     figure.y = spot.y;
   }
 
-  /** A trail as if Tala had just walked to `at` from the side behind her. */
-  static leadingTo(layout, at, facing) {
+  /** A trail as if Tala had just walked to `at` from behind her (fans into open room if near a doorway wall). */
+  static leadingTo(layout, at, facing, { indoor = false } = {}) {
+    const needed = indoor ? 11 : COMPANION_GAPS.at(-1);
     const count = Math.ceil(COMPANION_GAPS.at(-1) / TRAIL_SPACING) + 4;
-    const behind = { x: at.x + (facing === 'right' ? -20 : 20), y: at.y + 1 };
-    const points = [{ x: at.x, y: at.y }];
-    for (const goal of findPath(layout, at, behind)) {
-      const from = points.at(-1);
-      const steps = Math.ceil(groundDistance(from.x, from.y, goal.x, goal.y) / TRAIL_SPACING);
-      for (let i = 1; i <= steps && points.length < count; i++) {
-        points.push({ x: from.x + ((goal.x - from.x) * i) / steps, y: from.y + ((goal.y - from.y) * i) / steps });
+    const backDx = facing === 'right' ? -20 : 20;
+    const candidates = [
+      { x: at.x + backDx, y: at.y + 1 },
+      { x: at.x + backDx * 0.4, y: at.y + 9 },
+      { x: at.x - backDx * 0.55, y: at.y + 7 },
+      { x: at.x + backDx * 0.35, y: at.y - 8 },
+      { x: at.x - backDx * 0.7, y: at.y - 4 },
+    ];
+    let bestPoints = null;
+    let bestSpan = -1;
+    for (const target of candidates) {
+      const points = [{ x: at.x, y: at.y }];
+      let span = 0;
+      for (const goal of findPath(layout, at, target)) {
+        const from = points.at(-1);
+        const seg = groundDistance(from.x, from.y, goal.x, goal.y);
+        const steps = Math.ceil(seg / TRAIL_SPACING);
+        for (let i = 1; i <= steps && points.length < count; i++) {
+          points.push({ x: from.x + ((goal.x - from.x) * i) / steps, y: from.y + ((goal.y - from.y) * i) / steps });
+        }
+        span += seg;
       }
+      if (span > bestSpan) {
+        bestSpan = span;
+        bestPoints = points;
+      }
+      if (span >= needed) break;
     }
-    while (points.length < count) points.push({ ...points.at(-1) });
-    return new Trail(points);
+    while (bestPoints.length < count) bestPoints.push({ ...bestPoints.at(-1) });
+    return new Trail(bestPoints);
   }
 }
 
@@ -1042,11 +1062,13 @@ export class CityWalkEngine {
    * The explorer calls refresh() after the campaign changed, pause() and resume() around its modals, and destroy().
    * `header` holds the title and buttons that lie over the top of the stage; no label hides behind them.
    */
-  constructor({ canvas, header, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap }) {
+  constructor({ canvas, header, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap, onFallback }) {
     this.canvas = canvas;
     this.header = header;
     this.headerBoxes = [];
+    this.onFallback = onFallback;
     this.ctx = this.openContext(canvas);
+    this.uses2DStage = Boolean(this.ctx);
     this.pace = { walk: WALK_SPEED, click: CLICK_WALK_SPEED, sprint: SPRINT_SPEED };
     this.game = game;
     this.city = city;
@@ -1058,23 +1080,30 @@ export class CityWalkEngine {
     this.memory = getMemory(game.campaign);
     this.listeners = new AbortController();
 
-    this.ambience = new Ambience(this.layout);
-    this.calm = this.ambience.calm;
-    this.signs = new SignPainter();
+    this.ambience = this.uses2DStage ? new Ambience(this.layout) : null;
+    this.calm = this.ambience?.calm ?? prefersReducedMotion();
+    this.signs = this.uses2DStage ? new SignPainter() : null;
     this.figureImages = new Map(); // sprite image -> what getSprite() returns
-    this.shapes = {
-      shadow: getShape('glow', 'rgba(12, 14, 26, 0.85)'),
-      dust: getShape('puff', '#f8f0d7'),
-      sprintGlint: getShape('glow', 'rgba(130, 245, 232, 0.85)'),
-      secretGlow: getShape('glow', '#ffd252'),
-      secretSpark: getShape('spark', '#fffbe6'),
-    };
+    this.shapes = this.uses2DStage
+      ? {
+          shadow: getShape('glow', 'rgba(12, 14, 26, 0.85)'),
+          dust: getShape('puff', '#f8f0d7'),
+          sprintGlint: getShape('glow', 'rgba(130, 245, 232, 0.85)'),
+          secretGlow: getShape('glow', '#ffd252'),
+          secretSpark: getShape('spark', '#fffbe6'),
+        }
+      : null;
 
-    const place = this.memory.places[city.id] || { facing: 'right', ...this.layout.spawn };
+    const rawPlace = this.memory.places[city.id] || { facing: 'right', ...this.layout.spawn };
+    const safePos = isWalkable(this.layout, rawPlace.x, rawPlace.y)
+      ? rawPlace
+      : nearestGround(this.layout, rawPlace.x, rawPlace.y);
+    const place = { ...rawPlace, x: safePos.x, y: safePos.y };
+    this.companionGaps = city.isInterior ? [5.6, 10.8] : COMPANION_GAPS;
     this.ghosts = [];
     this.player = new Figure('tala', place.x, place.y, { name: 'Tala', facing: place.facing, scale: 1.04 });
     this.player.ring = '#5ef0e0';
-    this.trail = Trail.leadingTo(this.layout, this.player, place.facing);
+    this.trail = Trail.leadingTo(this.layout, this.player, place.facing, { indoor: Boolean(city.isInterior) });
     this.companions = [];
     this.people = (TOWNSFOLK[city.id] || []).map((person) => new Townsperson(person, this.layout));
     this.targets = [];
@@ -1087,7 +1116,7 @@ export class CityWalkEngine {
     this.hovered = null; // target under the pointer
     this.near = null; // target [E] would use
     this.ripples = Array.from({ length: 4 }, () => ({ x: 0, y: 0, age: 1, color: '' }));
-    this.dust = Array.from({ length: 26 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, size: 1, alpha: 0.75, age: 1 }));
+    this.dust = this.uses2DStage ? Array.from({ length: 26 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, size: 1, alpha: 0.75, age: 1 })) : [];
     this.banterIn = pick([6, 10]);
     this.chatterIn = pick([4, 8]);
 
@@ -1102,9 +1131,13 @@ export class CityWalkEngine {
     this.paused = false;
     this.tick = this.tick.bind(this);
 
-    this.painting = new Image();
-    this.painting.src = this.layout.image;
-    this.painting.decode().then(() => this.resize(), () => {});
+    if (this.uses2DStage) {
+      this.painting = new Image();
+      this.painting.src = this.layout.image;
+      this.painting.decode().then(() => this.resize(), () => {});
+    } else {
+      this.painting = null;
+    }
 
     this.refresh();
     this.bindEvents();
@@ -1135,14 +1168,14 @@ export class CityWalkEngine {
   }
 
   destroy() {
-    this.pause();
     this.isDestroyed = true;
+    this.pause({ render: false });
     this.listeners.abort();
     this.resizeObserver.disconnect();
   }
 
   /** Freezes the city on its last picture, for example behind a modal. */
-  pause() {
+  pause({ render = true } = {}) {
     if (this.paused) return;
     this.paused = true;
     this.walk = null;
@@ -1152,7 +1185,7 @@ export class CityWalkEngine {
     this.clearHover();
     this.remember();
     this.updateLoop();
-    if (this.view) this.render();
+    if (render && this.view && !this.isDestroyed) this.render();
   }
 
   resume() {
@@ -1176,6 +1209,7 @@ export class CityWalkEngine {
     this.lastTime = now;
     this.frameId = requestAnimationFrame(this.tick);
     this.update(dt);
+    if (this.isDestroyed || this.paused) return;
     this.render();
   }
 
@@ -1370,6 +1404,7 @@ export class CityWalkEngine {
   handleKeyDown(e) {
     if (this.paused || this.isHeld() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest?.('dialog, input, select, textarea')) return;
+    if (document.querySelector('dialog:modal') || this.game.ui.cutscene?.isCurtainMoving) return;
     const key = e.key.toLowerCase();
     if (MOVE_KEYS[key]) {
       e.preventDefault();
@@ -1526,9 +1561,10 @@ export class CityWalkEngine {
       this.clearHover();
       this.hush();
     }
-    this.ambience.update(dt);
+    if (this.ambience) this.ambience.update(dt);
     this.movePlayer(dt);
-    for (let i = 0; i < this.companions.length; i++) this.moveCompanion(this.companions[i], COMPANION_GAPS[i], dt);
+    const gaps = this.companionGaps || COMPANION_GAPS;
+    for (let i = 0; i < this.companions.length; i++) this.moveCompanion(this.companions[i], gaps[i], dt);
     for (const target of this.targets) {
       if (target.kind === 'person') {
         target.update(dt, this.player, this.walk?.target === target);
@@ -1541,14 +1577,16 @@ export class CityWalkEngine {
       }
     }
     for (const ripple of this.ripples) ripple.age += dt / 0.55;
-    const dustDrag = Math.exp(-3.4 * dt);
-    for (const puff of this.dust) {
-      if (puff.age >= 1) continue;
-      puff.age += dt / 0.52;
-      puff.x += puff.vx * dt;
-      puff.y += puff.vy * dt;
-      puff.vx *= dustDrag;
-      puff.vy *= dustDrag;
+    if (this.dust.length > 0) {
+      const dustDrag = Math.exp(-3.4 * dt);
+      for (const puff of this.dust) {
+        if (puff.age >= 1) continue;
+        puff.age += dt / 0.52;
+        puff.x += puff.vx * dt;
+        puff.y += puff.vy * dt;
+        puff.vx *= dustDrag;
+        puff.vy *= dustDrag;
+      }
     }
     this.moveCamera(dt);
     if (this.awaited.some((figure) => this.getSprite(figure))) this.arrangeSigns(); // plates hang above the heads

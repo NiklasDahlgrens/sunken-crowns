@@ -77,7 +77,22 @@ class Settings {
 
 export const settings = new Settings();
 
-/** True when the operating system asks for less motion. */
+/** True when the operating system asks for less motion (cached via a single MediaQueryList listener). */
+let reducedMotionQuery = null;
+let reducedMotionCached = false;
+if (typeof matchMedia === 'function') {
+  reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotionCached = reducedMotionQuery.matches;
+  const syncReducedMotion = (e) => {
+    reducedMotionCached = e.matches;
+  };
+  if (typeof reducedMotionQuery.addEventListener === 'function') {
+    reducedMotionQuery.addEventListener('change', syncReducedMotion);
+  } else if (typeof reducedMotionQuery.addListener === 'function') {
+    reducedMotionQuery.addListener(syncReducedMotion);
+  }
+}
+
 export function prefersReducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return reducedMotionCached;
 }

@@ -44,15 +44,19 @@ export class BattleEffects {
     this.warmUp();
   }
 
-  /** Draws one speck of each kind behind the title, so the first blow of a battle does not wait for a shader. */
+  /** Draws one speck of each kind for a brief moment so the first blow of a battle does not stall compiling shaders. */
   warmUp() {
     const origin = new THREE.Vector3();
-    this.quads.take(this.art.burst, origin, { width: 0.01, height: 0.01, opacity: 0.01 });
-    this.particles.emit('glow', origin, { size: [0.01, 0.01], alpha: 0.01, life: [60, 60] });
+    const quad = this.quads.take(this.art.burst, origin, { width: 0.01, height: 0.01, opacity: 0.01 });
+    this.particles.emit('glow', origin, { size: [0.01, 0.01], alpha: 0.01, life: [0.12, 0.12] });
+    this._warmUpQuad = quad;
+    this._warmUpFrames = 2;
   }
 
   /** Removes everything on screen. Call after timeline.cancelAll(), which stops the tweens that would do it. */
   clear() {
+    this._warmUpQuad = null;
+    this._warmUpFrames = 0;
     this.particles.clear();
     this.quads.clear();
     this.text.clear();
@@ -61,6 +65,10 @@ export class BattleEffects {
 
   /** `battleDt` is battle time; text runs on real seconds, so it stays readable at every battle speed. */
   update(battleDt, dt) {
+    if (this._warmUpQuad && --this._warmUpFrames <= 0) {
+      this._warmUpQuad.release();
+      this._warmUpQuad = null;
+    }
     this.particles.update(battleDt);
     this.quads.update();
     this.text.update(dt);

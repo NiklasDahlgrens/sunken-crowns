@@ -17,7 +17,10 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  getDeckFormatLabel,
+  getDeckStars,
   getTournamentRound,
+  isDeckLegalForCap,
 } from './data/triad.js';
 import { ITEMS, getItemTypeMeta, getUpgradedItemStats, getUpgradeCost } from './data/items.js';
 import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
@@ -188,6 +191,7 @@ const CLICKS = {
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
   'btn-open-saves': (ui) => ui.openModal('saves'),
   'btn-rest-city': (ui) => ui.restAtCurrentCity(),
+  'btn-modal-rest-city': (ui) => ui.restAtCurrentCity(),
   'btn-inn-rest': (ui) => ui.restAtCurrentCity(),
   'btn-enter-arena': (ui) => ui.enterSkyArena(),
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
@@ -211,6 +215,8 @@ const CLICKS = {
   recruitHero: (ui, heroId) => ui.recruitHero(heroId),
   acceptQuest: (ui, questId) => ui.acceptQuest(questId),
   duelNpc: (ui, challengerId) => ui.startDuel(challengerId),
+  pickLoadout: (ui, slotIdx) => ui.selectTriadLoadout(Number(slotIdx)),
+  editDeckFor: (ui, targetKey) => ui.openDeckBuilderForTable(targetKey),
   shopTab: (ui, tab) => ui.switchList({ tab }),
   logTab: (ui, tab) => ui.switchList({ tab }),
   featFilter: (ui, filter) => ui.switchList({ filter }),
@@ -255,6 +261,7 @@ export class WorldExplorerUI {
     this.shownModal = null; // the modal that is in the page right now
     this.focusBeforeModal = '';
     this.waitingNotices = [];
+    this.returnFromHotkey = null;
     window.addEventListener('keydown', (e) => this.handleKey(e));
   }
 
@@ -302,17 +309,21 @@ export class WorldExplorerUI {
   // =========================================================================
   render() {
     const camp = this.game.campaign;
-    const sceneCity = this.getActiveSceneCity(camp);
-    const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
-    this.game.spriteBank?.ensureReady?.([
-      ...camp.unlockedHeroes,
-      ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
-      ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
-      ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
-      ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
-      ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
-      ...(sceneLife?.children?.spriteKeys || []),
-    ]);
+    if (this.mode === 'city') {
+      const sceneCity = this.getActiveSceneCity(camp);
+      const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
+      this.game.spriteBank?.ensureReady?.([
+        ...camp.unlockedHeroes,
+        ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
+        ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
+        ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
+        ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
+        ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
+        ...(sceneLife?.children?.spriteKeys || []),
+      ]);
+    } else {
+      this.game.spriteBank?.ensureReady?.(camp.unlockedHeroes);
+    }
     this.renderShell(camp);
     if (this.mode === 'city' || this.mode === 'map') {
       this.renderExplorer(camp);
@@ -338,7 +349,7 @@ export class WorldExplorerUI {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
-    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`);
+    if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`, { preserveJukebox: true });
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
     this.ui.elCampGold.textContent = `${gold} G`;
@@ -362,13 +373,13 @@ export class WorldExplorerUI {
 
   renderExplorer(camp) {
     const city = camp.getCurrentCity();
-    const sceneCity = this.getActiveSceneCity(camp);
-    const scene = this.mode === 'city' ? `city:${sceneCity.id}` : 'map';
     const isOtherAdventure = this.shownWorld !== camp.world;
     if (isOtherAdventure) {
       this.waitingNotices = [];
       this.activeInteriorId = null;
     }
+    const sceneCity = this.getActiveSceneCity(camp);
+    const scene = this.mode === 'city' ? `city:${sceneCity.id}` : 'map';
     if (isOtherAdventure || !this.frame?.isConnected || this.frame.dataset.scene !== scene) this.buildFrame(scene, sceneCity);
     this.shownWorld = camp.world;
     if (this.mode === 'map') {
@@ -411,17 +422,27 @@ export class WorldExplorerUI {
     canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`; // until then
     import('./town/townEngine.js').then(({ TownEngine }) => {
       if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
-      try {
-        this.createWalkEngine(TownEngine, canvas, city);
-        if (this.modal) this.walkEngine.pause();
-      } catch (err) {
+      const fallback = (err) => {
+        if (epoch !== this.walkEpoch || !canvas.isConnected) return;
         console.warn('Living town renderer unavailable, falling back to 2D stage:', err);
         this.hasWebGL2 = false;
+        this.walkEngine?.destroy();
+        this.walkEngine = null;
         const fresh = canvas.cloneNode(false);
         delete fresh.dataset.city;
         canvas.replaceWith(fresh);
         this.createWalkEngine(CityWalkEngine, fresh, city);
-        if (this.modal) this.walkEngine.pause();
+        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
+          this.walkEngine.pause({ render: false });
+        }
+      };
+      try {
+        this.createWalkEngine(TownEngine, canvas, city, { onFallback: fallback });
+        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
+          this.walkEngine.pause({ render: false });
+        }
+      } catch (err) {
+        fallback(err);
       }
     });
   }
@@ -437,7 +458,7 @@ export class WorldExplorerUI {
     return this.hasWebGL2;
   }
 
-  createWalkEngine(Engine, canvas, city) {
+  createWalkEngine(Engine, canvas, city, extra = {}) {
     this.walkEngine = new Engine({
       canvas,
       header: this.getPart('city'),
@@ -449,6 +470,7 @@ export class WorldExplorerUI {
         if (this.game.campaign.meetTownsfolk(person.id)) this.render();
       },
       onOpenMap: () => this.openMap(),
+      ...extra,
     });
   }
 
@@ -720,11 +742,15 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     const ch = camp.getChapter(chapterId);
     const cap = ch.maxParty || ch.heroSpawns.length;
-    const potentialCount = new Set([...camp.unlockedHeroes, ...(ch.unlocksOnStart || [])]).size;
-    // Open the tactical squad briefing whenever you have more heroes than seats (or >= 4 heroes for a bounty/chapter).
-    if (potentialCount > cap || (ch.isBounty && potentialCount >= 4)) {
-      camp.unlockChapterHeroes(ch.id);
-      this.openModal('deploy', { chapterId: ch.id, party: camp.getDefaultBattleParty(ch) });
+    const deployPool = [...new Set([...camp.unlockedHeroes, ...(ch.unlocksOnStart || [])])];
+    // Open the tactical squad briefing without prematurely mutating unlockedHeroes if the player cancels.
+    if (deployPool.length > cap || (ch.isBounty && deployPool.length >= 4)) {
+      const isDebut = !camp.completedChapters.includes(ch.id);
+      const debutIds = isDebut ? (ch.newlyRecruited || []).map((r) => r.id) : [];
+      const spawnOrder = ch.heroSpawns.map((s) => s.id);
+      const preferred = ['tala', ...debutIds, ...(camp.world.battleParty || []), ...spawnOrder, ...deployPool];
+      const party = [...new Set(preferred)].filter((id) => deployPool.includes(id)).slice(0, cap);
+      this.openModal('deploy', { chapterId: ch.id, party });
       return;
     }
     this.launchChapterBattle(chapterId);
@@ -810,13 +836,14 @@ export class WorldExplorerUI {
       (camp.world.activeQuests || []).some((qid) => QUESTS[qid]?.cityId === city.id);
     const hasBattle =
       isOpen &&
-      getCitySpots(city.id).some(
+      (getCitySpots(city.id).some(
         (s) =>
           s.kind === 'battle' &&
           (!s.isHiddenUntil || s.isHiddenUntil(camp)) &&
           (!s.isUnlocked || s.isUnlocked(camp)) &&
           !camp.completedChapters.includes(s.chapterId)
-      );
+      ) ||
+        getCityContracts(city.id).some((c) => camp.isContractUnlocked(c.id) && !camp.isContractCleared(c.id)));
     const stateClass = !isOpen ? 'locked' : isVisited ? 'unlocked visited' : 'unlocked available';
     const label = isOpen ? esc(city.name) : city.isSecretCity ? '??? (Shrouded Isle)' : esc(city.name);
     const badges = [];
@@ -994,12 +1021,33 @@ export class WorldExplorerUI {
     this.activeInteriorId = null;
     this.modal = null;
     this.selectedMapCityId = cityId;
+    music.play('map');
     this.render();
   }
 
   selectIsland(cityId) {
     sfx.select();
+    if (this.selectedMapCityId === cityId) return;
     this.selectedMapCityId = cityId;
+    // Update active pin & inspector panel in place so drifting airships, clouds & birds never reset their CSS animations.
+    if (this.mode === 'map' && this.frame?.isConnected) {
+      const camp = this.game.campaign;
+      const selected = getCity(cityId);
+      const panel = this.frame.querySelector('.map-detail-panel');
+      if (selected && panel) {
+        this.frame.querySelectorAll('.map-island-node').forEach((node) => {
+          const isSel = node.dataset.mapCity === cityId;
+          node.classList.toggle('selected', isSel);
+          node.setAttribute('aria-pressed', String(isSel));
+        });
+        panel.innerHTML = `
+          ${camp.isCityUnlocked(selected.id) ? this.buildIslandDetailHTML(camp, selected) : this.buildLockedIslandHTML(selected)}
+          ${this.buildReputationHTML(camp)}
+        `;
+        shownHTML.delete(this.getPart('map'));
+        return;
+      }
+    }
     this.render();
   }
 
@@ -1008,6 +1056,7 @@ export class WorldExplorerUI {
     if (!camp.travelToCity(cityId)) return;
     sfx.hawk();
     const { name } = camp.getCurrentCity();
+    music.play(`city:${cityId}`);
     this.ui.cutscene.playScreenTransition(`Sailing to ${name}`, () => {
       this.ui.showToast(`⛵ Arrived at ${name}!`);
       const arriveLine = voice.pickCityArrival(cityId, camp.unlockedHeroes);
@@ -1043,7 +1092,10 @@ export class WorldExplorerUI {
   openModal(kind, data = {}, sound = 'open') {
     sfx[sound]();
     if (!this.modal) this.focusBeforeModal = getControlSelector(document.activeElement);
-    const modalRef = { kind, data, parent: this.modal };
+    // Topbar journal modals replace each other instead of infinitely stacking on repeated clicks.
+    const isTopLevelJournal = ['quests', 'chronicle', 'saves'].includes(kind);
+    const parent = isTopLevelJournal ? null : this.modal?.kind === kind ? this.modal.parent : this.modal;
+    const modalRef = { kind, data, parent };
     this.modal = modalRef;
     this.render();
     const key =
@@ -1070,6 +1122,7 @@ export class WorldExplorerUI {
   }
 
   closeModal() {
+    if (!this.modal) return;
     sfx.close();
     this.modal = this.modal.parent || null;
     this.render();
@@ -1140,24 +1193,60 @@ export class WorldExplorerUI {
   /** Keys of the map, open-world tabs, and modals. The walking city listens for itself. */
   handleKey(e) {
     const isCamp = this.game.screen === 'camp' && !this.game.dialogueActive && this.mode !== 'triad_match';
-    if (!isCamp || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('dialog')) return;
+    if (
+      !isCamp ||
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.target.closest?.('dialog') ||
+      this.ui.openDialogCount > 0 ||
+      this.ui.cutscene?.isCurtainMoving
+    ) {
+      return;
+    }
     const tag = e.target?.tagName;
     const isTypingField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
     if (this.modal && this.frame?.isConnected) {
       this.handleModalKey(e);
       return;
     }
-    if (!e.repeat && !isTypingField && e.key.toLowerCase() === 'i') {
+    if (e.repeat || isTypingField) return;
+    const k = e.key.toLowerCase();
+    if (k === 'i') {
       e.preventDefault();
       sfx.select();
-      this.destroyWalkEngine();
-      this.mode = this.mode === 'items' ? 'city' : 'items';
+      if (this.mode === 'items') {
+        const prev = this.returnFromHotkey;
+        this.returnFromHotkey = null;
+        this.mode = prev?.mode || 'city';
+        this.activeInteriorId = this.mode === 'city' ? prev?.interiorId || null : null;
+      } else {
+        this.returnFromHotkey = { mode: this.mode, interiorId: this.activeInteriorId };
+        this.destroyWalkEngine();
+        this.mode = 'items';
+      }
       this.render();
       return;
     }
-    if (!this.frame?.isConnected) return;
-    if (this.mode === 'map' && !e.repeat && ['m', 'escape'].includes(e.key.toLowerCase())) {
+    if (k === 'm') {
       e.preventDefault();
+      if (this.mode === 'map') {
+        const prev = this.returnFromHotkey;
+        this.returnFromHotkey = null;
+        sfx.select();
+        this.mode = prev?.mode || 'city';
+        this.activeInteriorId = this.mode === 'city' ? prev?.interiorId || null : null;
+        this.render();
+      } else {
+        this.returnFromHotkey = { mode: this.mode, interiorId: this.activeInteriorId };
+        this.openMap();
+      }
+      return;
+    }
+    if (this.mode === 'map' && k === 'escape') {
+      e.preventDefault();
+      this.returnFromHotkey = null;
       this.enterCity();
     }
   }
@@ -1219,14 +1308,21 @@ export class WorldExplorerUI {
       <span class="wn-icon">${esc(icon)}</span>
       <span class="wn-text">${heading ? `<b>${esc(heading)}</b>` : ''}${esc(rest)}</span>
     `;
+    let dismissed = false;
+    let leaveTimer = null;
+    let dismissTimer = null;
     const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(leaveTimer);
+      clearTimeout(dismissTimer);
       notice.remove();
       this.showNextNotice();
     };
     const readingTime = 3000 + text.length * 50;
     notice.addEventListener('click', dismiss);
-    setTimeout(() => notice.classList.add('leaving'), readingTime);
-    setTimeout(dismiss, readingTime + 300);
+    leaveTimer = setTimeout(() => notice.classList.add('leaving'), readingTime);
+    dismissTimer = setTimeout(dismiss, readingTime + 300);
     this.noticeList.append(notice);
     const sounds = { quest: 'quest', achievement: 'achievement', rank: 'levelUp', unlock: 'secret' };
     if (isWarning) sfx.error();
@@ -1246,6 +1342,8 @@ export class WorldExplorerUI {
     const canRecruit = isRecruit && (!spot.recruitRequires || spot.recruitRequires(camp));
     const challenger = getChallenger(spot.challengerId);
     const canDuel = challenger && (!spot.challengerRequires || spot.challengerRequires(camp));
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = !challenger || isDeckLegalForCap(camp.triad.deck, challenger.maxStars);
     const isBeaten = challenger && camp.triad.beatenChallengers.includes(challenger.id);
     const mood = isBeaten || canRecruit ? 'happy' : 'neutral';
     return `
@@ -1258,7 +1356,7 @@ export class WorldExplorerUI {
       </div>
       ${fromConverse ? '' : `<p class="npc-dialog-line">${esc(spot.getDialogue(camp))}</p>`}
       ${isQuestActive ? `<p class="npc-quest-line">📜 ${esc(quest.title)}: <b>${esc(quest.objectiveText)}</b></p>` : ''}
-      ${challenger ? this.buildDuelHTML(camp, challenger) : ''}
+      ${challenger ? this.buildDuelHTML(camp, challenger, spot) : ''}
       <div class="npc-dialog-actions">
         ${
           canRecruit
@@ -1277,8 +1375,14 @@ export class WorldExplorerUI {
             : ''
         }
         ${
-          canDuel
+          canDuel && deckLegal
             ? `<button class="btn-primary" data-duel-npc="${challenger.id}">🃏 Challenge to Aerie Triad</button>`
+            : ''
+        }
+        ${
+          canDuel && !deckLegal
+            ? `<button class="btn-primary" data-edit-deck-for="npc:${spot.id}">🃏 Build ≤★${challenger.maxStars} Hand in Deck Hall</button>
+               <button class="btn-ghost" disabled>⚖ Active Hand ★${deckStars} exceeds ★${challenger.maxStars} Cap</button>`
             : ''
         }
         ${
@@ -1290,9 +1394,34 @@ export class WorldExplorerUI {
     `;
   }
 
-  buildDuelHTML(camp, challenger) {
+  buildLoadoutStripHTML(camp, maxStars) {
+    const slots = camp.triad.deckSlots || [];
+    if (slots.length === 0) return '';
+    const active = camp.triad.activeDeckSlot || 0;
+    const pills = slots
+      .map((slot, idx) => {
+        const stars = getDeckStars(slot.cards);
+        const legal = isDeckLegalForCap(slot.cards, maxStars);
+        const mark = maxStars ? (legal ? ' ✓' : ' ⚠') : '';
+        return `
+          <button type="button" class="duel-loadout-pill ${idx === active ? 'active' : ''} ${legal ? '' : 'over'}"
+            data-pick-loadout="${idx}" aria-pressed="${idx === active}">
+            ${esc(slot.name)} <span>★${stars}${mark}</span>
+          </button>
+        `;
+      })
+      .join('');
+    return `<div class="duel-loadout-bar" role="group" aria-label="Choose your hand">${pills}</div>`;
+  }
+
+  buildDuelHTML(camp, challenger, spot = null) {
     const isBeaten = camp.triad.beatenChallengers.includes(challenger.id);
     const pay = camp.getMatchRewards(challenger, 'win', !isBeaten, camp.world.currentCityId);
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = isDeckLegalForCap(camp.triad.deck, challenger.maxStars);
+    const capPill = challenger.maxStars
+      ? `<span class="loot-pill ${deckLegal ? '' : 'cap-warn'}">⚖ ${getDeckFormatLabel(challenger.maxStars)} · Your Hand ★${deckStars}</span>`
+      : `<span class="loot-pill">★ Open · Your Hand ★${deckStars}</span>`;
     const deck = challenger.deck
       .map((cardId) => {
         const [state, mark] = camp.triad.ownedCards[cardId] > 0 ? ['owned', ''] : ['new', '✦ '];
@@ -1305,9 +1434,17 @@ export class WorldExplorerUI {
           <strong>🃏 Aerie Triad Challenge · ${buildStars(challenger.difficulty, 4)}</strong>
           <span class="ndb-rules">${esc(challenger.rulesLabel)}</span>
         </div>
-        <div class="ndb-rewards">${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
+        <div class="ndb-rewards">${capPill}${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
         ${buildEventNote(camp, 'duels')}
         <div class="chip-row">${deck}</div>
+        ${this.buildLoadoutStripHTML(camp, challenger.maxStars)}
+        ${
+          !deckLegal
+            ? `<p class="duel-cap-note">Your current hand weighs <b>★${deckStars}</b> (limit: <b>★${challenger.maxStars}</b>). Pick a lighter loadout above or edit your cards by hand in the Deck Hall.</p>`
+            : spot
+              ? `<div class="duel-edit-row"><button type="button" class="btn-ghost btn-xs" data-edit-deck-for="npc:${spot.id}">🛠 Adjust Hand in Deck Hall</button></div>`
+              : ''
+        }
       </div>
     `;
   }
@@ -1773,8 +1910,8 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     if (!camp.buyItem(itemId)) return;
     const { name } = ITEMS[itemId];
-    if (wearerId) {
-      camp.equipItem(wearerId, camp.inventory.lastIndexOf(itemId));
+    const equipped = wearerId && camp.equipItem(wearerId, camp.inventory.lastIndexOf(itemId));
+    if (equipped) {
       sfx.equip();
       this.ui.showToast(`⚔ Bought & Equipped ${name} on ${HERO_DEFS[wearerId].name}!`);
     } else {
@@ -1971,8 +2108,9 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     const cap = chapter.maxParty || chapter.heroSpawns.length;
     const recLevel = chapter.recommendedLevel || Math.max(1, ...chapter.enemies.map((e) => e.level || 1)) - 1;
-    const heroes = camp.unlockedHeroes.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
-    const benchCount = Math.max(0, camp.unlockedHeroes.length - party.length);
+    const deployPool = [...new Set([...camp.unlockedHeroes, ...(chapter.unlocksOnStart || [])])];
+    const heroes = deployPool.map((id) => this.buildHeroPick(camp, id, party.indexOf(id)));
+    const benchCount = Math.max(0, deployPool.length - party.length);
     return `
       <div class="board-head">
         <div class="modal-kicker">${esc(chapter.code)} · ${esc(chapter.subtitle)}</div>
@@ -2205,7 +2343,7 @@ export class WorldExplorerUI {
     const restHint = rest
       ? `<div class="readiness even" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;">
            <span>⛺ Some heroes are low on HP or MP from prior combat.</span>
-           <button class="btn-mini" id="btn-rest-city" ${rest.canAfford ? '' : 'disabled'}>
+           <button class="btn-mini" id="btn-modal-rest-city" ${rest.canAfford ? '' : 'disabled'}>
              Rest at ${esc(rest.name)} (${rest.cost > 0 ? `${rest.cost} G` : 'Free'})
            </button>
          </div>`
@@ -2253,14 +2391,65 @@ export class WorldExplorerUI {
     this.ui.triad.startMatch(challengerId, { cityId: this.game.campaign.world.currentCityId, cup });
   }
 
+  selectTriadLoadout(slotIdx) {
+    if (!this.game.campaign.selectTriadDeckSlot(slotIdx)) return;
+    sfx.cardPick();
+    this.render();
+  }
+
+  openDeckBuilderForTable(targetKey) {
+    const [kind, id] = String(targetKey || '').split(':');
+    const camp = this.game.campaign;
+    let targetTable = null;
+    if (kind === 'npc') {
+      const spot = camp.getCurrentCity()?.spots.find((s) => s.id === id);
+      const ch = spot && getChallenger(spot.challengerId);
+      if (spot && ch) {
+        targetTable = {
+          label: ch.name,
+          maxStars: ch.maxStars || null,
+          returnModal: { kind: 'npc', data: { spot } },
+        };
+      }
+    } else if (kind === 'cup') {
+      const t = TRIAD_TOURNAMENTS.find((c) => c.id === id);
+      if (t) {
+        targetTable = {
+          label: t.name,
+          maxStars: t.maxStars || null,
+          returnModal: { kind: 'tournament', data: { tournamentId: t.id } },
+        };
+      }
+    }
+    sfx.select();
+    this.modal = null;
+    this.ui.triad.hallTab = 'deck';
+    this.ui.triad.targetTable = targetTable;
+    this.mode = 'deck';
+    this.render();
+  }
+
   startDuel(challengerId) {
+    const ch = getChallenger(challengerId);
+    if (ch?.maxStars && !isDeckLegalForCap(this.game.campaign.triad.deck, ch.maxStars)) {
+      sfx.error();
+      this.ui.showToast(`Hand exceeds ${ch.name}’s ★${ch.maxStars} Cap. Switch loadout or adjust cards in Deck Hall!`);
+      return;
+    }
     sfx.cardPick();
     this.launchTriadFromWorld(challengerId);
   }
 
   playCupRound() {
     const run = this.game.campaign.getTournamentRun();
-    if (run) this.launchTriadFromWorld(getTournamentRound(run.tournament, run.round).challenger, run);
+    if (!run) return;
+    const round = getTournamentRound(run.tournament, run.round);
+    if (round.maxStars && !isDeckLegalForCap(this.game.campaign.triad.deck, round.maxStars)) {
+      sfx.error();
+      this.ui.showToast(`Hand exceeds the ${run.tournament.name} ★${round.maxStars} Cap!`);
+      return;
+    }
+    this.launchTriadFromWorld(round.challenger, run);
   }
 
   continueTournament() {
@@ -2310,8 +2499,8 @@ export class WorldExplorerUI {
     const run = camp.getTournamentRun();
     const isRunning = run?.tournament.id === t.id;
     const rounds = t.rounds.map((_, index) => {
-      const { challenger, rulesLabel } = getTournamentRound(t, index);
-      const { name, spriteKey, difficulty } = getChallenger(challenger);
+      const { challenger, rulesLabel, difficulty } = getTournamentRound(t, index);
+      const { name, spriteKey } = getChallenger(challenger);
       const state = !isRunning || index > run.round ? '' : index < run.round ? 'done' : 'current';
       return `
         <div class="tourney-round ${state}">
@@ -2332,8 +2521,10 @@ export class WorldExplorerUI {
         ${news ? `<p class="cup-news">${esc(news)}</p>` : ''}
         <div class="tourney-bracket modal-scroll">${rounds.join('')}</div>
         <div class="tr-claimed-summary">
+          ${t.maxStars ? `<span class="loot-pill ${isDeckLegalForCap(camp.triad.deck, t.maxStars) ? '' : 'cap-warn'}">⚖ ${getDeckFormatLabel(t.maxStars)} · Hand ★${getDeckStars(camp.triad.deck)}</span>` : ''}
           ${buildRewardChips(prize)}<span class="loot-pill rarity-rare">🎴 Booster Pack</span>
         </div>
+        ${this.buildLoadoutStripHTML(camp, t.maxStars)}
         <div class="res-actions">${this.buildCupAction(camp, t, run)}</div>
         ${isWon ? '<p class="muted">✓ You hold this trophy. The cup can be won again.</p>' : ''}
       </div>
@@ -2347,6 +2538,14 @@ export class WorldExplorerUI {
     if (run && camp.world.currentCityId !== t.cityId) {
       const { name } = getCity(t.cityId);
       return `<button class="btn-primary" data-show-island="${t.cityId}">🗺 Your table is waiting in ${esc(name)}</button>`;
+    }
+    const deckStars = getDeckStars(camp.triad.deck);
+    const deckLegal = isDeckLegalForCap(camp.triad.deck, t.maxStars);
+    if (!deckLegal) {
+      return `
+        <button class="btn-primary" data-edit-deck-for="cup:${t.id}">🃏 Build ≤★${t.maxStars} Hand in Deck Hall</button>
+        <button class="btn-ghost" disabled>⚖ Hand ★${deckStars} exceeds ★${t.maxStars} Cap</button>
+      `;
     }
     if (run) {
       const { name } = getChallenger(getTournamentRound(t, run.round).challenger);
@@ -2540,8 +2739,11 @@ export class WorldExplorerUI {
       return `
         <div class="chronicle-card ${isOpen ? 'unlocked' : 'locked'}">
           <div class="cc-thumb">
-            <img class="cc-img ${isOpen ? '' : 'is-locked'}" src="${cgUrl}" alt="" />
-            ${isOpen ? '' : '<div class="cc-locked-ph">🔒 Advance the story to unlock</div>'}
+            ${
+              isOpen
+                ? `<img class="cc-img" src="${cgUrl}" alt="" loading="lazy" decoding="async" />`
+                : '<div class="cc-locked-ph">🔒 Advance the story to unlock</div>'
+            }
             <span class="cc-badge">${esc(chapterCode)}</span>
           </div>
           <div class="cc-body">
@@ -2565,8 +2767,11 @@ export class WorldExplorerUI {
     const endingCard = `
       <div class="chronicle-card ${finaleUnlocked ? 'unlocked' : 'locked'}">
         <div class="cc-thumb">
-          <img class="cc-img ${finaleUnlocked ? '' : 'is-locked'}" src="./assets/cg_finale_free_skies.jpg" alt="" />
-          ${finaleUnlocked ? '' : '<div class="cc-locked-ph">🔒 Clear Chapter VII to unlock</div>'}
+          ${
+            finaleUnlocked
+              ? '<img class="cc-img" src="./assets/cg_finale_free_skies.jpg" alt="" loading="lazy" decoding="async" />'
+              : '<div class="cc-locked-ph">🔒 Clear Chapter VII to unlock</div>'
+          }
           <span class="cc-badge">EPILOGUES &amp; CREDITS</span>
         </div>
         <div class="cc-body">
@@ -2693,11 +2898,12 @@ export class WorldExplorerUI {
   async saveToSlot(slot) {
     const camp = this.game.campaign;
     const isActive = slot === camp.activeSlot;
-    const { exists, cityName } = camp.getSaveSlotsSummary().find((s) => s.slot === slot);
-    if (exists && !isActive) {
+    const info = camp.getSaveSlotsSummary().find((s) => s.slot === slot);
+    if (info?.exists && !isActive) {
+      const slotLabel = info.cityName || 'saved adventure';
       const isSure = await this.ui.confirm({
         title: `Replace slot ${slot}?`,
-        text: `The save in slot ${slot} (${cityName}) will be overwritten with your current adventure.`,
+        text: `The save in slot ${slot} (${slotLabel}) will be overwritten with your current adventure.`,
         confirmLabel: 'Replace it',
         cancelLabel: 'Keep it',
       });

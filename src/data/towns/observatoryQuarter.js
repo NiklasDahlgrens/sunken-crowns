@@ -668,11 +668,6 @@ export const OBSERVATORY_QUARTER = {
   life: {
     workers: [
       {
-        id: 'ansel', name: 'Ansel', spriteKey: 'obs_ansel', x: 88.4, y: 91.9, job: 'study',
-        call: 'Shh. The Swan is about to rise.',
-        lines: ['Three new stars since supper. Or crumbs on the lens.', 'Up there, nobody is ever late.'],
-      },
-      {
         id: 'odile', name: 'Odile', spriteKey: 'odile', x: 44, y: 71.6, job: 'chat', with: 'bertram',
         lines: ['The moon is not round. I measured.', 'Then the moon is wrong, dear Bertram.', 'I bet you one brass planet.'],
       },

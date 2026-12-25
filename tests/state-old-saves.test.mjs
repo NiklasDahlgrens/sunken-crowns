@@ -153,7 +153,10 @@ for (const [name, save] of VERSIONS) {
         assert.equal(camp.heroes[id].level, level);
         assert.deepEqual(camp.heroes[id].equip, equip);
       }
-      assert.deepEqual(camp.triad, save.triad);
+      for (const [key, value] of Object.entries(save.triad)) assert.deepEqual(camp.triad[key], value, key);
+      assert.equal(camp.triad.activeDeckSlot, 0);
+      assert.equal(camp.triad.deckSlots.length, 3);
+      assert.deepEqual(camp.triad.deckSlots[0].cards, save.triad.deck);
       const { activeQuests, ...world } = save.world;
       for (const [key, value] of Object.entries(world)) assert.deepEqual(camp.world[key], value, key);
       for (const id of activeQuests) assert.ok(camp.world.activeQuests.includes(id), id);

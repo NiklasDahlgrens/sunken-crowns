@@ -14,9 +14,13 @@ import {
   TRIAD_RULES,
   TRIAD_TOURNAMENTS,
   getActiveRules,
+  getDeckStars,
   getTournamentRound,
+  isDeckLegalForCap,
   rollBoosterPack,
 } from '../src/data/triad.js';
+import { CHAPTERS } from '../src/data/chapters.js';
+import { WORLD_SHOPS } from '../src/data/worldData.js';
 
 const cards = Object.values(TRIAD_CARDS);
 const challenger = (id) => TRIAD_CHALLENGERS.find((ch) => ch.id === id);
@@ -83,7 +87,7 @@ test('every card can be found: in a pack, at a table or as a prize', () => {
 });
 
 test('packs hold real cards of the levels their label promises', () => {
-  const levels = { aerie_pack: [1, 3], solis_pack: [2, 4], observatory_pack: [3, 5], stormwall_pack: [2, 5] };
+  const levels = { aerie_pack: [1, 2], solis_pack: [2, 3], observatory_pack: [3, 5], stormwall_pack: [2, 5] };
   for (const [id, pack] of Object.entries(BOOSTER_PACKS)) {
     assert.equal(pack.id, id);
     assert.equal(new Set(pack.pool.map((entry) => entry.id)).size, pack.pool.length, `${id} lists each card once`);
@@ -215,4 +219,51 @@ test('the championship opens with Chapter IV and changes its rules every round',
   assert.equal(new Set(rounds.map((r) => JSON.stringify(r.rules))).size, 3);
   assert.deepEqual(rounds.map((r) => Boolean(r.rules.tide)), [false, false, true]);
   assert.ok(rounds.every((r) => r.rules.suddenDeath), 'no round ends in a draw without a fight');
+});
+
+test('early-game pacing keeps Lv.3–5 cards out of Banaue and Lv.4–5 cards out of early Port Solis', () => {
+  const banaue = TRIAD_CHALLENGERS.filter((c) => c.cityId === 'banaue_aerie');
+  assert.ok(banaue.length >= 4, 'Banaue has optional early duels');
+  for (const ch of banaue) {
+    assert.ok(ch.maxStars && ch.maxStars <= 10, `${ch.id} should be Commoner-capped`);
+    assert.ok(ch.deck.every((id) => TRIAD_CARDS[id].level <= 2), `${ch.id} carries no Lv.3+ cards`);
+  }
+
+  const earlySolis = TRIAD_CHALLENGERS.filter((c) => c.cityId === 'port_solis' && !c.isUnlocked);
+  assert.ok(earlySolis.length >= 5, 'Port Solis has rich mid-early duel variety');
+  for (const ch of earlySolis) {
+    assert.ok(ch.maxStars && ch.maxStars <= 12, `${ch.id} should be Tactician-capped`);
+    assert.ok(ch.deck.every((id) => TRIAD_CARDS[id].level <= 3), `${ch.id} carries no Lv.4+ cards`);
+  }
+
+  const ch1 = CHAPTERS.find((c) => c.id === 1);
+  const ch4 = CHAPTERS.find((c) => c.id === 4);
+  assert.ok(TRIAD_CARDS[ch1.rewards.card].level <= 2, 'Chapter I trophy stays Lv.1–2');
+  assert.ok(TRIAD_CARDS[ch4.rewards.card].level <= 2, 'Corsair Cove bounty trophy stays Lv.1–2');
+
+  const shadow = WORLD_SHOPS.shadow_broker;
+  assert.ok(shadow.packs.find((p) => p.id === 'observatory_pack').minRep >= 200, 'Shadow Broker gates Observatory packs');
+  assert.ok(shadow.cards.find((c) => c.id === 'dorian_ace').minRep >= 200, 'Shadow Broker gates Lv.4 singles');
+});
+
+test('every challenger obeys its own Star Cap and opponent decks cover Lv.1–4 without Legend spam', () => {
+  const freq = Object.fromEntries(TRIAD_CARD_ORDER.map((id) => [id, 0]));
+  for (const ch of TRIAD_CHALLENGERS) {
+    assert.ok(
+      isDeckLegalForCap(ch.deck, ch.maxStars),
+      `${ch.id} deck (${getDeckStars(ch.deck)}★) must obey its own cap (★${ch.maxStars})`
+    );
+    for (const id of ch.deck) freq[id] += 1;
+  }
+  for (const id of TRIAD_CARD_ORDER) {
+    const lv = TRIAD_CARDS[id].level;
+    if (lv <= 4) {
+      assert.ok(freq[id] >= 1, `Lv.${lv} card ${id} should appear in at least one challenger deck`);
+    }
+    if (lv === 5) {
+      assert.ok(freq[id] <= 2, `Lv.5 card ${id} appears in ${freq[id]} decks (max 2)`);
+    } else if (lv >= 3) {
+      assert.ok(freq[id] <= 3, `Lv.${lv} card ${id} appears in ${freq[id]} decks (max 3)`);
+    }
+  }
 });
