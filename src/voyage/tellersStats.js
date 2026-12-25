@@ -3,6 +3,7 @@
 
 import { CampaignState } from '../state.js';
 import { REGION_LEVELS, TELLERS_KIT } from '../data/voyage/tellersKit.js';
+import { hasKeepsake } from './cargo.js';
 
 const known = new Map(); // 'tala/0' -> stats; they never change while the game runs
 
@@ -23,4 +24,11 @@ export function computeTellersStats(heroId, region) {
     known.set(key, nobodys.getHeroComputedStats(heroId));
   }
   return known.get(key);
+}
+
+/** The same for somebody of a crew, on the pages as in battle: The Glass Kampilan leaves everybody half as much health. */
+export function getSailorStats(run, heroId) {
+  const stats = computeTellersStats(heroId, run.region);
+  if (!hasKeepsake(run, 'glass_kampilan')) return stats;
+  return { ...stats, total: { ...stats.total, maxHp: Math.round(stats.total.maxHp / 2) } };
 }

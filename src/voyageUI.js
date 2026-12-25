@@ -43,7 +43,7 @@ import {
 } from './voyage/run.js';
 import { getRegion, listFoes } from './voyage/stops.js';
 import { describeEvent, describeGain, tellConditions, tellStop } from './voyage/telling.js';
-import { computeTellersStats } from './voyage/tellersStats.js';
+import { getSailorStats } from './voyage/tellersStats.js';
 import { formatDateKey, formatWind, getDateKey, getWhim, getWhimById, getWindRules } from './voyage/winds.js';
 import { getWayTo, layOutChart, renderInk, renderSign, renderTrail, toPath } from './voyageChart.js';
 
@@ -493,7 +493,7 @@ export class VoyageUI {
   /** Health and MP of a hero, measured with the kit of the tale. */
   renderVitals(heroId) {
     const { hp, mp } = this.run.vitals[heroId];
-    const { maxHp, maxMp } = computeTellersStats(heroId, this.run.region).total;
+    const { maxHp, maxMp } = getSailorStats(this.run, heroId).total;
     const tone = hp < SHAKY ? 'low' : hp < WORN ? 'worn' : '';
     const health = `Health ${Math.round(hp * maxHp)} of ${maxHp}`;
     return `

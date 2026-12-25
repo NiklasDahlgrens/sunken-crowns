@@ -5,12 +5,12 @@
 // One ledger belongs to one attempt at a battle, and the battle has begun (`beginBattle` in run.js) before it is opened.
 
 import { CONSUMABLES } from '../data/runes.js';
-import { addButtons, addSupply, hasKeepsake, useSupply } from './cargo.js';
+import { addButtons, addSupply, useSupply } from './cargo.js';
 import { getCaptain } from './crew.js';
 import { noteDeed } from './effects.js';
 import { getPlace } from './results.js';
 import { resumeRun, settleBattle } from './run.js';
-import { computeTellersStats, getTellersEquip, getTellersLevel } from './tellersStats.js';
+import { getSailorStats, getTellersEquip, getTellersLevel } from './tellersStats.js';
 
 const GOLD_PER_BUTTON = 10;
 export const MOST_BUTTONS_FOUND = 10; // in one battle, however much gold lies about
@@ -47,11 +47,8 @@ export class VoyageLedger {
     return Object.fromEntries(crew.map((id) => [id, { level: getTellersLevel(region), exp: 0, equip: getTellersEquip(id, region) }]));
   }
 
-  /** The Glass Kampilan leaves everybody half as much health. */
   getHeroComputedStats(heroId) {
-    const stats = computeTellersStats(heroId, this.run.region);
-    if (!hasKeepsake(this.run, 'glass_kampilan')) return stats;
-    return { ...stats, total: { ...stats.total, maxHp: Math.round(stats.total.maxHp / 2) } };
+    return getSailorStats(this.run, heroId);
   }
 
   /** Health and MP in points. The voyage keeps shares, and an aura that gives more health gives a share of that as well. */

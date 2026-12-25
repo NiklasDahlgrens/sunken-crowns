@@ -13,6 +13,7 @@ const { CampaignState } = await import('../src/state.js');
 const { TriadController } = await import('../src/triadUI.js');
 const { VoyageUI } = await import('../src/voyageUI.js');
 const { suggestDuelHand } = await import('../src/voyage/cargo.js');
+const { VoyageLedger } = await import('../src/voyage/ledger.js');
 const { createPreviewRun } = await import('../src/voyage/preview.js');
 const { sitDown } = await import('../src/voyage/run.js');
 
@@ -80,6 +81,23 @@ describe('the pages', () => {
     hearEveryTale(screens.campaign);
     readAll('later');
   });
+});
+
+test('the crew has the health that it has in battle, also under The Glass Kampilan', (t) => {
+  const screens = openScreens(t);
+  const readHealth = (keepsakes) => {
+    screens.campaign.world.voyage.run = createPreviewRun(new URLSearchParams(`step=prepare&seed=3&region=1&keepsakes=${keepsakes}`));
+    screens.view = 'tale';
+    const { html } = screens.findPage().build();
+    const { crew } = screens.run;
+    const ledger = new VoyageLedger(screens.campaign);
+    for (const id of crew) {
+      const { hp, maxHp } = ledger.getHeroVitals(id);
+      assert.ok(html.includes(`Health ${hp} of ${maxHp},`), `${id}: ${hp} of ${maxHp}`);
+    }
+    return ledger.getHeroVitals(crew[0]).maxHp;
+  };
+  assert.equal(readHealth('glass_kampilan'), Math.round(readHealth('big_spoon') / 2));
 });
 
 test('a game of cards goes on under its page, and has been interrupted once nobody sits at the table', (t) => {
