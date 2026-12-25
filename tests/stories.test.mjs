@@ -285,8 +285,9 @@ test('everybody stands on the ground, within reach of Tala and not inside somebo
     const later = { ...step.people, ...step.arrives };
     for (const { goes } of step.scene ?? []) {
       if (!goes) continue;
-      for (const [id, { feet, y }] of Object.entries(goes)) {
+      for (const [id, { feet, drop, y }] of Object.entries(goes)) {
         if (feet !== undefined && !(feet < y)) problems.push(`${label}: ${id} would climb into the ground`);
+        if (drop !== undefined && !(drop > 0 && y + drop < 100)) problems.push(`${label}: ${id} would jump out of the picture`);
       }
       checkPeople(Object.assign(later, goes), sceneId, `${label} in the middle`);
     }
