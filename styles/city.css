@@ -1097,13 +1097,13 @@ body:has(#story-dialogue.show) .city-controls-bar {
   color: #8df8ee;
 }
 
-.town-pin.tone-done {
+.town-pin.show.tone-done {
   opacity: 0.72;
   border-color: rgba(110, 240, 172, 0.55);
   color: #bff5d6;
 }
 
-.town-pin.tone-locked {
+.town-pin.show.tone-locked {
   opacity: 0.68;
   border-color: rgba(148, 163, 184, 0.5);
   color: #cbd5e1;
@@ -1173,6 +1173,11 @@ body:has(#story-dialogue.show) .city-controls-bar {
   font-family: var(--font-serif);
   font-size: 15px;
   font-weight: 700;
+}
+
+.town-prompt.show {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .town-key {

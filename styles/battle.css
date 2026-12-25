@@ -1385,10 +1385,12 @@
 }
 
 #dlg-counter {
+  flex: none;
   margin-left: auto;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 #dlg-text {

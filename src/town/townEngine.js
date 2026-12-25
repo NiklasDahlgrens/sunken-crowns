@@ -11,6 +11,8 @@ import { FigureModel, Puppet, getPeopleFactor } from './figureModel.js';
 import { Glimpse } from './glimpse.js';
 import { loadCut } from './layers.js';
 import { UP, groundPoint, toPainting } from './perspective.js';
+import { PolishedFloor } from './polishedFloor.js';
+import { Shallows } from './shallows.js';
 import { TownAir } from './townAir.js';
 import { TownCamera, fitView, frameOf } from './townCamera.js';
 import { TownLife } from './townLife.js';
@@ -71,6 +73,11 @@ export class TownEngine extends CityWalkEngine {
           this.camera.wake();
           this.approach(found);
         }
+      },
+      onUse: () => {
+        if (this.paused || this.isHeld() || !this.near) return;
+        this.camera.wake();
+        this.interact(this.near);
       },
     });
     loadCut(canvas.dataset.city).then((cut) => {
@@ -217,6 +224,8 @@ export class TownEngine extends CityWalkEngine {
     }
     this.stage.shot = this.camera.shot;
     this.air = new TownAir(this.stage);
+    this.floor = this.plan.floor ? new PolishedFloor(this.stage, this.plan.floor) : null;
+    this.water = this.plan.shallows ? new Shallows(this.stage, this.plan.shallows) : null;
     this.life.settle(this.stage);
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
     this.rippleRings = this.ripples.map(() => this.stage.createRing());
@@ -238,6 +247,7 @@ export class TownEngine extends CityWalkEngine {
   }
 
   raiseDust(figure) {
+    if (this.water?.depthAt(figure.x, figure.y)) return;
     this.air?.raiseDust(figure.x, figure.y, figure.facing);
   }
 
@@ -663,7 +673,10 @@ export class TownEngine extends CityWalkEngine {
   poseFigure(figure, dt) {
     const puppet = this.getPuppet(figure);
     if (!puppet) return;
-    puppet.follow(figure, dt, this.sizeOf(figure));
+    const size = this.sizeOf(figure);
+    puppet.follow(figure, dt, size);
+    this.floor?.reflect(puppet, figure.y);
+    this.water?.wade(puppet, figure, size);
     const { uGlow } = puppet.uniforms;
     uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
     puppet.body.renderOrder = this.depth.of(figure.x, figure.y, figure.isInFront);
@@ -729,6 +742,13 @@ export class TownEngine extends CityWalkEngine {
     return this.stage.toScreen([x, UP[1] * height, z + UP[2] * height]);
   }
 
+  /** The box around somebody's head on the stage: no words are written across a face. */
+  faceOf(figure) {
+    const head = this.aboveHead(figure);
+    const tall = this.stage.toScreen(groundPoint(figure.x, figure.y)).y - head.y;
+    return { left: head.x - tall * 0.2, top: head.y, width: tall * 0.4, height: tall * 0.5 };
+  }
+
   writeLabels() {
     const target = this.paused ? null : this.findLabelled();
     let label = null;
@@ -746,25 +766,34 @@ export class TownEngine extends CityWalkEngine {
       prompt = { button: 'E', text: this.getPromptFor(this.near), x, y: y + 14 };
     }
     const voices = [];
+    const faces = [this.faceOf(this.player)];
+    if (label && target instanceof Figure) faces.push(this.faceOf(target)); // a speech bubble may push the label down
     if (!this.paused) {
       for (const actor of this.actors) {
         if (!actor.speech) continue;
+        if (actor !== this.player) faces.push(this.faceOf(actor));
         const { x, y } = this.aboveHead(actor);
         voices.push({ name: actor.name, speech: actor.speech, x, y: y - 10 });
       }
     }
     const pins = [];
     if (!this.paused && !this.isHeld() && !this.camera.isWide) {
+      // Whoever walks past a badge has it before the face for a moment. Those who always stand there may keep it.
+      const passing = [this.player, ...this.companions, ...this.people].map((figure) => this.faceOf(figure));
+      const isOnFace = (x, y, reach) => passing.some(({ left, top, width, height }) =>
+        x > left - reach && x < left + width + reach && y > top && y < top + height + 20);
       for (const item of this.targets) {
         if (item === target || item.speech) continue;
         const pin = this.describePin(item);
         if (!pin) continue;
         const pos = this.aboveHead(item);
         if (pos.x < -40 || pos.x > this.stage.width + 40 || pos.y < -40 || pos.y > this.stage.height + 40) continue;
-        pins.push({ ...pin, id: item.id, x: pos.x, y: pos.y + (item.kind === 'beacon' ? 14 : -4) });
+        const y = pos.y + (item.kind === 'beacon' ? 14 : -4);
+        const { x, reach } = this.overlay.fitPin(item.id, pos.x);
+        if (!isOnFace(x, y, reach)) pins.push({ ...pin, id: item.id, x, y });
       }
     }
-    this.overlay.update(label, prompt, voices, this.frameSeconds ?? 0, pins);
+    this.overlay.update(label, prompt, voices, this.frameSeconds ?? 0, pins, faces);
   }
 
   /** Compact storybook waypoint badge for shops, bounties, battles, cups, exits, and actionable NPCs. */

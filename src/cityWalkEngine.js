@@ -1541,7 +1541,7 @@ export class CityWalkEngine {
     chats[target.id] = count + 1;
     this.hush();
     this.player.say(lines[count % lines.length]);
-    sfx.select();
+    sfx.play(target.data.sound ?? 'select');
   }
 
   talkTo(person) {

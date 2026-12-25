@@ -3,7 +3,7 @@
 // All coordinates are percent of the painting, like in cityLayouts.js. Outlines that reach its edge (0 or 100) go on by
 // themselves in the mirrored margin around it. Each town has its own file in ./towns, and its pictures in assets/towns
 // are cut from the painting by tools/cut-town.mjs: run that again after changing `ground`, `rim`, `things`, `waters`,
-// `erase` or `patches`. Everything but `ground`, `rim`, `things` and `evening` may be left out.
+// `erase`, `patches` or `clouds`. Everything but `ground`, `rim`, `things` and `evening` may be left out.
 //
 // TOWN_SCENES[cityId] = {
 //   ground,   the outline of everything that is land or water; the rest is sky, far away
@@ -19,6 +19,12 @@
 //     fine,     true for twigs, vines, roots, blades and ropes in front of a plain backdrop: draw a generous outline, 3 to 8
 //               pixels around them, and only what differs in colour from the backdrop is cut out
 //     holes,    outlines inside it where one looks through
+//     beyond,   { left, right: { from: [x, y], to: [x, y], scale: [across, down] } } beyond an edge of the painting a piece goes
+//               on as its mirror image, and a handrail would turn back there. This shows the piece once more instead,
+//               enlarged, with its spot `from` moved to `to`, a spot on that edge; `slant: 1` lets it come down one percent
+//               for every percent outward
+//     patches,  [{ at: outline, from: [right, down] }] what nearer things hide of it in `at` is copied from that far away in
+//               the painting, where the cutter chose something unfitting
 //     haze,     0..1, instead of the one that comes with its distance
 //     shadow,   false for what throws none
 //     sway,     0.2 (bush) .. 1 (tree): moves in the wind, from the foot up
@@ -36,6 +42,9 @@
 //   erase,    [outline, …] painted details that shall go: repainted from their surroundings
 //   patches,  [{ at: outline, from: outline }] the empty stage in `at` is repainted with what is seen in `from`, where the
 //             cutter chose something unfitting
+//   clouds,   [{ at: outline, from: [right, down], soft }] where the sky behind things looks patched together: a whole piece
+//             of the painted sky lies over it, taken from that far away, with edges `soft` percent wide (2.5). `at` may lie
+//             beyond the edge of the painting
 //   mist,     [{ x, y, size, base, dense }] drifting banks of cloud; colours in `evening.mist: [top, bottom]`
 //   chimneys, [{ x, y, base, size, color }] smoke out of the painted opening at x, y
 //   windows,  [{ x, y, w, h, base, kind, color, glow, reach, pool }] what shines: x, y is its middle, `base` that of its
@@ -43,6 +52,9 @@
 //             of the light on the ground below it, 5 .. 9; pale ground wants less. More in town/townGlow.js
 //   air,      what floats, burns, drips and twinkles: { wind, dust, fires, steam, spray, glitter, petals, motes, fog,
 //             sparkles, stars, lightning, birds }. Every field is explained at the top of town/townAir.js
+//   floor,    { mirror: [[y, strength], …], veins } a polished floor that shows the people on it, with light running along
+//             its painted lines; see town/polishedFloor.js. Without it no floor is a mirror
+//   shallows, { shape, depth, shore, mirror } clear water over a painted ground that people wade through; see town/shallows.js
 //   evening,  the light of the hour. `sun` and `shade` light the figures, `shadow` (colour, strength) and `cast` (right,
 //             toward the viewer) are the shadows on the ground, `haze` and `mist` colour the distance and the clouds;
 //             `from`, `warm`, `cool`, `rich`, `spot`, `beams`, `bloom`, `vignette`, `grain` and `blur` belong to the

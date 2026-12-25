@@ -18,7 +18,7 @@ const LOAD = 5;
 const CONTACT = 6; // the soft dark spot under the feet, part of the shadow only
 const [COLUMNS, ROWS] = [3, 2]; // of the sheet, one cell per part
 const KINDS = { cloth: 0, hem: 1, hand: 2 };
-const FOOT_LINE = 0.968; // every figure stands on this row of its picture
+export const FOOT_LINE = 0.968; // every figure stands on this row of its picture
 const SPECK = 90; // pixels; smaller loose bits are left-overs of a cut
 
 const MAX_SWING = 0.15; // of a figure's height: how far a foot swings to either side
@@ -304,7 +304,7 @@ function createGeometry(rig, load, sheetRows = ROWS) {
 // =========================================================================
 // MOVING THE PARTS
 // =========================================================================
-const POSE = /* glsl */ `
+export const POSE = /* glsl */ `
   attribute float part;
   attribute vec4 sway;
   uniform float uPhase;   // half a turn per step
@@ -414,11 +414,13 @@ const POSE = /* glsl */ `
 const FIGURE_VERTEX = /* glsl */ `
   ${POSE}
   uniform vec3 uUp;
+  varying float vAcross;
   void main() {
     vec2 q = placeFigure(poseFigure());
     q.y += uHop;
     vUv = uv;
     vHeight = q.y;
+    vAcross = q.x;
     vec3 world = vec3(modelMatrix[3]) + (vec3(q.x, 0.0, 0.0) + uUp * q.y) * uSize;
     gl_Position = part > 5.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
@@ -431,18 +433,37 @@ const FIGURE_FRAGMENT = /* glsl */ `
   uniform float uFade;
   uniform vec3 uSun;
   uniform vec3 uShade;
+  uniform float uTime;
+  uniform float uWade; // how deep somebody stands in water, in sizes; see shallows.js
   varying vec2 vUv;
   varying float vHeight;
+  varying float vAcross;
   void main() {
     vec4 paint = texture2D(uSheet, vUv);
     if (paint.a < 0.02) discard;
-    // The low sun stands in the upper left and catches the edges on that side.
-    float open = 1.0 - texture2D(uSheet, vUv + vec2(uTurn > 0.0 ? -0.0043 : 0.0043, -0.0055)).a;
+    // The low sun stands in the upper left and catches the edges on that side, but not where an arm lies before the body:
+    // the first cell of the sheet shows whether the body is there.
+    vec2 beside = vUv + vec2(uTurn > 0.0 ? -0.0043 : 0.0043, -0.0055);
+    vec2 pixels = vec2(textureSize(uSheet, 0));
+    vec2 cells = vec2(${COLUMNS}.0, floor(${COLUMNS}.0 * pixels.y / pixels.x + 0.5));
+    vec2 cell = floor(vUv * cells);
+    float cover = texture2D(uSheet, beside).a;
+    if (cell.x + cell.y * cells.x < ${LOAD}.0 - 0.5) cover = max(cover, texture2D(uSheet, beside - cell / cells).a);
+    float open = 1.0 - cover;
     vec3 color = paint.rgb;
     color *= mix(uShade, vec3(1.0), smoothstep(-0.05, 0.55, vHeight));
     color += uSun * open * paint.a * (0.35 + 0.4 * smoothstep(0.2, 0.9, vHeight));
     color += vec3(1.0, 0.86, 0.5) * uGlow * paint.a;
-    gl_FragColor = vec4(color, paint.a) * uFade;
+    float seen = 1.0;
+    if (uWade > 0.0) {
+      // The water closes around the legs. Little is seen below its surface, and light runs along the line where they meet.
+      float surface = uWade + sin(vAcross * 44.0 + uTime * 2.3) * 0.004 + sin(vAcross * 19.0 - uTime * 1.4) * 0.004;
+      float under = smoothstep(-0.005, 0.005, surface - vHeight);
+      float line = smoothstep(0.009, 0.001, abs(vHeight - surface));
+      seen -= under * mix(0.55, 0.85, smoothstep(0.0, 0.08, surface - vHeight));
+      color = mix(color, color * vec3(0.5, 0.8, 0.86), under) + vec3(0.2, 0.32, 0.34) * line * paint.a;
+    }
+    gl_FragColor = vec4(color, paint.a) * uFade * seen;
   }
 `;
 
@@ -532,6 +553,7 @@ export class Puppet {
       uLoad: { value: 1 },
       uGlow: { value: 0 },
       uFade: { value: 1 },
+      uWade: { value: 0 },
       uHip: { value: (rig?.hip ?? 70) / 100 },
       uMiddle: { value: (feet[0][0] + feet[1][0]) / 2 },
       uSwing: { value: new THREE.Vector2(rig?.arm?.swing ?? 0, rig?.held?.swing ?? 0) },
@@ -549,12 +571,19 @@ export class Puppet {
       geometry,
       new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader: SHADOW_VERTEX, fragmentShader: SHADOW_FRAGMENT })
     );
-    this.body.frustumCulled = false;
-    this.shadow.frustumCulled = false;
+    this.meshes = [this.body, this.shadow];
+    for (const mesh of this.meshes) mesh.frustumCulled = false;
     this.stride = 0;
     this.speed = 0; // in sizes per second
     this.nod = 0;
     this.turn = null;
+  }
+
+  /** One more picture of the same person, such as a reflection: it goes where the puppet goes. */
+  add(mesh) {
+    this.meshes.push(mesh);
+    mesh.position.copy(this.body.position);
+    this.body.parent.add(mesh);
   }
 
   /**
@@ -562,7 +591,7 @@ export class Puppet {
    * `held`, `nod` (in radians) and `bend` (a share of its height): what workers do with arms, tool, head and back.
    */
   follow(figure, dt, size) {
-    const { uniforms: u, body, shadow } = this;
+    const { uniforms: u, body } = this;
     const ease = (from, to, rate) => from + (to - from) * Math.min(1, dt * rate);
     const facing = figure.facing === 'right' ? 1 : -1;
     const [x, y, z] = groundPoint(figure.x, figure.y);
@@ -597,14 +626,13 @@ export class Puppet {
     u.uLoad.value = figure.isLoaded === false ? 0 : 1;
     u.uFade.value = figure.shownAs ?? 1;
     u.uSize.value = size;
-    body.position.set(x, y, z);
-    shadow.position.copy(body.position);
+    for (const mesh of this.meshes) mesh.position.set(x, y, z);
   }
 
   dispose() {
-    this.body.material.dispose();
-    this.shadow.material.dispose();
-    this.body.removeFromParent();
-    this.shadow.removeFromParent();
+    for (const mesh of this.meshes) {
+      mesh.material.dispose();
+      mesh.removeFromParent();
+    }
   }
 }
