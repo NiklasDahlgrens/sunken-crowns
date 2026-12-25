@@ -18,7 +18,7 @@ import {
 } from '../src/battle/rules.js';
 import { planEnemyTurn } from '../src/battle/ai.js';
 import { createEncounterUnits } from '../src/battle/encounter.js';
-import { DEFAULT_TRIAD_DECK, TRIAD_CHALLENGERS } from '../src/data/triad.js';
+import { DEFAULT_TRIAD_DECK, TRIAD_CARDS, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS, getDeckStars, isUniqueTriadCard } from '../src/data/triad.js';
 import { Battle, listSkillOrders, playBattle } from '../tools/playtest/battle.mjs';
 import { changeBattle, changeCompany, readExperiments } from '../tools/playtest/experiments.mjs';
 import { FIGHTS, deploy, getFight, pickParty } from '../tools/playtest/fights.mjs';
@@ -31,6 +31,7 @@ import { createDice } from '../tools/playtest/random.mjs';
 import { runBattles } from '../tools/playtest/reportBattles.mjs';
 import { loadCampaign, saveCampaign, startCampaign } from '../tools/playtest/saves.mjs';
 import { PLAYERS, createStrategy } from '../tools/playtest/strategies.mjs';
+import { pickStrongestDeck, playMatch, sumDeck, takeHand } from '../tools/playtest/triad.mjs';
 
 const COMPANY = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
 
@@ -279,5 +280,43 @@ describe('card tables', () => {
     const tally = doJob(job);
     assert.deepEqual(doJob(job), tally);
     assert.equal(tally.win + tally.draw + tally.lose, 12);
+  });
+
+  const ALBUM = Object.fromEntries(Object.keys(TRIAD_CARDS).map((id) => [id, isUniqueTriadCard(id) ? 1 : 2]));
+
+  test('nobody sits down with a hand over the star cap', () => {
+    const table = TRIAD_CHALLENGERS.find(({ maxStars }) => maxStars);
+    const playerDeck = pickStrongestDeck(ALBUM);
+    assert.ok(getDeckStars(playerDeck) > table.maxStars);
+    assert.throws(() => playMatch({ table, playerDeck, skill: 'casual', dice: createDice(1) }), /Not allowed/);
+  });
+
+  test('the strongest hand is the best of all that the cap allows', () => {
+    const cards = ['village_sparrow', 'militia_spear', 'crimson_lancer', 'haribon', 'dusk_owl', 'synod_mage', 'tala_card', 'astrid_card', 'corvus_card'];
+    const listHands = (size, from = 0) =>
+      size === 0 ? [[]] : cards.slice(from).flatMap((id, i) => listHands(size - 1, from + i + 1).map((rest) => [id, ...rest]));
+    const album = Object.fromEntries(cards.map((id) => [id, 1]));
+    for (const maxStars of [8, 10, 11, 12, 16, null]) {
+      const best = Math.max(...listHands(5).filter((hand) => !maxStars || getDeckStars(hand) <= maxStars).map(sumDeck));
+      const hand = pickStrongestDeck(album, maxStars);
+      assert.equal(sumDeck(hand), best, `cap ${maxStars}`);
+      assert.equal(new Set(hand).size, 5);
+    }
+  });
+
+  test('a player keeps a hand for every kind of table, and the cups let it in', () => {
+    const campaign = startCampaign();
+    Object.assign(campaign.triad.ownedCards, ALBUM);
+    for (const { maxStars } of [...TRIAD_CHALLENGERS, ...TRIAD_TOURNAMENTS]) {
+      takeHand(campaign, maxStars);
+      const { deck, deckSlots, activeDeckSlot } = campaign.triad;
+      assert.deepEqual(deckSlots[activeDeckSlot].cards, deck);
+      assert.ok(!maxStars || getDeckStars(deck) <= maxStars);
+    }
+    assert.equal(new Set(campaign.triad.deckSlots.map(({ cards }) => sumDeck(cards))).size, 3);
+    Object.assign(campaign, { gold: 500 });
+    campaign.world.reputation = 100;
+    takeHand(campaign, TRIAD_TOURNAMENTS[0].maxStars);
+    assert.ok(campaign.enterTournament(TRIAD_TOURNAMENTS[0].id).ok);
   });
 });

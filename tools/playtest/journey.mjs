@@ -6,7 +6,7 @@
 // pays and becomes is not: that is all counted by the game itself.
 
 import { TOWNSFOLK } from '../../src/data/townsfolk.js';
-import { TRIAD_CHALLENGERS, getTournamentRound } from '../../src/data/triad.js';
+import { TRIAD_CARDS, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS, getTournamentRound } from '../../src/data/triad.js';
 import { WORLD_CITIES, WORLD_SHOPS } from '../../src/data/worldData.js';
 import { Battle, playBattle } from './battle.mjs';
 import { FIGHTS, deploy, getFight, pickParty } from './fights.mjs';
@@ -14,25 +14,27 @@ import { goShopping, trainHeroes } from './outfit.mjs';
 import { createDice, mixSeed, withDice } from './random.mjs';
 import { saveCampaign, startCampaign } from './saves.mjs';
 import { createStrategy } from './strategies.mjs';
-import { pickSpoil, pickStrongestDeck, playMatch } from './triad.mjs';
+import { nameRound, pickSpoil, pickStrongestDeck, playMatch, sumDeck, takeHand } from './triad.mjs';
 
 /**
  *   sideFights   bounties and contracts taken before each chapter, the easiest first
  *   talks        share of the townspeople and secrets the traveler comes across
  *   duels        attempts at each card challenger per visit; 0 only plays the one the story asks for
  *   cups         how often the entry fee of a cup is paid before the traveler gives it up
+ *   buysSingles  after a row of lost duels, buys the card that helps this hand most instead of a pack
  *   forge        uses the anvil, runes, card junctions and bond scenes
  */
 export const TRAVELERS = {
   novice: { sideFights: 1, talks: 0.3, duels: 1, cups: 1, forge: false, battle: 'beginner', triad: 'beginner' },
   story: { sideFights: 0, talks: 0, duels: 0, cups: 0, forge: false, battle: 'careful', triad: 'casual' },
+  chooser: { sideFights: 0, talks: 0, duels: 0, cups: 0, buysSingles: true, forge: false, battle: 'careful', triad: 'casual' },
   normal: { sideFights: 2, talks: 0.6, duels: 2, cups: 3, forge: true, battle: 'careful', triad: 'casual' },
   thorough: { sideFights: Infinity, talks: 1, duels: 5, cups: 10, forge: true, battle: 'careful', triad: 'good' },
 };
 
 const DUEL_FOR_THE_STORY = 'astrid_table'; // opens the Watchtower
 const MAX_STORY_DUELS = 40; // then the lab lets that one pass as well, and reports it
-const PACK_AFTER = 3; // duels lost in a row before the traveler buys cards
+const CARDS_AFTER = 3; // duels lost in a row before the traveler buys cards
 const TRIES = 3; // defeats in a row before the traveler looks for something easier
 const MAX_DEFEATS = 9; // then the lab lets it pass and reports it
 
@@ -48,10 +50,10 @@ export class Journey {
     this.camp = startCampaign();
     this.onStep = onStep;
     this.moments = {}; // fight key -> { opens, ready, played }, and `end` when the story is over
-    this.album = {}; // challenger or cup id -> the deck the traveler had at the first match
+    this.album = {}; // challenger id or round of a cup -> the deck the traveler had at the first match
     this.steps = []; // every fight played: see fight()
     this.ledger = []; // { step, source, gold, shards, reputation }
-    this.duels = {}; // challenger id -> { won, played }
+    this.duels = {}; // challenger or cup id -> { played, isWon, isForced }
     this.chances = new Map(); // which people and secrets this traveler finds
     this.fightCount = 0;
     this.lastTry = new Map(); // challenger or cup id -> how many fights had been fought then
@@ -256,8 +258,8 @@ export class Journey {
     const tally = (this.duels[challengerId] ??= { played: 0, isWon: false });
     for (let i = 1; i <= tries && !tally.isWon; i++) {
       tally.played += 1;
-      tally.isWon = this.playTable(table, challengerId, cityId) === 'win';
-      if (!tally.isWon && i % PACK_AFTER === 0) this.buyPack();
+      tally.isWon = this.playTable(table, { id: challengerId, challengerId, cityId }) === 'win';
+      if (!tally.isWon && i % CARDS_AFTER === 0) this.buyCards(table);
     }
     if (isNeeded && !tally.isWon) {
       tally.isForced = true;
@@ -265,11 +267,11 @@ export class Journey {
     }
   }
 
-  /** Sits down with the strongest five cards and takes the best spoil after a win. */
-  playTable(table, challengerId, cityId) {
+  /** Sits down with the strongest five cards the table allows and takes the best spoil after a win. */
+  playTable(table, { id, challengerId, cityId }) {
     const { camp, habits, dice } = this;
-    camp.setTriadDeck(pickStrongestDeck(camp.triad.ownedCards));
-    this.album[table.id || challengerId] ??= [...camp.triad.deck];
+    takeHand(camp, table.maxStars);
+    this.album[id] ??= [...camp.triad.deck];
     const { outcome } = playMatch({ table, playerDeck: camp.triad.deck, skill: habits.triad, dice });
     this.book('duel', () => camp.recordTriadMatch(challengerId, outcome, { cityId }));
     if (outcome === 'win') this.book('duel', () => camp.addTriadCard(pickSpoil(table.deck, camp.triad.ownedCards)));
@@ -280,23 +282,35 @@ export class Journey {
     const { camp, habits } = this;
     const tally = (this.duels[tournamentId] ??= { played: 0, isWon: false });
     if (tally.isWon || tally.played >= habits.cups || !this.isWorthATry(tournamentId)) return;
+    takeHand(camp, TRIAD_TOURNAMENTS.find(({ id }) => id === tournamentId).maxStars); // the desk weighs it first
     if (!this.book('cup', () => camp.enterTournament(tournamentId)).ok) return;
     tally.played += 1;
     let status = 'advanced';
     while (status === 'advanced' || status === 'replay') {
       const { tournament, round } = camp.getTournamentRun();
       const table = getTournamentRound(tournament, round);
-      const outcome = this.playTable(table, table.challenger, tournament.cityId);
+      const outcome = this.playTable(table, { id: nameRound(tournament, round), challengerId: table.challenger, cityId: tournament.cityId });
       ({ status } = this.book('cup', () => camp.finishTournamentRound(outcome)));
     }
     tally.isWon = status === 'champion';
   }
 
-  buyPack() {
-    const { camp } = this;
-    const [pack] = Object.values(WORLD_SHOPS)
-      .filter((shop) => camp.isCityUnlocked(shop.cityId) && shop.kind === 'card')
-      .flatMap((shop) => shop.packs.filter(({ minRep }) => camp.world.reputation >= minRep));
-    if (pack) this.book('cards', () => camp.buyBoosterPack(pack.id));
+  /** One pack from the card stalls, or the one card that makes the hand for this table stronger than any other. */
+  buyCards({ maxStars }) {
+    const { camp, habits } = this;
+    const { ownedCards } = camp.triad;
+    const stalls = Object.values(WORLD_SHOPS).filter((shop) => camp.isCityUnlocked(shop.cityId) && shop.kind === 'card');
+    const listOffers = (goods) => stalls.flatMap((shop) => shop[goods].filter(({ minRep }) => camp.world.reputation >= minRep).map(({ id }) => id));
+    if (!habits.buysSingles) {
+      const [packId] = listOffers('packs');
+      if (packId) this.book('cards', () => camp.buyBoosterPack(packId));
+      return;
+    }
+    const rate = (cards) => sumDeck(pickStrongestDeck(cards, maxStars));
+    const [best] = listOffers('cards')
+      .filter((id) => camp.canGainCard(id) && camp.gold >= TRIAD_CARDS[id].price)
+      .map((id) => ({ id, gain: rate({ ...ownedCards, [id]: (ownedCards[id] || 0) + 1 }) - rate(ownedCards) }))
+      .sort((a, b) => b.gain - a.gain);
+    if (best?.gain > 0) this.book('cards', () => camp.buyCard(best.id));
   }
 }
