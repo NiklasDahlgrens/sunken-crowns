@@ -17,6 +17,10 @@ export { LAND, PAINTED } from './layerShaders.js';
 // The ground lies in perspective, but between its corners a triangle is painted without: with too few of them, a floor shows
 // the wrong part of the painting. This many along each side keep it within a quarter of a pixel.
 export const LAND_CELLS = 56;
+// Whatever stands upright was painted from above as well, so its middle does not lie halfway between top and bottom: with two
+// triangles, the tower of Stormwall is 4 percent too low. This many cells from top to bottom keep it in place; from side to
+// side one is enough, unless the thing moves or stands at an angle.
+export const UPRIGHT_CELLS = 14;
 const FAR_AWAY = 10; // things standing further up the painting than this belong to the sky
 const NO_SHADOW = 96; // the shadow of what stands this near falls out of the picture
 
@@ -259,7 +263,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     addMesh(grid, createMaterial(uniforms, FLAT_VERTEX, FLOW_FRAGMENT), 2);
   }
 
-  // Whatever stands upright. Two triangles are enough for a thing that neither moves nor stands at an angle.
+  // Whatever stands upright.
   const paint = { value: toTexture(cut.pieces, 2) };
   plan.things.forEach((thing, i) => {
     const { base, foot, spin, repeat = 1, shadow = true } = thing;
@@ -267,7 +271,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     const footAt = foot ? (px) => heightAlong(foot, px) : () => base;
     const stand = (px, py) => uprightPoint(px, py, footAt(px));
     const hasMotion = Boolean(thing.sway || thing.swing || thing.rock || spin || thing.float || thing.flutter);
-    const gridDivs = hasMotion || foot ? [14, 14] : [1, 1];
+    const gridDivs = [hasMotion || foot ? UPRIGHT_CELLS : 1, UPRIGHT_CELLS];
     const uniforms = {
       ...light,
       ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7),

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { LAND_CELLS } from '../src/town/layers.js';
+import { LAND_CELLS, UPRIGHT_CELLS } from '../src/town/layers.js';
 import { groundPoint, heightAlong, skyPoint, toPainting, uprightPoint } from '../src/town/perspective.js';
 import { FIGURE_RIGS, SPRITE_RIGS, getRig } from '../src/data/figureRigs.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
@@ -40,6 +40,17 @@ test('the mesh of the ground is fine enough to show every spot of the painting w
       const shares = [cross(b.point, c.point, spot) / area, cross(c.point, a.point, spot) / area, cross(a.point, b.point, spot) / area];
       const shown = [0, 1].map((i) => shares[0] * a.at[i] + shares[1] * b.at[i] + shares[2] * c.at[i]);
       assert.ok(Math.hypot(shown[0] - x, shown[1] - y) < 0.05, `at ${x},${y} the ground shows ${shown}`);
+    }
+  }
+});
+
+test('tall things show every spot of the painting where it lies', () => {
+  for (const [top, base] of [[-8, 90], [0, 60], [20, 75], [55, 70]]) {
+    const cell = (base - top) / UPRIGHT_CELLS;
+    for (let k = 0; k < UPRIGHT_CELLS; k++) {
+      const [above, below] = [uprightPoint(30, top + k * cell, base), uprightPoint(30, top + (k + 1) * cell, base)];
+      const shown = toPainting(above.map((v, i) => (v + below[i]) / 2));
+      assert.ok(Math.abs(shown[1] - (top + (k + 0.5) * cell)) < 0.06, `from ${top} to ${base}: ${shown} in cell ${k}`);
     }
   }
 });
