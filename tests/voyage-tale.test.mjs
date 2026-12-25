@@ -22,6 +22,7 @@ import {
   explorePaths,
   faceToward,
   getBattleResult,
+  getDistance,
   getEffectiveSkill,
   getHpAfter,
   getMoveRange,
@@ -1107,6 +1108,17 @@ describe('cards on the chart', () => {
     assert.deepEqual(fall('golden_rose_crest'), { hp: [0, 0], revived: ['tala 40'] });
     assert.deepEqual(fall('sky_queen_card'), { hp: [50, 0], revived: ['tala 50', 'astrid 50'] });
     assert.deepEqual(fall(null), { hp: [0, 0], revived: [] });
+  });
+
+  test('who gets up again looks for a free tile if somebody was pushed onto the old one', () => {
+    const units = [hero('tala', 4, 7, { hp: 5 }), hero('astrid', 4, 6), foe(4, 4)];
+    const battle = lay('sky_queen_card', { units });
+    const events = use(battle, units[2], units[1], { skill: 'stormbreak' });
+    const [{ to }] = ofType(events, 'revive');
+    assert.deepEqual([units[1].gx, units[1].gz], [4, 7], 'Astrid was pushed there');
+    assert.ok(units[0].alive);
+    assert.deepEqual([units[0].gx, units[0].gz], [to.gx, to.gz]);
+    assert.equal(getDistance(units[0], units[1]), 1);
   });
 
   test('the strongest foe comes three rounds late, or never', () => {

@@ -1,0 +1,92 @@
+// Every page of a voyage is a piece of text, so all of them can be read without a browser. What they look like is the business of
+// tests/browser; here nothing may be missing in them.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { WINDS } from '../src/data/voyage/winds.js';
+import { installStorage } from './helpers/browserless.mjs';
+import { begin, hearEveryTale, playVoyage } from './helpers/voyage.mjs';
+
+installStorage();
+const { CampaignState } = await import('../src/state.js');
+const { TriadController } = await import('../src/triadUI.js');
+const { VoyageUI } = await import('../src/voyageUI.js');
+
+const HOLES = /undefined|NaN|Infinity|\[object|>null<|[{]\w+[}]/;
+
+/** The screens without a page to lay them on. The pictures that the browser would fetch ahead are left out. */
+function openScreens(t) {
+  const stubs = { ResizeObserver: class {}, Image: class {}, window: { addEventListener() {} } };
+  for (const [name, value] of Object.entries(stubs)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => (old ? Object.defineProperty(globalThis, name, old) : delete globalThis[name]));
+  }
+  const campaign = new CampaignState();
+  campaign.completedChapters.push(1, 2, 3);
+  const game = { campaign };
+  const triad = Object.assign(Object.create(TriadController.prototype), { game });
+  return new VoyageUI({ game, triad, worldUI: { mode: 'voyage' }, cutscene: { isCurtainMoving: false }, getPortraitUrl: () => 'face.png' });
+}
+
+function read(screens, where) {
+  const { html } = screens.findPage().build();
+  const [hole] = HOLES.exec(html) ?? [];
+  assert.equal(hole, undefined, `${where}: ${html.slice(Math.max(0, html.search(HOLES) - 90), html.search(HOLES) + 40)}`);
+  assert.ok(html.length > 100, where);
+}
+
+describe('the pages', () => {
+  test('of whole tales have no holes, and neither has the chart beside them', (t) => {
+    const screens = openScreens(t);
+    const steps = new Set();
+    const look = (run) => {
+      if (run.step === 'battle') return; // the battle itself; whoever comes back from it stands before it again
+      const { kind, step, seed } = run;
+      screens.campaign.world.voyage[kind === 'daily' ? 'daily' : 'run'] = run;
+      for (const isPeeking of step === 'ended' ? [false] : [false, true]) {
+        Object.assign(screens, { view: 'tale', kind, isPeeking, pick: {} });
+        read(screens, `seed ${seed}, ${step}`);
+      }
+      steps.add(step);
+    };
+    for (const wind of WINDS.keys()) {
+      playVoyage(begin(wind + 1, { wind }), { winChance: 0.9, onStep: look });
+      playVoyage(begin(wind + 70, { kind: 'daily', dateKey: '2026-12-25' }), { winChance: 0.9, onStep: look });
+    }
+    assert.deepEqual([...steps].sort(), ['chart', 'duel', 'ended', 'event', 'fire', 'merchant', 'prepare', 'reward', 'treasure']);
+  });
+
+  test('by the fire and in the book have none either, before the first tale and after many', (t) => {
+    const screens = openScreens(t);
+    const readAll = (when) => {
+      screens.enterFireside();
+      for (const wish of ['tale', 'daily']) {
+        screens.table = { ...screens.getTable(), wish };
+        read(screens, `${wish}, ${when}`);
+      }
+      screens.view = 'book';
+      for (const tab of ['pages', 'keepsakes', 'stories', 'tellings']) {
+        screens.pick = { tab };
+        read(screens, `${tab}, ${when}`);
+      }
+      for (const html of [screens.buildMapCardHTML(), screens.buildMapFireHTML()]) assert.doesNotMatch(html, HOLES, when);
+    };
+    readAll('at first');
+    hearEveryTale(screens.campaign);
+    readAll('later');
+  });
+});
+
+test('nothing on a page can be clicked while the curtain is closing over it', (t) => {
+  const screens = openScreens(t);
+  const button = { dataset: { goodNight: '' } };
+  let count = 0;
+  screens.close = () => (count += 1);
+  const click = () => screens.handleClick({ target: { closest: () => button } });
+  click();
+  screens.ui.cutscene.isCurtainMoving = true; // the first click draws it
+  click();
+  assert.equal(count, 1);
+});

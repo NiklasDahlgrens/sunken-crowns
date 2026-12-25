@@ -1645,7 +1645,8 @@ export class VoyageUI {
   // =========================================================================
   handleClick(e) {
     const button = e.target.closest('button');
-    if (!button || this.isSailing) return;
+    // Behind the curtain the old page still has the focus, and Enter would close a tale that is already closed
+    if (!button || this.isSailing || this.ui.cutscene?.isCurtainMoving) return;
     const name = Object.keys(button.dataset).find((key) => key in CLICKS);
     if (name) CLICKS[name](this, button.dataset[name]);
   }

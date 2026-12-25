@@ -1905,7 +1905,8 @@ export class SunkenCrownsGame {
   }
 
   /** Revives a fallen hero back onto the battlefield with golden Haribon Plume light! */
-  playRevive({ unit, hp }) {
+  playRevive({ unit, hp, to = null }) {
+    if (to) unit.view.standAt(this.getFooting(to.gx, to.gz)); // somebody was pushed onto the old tile
     unit.view.fade = 1;
     unit.view.uniforms.dissolve.value = 0;
     unit.view.group.visible = true;

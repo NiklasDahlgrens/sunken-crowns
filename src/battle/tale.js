@@ -762,7 +762,7 @@ function givesUp(tale, unit) {
 function settleFall({ grid, units, unit, events }) {
   const { tale } = grid;
   if (isHero(unit) && has(tale, 'dramatic_exit')) explode({ grid, units, unit, events });
-  if (getsUp(tale, unit, events) || !isHero(unit)) return;
+  if (getsUp({ grid, units, unit, events }) || !isHero(unit)) return;
   const { understudy } = tale;
   if (!has(tale, 'understudy') || !understudy || tale.used.has('understudy')) return;
   const tile = rules.findFreeTile(grid, units, unit);
@@ -774,23 +774,30 @@ function settleFall({ grid, units, unit, events }) {
   events.push({ type: 'summon', unit: understudy, keepsake: 'understudy' });
 }
 
-/** “Roses come back.” Laid cards let the first who falls get up again, or everybody once. */
-function getsUp(tale, unit, events) {
+/**
+ * “Roses come back.” Laid cards let the first who falls get up again, or everybody once. Whoever was pushed onto the old tile in the
+ * meantime keeps it; then the event says `to` where the other one gets up.
+ */
+function getsUp({ grid, units, unit, events }) {
+  const { tale } = grid;
   if (!isHero(unit) && unit.team === 'player') return false;
   const rises = tale.rises[unit.team === 'player' ? 'heroes' : 'foes'];
   const key = `rise:${unit.id}`;
   const share = tale.used.has(key) ? 0 : rises.all || rises.first;
   if (!share) return false;
+  const isTaken = !!rules.getUnitAt(units, unit.gx, unit.gz);
+  const to = isTaken ? rules.findFreeTile(grid, units, unit) : null;
+  if (isTaken && !to) return false;
   if (!rises.all) rises.first = 0;
   tale.used.add(key);
   tale.fallen.delete(unit.id);
-  Object.assign(unit, {
+  Object.assign(unit, to, {
     alive: true,
     hp: Math.max(1, Math.round(unit.stats.maxHp * share)),
     ct: Math.max(unit.ct, 30),
     statuses: { marked: 0, aegis: 0, burn: 0, chill: 0, taunt: 0 },
   });
-  events.push({ type: 'revive', unit, hp: unit.hp, mp: unit.mp });
+  events.push({ type: 'revive', unit, hp: unit.hp, mp: unit.mp, ...(to && { to }) });
   return true;
 }
 
