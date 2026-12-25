@@ -43,7 +43,7 @@ import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { StoryUI } from './storyUI.js';
-import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
+import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
@@ -189,7 +189,10 @@ function swapHTML(host, html) {
 // BUTTONS: what a click does, by the button's id or by its data attribute (whose value is passed on)
 // =========================================================================
 const CLICKS = {
-  'btn-city-quest-chip': (ui) => ui.openModal('quests', { tab: 'quests' }),
+  'btn-city-quest-chip': (ui) => {
+    ui.openModal('quests', { tab: 'quests' });
+    ui.showTaleInLog();
+  },
   'btn-open-quests': (ui) => ui.openModal('quests', { tab: 'quests' }),
   'btn-open-feats': (ui) => ui.openModal('quests', { tab: 'feats' }),
   'btn-open-chronicle': (ui) => ui.openModal('chronicle'),
@@ -1208,6 +1211,13 @@ export class WorldExplorerUI {
     if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
   }
 
+  /** The log opens at the story that goes on in this town: there may be a dozen other quests above it. */
+  showTaleInLog() {
+    const { campaign } = this.game;
+    const tale = this.findTaleHere(campaign, campaign.world.currentCityId);
+    if (tale) this.frame.querySelector(`[data-story="${tale.story.id}"]`)?.scrollIntoView({ block: 'center' });
+  }
+
   returnFocus() {
     const opener = this.focusBeforeModal && this.frame.querySelector(this.focusBeforeModal);
     (opener || this.frame.querySelector('#city-walk-canvas'))?.focus({ preventScroll: true });
@@ -2171,9 +2181,10 @@ export class WorldExplorerUI {
   buildNoticeHTML(camp, contract) {
     const isOpen = camp.isContractUnlocked(contract.id);
     const { clears, veteranClears } = camp.getContractRecord(contract.id);
-    const stamp = veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
+    const isForStory = getStoriesBehind(contract.id, camp).length > 0;
+    const stamp = isForStory ? 'Story' : veteranClears > 0 ? 'Veteran' : clears > 0 ? 'Cleared' : '';
     return `
-      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp ? 'done' : ''}"
+      <button class="board-notice ${isOpen ? '' : 'locked'} ${stamp && !isForStory ? 'done' : ''}"
         data-open-contract="${contract.id}" ${isOpen ? '' : 'disabled'}>
         <span class="pin" aria-hidden="true"></span>
         <span class="bn-top">
@@ -2188,7 +2199,7 @@ export class WorldExplorerUI {
             ? `<span class="chip-row">${buildRewardChips(camp.getContractRewards(contract.id))}</span>`
             : `<span class="notice-lock">🔒 ${esc(contract.lockText)}</span>`
         }
-        ${stamp ? `<span class="stamp">${stamp}</span>` : ''}
+        ${stamp ? `<span class="stamp ${isForStory ? 'story' : ''}">${stamp}</span>` : ''}
       </button>
     `;
   }
@@ -2757,10 +2768,11 @@ export class WorldExplorerUI {
       `📍 ${esc(getCity(cityId).name)}`,
       hours.length > 0 && hours.join(' or '),
       wait?.journeys > 0 && `⛵ After ${wait.journeys === 1 ? 'another journey' : `${wait.journeys} more journeys`}`,
+      step.needs?.contract && `📜 “${esc(getContract(step.needs.contract).title)}” on the bounty board`,
       step.carries && `🎒 ${esc(step.carries)}`,
     ].filter(Boolean);
     return `
-      <div class="quest-row active story">
+      <div class="quest-row active story" data-story="${story.id}">
         <div class="qr-top"><span class="badge badge-story">📖 STORY</span><strong>${esc(story.title)}</strong></div>
         ${isBegun ? `<div class="qr-obj">▸ <b>${esc(getObjective(progress, camp))}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
         <div class="story-facts">${facts.map((fact) => `<span>${fact}</span>`).join('')}</div>

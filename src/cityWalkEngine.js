@@ -1432,7 +1432,7 @@ export class CityWalkEngine {
     const { residents, staging } = this;
     const isOut = (person) => residents.has(person) && this.findPlace(residents.get(person));
     const isTold = ({ spriteKey, person }) =>
-      isOut(person) || staging.get(person) || [...residents.values()].some((one) => one.spriteKey === spriteKey && this.findPlace(one));
+      isOut(person) || (!residents.has(person) && staging.get(person)) || [...residents.values()].some((one) => one.spriteKey === spriteKey && this.findPlace(one));
     return this.storyMarks
       .filter((mark) => mark.x !== undefined && !(mark.wait?.journeys > 0) && (mark.wait ? !isTold(mark) : !mark.person))
       .map(({ story, look, x, y, wait }) => ({

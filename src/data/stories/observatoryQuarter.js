@@ -28,7 +28,7 @@ const OTHER_WICK = {
       at: { person: 'wick' },
       hours: ['evening'],
       waiting: { who: 'wick_o', text: 'Come by when I light up, Miss. I can’t think in daylight.' },
-      people: { wick: { x: 69.4, y: 65.8, facing: 'left' } },
+      people: { wick: { x: 69.4, y: 65.8, facing: 'left', lines: [] } }, // what he mutters is how the scene begins
       scene: [
         say('wick_o', 'neutral', 'One hundred and twelve steps, ten lamps, two knees. Since this winter, one knee.'),
         say('wick_o', 'happy', 'You get about, Miss. Do you ever pass through Port Solis? My brother lights the lamps there. Wick.'),

@@ -22,8 +22,8 @@ import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import {
-  decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getOpenStories,
-  getProgress, getSceneNow, getStaging, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
+  decorate, findStoryWay, finishScene, getBanterEchoes, getChanges, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getObjective, getOpenStories,
+  getProgress, getSceneNow, getStaging, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
   findStepPlace, openStoryAt, placePerson, repairEchoes, repairStories,
 } from '../src/storyProgress.js';
 
@@ -526,6 +526,35 @@ test('until a step can be played, people are where its waiting line says they ar
   assert.equal(getWait(getProgress(story, camp), camp).journeys, 2);
   assert.equal(oswin(), null, 'he has gone home');
   assert.equal(getStaging('mist_hollow', camp).get('spot_aldric').y, 94, 'and somebody keeps his cushion warm');
+});
+
+test('a night that people spend together ends in the morning', () => {
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_empty_cots', 'night_watch', ['sleep']);
+  assert.equal(camp.world.hour, 'night');
+  finishScene(camp, 'st_empty_cots', 'night_watch');
+  assert.equal(camp.world.hour, 'morning');
+});
+
+test('nobody sends Tala traveling when she is back from the journey', () => {
+  const camp = createVeteran();
+  const story = getStory('st_empty_cots');
+  openStoryAt(camp, story.id, 'night_watch', ['sleep']);
+  finishScene(camp, story.id, 'night_watch');
+  const objective = () => getObjective(getProgress(story, camp), camp);
+  assert.match(objective(), /^Travel somewhere/);
+  camp.world.travelCount += 1;
+  assert.doesNotMatch(objective(), /travel/i);
+});
+
+test('the bounty board knows which notice a story waits for', () => {
+  const camp = createVeteran();
+  const getIds = () => getStoriesBehind('ctr_canyon_reavers', camp).map(({ story }) => story.id);
+  assert.deepEqual(getIds(), []);
+  openStoryAt(camp, 'st_empty_cots', 'toll_gate', ['guests']);
+  assert.deepEqual(getIds(), ['st_empty_cots']);
+  camp.completeContract('ctr_canyon_reavers');
+  assert.deepEqual(getIds(), []);
 });
 
 test('whoever waits outside the painting of a step has the mark until its hour has come', () => {

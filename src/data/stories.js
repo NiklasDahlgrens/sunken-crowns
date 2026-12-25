@@ -12,6 +12,7 @@
 //   steps: [{
 //     id,                       never rename one: saves remember it
 //     objective,                one sentence for the quest log
+//     onReturn,                 the same sentence as soon as the journeys of the step are made: 'See who has arrived.'
 //     at,                       { person: '<id>' }, see below, or { x, y, look: 'Look at the rope' }, a place with something to see.
 //                               Plus sceneId if it isn't in the story's own city (another city, or an area), or
 //                               roomId: '<shopId of interiors.js>' if it is in a room. `person` is there at any hour while

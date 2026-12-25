@@ -192,10 +192,14 @@ function payStory(campaign, story, record) {
   campaign.grantRewards(rewards);
 }
 
+/** The stories that go on as soon as this contract is won. */
+export function getStoriesBehind(contractId, campaign) {
+  return getOpenStories(campaign).filter(({ step, told }) => step.needs?.contract === contractId && (!step.scene || told));
+}
+
 /** The campaign tells every contract that was won. */
 export function noteContractWon(campaign, contractId) {
-  for (const { story, step, told } of getOpenStories(campaign)) {
-    if (step.needs?.contract !== contractId || (step.scene && !told)) continue;
+  for (const { story } of getStoriesBehind(contractId, campaign)) {
     keepRecord(campaign, getProgress(story, campaign));
     openNextStep(campaign, story);
   }

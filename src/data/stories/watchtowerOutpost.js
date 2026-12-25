@@ -375,12 +375,14 @@ const EMPTY_COTS = {
       hours: ['evening'],
       waiting: {
         who: 'ilse',
-        text: 'They’re only just unpacking! Come back when you’ve been somewhere. Come in the evening, there’s soup.',
+        text: 'They’re only just unpacking! Come in the evening, there’s soup.',
+        people: { tf_ilse: { x: 84.4, y: 83, facing: 'left' } },
       },
       people: {
         tf_ilse: { x: 86.4, y: 82.8, facing: 'left' },
         hal_outside: { cast: 'hal', x: 89.6, y: 83.4, facing: 'left' },
         wt_bram: null, // his anvil stands right between the two of them
+        wt_jory: { x: 92.8, y: 84.4, facing: 'left' }, // or he would carry his crates through the scene
       },
       scene: [
         say('ilse', 'happy', 'Mind your feet! That’s a rope-maker, that’s half a choir, and the gentleman in the corner is walking to Aurelia for a bet.'),
