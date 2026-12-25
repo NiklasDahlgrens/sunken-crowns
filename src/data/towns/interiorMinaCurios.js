@@ -110,6 +110,7 @@ export const INTERIOR_MINA_CURIOS = {
       ],
     },
   ],
+  outline: [[1, 31], [13, 5], [87, 5], [98, 32], [95, 36], [91, 95], [9, 95], [5, 36]],
   windows: [
     // Golden highland daylight streaming through the left & back windows.
     { x: 27.6, y: 34.0, w: 3.6, h: 11.5, base: 52.0, wall: 72, slope: -4, color: [1, 0.95, 0.78], glow: 0.42, reach: 3.8, pool: 9 },

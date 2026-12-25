@@ -42,9 +42,9 @@ try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
   await page.goto(`${server.url}/?preview=${PREVIEWS[cityId]}`);
-  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.stage`, { timeout: 50000 });
+  await page.waitFor(`!!window.__tactics?.ui?.worldUI?.walkEngine?.isComplete`, { timeout: 60000 }); // the painting that covers the arrival goes then
   await mkdir(folder, { recursive: true });
-  await page.sleep(700);
+  await page.sleep(1200);
   for (const step of steps) {
     const [name, ...rest] = step.split(',');
     if (name === 'put') {

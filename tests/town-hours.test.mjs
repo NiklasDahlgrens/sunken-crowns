@@ -12,6 +12,8 @@ import { TOWNSFOLK, getAllTownsfolk } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { blendLight, getHoursBetween, getHoursOf, getLight, relight } from '../src/town/hourLight.js';
 import { findLamps, lampAt } from '../src/town/lamplight.js';
+import { groundPoint, uprightPoint } from '../src/town/perspective.js';
+import { pickGlass } from '../src/town/windowGlass.js';
 import { installStorage } from './helpers/browserless.mjs';
 
 installStorage();
@@ -146,18 +148,40 @@ describe('the light', () => {
 });
 
 describe('the lamps', () => {
-  test('shine on what is near, never too strongly, and not through the windows of a room', () => {
+  test('shine on what is near, and never too strongly', () => {
     for (const [id, plan] of SCENES) {
       const lamps = findLamps(plan, id.startsWith('interior_'));
-      for (const { at } of lamps) {
-        const light = lampAt(lamps, at);
+      for (const { x, y, base, kind = 'window' } of plan.windows ?? []) {
+        if (kind === 'window') continue;
+        const light = lampAt(lamps, uprightPoint(x, y, base));
         assert.ok(light.every((v) => v > 0 && v <= 1), id);
       }
-      assert.deepEqual(lampAt(lamps, [900, 0, 900]), [0, 0, 0], id);
+      assert.deepEqual(lampAt(lamps, uprightPoint(400, 90, 60)), [0, 0, 0], id);
     }
+  });
+
+  test('of a room light both sides of an edge alike, however far apart its walls stand', () => {
+    const lamps = findLamps({ windows: [{ x: 50, y: 40, base: 60, kind: 'lantern' }] }, true);
+    const [behind, before] = [uprightPoint(55, 50, 55), uprightPoint(55, 50, 95)].map((spot) => lampAt(lamps, spot));
+    behind.forEach((v, i) => assert.ok(v > 0.05 && Math.abs(v - before[i]) < 1e-6));
+    lampAt(lamps, groundPoint(55, 50)).forEach((v, i) => assert.ok(Math.abs(v - behind[i]) < 1e-6));
+
+    const outline = [[40, 30], [54, 30], [54, 60], [40, 60]];
+    const inside = findLamps({ outline, windows: [{ x: 50, y: 40, base: 60, kind: 'lantern' }] }, true);
+    assert.deepEqual(lampAt(inside, uprightPoint(56, 50, 55)), [0, 0, 0], 'the paper around a room stays dark');
+    assert.ok(lampAt(inside, uprightPoint(51, 50, 55))[0] > 0.05);
+  });
+
+  test('of a room do not count its windows, whose glass is found between the bars and not on the wall', () => {
     const plan = { windows: [{ x: 50, y: 40, w: 4, h: 8, base: 60 }] };
     assert.equal(findLamps(plan).length, 1);
     assert.equal(findLamps(plan, true).length, 0);
+
+    // Plaster (230) all around, a dark frame (60), and two panes (200) with a bar in between.
+    const picture = ['##########', '#........#', '#.oo.oo..#', '#.oo.oo..#', '#........#', '##########'];
+    const lights = picture.flatMap((row) => [...row].map((c) => ({ '#': 230, '.': 60, o: 200 })[c]));
+    const glass = pickGlass(lights, 10, 6, [2, 2, 7, 4]);
+    assert.deepEqual([...glass], lights.map((light) => (light === 200 ? 1 : 0)));
   });
 });
 

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
 import { createCanvas } from './fill.js';
 import { LAND } from './layers.js';
-import { ASPECT, UP, groundPoint, uprightPoint } from './perspective.js';
+import { UP, groundPoint, uprightPoint } from './perspective.js';
+import { GLASS_MARGIN, findGlass } from './windowGlass.js';
 import { WIND } from './wind.js';
 
 // What shines in a town: lit windows, lanterns, hearths, crystals, and flames that move over painted fires.
@@ -32,8 +33,6 @@ const KINDS = {
   pane: { id: 4, color: [1, 0.95, 0.8], reach: 1.6 }, // the window of a room, seen from inside: the day shines through it
 };
 const DEFAULT_SIZE = 1.2; // of a lantern, percent of the painting
-const GLASS_WIDTH = 1024; // pixels of the picture that tells glass from walls
-const GLASS_MARGIN = 1.35; // how much larger than a window's box the glass is looked for
 const POOL_STRENGTH = 0.24; // how much brighter the ground is in the middle of a pool
 
 const SHINING = {
@@ -158,7 +157,7 @@ const POOL_FRAGMENT = /* glsl */ `
 `;
 
 // After dark the glass of a room's window shows the night: it is multiplied with the colour of the hour. Which part of the
-// painted window is glass, and not a bar or the wall around it, says a picture made by findGlass().
+// painted window is glass, and not a bar or the wall around it, says a picture made by windowGlass.js.
 const PANE_VERTEX = /* glsl */ `
   attribute vec2 place; // on the painting, 0..1
   varying vec2 vPlace;
@@ -218,28 +217,6 @@ function measure(x, y, w, h, base) {
 
 /** How far a card in a slanting wall rises per unit to the right. */
 const getLean = ({ h, slope = 0 }, [wide, high]) => (slope ? -(slope / h) * (high / wide) : 0);
-
-/** A picture whose alpha is the glass of the given windows: the brightest paint in and close around them. */
-function findGlass(painting, panes) {
-  const canvas = createCanvas(GLASS_WIDTH, GLASS_WIDTH / ASPECT);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const [unitX, unitY] = [canvas.width / 100, canvas.height / 100];
-  const boxes = panes.map(({ x, y, w, h }) => {
-    const [wide, high] = [w * GLASS_MARGIN, h * GLASS_MARGIN];
-    return [(x - wide / 2) * unitX, (y - high / 2) * unitY, wide * unitX, high * unitY].map(Math.round);
-  });
-  ctx.drawImage(painting, 0, 0, canvas.width, canvas.height);
-  const pictures = boxes.map((box) => ctx.getImageData(...box));
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  pictures.forEach((picture, k) => {
-    const { data } = picture;
-    const lights = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11);
-    const brightest = [...lights].sort((a, b) => a - b)[Math.floor(lights.length * 0.85)];
-    lights.forEach((light, i) => (data[i * 4 + 3] = 255 * THREE.MathUtils.smoothstep(light, brightest - 38, brightest - 14)));
-    ctx.putImageData(picture, boxes[k][0], boxes[k][1]);
-  });
-  return canvas;
-}
 
 /** The glass of the windows in a room, see PANE_FRAGMENT. `image` is the address of the room's painting. */
 function addPanes(scene, panes, light, image) {

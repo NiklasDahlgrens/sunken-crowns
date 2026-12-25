@@ -41,12 +41,13 @@
 //   windows,  [{ x, y, w, h, base, kind, color, glow, reach, pool }] what shines: x, y is its middle, `base` that of its
 //             house or post. kind: 'window' (default), 'lantern', 'hearth' (flickers) or 'crystal'. `pool` is the radius
 //             of the light on the ground below it, 5 .. 9; pale ground wants less. More in town/townGlow.js
+//   outline,  of a room: where its walls end on the paper around it. The light of its lamps goes no further
 //   air,      what floats, burns, drips and twinkles: { wind, dust, fires, steam, spray, glitter, petals, motes, fog,
 //             sparkles, stars, lightning, birds }. Every field is explained at the top of town/townAir.js
-//   evening,  the light of the painted hour; the other three come from townHours.js. `sun` and `shade` light the figures, `shadow` (colour, strength) and `cast` (right,
-//             toward the viewer) are the shadows on the ground, `haze` and `mist` colour the distance and the clouds;
-//             `from`, `warm`, `cool`, `rich`, `spot`, `beams`, `bloom`, `vignette`, `grain` and `blur` belong to the
-//             finished picture, see town/lens.js. Only `sun`, `shade`, `shadow` and `cast` have to be there
+//   evening,  the light of the painted hour; the other three come from townHours.js. `sun` and `shade` light the
+//             figures, `shadow` (colour, strength) and `cast` (right, toward the viewer) are the shadows on the ground,
+//             `haze` and `mist` colour the distance and the clouds; `from`, `warm`, `cool`, `rich`, `spot`, `beams`,
+//             `bloom`, `vignette`, `grain` and `blur` belong to the finished picture, see town/lens.js. Only `sun`, `shade`, `shadow` and `cast` have to be there
 //   people,   [[y, factor], …] how large people are at a height of the painting, for houses of another scale: 1 is their
 //             size in Banaue, where a door is a head taller than Tala; between the given heights it is interpolated
 //   camera,   { near, far, wide } the zoom while Tala walks at the front (1) and at the back (1.1) of the painting: more
