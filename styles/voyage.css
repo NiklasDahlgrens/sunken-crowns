@@ -914,7 +914,7 @@ button.vg-tag.chosen {
 
 .vg-page.fireside,
 .vg-page.ending {
-  padding-block: 1.8em;
+  padding-block: 1.1em;
 }
 
 .vg-circle {
@@ -1176,6 +1176,18 @@ button.vg-tag.chosen {
   opacity: 0.44;
   filter: sepia(0.5) saturate(0.75);
   mix-blend-mode: multiply;
+}
+
+/* The second sky is as red as Lola Sabel says, and in the third the paint runs out before the paper does. */
+.chart.red_weather .vc-map {
+  opacity: 0.62;
+  filter: sepia(1) saturate(1.9) hue-rotate(-37deg) brightness(0.86);
+}
+
+.chart.painted_edge .vc-map {
+  opacity: 0.62;
+  filter: sepia(0.12) saturate(0.95);
+  mask-image: linear-gradient(97deg, #000 22%, rgba(0, 0, 0, 0.55) 52%, transparent 86%);
 }
 
 .vc-name {
@@ -2851,6 +2863,11 @@ button.vg-good.chosen {
   .vg-share {
     flex-direction: column;
     align-items: stretch;
+    text-align: center;
+  }
+
+  .vg-share .vg-quiet {
+    justify-content: center;
   }
 
   .voyage-dialog.satchel form {
@@ -2893,6 +2910,7 @@ button.vg-good.chosen {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .map-voyage-fire .vg-face,
   .vg-firelight,
   .vc-ship img,
   .vc-stop.next .vc-seal::after {

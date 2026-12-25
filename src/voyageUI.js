@@ -231,6 +231,7 @@ export class VoyageUI {
   /** Her fire on the sky map itself, for whoever looks there and not at the panel beside it. */
   buildMapFireHTML() {
     if (!isVoyageOpen(this.campaign)) return '';
+    this.game.spriteBank?.ensureReady?.(['lola_sabel']).then(() => this.refreshFaces(document)); // on the map she may be early
     const { run, records } = this.campaign.world.voyage;
     const words = run ? 'The tale goes on' : 'One more story';
     return `
@@ -429,8 +430,8 @@ export class VoyageUI {
   }
 
   /** Portraits are cut out of their sheets when they are first needed, and until then their place is empty. */
-  refreshFaces() {
-    for (const face of this.root?.querySelectorAll('img[data-face]:not([src])') ?? []) {
+  refreshFaces(host = this.root) {
+    for (const face of host?.querySelectorAll('img[data-face]:not([src])') ?? []) {
       const url = this.ui.getPortraitUrl(face.dataset.face, face.dataset.mood);
       if (url) face.src = url;
     }
@@ -544,9 +545,16 @@ export class VoyageUI {
   }
 
   /** The hand to choose from. `look` gets an entry of `listHand` and says how the card is shown. */
-  renderHand(action, look) {
-    const cards = listHand(this.run).map((card) => this.renderCard(card.id, { attr: `data-${action}="${card.id}" data-nth`, isMuted: card.awake === 0, ...look(card) }));
+  renderHand(action, look, { isWeakFirst = false } = {}) {
+    const hand = isWeakFirst ? listHand(this.run).reverse() : listHand(this.run);
+    const cards = hand.map((card) => this.renderCard(card.id, { attr: `data-${action}="${card.id}" data-nth`, isMuted: card.awake === 0, ...look(card) }));
     return `<div class="vg-hand" data-scrolls>${cards.join('')}</div>`;
+  }
+
+  /** The hand when one card has to go. That is seldom the best one. */
+  renderCardsToLose() {
+    const look = ({ id, copies }) => ({ isChosen: this.pick.taken === id, isOff: !canLoseCard(this.run), badge: copies > 1 ? `×${copies}` : '' });
+    return this.renderHand('take', look, { isWeakFirst: true });
   }
 
   /** The crew, to choose two who are not inseparable yet. */
@@ -780,7 +788,7 @@ export class VoyageUI {
       thread: () => ({ ...this.renderSewing(), actions: renderActions(takeCard('Embroider', 'Embroider')) }),
       lose: () => ({
         title: 'Which card goes?',
-        body: this.renderHand('take', ({ id, copies }) => ({ isChosen: taken === id, isOff: !canLoseCard(this.run), badge: copies > 1 ? `×${copies}` : '' })),
+        body: this.renderCardsToLose(),
         actions: renderActions(takeCard('Give away', 'Give it away')),
       }),
       bond: () => ({
@@ -831,7 +839,7 @@ export class VoyageUI {
     const region = getRegion(run);
     new Image().src = region.painting; // it hangs behind most of the stops, so it should be there when the ship arrives
     return {
-      className: 'chart', painting: './assets/world_map_sky.jpg', music: region.music,
+      className: `chart ${region.id}`, painting: './assets/world_map_sky.jpg', music: region.music,
       faces: ['lola_sabel', 'amihan', 'teo', BOSSES[region.boss].warning.spriteKey, ...run.crew.map(faceOf)],
       html: `
         ${this.renderBar()}
@@ -1065,14 +1073,17 @@ export class VoyageUI {
   }
 
   renderFoes(run, { weather }) {
+    const { boss, goal, twist } = run.stop;
     const counted = new Map();
-    listFoes(run).forEach(({ archetype, level }, i) => {
-      const wearsHat = i === 0 && run.stop.goal === 'captain'; // the first foe is the important one
-      const key = `${archetype}/${level}/${wearsHat}`;
-      counted.set(key, { archetype, level, wearsHat, count: (counted.get(key)?.count ?? 0) + 1 });
+    listFoes(run).forEach((foe, i, [first]) => {
+      const { archetype, level } = twist === 'all_the_same' ? first : foe;
+      const wearsHat = i === 0 && goal === 'captain'; // the first foe is the important one
+      const name = i === 0 && boss ? BOSSES[boss].guise.name : ENEMY_ARCHETYPES[archetype].name;
+      const key = `${name}/${level}/${wearsHat}`;
+      counted.set(key, { archetype, name, level, wearsHat, count: (counted.get(key)?.count ?? 0) + 1 });
     });
-    const foes = [...counted.values()].map(({ archetype, level, wearsHat, count }) => {
-      const { name, spriteKey } = ENEMY_ARCHETYPES[archetype];
+    const foes = [...counted.values()].map(({ archetype, name, level, wearsHat, count }) => {
+      const { spriteKey } = ENEMY_ARCHETYPES[archetype];
       return `<li>${this.renderFace(spriteKey)}<span><b>${count > 1 ? `${count} × ` : ''}${esc(name)}</b><small>Level ${level}${wearsHat ? '. <em>Wears the hat</em>' : ''}</small></span></li>`;
     });
     const sky = BATTLE_WEATHERS[weather ?? run.stop.weather];
@@ -1306,7 +1317,7 @@ export class VoyageUI {
       <div class="vg-shelf supply">${goods.filter(({ kind }) => kind === 'supply' || kind === 'soup').map((good) => this.renderSupply(run, good, lookOf(good))).join('')}</div>`;
     const ownCards = () => `
       <h2>Which card may go? <small>${CARD_BUYBACK} buttons each, and ${SMALLEST_HAND} always stay</small></h2>
-      ${this.renderHand('take', ({ id: cardId, copies }) => ({ isChosen: taken === cardId, isOff: !canLoseCard(run), badge: copies > 1 ? `×${copies}` : '' }))}`;
+      ${this.renderCardsToLose()}`;
     const chosen = goods.find((good) => good.canBuy && keyOf(good) === wanted);
     const canSell = isSelling && taken && canLoseCard(run) && run.hand[taken] > 0;
     // What is chosen is paid with the big button, so that nobody buys anything with a careless tap.
@@ -1443,9 +1454,8 @@ export class VoyageUI {
         </div>
         <div class="vg-paper vg-table" data-scrolls>
           ${page}
-          <h2>How far they came <small>${formatPoints(points)}</small></h2>
+          <h2>How far they came <small>${where} ${formatPoints(points)}</small></h2>
           <div class="vg-trail" role="img" aria-label="${plural(run.trail.length, 'stop')}">${renderTrail(run.trail)}</div>
-          <p>${where}</p>
           ${keepsakes.length > 0 ? `<h2>What they carried</h2>${renderKeepsakeRow(keepsakes)}` : ''}
           <h2>Taken home</h2>
           ${isTold(run) ? this.renderTakenHome(takenHome) : '<p>Nothing yet. A tale counts once a battle of it is won.</p>'}
@@ -1466,13 +1476,18 @@ export class VoyageUI {
     ].filter(Boolean);
     const choice = `
       <h2>One card may come along <small>${homeCard ? `${esc(TRIAD_CARDS[homeCard].name)} goes into your album` : 'into your own album'}</small></h2>
-      <div class="vg-hand" data-scrolls>${cards.map((id) => this.renderCard(id, { attr: `data-home-card="${id}" data-nth`, isChosen: homeCard === id })).join('')}</div>`;
+      <div class="vg-hand" data-scrolls>${cards.map((id) => this.renderCard(id, { attr: `data-home-card="${id}" data-nth`, isChosen: homeCard === id, badge: this.isInAlbum(id) ? '' : 'new' })).join('')}</div>`;
     return `<ul class="vg-gains">${gains.map((gain) => `<li>${esc(gain)}</li>`).join('')}</ul>${cards.length > 0 ? choice : ''}`;
   }
 
-  /** The cards of the hand for which the album has room. */
+  isInAlbum(cardId) {
+    return this.campaign.triad.ownedCards[cardId] > 0;
+  }
+
+  /** The cards of the hand for which the album has room: first what it does not have yet, and the strong ones before the weak. */
   listHomeCards({ cards }) {
-    return cards.filter((id) => this.campaign.canGainCard(id));
+    const wanted = listHand(this.run).map(({ id }) => id).filter((id) => cards.includes(id) && this.campaign.canGainCard(id));
+    return [...wanted.filter((id) => !this.isInAlbum(id)), ...wanted.filter((id) => this.isInAlbum(id))];
   }
 
   renderShareLine(text) {
@@ -1663,9 +1678,9 @@ export class VoyageUI {
   handleKey(e) {
     if (!this.hasKeys(e)) return;
     const action = this.findKeyAction(e);
-    if (!action) return;
-    e.preventDefault();
-    if (!e.repeat || e.key.startsWith('Arrow')) action();
+    const isHeld = e.repeat && !e.key.startsWith('Arrow'); // a key held down counts once, also for the button that has the focus
+    if (action || isHeld) e.preventDefault();
+    if (action && !isHeld) action();
   }
 
   findKeyAction({ key }) {

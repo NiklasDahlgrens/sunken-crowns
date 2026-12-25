@@ -41,7 +41,7 @@ export function getPoints(run) {
   );
 }
 
-const GLYPHS = { o: '⚔', b: '⚔', e: '♜', d: '🂠', v: '?', m: '●', t: '✦', f: '🔥', k: '♛' };
+const GLYPHS = { o: '⚔', b: '⚔', e: '♜', d: '🃏', v: '?', m: '●', t: '✦', f: '🔥', k: '♛' };
 export const getGlyph = (letter) => GLYPHS[letter];
 
 /** The stops of a trail as signs, region by region: every region begins with its opening battle. */

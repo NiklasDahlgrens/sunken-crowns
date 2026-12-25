@@ -96,7 +96,7 @@ describe('points', () => {
 describe('the line to copy', () => {
   test('looks exactly like this', () => {
     const text = getShareText({ dateKey: '2026-12-24', trail: 'ovbefkodbtfkobvefk', isWon: true, points: 2140, interruptions: 1 });
-    assert.equal(text, 'The Endless Sky, December 24\n⚔?⚔♜🔥♛ ⚔🂠⚔✦🔥♛ ⚔⚔?♜🔥♛ ↺1\nTold to the end · 2,140 points');
+    assert.equal(text, 'The Endless Sky, December 24\n⚔?⚔♜🔥♛ ⚔🃏⚔✦🔥♛ ⚔⚔?♜🔥♛ ↺1\nTold to the end · 2,140 points');
   });
 
   test('says where somebody turned for home, and no ↺ for a tale told in one go', () => {
