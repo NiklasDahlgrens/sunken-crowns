@@ -53,6 +53,9 @@ for (const table of [GOALS, TWISTS, QUIRKS]) {
   for (const [id, entry] of Object.entries(table)) entry.id = id;
 }
 
+/** Whether the weather of a battle stays as it is, whatever is laid on the chart. */
+export const holdsWeather = (twist) => Boolean(TWISTS[twist]?.weather);
+
 /** “Old Marrow, who never let go”. With two quirks the first one names. */
 export function getEliteName(name, quirks) {
   return `${name}${QUIRKS[quirks[0]]?.ending ?? ''}`;

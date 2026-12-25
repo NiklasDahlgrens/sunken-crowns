@@ -25,7 +25,7 @@ import { MERCHANTS } from '../data/voyage/merchants.js';
 import { FOE_LEVELS, ROSTERS } from '../data/voyage/rosters.js';
 import { ELITE_NAMES, GOALS, QUIRKS, TWISTS } from '../data/voyage/twists.js';
 import { showKeepsakes } from './cargo.js';
-import { drawShelf, drawTreasure } from './offers.js';
+import { drawShelf, drawTreasure, isUsefulEvent } from './offers.js';
 import { openStream, pickOne, shuffle } from './random.js';
 import { BOSS_COLUMN, STOP_KINDS, getStopLetter, getStopNumber } from './route.js';
 import { getWhimById, getWindRules } from './winds.js';
@@ -139,7 +139,7 @@ function meetBoss(run) {
 function drawEvent(run) {
   const isHere = ({ regions, needs, id }) =>
     regions.includes(run.region + 1) && (!needs || needs.some((flag) => run.flags.includes(flag))) && !run.piles.event.includes(id);
-  const here = VOYAGE_EVENTS.filter(isHere);
+  const here = VOYAGE_EVENTS.filter((event) => isHere(event) && isUsefulEvent(event, run));
   const sequels = here.filter(({ needs }) => needs);
   const { run: next, drawn } = drawFrom(run, 'event', (sequels.length > 0 ? sequels : here).map(({ id }) => id));
   return { run: next, stop: { kind: 'event', event: drawn, answer: null, outcome: null, stays: 0, gains: [], skipTo: null } };

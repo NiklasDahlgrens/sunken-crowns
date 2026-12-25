@@ -18,11 +18,11 @@ import { BENCH_HEAL, CREW_SIZE, SMALLEST_HAND, TEA_PRICE } from './data/voyage/d
 import { VOYAGE_EVENTS } from './data/voyage/events.js';
 import { FIRST_TIME, GREETING, HOT_SOUP, INTERRUPTIONS, NOT_YET, SHOP_ROOMS, STOP_WORDS } from './data/voyage/fireside.js';
 import { KEEPSAKES } from './data/voyage/keepsakes.js';
-import { LAID_CARDS } from './data/voyage/laidCards.js';
+import { LAID_CARDS, isOnlyWeather } from './data/voyage/laidCards.js';
 import { CARD_BUYBACK, MERCHANTS, SOUP_HEAL } from './data/voyage/merchants.js';
 import { TRUE_PAGES } from './data/voyage/pages.js';
 import { ENDINGS, FIRE_TALE, PAUSE, REGION_LINES, RETELLING, TREASURE_LINE } from './data/voyage/tales.js';
-import { TWISTS } from './data/voyage/twists.js';
+import { TWISTS, holdsWeather } from './data/voyage/twists.js';
 import { WINDS } from './data/voyage/winds.js';
 import { music } from './music.js';
 import { prefersReducedMotion } from './settings.js';
@@ -95,6 +95,9 @@ function describeLaid(cardId) {
   const { kind, line, archetype } = LAID_CARDS[cardId];
   return kind === 'figure' ? `${line} ${ENEMY_ARCHETYPES[archetype].name} fights on your side.` : line;
 }
+
+/** Whether a card would do nothing in the battle that waits here. */
+const isInVain = (run, cardId) => holdsWeather(run.stop.twist) && isOnlyWeather(cardId);
 
 // =========================================================================
 // BUTTONS: what a click does, by the data attribute of the button (whose value is passed on)
@@ -1022,8 +1025,8 @@ export class VoyageUI {
       const awake = listHand(run).filter((card) => card.awake > 0).map(({ id }) => id);
       Object.assign(pick, {
         resting: run.crew.find((id) => !party.includes(id)),
-        laid: laid.filter((id) => awake.includes(id)).slice(0, getLayLimit(run)),
-        weather: hasKeepsake(run, 'weathervane') ? weather : null,
+        laid: laid.filter((id) => awake.includes(id) && !isInVain(run, id)).slice(0, getLayLimit(run)),
+        weather: hasKeepsake(run, 'weathervane') && !holdsWeather(run.stop.twist) ? weather : null,
       });
     }
     const { resting, laid, weather } = pick;
@@ -1062,7 +1065,7 @@ export class VoyageUI {
           <section class="vg-paper deciding" data-scrolls>
             ${this.renderParty(run, plan)}
             ${this.renderLaying(run, plan)}
-            ${hasKeepsake(run, 'weathervane') ? this.renderWeathervane(plan) : ''}
+            ${hasKeepsake(run, 'weathervane') && !holdsWeather(stop.twist) ? this.renderWeathervane(plan) : ''}
             ${renderActions(renderQuiet('data-show-chart=""', '← Chart'), renderGo('data-fight=""', 'And then— <small>to battle</small>'))}
           </section>
         </div>`,
@@ -1121,6 +1124,7 @@ export class VoyageUI {
     return `
       <h2>${limit > 1 ? `Up to ${limit} cards` : 'A card'} on the chart? <small>${laid.length > 0 ? 'Sleeps afterward, until the next fire' : 'Only if you like'}</small></h2>
       ${this.renderHand('lay', ({ id, awake }) => {
+        if (awake > 0 && isInVain(run, id)) return { isOff: true, isMuted: true, says: 'The weather cannot change in this battle.', badge: 'in vain' };
         const times = countIn(laid, id);
         return { isChosen: times > 0, isOff: awake === 0, says: describeLaid(id), badge: awake === 0 ? 'asleep' : times > 1 ? `laid ×${times}` : times === 1 ? 'laid' : awake > 1 ? `×${awake}` : '' };
       })}

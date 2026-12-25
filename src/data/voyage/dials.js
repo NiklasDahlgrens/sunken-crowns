@@ -9,6 +9,7 @@ export const SMALLEST_HAND = 5; // a duel needs five cards, so nobody can lose m
 export const START_HAND = [
   'village_sparrow', 'militia_spear', 'terrace_hound', 'wood_buckler', 'lantern_moth', 'cloud_koi', 'sky_poacher',
 ];
+export const STAND_IN = 'imperial_archer'; // comes along instead of a card that would do nothing in tonight's tale
 export const START_SUPPLIES = { healing_draught: 2, remedy_herb: 1 };
 export const GIFT_COUNT = 3; // keepsakes on the cloth before the first stop, all common
 

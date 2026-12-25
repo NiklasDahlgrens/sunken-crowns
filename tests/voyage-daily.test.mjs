@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { START_HAND } from '../src/data/voyage/dials.js';
+import { LAID_CARDS, isOnlyWeather } from '../src/data/voyage/laidCards.js';
+import { TWISTS } from '../src/data/voyage/twists.js';
 import { WHIMS } from '../src/data/voyage/winds.js';
+import { countCards } from '../src/voyage/cargo.js';
 import {
   closeTelling, describeEnding, formatTrail, getDailyState, getPoints, getShareText, getTakenHome, rememberTelling,
 } from '../src/voyage/results.js';
@@ -67,6 +71,32 @@ describe('tonight’s tale', () => {
         },
       });
     }
+  });
+
+  test('offers nothing that only changes the weather when the weather cannot change', () => {
+    const LATER = ['weathervane', 'thunder_in_a_jar', 'moon_in_a_bucket'];
+    const seen = { held: new Set(), free: new Set() };
+    let days = 0;
+    for (let day = 0; day < 120; day++) {
+      const dateKey = getDateKey(new Date(2027, 0, day));
+      const whim = getWhim(dateKey);
+      const isHeld = Boolean(TWISTS[whim.twist]?.weather);
+      days += isHeld;
+      const note = ({ hand, keepsakes, asks, stop }) => {
+        const offered = [...Object.keys(hand), ...keepsakes, ...asks.flatMap(({ options = [] }) => options), ...(stop?.keepsakes ?? []), ...(stop?.cards ?? [])];
+        for (const id of offered) {
+          if (id === whim.keepsake) continue;
+          if (LATER.includes(id) || (LAID_CARDS[id] && isOnlyWeather(id))) seen[isHeld ? 'held' : 'free'].add(id);
+        }
+      };
+      const start = startDaily({ dateKey, crew: CREW });
+      assert.equal(countCards(start), START_HAND.length);
+      note(start);
+      playVoyage(start, { winChance: 1, onStep: note });
+    }
+    assert.ok(days > 10);
+    assert.deepEqual([...seen.held], []);
+    assert.deepEqual([...seen.free].sort(), ['cloud_koi', 'dusk_owl', 'ember_brazier', 'moon_in_a_bucket', 'solis_skiff', 'thunder_in_a_jar', 'weathervane']);
   });
 
   test('has every whim now and then', () => {

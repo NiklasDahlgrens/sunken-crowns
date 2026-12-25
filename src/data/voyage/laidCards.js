@@ -69,3 +69,9 @@ export const LAID_CARDS = {
   inquisitor_vespera_card: { kind: 'lend', skill: 'eclipse_seal', line: '“One question. She has one question.” The captain may use Eclipse Seal once.' },
   sovereign_core_card: { kind: 'lend', skill: 'crown_decree', line: '“It speaks, and then it is so.” The captain may use Crown Decree once.' },
 };
+
+/** Whether a card changes the weather and does nothing else, so that it is worth nothing where the weather cannot change. */
+export function isOnlyWeather(cardId) {
+  const { kind, crit = 0, valor = 0 } = LAID_CARDS[cardId];
+  return kind === 'weather' && crit + valor === 0;
+}

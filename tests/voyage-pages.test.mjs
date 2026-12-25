@@ -142,6 +142,21 @@ test('before a battle everybody who goes has the health that the captain’s aur
   assert.equal(new VoyageLedger({ world: { voyage: { run: begun } } }).getHeroVitals('tala', captainAura).maxHp, plain[1] + 20, 'as in the battle');
 });
 
+test('nobody is asked about the weather where a twist holds it', (t) => {
+  const screens = openScreens(t);
+  const build = (twist) => {
+    screens.campaign.world.voyage.run = createPreviewRun(new URLSearchParams(`step=prepare&seed=3&keepsakes=weathervane&cards=harbor_lighthouse&twist=${twist}`));
+    screens.view = 'tale';
+    screens.pick = {};
+    const { html } = screens.findPage().build();
+    const isOff = (id) => new RegExp(`data-lay="${id}"[^>]*disabled`).test(html);
+    return { koi: isOff('cloud_koi'), lighthouse: isOff('harbor_lighthouse'), isAsked: html.includes('The weathervane has opinions') };
+  };
+  assert.deepEqual(build('midnight'), { koi: true, lighthouse: false, isAsked: false }, 'the lighthouse still gives crit');
+  assert.deepEqual(build('kite_day'), { koi: true, lighthouse: false, isAsked: false });
+  assert.deepEqual(build('powder_day'), { koi: false, lighthouse: false, isAsked: true });
+});
+
 test('a game of cards goes on under its page, and has been interrupted once nobody sits at the table', (t) => {
   const screens = openScreens(t);
   const run = createPreviewRun(new URLSearchParams('step=duel&seed=7'));

@@ -21,7 +21,7 @@ import { BATTLE_WEATHERS } from '../data/battleWeather.js';
 import { CONSUMABLES } from '../data/runes.js';
 import { TRIAD_CARDS } from '../data/triad.js';
 import {
-  CREW_SIZE, NO_CARD_PAY, PARTY_SIZE, PAY, SMALL_REST, START_HAND, START_SUPPLIES, TEA_PRICE,
+  CREW_SIZE, NO_CARD_PAY, PARTY_SIZE, PAY, SMALL_REST, START_SUPPLIES, TEA_PRICE,
 } from '../data/voyage/dials.js';
 import { PARCEL_THANKS } from '../data/voyage/events.js';
 import { KEEPSAKES } from '../data/voyage/keepsakes.js';
@@ -34,7 +34,7 @@ import {
 } from './cargo.js';
 import { addBond, canBond, getFullVitals, healAll, makeWhole, recoverAfterBattle, refillMp } from './crew.js';
 import { applyEffects, getAnswerBar, getEvent, noteDeed } from './effects.js';
-import { drawBattleCards, drawBossCards, drawBossKeepsakes, drawEliteKeepsakes, drawGift } from './offers.js';
+import { drawBattleCards, drawBossCards, drawBossKeepsakes, drawEliteKeepsakes, drawGift, getStartHand, isUsefulCard } from './offers.js';
 import { openStream } from './random.js';
 import {
   BOSS_COLUMN, FIRE_COLUMN, FIRST_COLUMN, MIDDLE_LANE, REGION_COUNT, drawRegion, getStopLetter, getStopNumber, listNextStops,
@@ -86,7 +86,7 @@ function setOut({ kind, dateKey = null, whim = null, seed, wind, crew, letter })
     stop: null, // what waits here
     asks: [], // what the player has to decide
     trail: '', // letters of the stops met so far, see STOP_KINDS
-    hand: Object.fromEntries(START_HAND.map((id) => [id, 1])), // cardId -> copies
+    hand: Object.fromEntries(getStartHand({ whim }).map((id) => [id, 1])), // cardId -> copies
     asleep: [], // one entry per sleeping copy
     threads: {}, // cardId -> golden threads, each +1 on all sides
     sideThreads: {}, // cardId -> [top, right, bottom, left]
@@ -329,7 +329,7 @@ export function settleDuel(run, { outcome, hand = [], deeds = [] }) {
   }
   const buttons = { win: prize, draw: Math.floor(prize / 2), lose: -Math.min(TEA_PRICE, run.buttons) }[outcome];
   const settled = getReward(noted, 'duel', buttons, outcome);
-  return outcome === 'win' ? askCard(settled, deck) : settled;
+  return outcome === 'win' ? askCard(settled, deck.filter((id) => isUsefulCard(id, run))) : settled;
 }
 
 // ---------------------------------------------------------------------------
