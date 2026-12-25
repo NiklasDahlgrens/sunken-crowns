@@ -142,6 +142,8 @@ describe('the difficulty mode', () => {
     const percent = (factor) => `${Math.round(Math.abs(factor - 1) * 100)}%`;
     assert.match(story.blurb, new RegExp(`${percent(story.enemyHpMult)} less HP and deal ${percent(story.enemyDmgMult)} less damage`));
     assert.match(veteran.blurb, new RegExp(`from Chapter II on, foes have ${percent(veteran.enemyHpMult)} more HP, deal ${percent(veteran.enemyDmgMult)} more damage and are faster`));
+    assert.ok(veteran.opening.enemyHpMult > 1 && veteran.opening.enemyDmgMult > 1);
+    assert.match(veteran.blurb, /In Chapter I, and in New Game\+, where foes gain levels, the difference is small/);
     for (const mode of [story, veteran]) {
       if (mode.goldMult > 1.2) assert.ok(mode.blurb.includes(`+${percent(mode.goldMult)} Gold`));
       if (mode.expMult > 1.2) assert.ok(mode.blurb.includes(`+${percent(mode.expMult)} EXP`));
