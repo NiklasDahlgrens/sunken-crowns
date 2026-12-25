@@ -2,10 +2,10 @@
 // Needs Node 22+ (global WebSocket) and an installed Chrome, Edge or Chromium. Set BROWSER_BIN to use another binary.
 // It always starts a separate headless browser with a throwaway profile, so it never touches your own browser.
 
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, rmSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 
 const CANDIDATES = [
@@ -31,6 +31,37 @@ export function findBrowser() {
 const PROFILE = 'sunken-crowns-'; // the folders in which browsers keep their things while a test runs
 const OLD = 2 * 60 * 60 * 1000; // milliseconds after which nobody can still be using one
 
+// Every browser takes about a gigabyte. Runs that start at the same time, in this folder or in another copy of the project, wait
+// for each other, so that the computer never has to page: a slot is a folder that only one of them can make.
+const SLOTS = Math.max(1, Math.min(4, Math.floor(totalmem() / (7 * 2 ** 30))));
+
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+/** Waits for a free slot and returns the function that gives it back. */
+async function takeSlot() {
+  for (;;) {
+    for (let i = 0; i < SLOTS; i++) {
+      const slot = path.join(tmpdir(), `${PROFILE}slot-${i}-${process.pid}`);
+      const others = (await readdir(tmpdir())).filter((name) => name.startsWith(`${PROFILE}slot-${i}-`));
+      const taken = others.filter((name) => isRunning(Number(name.split('-').at(-1))));
+      if (taken.length > 0) continue;
+      await mkdir(slot, { recursive: true });
+      await sleep(60); // somebody else may have had the same idea: the lower number stays
+      const rivals = (await readdir(tmpdir())).filter((name) => name.startsWith(`${PROFILE}slot-${i}-`)).map((name) => Number(name.split('-').at(-1)));
+      const free = () => rmSync(slot, { recursive: true, force: true });
+      if (rivals.filter(isRunning).every((pid) => pid >= process.pid)) return free;
+      free();
+    }
+    await sleep(700 + Math.random() * 600);
+  }
+}
+
 /** Removes a few of the profiles that earlier runs had to leave behind. Nobody waits for it. */
 async function sweepProfiles() {
   try {
@@ -50,6 +81,8 @@ async function sweepProfiles() {
 export async function launchBrowser({ width = 1366, height = 820, args = [] } = {}) {
   const bin = findBrowser();
   if (!bin) throw new Error('No Chrome, Edge or Chromium found. Set BROWSER_BIN to its path.');
+  const freeSlot = await takeSlot();
+  process.once('exit', freeSlot);
   sweepProfiles();
   const profile = await mkdtemp(path.join(tmpdir(), PROFILE));
   const extraEnvArgs = process.env.BROWSER_ARGS ? process.env.BROWSER_ARGS.split(/\s+/).filter(Boolean) : [];
@@ -84,7 +117,11 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
     ],
     { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] }
   );
-  const killChild = () => child.kill();
+  // On Windows the helpers of a browser outlive it, and keep its memory, unless they are ended with it.
+  const killChild = () => {
+    if (process.platform !== 'win32' || child.exitCode !== null) child.kill();
+    else spawnSync('taskkill', ['/PID', child.pid, '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  };
   process.once('exit', killChild);
 
   const endpoint = await new Promise((resolve, reject) => {
@@ -134,6 +171,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
       const exited = new Promise((resolve) => child.once('exit', resolve));
       send('Browser.close').catch(() => {}); // it may be gone before it answers
       await Promise.race([exited, sleep(1200).then(killChild)]);
+      freeSlot();
       process.removeListener('exit', killChild);
       // Windows holds on to a few files for a while after the browser is gone. Nobody should wait for that: what is left
       // over goes when another browser starts.
