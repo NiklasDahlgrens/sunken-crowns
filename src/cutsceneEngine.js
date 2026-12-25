@@ -400,6 +400,7 @@ export class CutsceneEngine {
           },
         })
       : false;
+    if (!voiced) voice.stop();
     this.scene.currentClipId = voiced ? clipId : null;
     const voiceBtn = byId('btn-cs-voice');
     if (voiceBtn) voiceBtn.hidden = !voiced;

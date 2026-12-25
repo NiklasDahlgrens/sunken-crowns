@@ -43,7 +43,14 @@ test('every special ability with a cut-in quote has all 3 recorded battle-cry va
 test('every voiced illustrated story cutscene beat has a matching voice clip', () => {
   for (const id of CUTSCENE_ORDER) {
     const cs = STORY_CUTSCENES[id];
+    const isMainStory = cs.act === 'act1' || cs.act === 'act2' || cs.act === 'finale';
+    if (isMainStory) {
+      assert.ok(!cs.unvoiced, `main story cutscene ${id} must not be muted`);
+    }
     cs.beats.forEach((beat, idx) => {
+      if (isMainStory && !beat.narrator) {
+        assert.ok(!beat.unvoiced, `main story cutscene ${id} beat ${idx} must be voiced`);
+      }
       if (beat.voiceClip) {
         assert.ok(VOICE_CLIPS.has(beat.voiceClip), `missing explicit voiceClip ${beat.voiceClip} for ${id} beat ${idx}`);
       } else if (!cs.unvoiced && !beat.narrator && !beat.unvoiced) {
