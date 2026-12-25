@@ -43,9 +43,9 @@ export async function clickTile(page, { gx, gz }, lift = 0) {
   await page.clickAt(point.x, point.y);
 }
 
-/** Lets both sides play with the game's own planner, through the same calls a click makes, until the result screen. */
-export async function playBattle(page) {
-  await page.eval(async () => {
+/** Lets both sides play with the game's own planner, through the same calls a click makes. `stopAutoplay` ends it. */
+export const startAutoplay = (page) =>
+  page.eval(async () => {
     const { planEnemyTurn } = await import('/src/battle/ai.js');
     const game = window.__tactics;
     game.timeline.speed = 8;
@@ -66,6 +66,12 @@ export async function playBattle(page) {
       return game.endActiveUnitTurn();
     }, 30);
   });
+
+export const stopAutoplay = (page) => page.eval(() => clearInterval(window.__autoplay));
+
+/** Plays the whole battle, until the result screen. */
+export async function playBattle(page) {
+  await startAutoplay(page);
   await page.waitFor(
     `window.__tactics.battleEnded && document.querySelector('#result-modal').classList.contains('show')`,
     { timeout: 150000 }

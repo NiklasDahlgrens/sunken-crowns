@@ -70,6 +70,7 @@ import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
 import { ItemsScreenController } from './itemsUI.js';
 import { WorldExplorerUI } from './worldExplorerUI.js';
+import { VoyageUI } from './voyageUI.js';
 import { BATTLE_SPEEDS, prefersReducedMotion, settings } from './settings.js';
 import { JUKEBOX_TRACKS, music } from './music.js';
 import { sfx } from './sfx.js';
@@ -330,6 +331,7 @@ export class GameUI {
     this.triad = new TriadController(this);
     this.items = new ItemsScreenController(this);
     this.worldUI = new WorldExplorerUI(this);
+    this.voyage = new VoyageUI(this);
     this.cutscene = new CutsceneEngine(this);
     this.bindStaticEvents();
   }

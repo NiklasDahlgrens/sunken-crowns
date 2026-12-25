@@ -196,6 +196,7 @@ const CLICKS = {
   'btn-modal-rest-city': (ui) => ui.restAtCurrentCity(),
   'btn-inn-rest': (ui) => ui.restAtCurrentCity(),
   'btn-enter-arena': (ui) => ui.enterSkyArena(),
+  voyage: (ui, where) => ui.ui.voyage.visit(where),
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
@@ -253,7 +254,7 @@ export class WorldExplorerUI {
     this.ui = ui;
     this.game = ui.game;
 
-    this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'items' | 'deck'
+    this.mode = 'city'; // 'city' | 'map' | 'triad_match' | 'party' | 'items' | 'deck' | 'voyage'
     this.activeInteriorId = null; // shopId while walking inside a painted shop/inn interior
     this.selectedMapCityId = 'banaue_aerie';
     this.modal = null; // { kind, data, parent }; buildModalHTML() lists the kinds
@@ -340,6 +341,8 @@ export class WorldExplorerUI {
       } else if (this.mode === 'deck') {
         this.ui.triad.view = 'hall';
         this.ui.triad.render(this.ui.elCampBody);
+      } else if (this.mode === 'voyage') {
+        this.ui.voyage.render(this.ui.elCampBody);
       } else {
         this.ui.elCampBody.innerHTML = '<div id="world-triad-host"></div>';
       }
@@ -352,12 +355,13 @@ export class WorldExplorerUI {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
-    if (this.mode !== 'triad_match') {
+    if (this.mode !== 'triad_match' && this.mode !== 'voyage') {
       const { music: ownTrack } = this.getActiveSceneCity(camp) ?? {};
       music.play(this.mode === 'map' ? 'map' : ownTrack ?? `city:${city.id}`, { preserveJukebox: true });
     }
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
+    this.ui.elCamp.classList.toggle('mode-voyage', this.mode === 'voyage');
     this.ui.elCampGold.textContent = `${gold} G`;
     if (this.ui.elCampCityName) this.ui.elCampCityName.textContent = camp.getCurrentScene().name;
     this.ui.elCampProgress.textContent = `💎 ${world.shards} · 🃏 ${camp.getUniqueTriadCardCount()}/${TRIAD_CARD_ORDER.length}`;
@@ -758,6 +762,8 @@ export class WorldExplorerUI {
       this.openModal('shop', { shopId: spot.opensShopId, tab: 'buy' });
     } else if (spot.kind === 'npc' && spot.opensInnCityId) {
       this.openModal('inn', { cityId: spot.opensInnCityId, spot });
+    } else if (spot.kind === 'npc' && spot.opensVoyage) {
+      this.ui.voyage.visit();
     } else if (spot.kind === 'tournament') {
       this.openModal('tournament', { tournamentId: spot.tournamentId });
     } else if (spot.kind === 'npc' && options.fromConverse && !this.hasNpcAction(spot)) {
@@ -980,6 +986,7 @@ export class WorldExplorerUI {
         </div>
       </div>
       ${this.buildArenaCardHTML(camp)}
+      ${this.ui.voyage.buildMapCardHTML()}
     `;
   }
 
@@ -1223,7 +1230,7 @@ export class WorldExplorerUI {
 
   /** Keys of the map, open-world tabs, and modals. The walking city listens for itself. */
   handleKey(e) {
-    const isCamp = this.game.screen === 'camp' && !this.game.dialogueActive && this.mode !== 'triad_match';
+    const isCamp = this.game.screen === 'camp' && !this.game.dialogueActive && !['triad_match', 'voyage'].includes(this.mode);
     if (
       !isCamp ||
       e.defaultPrevented ||
