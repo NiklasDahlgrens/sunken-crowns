@@ -14,7 +14,8 @@
 //               an edge or an archway. Whoever comes along it arrives at that same spot. While `when(campaign)` is false
 //               the way is closed, and `lockText` says why
 //   spots,      what can be used, as in a city: npc, shop, battle, board, examine … (see worldData.js), and `rest`, a fire or a
-//               bench where everybody rests for free. `examineLines` may be a function of the campaign that returns lines
+//               bench where everybody rests for free. `examineLines` may be a function of the campaign that returns lines,
+//               and `sound` a sound of sounds.js that is heard with them
 //   secrets,    hidden finds, as `extraSecrets` of a city
 //   people,     strolling townspeople, as in townsfolk.js
 //   banter,     what companions remark here, as COMPANION_BANTER in townsfolk.js
@@ -24,8 +25,14 @@
 
 import { BANAUE_CAMP } from './areas/banaueCamp.js';
 import { STORMWALL_CAUSEWAY } from './areas/stormwallCauseway.js';
+import { MIST_SANCTUM } from './areas/mistSanctum.js';
+import { OBSERVATORY_STEPS } from './areas/observatorySteps.js';
+import { STORMWALL_VAULT } from './areas/stormwallVault.js';
+import { WATCHTOWER_ANCHOR } from './areas/watchtowerAnchor.js';
+import { SOLIS_DOCKS } from './areas/solisDocks.js';
+import { MIST_CHAPEL } from './areas/mistChapel.js';
 
-const PAINTED = [BANAUE_CAMP, STORMWALL_CAUSEWAY];
+const PAINTED = [BANAUE_CAMP, STORMWALL_CAUSEWAY, MIST_SANCTUM, OBSERVATORY_STEPS, STORMWALL_VAULT, WATCHTOWER_ANCHOR, SOLIS_DOCKS, MIST_CHAPEL];
 
 export const AREAS = Object.fromEntries(PAINTED.map((area) => [area.id, area]));
 

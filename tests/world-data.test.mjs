@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
+import { findWay, getCityAreas } from '../src/data/areas.js';
 import { CHAPTERS } from '../src/data/chapters.js';
 import { CONTRACTS, getCityContracts } from '../src/data/contracts.js';
 import { ITEMS } from '../src/data/items.js';
@@ -37,6 +38,9 @@ const isKnown = (table, id) => Object.hasOwn(table, id);
 const isVisible = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(camp);
 const isOpen = (spot, camp) => isVisible(spot, camp) && (!spot.isUnlocked || spot.isUnlocked(camp));
 const missing = (all, done) => all.filter((id) => !done.includes(id));
+/** Everybody who can be met in a city, and in its areas as far as the ways there are open. */
+const getPeople = (camp, city) =>
+  [city, ...getCityAreas(city.id).filter((area) => findWay(city.id, area.id, camp))].flatMap(({ id }) => TOWNSFOLK[id] ?? []);
 const createRng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 let camp;
@@ -222,7 +226,7 @@ describe('a player who does everything', () => {
   /** Uses everything that is open in a city once. */
   function visit(city) {
     camp.travelToCity(city.id);
-    for (const { id } of TOWNSFOLK[city.id]) camp.meetTownsfolk(id);
+    for (const { id } of getPeople(camp, city)) camp.meetTownsfolk(id);
     for (const { id } of camp.getCitySecrets(city.id)) camp.discoverSecret(city.id, id);
     for (const spot of city.spots.filter((s) => isOpen(s, camp))) {
       if (spot.recruitHeroId) camp.recruitHero(spot.recruitHeroId);

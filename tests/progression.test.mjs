@@ -7,6 +7,7 @@ import { installStorage } from './helpers/browserless.mjs';
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');
+const { findWay, getCityAreas } = await import('../src/data/areas.js');
 const { ACHIEVEMENTS, QUESTS, WORLD_CITIES, WORLD_SHOPS } = await import('../src/data/worldData.js');
 const { CHAPTERS } = await import('../src/data/chapters.js');
 const { CONTRACTS, getCityContracts } = await import('../src/data/contracts.js');
@@ -29,6 +30,10 @@ const isVisible = (spot, camp) => !spot.isHiddenUntil || spot.isHiddenUntil(camp
 const isOpen = (spot, camp) => !spot.isUnlocked || spot.isUnlocked(camp);
 const ownsItem = (camp, id) =>
   camp.inventory.includes(id) || camp.unlockedHeroes.some((hero) => Object.values(camp.heroes[hero].equip).includes(id));
+
+/** Everybody who can be met in a city, and in its areas as far as the ways there are open. */
+const getPeople = (camp, city) =>
+  [city, ...getCityAreas(city.id).filter((area) => findWay(city.id, area.id, camp))].flatMap(({ id }) => TOWNSFOLK[id] ?? []);
 
 function gainExperience(camp) {
   for (const hero of camp.unlockedHeroes) camp.grantExp(hero, 120);
@@ -100,7 +105,7 @@ function visitCity(camp, city, afterEachStep) {
   for (const secret of camp.getCitySecrets(city.id)) {
     if (isVisible(secret, camp)) camp.discoverSecret(city.id, secret.id);
   }
-  for (const person of TOWNSFOLK[city.id] || []) camp.meetTownsfolk(person.id);
+  for (const person of getPeople(camp, city)) camp.meetTownsfolk(person.id);
   for (const spot of city.spots) {
     if (!isVisible(spot, camp) || !isOpen(spot, camp)) continue;
     assert.ok(VISIT[spot.kind], `${spot.id} has a known kind`);

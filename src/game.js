@@ -99,7 +99,7 @@ const PREVIEW_ROUTES = {
   world_banaue: { city: 'banaue_aerie', heroes: ['tala', 'kaelen', 'astrid'], chapters: [1], gold: 340, shards: 3, reputation: 120 },
   // ?preview=area&id=<areaId>
   area: {
-    chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, gold: 980, shards: 9, reputation: 520,
+    chapters: [1, 2, 3, 6, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, gold: 980, shards: 9, reputation: 520,
     keyItems: ['mist_hollow_chart'],
     open: (game, params) => {
       const area = AREAS[params.get('id')];

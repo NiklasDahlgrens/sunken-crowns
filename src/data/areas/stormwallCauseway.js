@@ -500,7 +500,8 @@ export const STORMWALL_CAUSEWAY = {
           'Somebody has put a doormat in front of the oldest gate in the sky. I like it.',
         ],
       },
-    ].map((spot) => ({ kind: 'examine', name: 'Gate of the Sky-Vault', role: 'End of the Causeway', icon: '✨', x: 53.6, y: 61.8, ...spot })),
+      // Seen from ten paces: the way into the hall begins right at the gate.
+    ].map((spot) => ({ kind: 'examine', name: 'Gate of the Sky-Vault', role: 'Ten Paces Ahead', icon: '✨', x: 49.6, y: 72.6, ...spot })),
     ...[
       {
         id: 'spot_causeway_ring',

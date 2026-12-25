@@ -318,7 +318,7 @@ export const TOWNSFOLK = {
       role: 'Canyon Scout',
       spriteKey: 'teo',
       speed: 6,
-      route: [{ x: 11.5, y: 49.5, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
+      route: [{ x: 13.6, y: 49.4, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
       lines: [
         {
           text: 'Reavers have put a toll gate in the Red Gorge. I paid with a button.',
