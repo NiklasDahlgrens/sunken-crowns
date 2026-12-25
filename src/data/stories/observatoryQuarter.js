@@ -251,7 +251,7 @@ const DENTED_MOON = {
       objective: 'Odile and Bertram need somebody without an opinion.',
       at: { person: 'odile' },
       people: {
-        odile: { x: 43.8, y: 71.6, facing: 'right' },
+        odile: { x: 43, y: 71.6, facing: 'right' },
         bertram: { x: 51.9, y: 72.8, facing: 'left' }, // room for a neutral person in the middle
         tf_linus: LINUS_AT_THE_ORRERY,
       },

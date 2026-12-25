@@ -9,12 +9,13 @@ import { choose, on, say } from './cast.js';
 // The stall where the two of them haggle, a step farther apart than usual so that Tala finds room between them, and the end of
 // the pier, where the lamp burns in the evening.
 const AT_THE_STALL = {
-  solis_buyer: { x: 20, y: 88.8, facing: 'right' },
-  solis_trader: { x: 28, y: 88.4, facing: 'left' },
+  solis_buyer: { x: 19.4, y: 89, facing: 'right' },
+  solis_trader: { x: 28.2, y: 88.4, facing: 'left' },
 };
 const MARISOL_ON_THE_PIER = { x: 82.4, y: 77.4, facing: 'right' };
 const BENNO_BESIDE_HER = { x: 86.9, y: 78.8, facing: 'left' };
 const BENNO_ON_THE_STEPS = { x: 68.8, y: 73, facing: 'right' };
+const BRAM_AT_HIS_POST = { x: 63, y: 68.4, facing: 'right' }; // his round leads him behind the crates of the pier as well
 const TEO_AT_THE_SHIP = { x: 78.6, y: 69.8, facing: 'left' }; // he usually sets his crates down where the lamp burns
 
 const THE_PIER = {
@@ -53,6 +54,7 @@ const NINE_COINS = {
       id: 'harbor_book',
       objective: 'Ask Bram of the Harbor Watch what Marisol’s lamp is worth.',
       at: { person: 'tf_bram' },
+      people: { tf_bram: BRAM_AT_HIS_POST },
       scene: [
         say('bram_h', 'neutral', 'Brass. Blue glass on one side. A hook where the foot should be. Then it’s no house lamp, Miss Tala. It’s a waiting lamp.'),
         say('tala', 'neutral', 'A waiting lamp?'),
@@ -281,6 +283,7 @@ const FEATHERS = {
       id: 'recruited',
       objective: 'Bram of the Harbor Watch wants a word. Behind the clipboard.',
       at: { person: 'tf_bram' },
+      people: { tf_bram: BRAM_AT_HIS_POST },
       scene: [
         say('bram_h', 'neutral', 'Miss Tala. A word. Stand behind the clipboard, please.'),
         say('bram_h', 'thoughtful', 'Since Brass is gone, the harbor is quiet. It’s too quiet. I’ve made a list.'),
