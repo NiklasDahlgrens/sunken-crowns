@@ -30,14 +30,13 @@ const around = [[20, 88], [80, 88], [50, 74], [20, 62], [80, 62]].flatMap(([x, y
 const size = given[0]?.startsWith('size,') ? given.shift().split(',').slice(1).map(Number) : [1600, 900];
 const steps = given.length ? given : around;
 
+const server = await serve(0);
+const browser = await launchBrowser({ width: size[0], height: size[1] });
 // Ends by itself and closes its browser; an outside `timeout` would leave the browser running.
 setTimeout(() => {
   console.log('Gave up: this took too long.');
   process.exit(1);
 }, (process.env.LOOK_SECONDS ?? 200) * 1000).unref();
-
-const server = await serve(0);
-const browser = await launchBrowser({ width: size[0], height: size[1] });
 try {
   const page = await browser.newPage();
   const act = (code) => page.eval(`(async () => { const e = ${ENGINE}; ${code} })()`);
