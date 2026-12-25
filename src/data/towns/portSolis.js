@@ -1,5 +1,6 @@
 // Port Solis: a harbour town at sunset, where the sea runs out into clouds. The fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
 import { asList } from '../../town/sheet.js';
 
 const WIDTH = 16 / 9; // of the painting, compared to its height
@@ -902,19 +903,23 @@ export const PORT_SOLIS = {
     workers: [
       {
         id: 'solis_smith', name: 'Hanna', spriteKey: 'hanna', x: 61.6, y: 56, facing: 'left', job: 'hammer', anvil: [59.4, 52.9],
+        hours: { night: { job: 'rest', lines: ['The neighbors asked me to hammer more quietly. So I sit.', 'Hear that? The harbor squeaks. My hinges do not.'] } },
         lines: ['Hinges for the harbour. Everything here squeaks.', 'Mind the sparks. They fly further than you think.'],
       },
       {
         id: 'solis_porter', name: 'Teo', spriteKey: 'solis_porter', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
+        hours: HOME_AT_NIGHT,
         load: { shape: CRATE, width: 30, at: [52, 66] },
         lines: ['Forty crates out, forty crates in.', 'The captain says it is feathers. Feathers do not rattle.'],
       },
       {
         id: 'solis_buyer', name: 'Marisol', spriteKey: 'marisol', x: 20.4, y: 88.8, facing: 'right', job: 'haggle', with: 'solis_trader',
+        hours: HOME_AT_NIGHT,
         lines: ['Nine coins for a lamp without a wick?', 'My grandmother sold this lamp to you.', 'Six, and I tell nobody.'],
       },
       {
         id: 'solis_trader', name: 'Old Benno', spriteKey: 'benno', x: 26, y: 88.2, facing: 'left', job: 'haggle', with: 'solis_buyer',
+        hours: HOME_AT_NIGHT,
         lines: ['The wick is extra. Everybody knows that.', 'Then you know what it is worth!', 'Seven, and you tell everybody.'],
       },
     ],

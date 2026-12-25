@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
+import { createCanvas } from './fill.js';
 import { LAND } from './layers.js';
 import { UP, groundPoint, uprightPoint } from './perspective.js';
+import { GLASS_MARGIN, findGlass } from './windowGlass.js';
 import { WIND } from './wind.js';
 
 // What shines in a town: lit windows, lanterns, hearths, crystals, and flames that move over painted fires.
@@ -9,6 +11,8 @@ import { WIND } from './wind.js';
 // `windows` in the town's scene: [{
 //   x, y, w, h  the middle and the size of the painted pane or lamp, in percent; lamps may leave out `w` and `h`
 //   base        the `base` of the house or post it belongs to
+//   wall        the `base` of a wall with a `foot` line; `base` is then the ground right below the window
+//   slope       of a window in such a wall: how much lower its right edge is than its left one, in percent
 //   kind        'window' (default) a warm room, now and then somebody walks past the lamp
 //               'lantern' round, breathes slowly     'hearth' round, flickers     'crystal' cool, a gleam climbs in it
 //   color       [r, g, b]
@@ -26,6 +30,7 @@ const KINDS = {
   lantern: { id: 1, color: [1, 0.72, 0.34], reach: 3.4 },
   hearth: { id: 2, color: [1, 0.5, 0.18], reach: 3.6 },
   crystal: { id: 3, color: [0.42, 0.9, 1], reach: 6 },
+  pane: { id: 4, color: [1, 0.95, 0.8], reach: 1.6 }, // the window of a room, seen from inside: the day shines through it
 };
 const DEFAULT_SIZE = 1.2; // of a lantern, percent of the painting
 const POOL_STRENGTH = 0.24; // how much brighter the ground is in the middle of a pool
@@ -44,6 +49,7 @@ const SHINING = {
 const BEAT = /* glsl */ `
   uniform float uUnrest;
   float beatOf(float kind, float seed, float time) {
+    if (kind > 3.5) kind = 0.0;
     if (kind > 2.5) return 0.82 + 0.18 * sin(time * 0.8 + seed);
     if (kind > 1.5) {
       float flicker = sin(time * 5.3 + seed) * 0.4 + sin(time * 8.9 + seed * 2.3) * 0.35 + sin(time * 13.7 + seed * 4.1) * 0.25;
@@ -54,11 +60,23 @@ const BEAT = /* glsl */ `
   }
 `;
 
+// How strongly a light shines at this hour. Lamps are lit one after the other: each waits for its own moment.
+const LIT = /* glsl */ `
+  uniform float uWindows;
+  uniform float uDaylight;
+  float litAt(float seed, float kind) {
+    if (kind > 3.5) return uDaylight;
+    float turn = fract(seed * 0.618) * 0.6;
+    return uWindows * smoothstep(turn, turn + 0.4, uWindows);
+  }
+`;
+
 const GLOW_VERTEX = /* glsl */ `
   attribute vec4 lamp; // place on the card, seed, kind
   attribute vec4 pane; // half its size, how far it shines, strength
   attribute vec3 tint;
   uniform float uTime;
+  ${LIT}
   varying vec4 vLamp;
   varying vec4 vPane;
   varying vec3 vTint;
@@ -66,7 +84,7 @@ const GLOW_VERTEX = /* glsl */ `
   void main() {
     vLamp = lamp;
     vPane = pane;
-    vTint = tint * beatOf(lamp.w, lamp.z, uTime) * pane.w;
+    vTint = tint * beatOf(lamp.w, lamp.z, uTime) * pane.w * litAt(lamp.z, lamp.w);
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
   }
 `;
@@ -78,7 +96,7 @@ const GLOW_FRAGMENT = /* glsl */ `
   varying vec3 vTint;
   void main() {
     vec2 p = vLamp.xy;
-    float kind = vLamp.w;
+    float kind = vLamp.w > 3.5 ? 0.0 : vLamp.w; // a pane looks like a window
     float small = min(vPane.x, vPane.y);
     // Windows are panes with soft corners; the other lights are round.
     float corner = small * (kind < 0.5 ? 0.25 : 1.0);
@@ -114,6 +132,7 @@ const POOL_VERTEX = /* glsl */ `
   attribute vec4 lamp; // place on the ground, seed, kind
   attribute vec3 tint;
   uniform float uTime;
+  ${LIT}
   varying vec2 vAway;
   varying vec2 vGround;
   varying vec3 vTint;
@@ -121,7 +140,7 @@ const POOL_VERTEX = /* glsl */ `
   void main() {
     vAway = lamp.xy;
     vGround = position.xz;
-    vTint = tint * beatOf(lamp.w, lamp.z, uTime);
+    vTint = tint * beatOf(lamp.w, lamp.z, uTime) * litAt(lamp.z, lamp.w);
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
   }
 `;
@@ -134,6 +153,26 @@ const POOL_FRAGMENT = /* glsl */ `
   void main() {
     float fade = max(0.0, 1.0 - length(vAway));
     gl_FragColor = vec4(vTint * fade * fade * (3.0 - 2.0 * fade) * landAt(vGround), 0.0);
+  }
+`;
+
+// After dark the glass of a room's window shows the night: it is multiplied with the colour of the hour. Which part of the
+// painted window is glass, and not a bar or the wall around it, says a picture made by windowGlass.js.
+const PANE_VERTEX = /* glsl */ `
+  attribute vec2 place; // on the painting, 0..1
+  varying vec2 vPlace;
+  void main() {
+    vPlace = place;
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const PANE_FRAGMENT = /* glsl */ `
+  uniform vec3 uPane;
+  uniform sampler2D uGlass;
+  varying vec2 vPlace;
+  void main() {
+    gl_FragColor = vec4(mix(vec3(1.0), uPane, texture2D(uGlass, vPlace).a), 1.0);
   }
 `;
 
@@ -161,7 +200,10 @@ function addCards(scene, geometry, material, order) {
 /** Groups things by their base, so that everything at one depth is drawn at once and hidden by whoever stands before it. */
 function groupByBase(things) {
   const groups = new Map();
-  for (const thing of things) groups.set(thing.base, [...(groups.get(thing.base) ?? []), thing]);
+  for (const thing of things) {
+    const base = thing.wall ?? thing.base;
+    groups.set(base, [...(groups.get(base) ?? []), thing]);
+  }
   return groups;
 }
 
@@ -173,8 +215,45 @@ function measure(x, y, w, h, base) {
   return [(right - left) / 2, (high * UP[1]) / 2];
 }
 
-/** Lights of a scene (`windows` in data/townScenes.js). Returns what has to be disposed of. */
-export function addWindows(scene, windows = [], light) {
+/** How far a card in a slanting wall rises per unit to the right. */
+const getLean = ({ h, slope = 0 }, [wide, high]) => (slope ? -(slope / h) * (high / wide) : 0);
+
+/** The glass of the windows in a room, see PANE_FRAGMENT. `image` is the address of the room's painting. */
+function addPanes(scene, panes, light, image) {
+  if (panes.length === 0) return [];
+  const glass = new THREE.CanvasTexture(createCanvas(1, 1)); // none, until the painting is there
+  glass.flipY = false;
+  const painting = new Image();
+  painting.src = image;
+  painting.decode().then(() => {
+    glass.dispose();
+    glass.image = findGlass(painting, panes);
+    glass.needsUpdate = true;
+  }, () => {});
+  const material = new THREE.ShaderMaterial({
+    ...SHINING, uniforms: { ...light, uGlass: { value: glass } }, vertexShader: PANE_VERTEX, fragmentShader: PANE_FRAGMENT,
+    blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  const disposables = [material, glass];
+  for (const [base, group] of groupByBase(panes)) {
+    const cards = group.map(({ x, y, w, h, base: foot }) => {
+      const place = (cx, cy) => [x + (cx * w * GLASS_MARGIN) / 2, y - (cy * h * GLASS_MARGIN) / 2];
+      return {
+        position: (cx, cy) => uprightPoint(...place(cx, cy), foot),
+        place: (cx, cy) => place(cx, cy).map((v) => v / 100),
+      };
+    });
+    disposables.push(addCards(scene, buildCards(cards, { position: 3, place: 2 }), material, base + 0.04));
+  }
+  return disposables;
+}
+
+/**
+ * Lights of a scene (`windows` in data/townScenes.js). For a room, `room` is the address of its painting. Returns what has
+ * to be disposed of.
+ */
+export function addWindows(scene, windows = [], light, room = null) {
+  if (room) windows = windows.map((lamp) => ({ ...lamp, kind: (lamp.kind ?? 'window') === 'window' ? 'pane' : lamp.kind }));
   const uniforms = { ...light, uUnrest: { value: prefersReducedMotion() ? 0.15 : 1 } };
   // Light over paint like on a photograph exposed twice: it never burns out.
   const material = new THREE.ShaderMaterial({
@@ -186,12 +265,13 @@ export function addWindows(scene, windows = [], light) {
     const cards = group.map((lamp, i) => {
       const { x, y, w = DEFAULT_SIZE, h = w * 1.78, kind = 'window', glow = 1 } = lamp;
       const { id, color, reach } = KINDS[kind];
-      const [middleX, middleY, z] = uprightPoint(x, y, base);
-      const half = measure(x, y, w, h, base);
+      const [middleX, middleY, z] = uprightPoint(x, y, lamp.base);
+      const half = measure(x, y, w, h, lamp.base);
+      const lean = getLean(lamp, half);
       const far = (lamp.reach ?? reach) * glow ** 0.5;
       const [wide, high] = [half[0] + far, half[1] + far];
       return {
-        position: (cx, cy) => [middleX + cx * wide, middleY + (cy * high) / UP[1], z],
+        position: (cx, cy) => [middleX + cx * wide, middleY + (cy * high + cx * wide * lean) / UP[1], z],
         lamp: (cx, cy) => [cx * wide, cy * high, i * 2.7 + x, id],
         pane: () => [...half, far, glow],
         tint: () => lamp.color ?? color,
@@ -200,7 +280,8 @@ export function addWindows(scene, windows = [], light) {
     const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3 });
     disposables.push(addCards(scene, geometry, material, base + 0.05));
   }
-  return [...disposables, ...addPools(scene, windows.filter(({ pool }) => pool > 0), uniforms)];
+  const panes = windows.filter(({ kind }) => kind === 'pane');
+  return [...disposables, ...addPanes(scene, panes, light, room), ...addPools(scene, windows.filter(({ pool }) => pool > 0), uniforms)];
 }
 
 /** The light that lamps and fires throw on the ground around them. */

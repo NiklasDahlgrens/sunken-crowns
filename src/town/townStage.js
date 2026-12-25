@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { CITY_LAYOUTS } from '../data/cityLayouts.js';
 import { prefersReducedMotion } from '../settings.js';
+import { Daylight } from './daylight.js';
 import { disposeEnhanceKit } from './enhance.js';
+import { isIndoors } from './hourLight.js';
+import { findLamps } from './lamplight.js';
 import { buildLayers } from './layers.js';
 import { Lens } from './lens.js';
 import { addWindows } from './townGlow.js';
@@ -47,37 +51,37 @@ const RING_FRAGMENT = /* glsl */ `
 `;
 
 export class TownStage {
-  constructor(canvas, cut, plan) {
+  /** `hour`: one of HOURS in data/townHours.js; left out, the hour of the painting. */
+  constructor(canvas, cut, plan, sceneId, hour) {
     this.canvas = canvas;
     this.plan = plan;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
-    const { sun, shade, shadow, cast } = plan.evening;
+    this.daylight = new Daylight(sceneId, plan.evening, hour);
     this.light = {
+      ...this.daylight.uniforms,
       uTime: { value: 0 },
       uUp: { value: new THREE.Vector3(...UP) },
-      uSun: { value: new THREE.Vector3(...sun) },
-      uShade: { value: new THREE.Vector3(...shade) },
-      uShadow: { value: new THREE.Vector4(...shadow) },
-      uCast: { value: new THREE.Vector2(...cast) },
+      uSky: { value: null },
       uLand: { value: null },
       uLandBox: { value: new THREE.Vector4() },
-      uHazeColor: { value: new THREE.Vector3(...(plan.evening.haze ?? [0.98, 0.84, 0.74])) },
       uWind: { value: plan.air?.wind ?? 1 }, // see wind.js
     };
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, ASPECT, 1, 2000);
     this.camera.rotation.x = -PITCH;
     this.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.anisotropy);
-    this.particles = new ParticleKit();
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light));
+    const isRoom = isIndoors(sceneId);
+    this.lamps = findLamps(plan, isRoom);
+    this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
+    this.particles = new ParticleKit(this.light);
+    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null));
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js
     this.indoors = 0;
     this.speed = { step: 0, frames: 0, time: 0 };
-    this.lens = new Lens(this.renderer, plan.evening, this.light);
+    this.lens = new Lens(this.renderer, this.daylight, this.light);
   }
 
   /** A flat ring on the ground: { set(x, y, radius, color, alpha, fill), hide() }. */
@@ -205,6 +209,7 @@ export class TownStage {
   // =========================================================================
   render(dt, frameTime, { skipSpeedWatch = false } = {}) {
     this.light.uTime.value += dt;
+    this.daylight.update(dt);
     this.aim();
     const focus = this.toScreen(groundPoint(clamp(this.shot.x, 0, 100), clamp(this.shot.y, 20, 100)), this.focusPoint ??= {});
     this.lens.render(this.scene, this.camera, {

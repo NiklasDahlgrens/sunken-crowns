@@ -8,6 +8,7 @@ import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { CONSUMABLES, VALOR_ORDERS } from './data/runes.js';
 import { getSkillElement, getWeatherDef } from './data/battleWeather.js';
+import { HOURS, getPaintedHour } from './data/townHours.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -330,6 +331,7 @@ export class SunkenCrownsGame {
     }
     camp.syncDiscoveredItems();
     if (preview.city) camp.world.currentCityId = preview.city;
+    camp.world.hour = HOURS.includes(params.get('hour')) ? params.get('hour') : getPaintedHour(camp.world.currentCityId);
     if (preview.open) preview.open(this, params);
     else this.openCamp();
     return true;
@@ -950,6 +952,7 @@ export class SunkenCrownsGame {
     const deployedHeroes = this.units.filter((u) => u.heroId);
     const runRewards = () => {
       this.campaign.recordBattleVitals(deployedHeroes);
+      if (kind !== 'arena') this.campaign.passTime(); // ten waves in the arena are one long afternoon
       // Award Skill Points (SP) to every deployed hero + evaluate MVP & Bonus Objective!
       for (const u of deployedHeroes) {
         const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
@@ -1057,7 +1060,7 @@ export class SunkenCrownsGame {
   }
 
   async finishDefeat() {
-    this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
+    this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true, until: 'morning' });
     sfx.defeat();
     const defeatLine = voice.pickCompanyReaction(this.campaign.unlockedHeroes, 'defeat', 'tala');
     if (defeatLine) this.ui.showVoiceBark(defeatLine, { mood: 'surprised', durationMs: 3600 });

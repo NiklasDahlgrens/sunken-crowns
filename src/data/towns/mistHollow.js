@@ -1,5 +1,7 @@
 // Mist-Hollow Shrine: a drifting isle above a sea of clouds. The fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 export const MIST_HOLLOW = {
   ground: [
     [-8, 73], [3, 73], [6, 73.4], [8.5, 73.4], [10, 74], [19.5, 75], [21, 75.5], [22.5, 75.6], [24, 75.6], [26, 76.6], [28, 77.6], [28.5, 78.8], [28.8, 80.9], [29.6, 80.5], [30.5, 80.3], [32, 80.9], [33.5, 81.2], [34.6, 81.5], [36.7, 80.4],
@@ -587,8 +589,8 @@ export const MIST_HOLLOW = {
   ],
   windows: [
     { x: 52.1, y: 54, w: 1.6, base: 69.4, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
-    { x: 57.4, y: 44.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52] },
-    { x: 71.3, y: 46.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52] },
+    { x: 57.4, y: 44.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52] },
+    { x: 71.3, y: 46.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52] },
     { x: 88.4, y: 52, w: 1.6, base: 71, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
     { x: 92.6, y: 42.6, w: 1.6, base: 48, kind: 'lantern', color: [1, 0.86, 0.52] },
   ],
@@ -618,6 +620,7 @@ export const MIST_HOLLOW = {
     workers: [
       {
         id: 'ines', name: 'Pilgrim Ines', spriteKey: 'ines', x: 23.4, y: 84.6, facing: 'left', job: 'pray', sound: false,
+        hours: HOME_AT_NIGHT,
         lines: [
           'First Falconer, keep the ones who fly…',
           '…and the ones who wait for them.',
@@ -641,6 +644,7 @@ export const MIST_HOLLOW = {
         ],
       },      {
         id: 'bram', name: 'Bram', spriteKey: 'mist_bram', x: 81.4, y: 73.4, facing: 'left', job: 'rest',
+        hours: { day: null, night: null },
         lines: [
           'The lantern over there is my brother’s. It burns brighter when I tell it a joke.',
           'I come at every dawn. The tree keeps me company and never interrupts.',

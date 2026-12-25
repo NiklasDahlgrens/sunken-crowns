@@ -1,6 +1,8 @@
 // Stormwall Bastion: a wind-turbine fortress on the eastern edge, snug and proud while the storm stays outside. The
 // fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 // Half the width of a turned stone baluster, from its head (0) down to its foot (1): on the stairs, and the stout ones
 // in front, whose feet stand below the picture.
 const SLENDER = [
@@ -695,6 +697,7 @@ export const STORMWALL_BASTION = {
     workers: [
       {
         id: 'sb_osric', name: 'Forgemaster Osric', spriteKey: 'osric', x: 21, y: 71.2, facing: 'left', job: 'hammer', anvil: [19.2, 72.9],
+        hours: { night: { job: 'rest', lines: ['Even thunder has to breathe in between.', 'The coals keep until morning. So do I.'] } },
         lines: ['Hear that? The steel sings back.', 'Thunder keeps the beat. I only follow.'],
       },
       {
@@ -709,10 +712,12 @@ export const STORMWALL_BASTION = {
       },
       {
         id: 'sb_ansgar', name: 'Brother Ansgar', spriteKey: 'ansgar', x: 57, y: 79.6, facing: 'left', job: 'sweep',
+        hours: HOME_AT_NIGHT,
         lines: ['I sweep them left, the wind sweeps them right.', 'Every leaf in the east comes to visit me.'],
       },
       {
         id: 'sb_tam', name: 'Tam', spriteKey: 'tam', job: 'rest', pause: 5, route: [[76.4, 74.6], [28, 75.4]],
+        hours: HOME_AT_NIGHT,
         load: { shape: [[76.7, 70.5], [77.4, 70.2], [78.1, 70.3], [78.1, 72.5], [77.4, 72.6], [76.85, 72.3]] },
         lines: ['Bread for the forge. They forget to eat, you know.', 'Hold on to your hat out here!'],
       },

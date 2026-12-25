@@ -669,14 +669,17 @@ export const OBSERVATORY_QUARTER = {
     workers: [
       {
         id: 'odile', name: 'Odile', spriteKey: 'odile', x: 44, y: 71.6, job: 'chat', with: 'bertram',
+        hours: { morning: null },
         lines: ['The moon is not round. I measured.', 'Then the moon is wrong, dear Bertram.', 'I bet you one brass planet.'],
       },
       {
         id: 'bertram', name: 'Bertram', spriteKey: 'bertram', x: 49.8, y: 72.9, facing: 'left', job: 'chat', with: 'odile',
+        hours: { morning: null },
         lines: ['You measured it with a biscuit!', 'My tables say it is round.', 'Not Saturn. I only just polished him.'],
       },
       {
         id: 'wick', name: 'Wick', spriteKey: 'obs_wick', x: 71.4, y: 69, job: 'rest', pause: 5, pace: 4,
+        hours: { day: null },
         route: [[71.4, 69], [75.4, 57.6], [71, 47], [74, 41.8]],
         load: { shape: slender(43.1, [[72.1, 0.08], [72.9, 0.18], [73.8, 0.7], [74.1, 0.52], [75.6, 0.42], [76.1, 0.22], [77, 0.4]]), width: 22 },
         lines: ['One hundred and twelve steps, ten lamps, two knees.', 'If a lamp goes out, a star has to help.'],

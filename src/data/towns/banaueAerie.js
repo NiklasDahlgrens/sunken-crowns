@@ -1,5 +1,7 @@
 // Banaue Aerie: a farming village on terraces above the clouds. The fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 const EXACT = 0; // ropes, rails and beams have an ink line all around: drawn along its outer side, nothing is left to search
 
 export const BANAUE_AERIE = {
@@ -837,13 +839,18 @@ export const BANAUE_AERIE = {
   title: { top: 4 }, // above the roofs
   life: {
     workers: [
-      { id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith_gardo', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50] },
+      {
+        id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith_gardo', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50],
+        hours: { night: { job: 'rest', lines: ['The iron sleeps. I only watch the fire.', 'Come in, come in. A good blade does not mind the hour.'] } },
+      },
       {
         id: 'mina', name: 'Mina', spriteKey: 'mina', x: 38.4, y: 37.4, facing: 'left', job: 'wave',
+        hours: { night: { call: 'Still awake, Tala? So are my cards!' } },
         call: 'Fresh cards, Tala! Come in!',
       },
       { // carries the bucket from the well to the stairs
         id: 'nila', name: 'Nila', spriteKey: 'banaue_nila', x: 21.4, y: 49.6, job: 'rest', scale: 0.94, pause: 7, pace: 4.5,
+        hours: HOME_AT_NIGHT,
         route: [[21.4, 49.6], [30.4, 45.7]],
         lines: ['Forty steps, one full bucket, and not a drop on my shoes. Yet.', 'The well hums along when the big bell rings.'],
         load: {
@@ -853,7 +860,7 @@ export const BANAUE_AERIE = {
       },
       {
         id: 'dalisay', name: 'Dalisay', spriteKey: 'banaue_dalisay', x: 28.2, y: 32.6, facing: 'left', job: 'rest',
-        scale: 0.95,
+        scale: 0.95, hours: HOME_AT_NIGHT,
         lines: ['Bayani went down to the square with his Triad deck again. Someone ought to beat him before supper.', 'They are all below us. That is what a mountain is for.'],
       },
     ],

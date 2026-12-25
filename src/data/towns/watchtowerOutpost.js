@@ -1,6 +1,8 @@
 // Watchtower Outpost: a garrison on both sides of a canyon, under a floating crystal. The fields are explained in
 // ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 const WIDE_TO_HIGH = 16 / 9; // one percent across is this many percent down
 
 /** The outline of a rope along `line`, `thick` percent wide. */
@@ -815,11 +817,13 @@ export const WATCHTOWER_OUTPOST = {
     workers: [
       {
         id: 'wt_osk', name: 'Lookout Osk', spriteKey: 'osk', x: 90, y: 51, facing: 'right', job: 'guard',
+        hours: { night: { call: 'Who goes there? Oh, it is you. Good night!', lines: ['Three mesas, two rivers, no riders. And about a thousand stars.', 'If you see Maud, tell her that my tea is cold.'] } },
         call: 'Best seat in the whole canyon. Good evening!',
         lines: ['Three mesas, two rivers, no riders. A good evening.', 'If you see Maud, tell her that my tea is cold.'],
       },
       {
         id: 'wt_ansel', name: 'Archivist Ansel', spriteKey: 'ansel_wt', x: 59, y: 31.8, facing: 'right', job: 'study',
+        hours: HOME_AT_NIGHT,
         call: 'Oh! Mind the chalk marks, please.',
         lines: [
           'Three rings, and no two of them turn alike…',
@@ -829,22 +833,26 @@ export const WATCHTOWER_OUTPOST = {
       },
       {
         id: 'wt_bram', name: 'Bram the Smith', spriteKey: 'bram_smith', x: 87.6, y: 80.4, facing: 'left',
+        hours: { night: { job: 'rest', lines: ['If I hammer now, the whole garrison jumps out of bed.', 'Best hour for thinking. And for soup.'] } },
           job: 'hammer', anvil: [85.7, 79.9],
         lines: ['Lances, hinges, soup ladles. I mend them all.'],
       },
       {
         id: 'wt_jory', name: 'Jory', spriteKey: 'jory', job: 'rest', pause: 5,
+        hours: HOME_AT_NIGHT,
         route: [[84.6, 81], [79.9, 62.4]],
         load: { shape: [[84, 77], [84.6, 76.6], [85.1, 77], [85.1, 79], [84.6, 79.4], [84.1, 79.1]] },
         lines: ['One more crate, and then supper!', 'Blankets, beans, more beans…'],
       },
       {
         id: 'wt_hale', name: 'Dragoon Hale', spriteKey: 'dragoon_hale', x: 72.8, y: 64.9, facing: 'right',
+        hours: { night: { lines: ['Did you hear that? Out there, in the canyon.', 'An owl does not have red eyes, Senna.', 'I am not afraid. My lance is afraid.'] } },
           job: 'chat', with: 'wt_senna',
         lines: ['And then I jumped.', 'From the big one. With my eyes shut.', 'Well. Mostly on my feet.'],
       },
       {
         id: 'wt_senna', name: 'Dragoon Senna', spriteKey: 'dragoon_senna', x: 78.2, y: 64.9, facing: 'left',
+        hours: { night: { lines: ['That was an owl, Hale.', 'That is our own brazier. On the other wall.', 'Then hold it a little closer, both of you.'] } },
           job: 'chat', with: 'wt_hale',
         lines: ['From the little mesa, you mean.', 'And you landed on your feet, I suppose?', 'The goats still talk about it.'],
       },

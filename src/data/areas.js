@@ -20,6 +20,8 @@
 //   banter,     what companions remark here, as COMPANION_BANTER in townsfolk.js
 //   layout,     where one can walk, as in cityLayouts.js
 //   scene,      how the painting stands in space, as in townScenes.js
+//   hours,      the hour it was painted at and what its other hours look like, as in TOWN_HOURS of townHours.js. Left out, it
+//               is taken for one painted by day
 // }
 
 import { BANAUE_CAMP } from './areas/banaueCamp.js';

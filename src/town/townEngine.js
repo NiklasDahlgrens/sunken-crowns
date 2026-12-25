@@ -9,6 +9,8 @@ import { sfx } from '../sfx.js';
 import { DepthOrder } from './depthOrder.js';
 import { FigureModel, Puppet, getPeopleFactor } from './figureModel.js';
 import { Glimpse } from './glimpse.js';
+import { getHoursBetween, getHoursOf, getLight, gradePicture } from './hourLight.js';
+import { lampAt } from './lamplight.js';
 import { loadCut } from './layers.js';
 import { UP, groundPoint, toPainting } from './perspective.js';
 import { TownAir } from './townAir.js';
@@ -23,6 +25,7 @@ import { TownStage } from './townStage.js';
 const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
 const PACE = { walk: 14.5, click: 16, sprint: 22.5 };
 const GAPS = [8.5, 16]; // between Tala and her companions, in percent
+const CHEST = 2.6; // units above the ground: where lamps are measured for people
 const LABEL_REACH = 13; // names appear from this close
 const DOOR_REACH = 20;
 const TALK_DISTANCE = 6.4;
@@ -30,6 +33,9 @@ const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
 const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4] }; // the last steps along a path, in percent
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
+const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
+const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
+const FADE = 1.6; // seconds in which somebody comes or goes with the hour
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
 const GOLD = [1, 0.85, 0.45];
@@ -89,6 +95,7 @@ export class TownEngine extends CityWalkEngine {
     this.scripted = null; // { kind: 'talk' | 'door', target, ... } while the camera has something to show
     this.camera = new TownCamera(this.plan.camera);
     this.depth = new DepthOrder(this.plan.things);
+    this.leaving = []; // whoever goes home at this hour, until they are gone
     canvas.classList.add('living-town');
     return null;
   }
@@ -121,8 +128,21 @@ export class TownEngine extends CityWalkEngine {
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
     camera.view = fitView(Math.max(1, width), Math.max(1, height));
     this.moveCamera(1);
-    overlay.showPainting(this.layout.image, frameOf(camera.shot, camera.view));
+    this.coverStage(frameOf(camera.shot, camera.view));
     overlay.setSilent(camera.isWide);
+  }
+
+  /** Until everybody stands on the stage its painting hides it, in the light of the hour. */
+  coverStage(frame) {
+    const { overlay, layout, painting, city, plan, hour } = this;
+    if (hour === getHoursOf(city.id).painted) {
+      overlay.showPainting(layout.image, frame);
+      return;
+    }
+    overlay.showPainting(null, frame);
+    painting.decode().then(() => {
+      if (!this.isComplete) overlay.showPainting(gradePicture(painting, getLight(city.id, plan.evening, hour), COVER_WIDTH), frame);
+    }, () => {});
   }
 
   destroy() {
@@ -176,14 +196,56 @@ export class TownEngine extends CityWalkEngine {
     for (const person of this.people) person.spriteKey = this.plan.life?.dress?.[person.id] ?? person.data.spriteKey;
     super.refresh();
     this.pace = PACE;
-    this.actors.push(...this.life.figures);
+    this.actors.push(...this.life.figures, ...this.leaving);
     this.secrets = this.targets.filter((t) => t.kind === 'secret');
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
+    this.dropPuppets();
+  }
+
+  /** Forgets the puppets of everybody who is not here any more. */
+  dropPuppets() {
     for (const [figure, puppet] of this.puppets) {
       if (this.actors.includes(figure)) continue;
       puppet.dispose();
       this.puppets.delete(figure);
     }
+  }
+
+  // =========================================================================
+  // THE HOUR
+  // =========================================================================
+  /** The light wanders over the whole town while people go home and others come out. */
+  changeHour(hour) {
+    const before = this.hour;
+    const wereOut = [...this.people, ...this.life.figures];
+    super.changeHour(hour);
+    this.life.gather(hour);
+    if (!before) return; // the town only opens
+    const areOut = [...this.people, ...this.life.figures];
+    this.leaving.push(...wereOut.filter((figure) => !areOut.includes(figure)));
+    for (const figure of areOut) if (!wereOut.includes(figure)) figure.shownAs = 0;
+    const isCalm = prefersReducedMotion();
+    this.stage?.daylight.turnTo(hour, isCalm ? 0 : HOUR_SECONDS);
+    if (!isCalm) this.camera.watch(getHoursBetween(before, hour).length * HOUR_SECONDS + 2);
+  }
+
+  showHour() {
+    // The stage does it: see daylight.js.
+  }
+
+  fadePeople(dt) {
+    for (const figure of this.leaving) {
+      figure.shownAs = (figure.shownAs ?? 1) - dt / FADE;
+      figure.animate(dt, 0, 0);
+    }
+    for (const figure of [...this.people, ...this.life.figures]) {
+      if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
+    }
+    const gone = this.leaving.filter((figure) => figure.shownAs <= 0);
+    if (gone.length === 0) return;
+    this.leaving = this.leaving.filter((figure) => !gone.includes(figure));
+    this.actors = this.actors.filter((actor) => !gone.includes(actor));
+    this.dropPuppets();
   }
 
   // =========================================================================
@@ -208,7 +270,7 @@ export class TownEngine extends CityWalkEngine {
 
   openStage() {
     try {
-      this.stage = new TownStage(this.canvas, this.cut, this.plan);
+      this.stage = new TownStage(this.canvas, this.cut, this.plan, this.city.id, this.hour);
     } catch (err) {
       console.warn('TownStage WebGL init failed, falling back to 2D:', err);
       this.stage = null;
@@ -216,7 +278,7 @@ export class TownEngine extends CityWalkEngine {
       return;
     }
     this.stage.shot = this.camera.shot;
-    this.air = new TownAir(this.stage);
+    this.air = new TownAir(this.stage, this.cut.sky, this.city.id);
     this.life.settle(this.stage);
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
     this.rippleRings = this.ripples.map(() => this.stage.createRing());
@@ -607,7 +669,8 @@ export class TownEngine extends CityWalkEngine {
     this.updateChat();
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
-    this.life.update(dt, this.player, this.companions, this.air, isQuiet);
+    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
+    this.fadePeople(dt);
     this.air.glints = this.secrets;
     this.air.update(dt);
     this.player.shownAs = Math.min(1, (this.player.shownAs ?? 1) + (this.scripted ? 0 : dt * 2.4));
@@ -666,11 +729,19 @@ export class TownEngine extends CityWalkEngine {
     puppet.follow(figure, dt, this.sizeOf(figure));
     const { uGlow } = puppet.uniforms;
     uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
+    this.lightUp(puppet);
     puppet.body.renderOrder = this.depth.of(figure.x, figure.y, figure.isInFront);
     if (figure === this.player) {
       const covered = this.depth.coverAt(figure.x, figure.y, Math.max(0, figure.y - 12)) > 0;
       this.glimpse.follow(covered);
     }
+  }
+
+  /** The lamps that somebody passes shine on them. */
+  lightUp({ body: { position }, uniforms }) {
+    if (this.stage.daylight.now.lamplight === 0) return;
+    const [r, g, b] = lampAt(this.stage.lamps, [position.x, CHEST, position.z + 1], (this.lampSum ??= [0, 0, 0]));
+    uniforms.uLamp.value.set(Math.min(r, 1), Math.min(g, 1), Math.min(b, 1));
   }
 
   /** The height of a figure's picture in units of space. */
