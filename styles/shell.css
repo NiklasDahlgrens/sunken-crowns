@@ -816,6 +816,13 @@ label.set-row {
   transition: opacity 0.2s ease, transform 0.22s ease;
 }
 
+/* On a phone the toast is as wide as the screen: the remark stands above its two lines. */
+@media (max-width: 700px) {
+  #voice-bark-pill {
+    bottom: 92px;
+  }
+}
+
 #battle-hud.show ~ #voice-bark-pill {
   left: 50%;
   bottom: auto;

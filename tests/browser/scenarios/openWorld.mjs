@@ -97,7 +97,7 @@ export default {
   async cities({ page, url, shot }) {
     for (const route of CITY_ROUTES) {
       await openPreview(page, url, route);
-      await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.player`); // a living town arrives a little later
+      await page.waitFor(`window.__tactics.ui.worldUI.walkEngine?.isHeld() === false`); // Tala walks once the living town is there
       const position = () => page.eval(() => ({ ...window.__tactics.ui.worldUI.walkEngine.player }));
       const before = await position();
       for (const key of ['d', 'a', 'w', 's']) {
