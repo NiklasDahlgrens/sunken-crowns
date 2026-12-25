@@ -3,7 +3,7 @@
 
 import { Battle, playBattle } from './battle.mjs';
 import { changeBattle, changeCompany, changeDefinition } from './experiments.mjs';
-import { deploy, getFight } from './fights.mjs';
+import { deploy, getFight, pickParty } from './fights.mjs';
 import { createDice, mixSeed } from './random.mjs';
 import { loadCampaign } from './saves.mjs';
 import { createStrategy } from './strategies.mjs';
@@ -91,7 +91,7 @@ function createTally() {
 
 /**
  * Plays a fight from a save and returns its counts.
- *   moment      { save, party } of a journey
+ *   moment      { save, party } of a journey; without a party the traveler picks one
  *   difficulty  overrides the mode of the save
  *   changes     experiments to try, see readExperiments()
  *   listen      hears every deed too, to tell the battle in words
@@ -106,7 +106,7 @@ export function measureBattle({ key, moment, player, seed, difficulty, changes =
     listen?.(deed);
   };
   const fight = getFight(key);
-  const encounter = deploy(campaign, { ...fight, def: changeDefinition(fight.def, changes) }, moment.party);
+  const encounter = deploy(campaign, { ...fight, def: changeDefinition(fight.def, changes) }, moment.party || pickParty(campaign, fight));
   const battle = new Battle(campaign, encounter, { dice: createDice(mixSeed(seed, 'battle')), onDeed });
   changeBattle(battle, changes);
   onStart?.(battle);

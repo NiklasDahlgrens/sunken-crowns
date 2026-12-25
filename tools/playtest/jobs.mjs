@@ -1,5 +1,6 @@
 // The pieces of work a thread can do. Every job is plain data and carries its own seed.
 
+import { changeWorld } from './experiments.mjs';
 import { Journey } from './journey.mjs';
 import { addUp, measureBattle } from './measure.mjs';
 import { createDice, mixSeed } from './random.mjs';
@@ -8,7 +9,8 @@ import { TRIAD_CARDS } from '../../src/data/triad.js';
 
 const JOBS = {
   /** One campaign from start to end, without what cannot be sent to another thread. */
-  journey({ from, seed }) {
+  journey({ from, seed, changes }) {
+    changeWorld(changes);
     const { moments, steps, ledger, duels, album, camp } = new Journey({ from, seed }).run();
     const { gold, world, triad, heroes, unlockedHeroes } = camp;
     const end = {

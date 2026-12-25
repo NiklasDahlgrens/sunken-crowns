@@ -6,18 +6,18 @@
 //
 // Options, as name=value:
 //   seed=1            another seed plays other games; the same seed gives the same report
-//   games=10          battles (triad: 80 matches) per line of the table; "deep" plays ten times as many
-//   journeys=3        campaigns per traveler (triad: 4, economy: 6) that the companies, decks and purses are taken from
+//   games=4           battles (triad: 80 matches) per line of the table; "deep" plays ten times as many
+//   journeys=3        campaigns per traveler (triad and economy: 4) that the companies, decks and purses are taken from
 //   from=story,normal travelers: novice, story, normal, thorough (see journey.mjs)
 //   workers=5         threads, five at most
 //   out=<file>        where the JSON goes; default playtest-<report>.json in the folder for temporary files
 // battles only:
-//   fights=all        all, story, veteran, arena, or keys such as chapter:2,contract:ctr_reyna
+//   fights=all        all, story, side (bounties and contracts), veteran, arena, or keys such as chapter:2,contract:ctr_reyna
 //   players=...       beginner, aggressive, careful, expert, mirror
 //   when=played       the company at the moment the traveler plays the fight; opens: the first moment it can be played;
 //                     ready: once the party has the level shown
 //   difficulty=...    story, tactical, veteran
-//   whatIf=...       tries changes inside the lab, for example critCap:50,foeLevels:2 (see experiments.mjs)
+//   whatIf=...         tries changes inside the lab, for example critCap:50,foeLevels:2 (see experiments.mjs)
 //   skills            adds the table of skills
 //   tell              tells one battle in words instead; needs one fight and one player
 
@@ -35,9 +35,9 @@ import { PLAYERS } from './strategies.mjs';
 
 const DEEP = 10;
 const DEFAULTS = {
-  battles: { games: 10, journeys: 3, from: 'story,normal' },
+  battles: { games: 4, journeys: 3, from: 'story,normal' },
   triad: { games: 80, journeys: 4, from: 'normal' },
-  economy: { games: 0, journeys: 6, from: 'novice,story,normal,thorough' },
+  economy: { games: 0, journeys: 4, from: 'novice,story,normal,thorough' },
 };
 const CARD_HANDS = 10000;
 
@@ -69,7 +69,7 @@ async function main() {
       onProgress: (done, all) => process.stderr.isTTY && process.stderr.write(`\r${done}/${all} `),
     });
 
-  const played = await run(travelers.flatMap((from) => Array.from({ length: count }, (_, i) => ({ job: 'journey', from, seed: `${seed}.${i}` }))));
+  const played = await run(travelers.flatMap((from) => Array.from({ length: count }, (_, i) => ({ job: 'journey', from, seed: `${seed}.${i}`, changes }))));
   const journeys = Object.fromEntries(travelers.map((from) => [from, played.filter((journey) => journey.from === from)]));
   if (options.tell) {
     console.log(tellBattle({ journey: played[0], key: listFightKeys(options.fights)[0], player: players[0], seed, when, difficulty, changes }));

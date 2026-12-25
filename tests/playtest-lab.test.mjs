@@ -20,12 +20,15 @@ import { planEnemyTurn } from '../src/battle/ai.js';
 import { createEncounterUnits } from '../src/battle/encounter.js';
 import { DEFAULT_TRIAD_DECK, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { Battle, listSkillOrders, playBattle } from '../tools/playtest/battle.mjs';
+import { changeBattle, changeCompany, readExperiments } from '../tools/playtest/experiments.mjs';
 import { FIGHTS, deploy, getFight, pickParty } from '../tools/playtest/fights.mjs';
 import { doJob } from '../tools/playtest/jobs.mjs';
 import { Journey } from '../tools/playtest/journey.mjs';
+import { lookAhead } from '../tools/playtest/lookahead.mjs';
 import { addUp, describeSums, measureBattle } from '../tools/playtest/measure.mjs';
 import { runJobs } from '../tools/playtest/pool.mjs';
 import { createDice } from '../tools/playtest/random.mjs';
+import { runBattles } from '../tools/playtest/reportBattles.mjs';
 import { loadCampaign, saveCampaign, startCampaign } from '../tools/playtest/saves.mjs';
 import { PLAYERS, createStrategy } from '../tools/playtest/strategies.mjs';
 
@@ -46,8 +49,8 @@ function openBattle({ key = 'chapter:3', level, dice = createDice(7), campaign =
 
 const describeBoard = ({ units, valor, grid }) =>
   JSON.stringify([
-    units.map(({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phase }) =>
-      ({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phase })),
+    units.map(({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phaseIndex }) =>
+      ({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phaseIndex })),
     valor,
     [...grid.surfaces],
     grid.objects.map(({ intact }) => intact),
@@ -154,6 +157,22 @@ describe('the players', () => {
     });
   }
 
+  test('the expert is not afraid of the next phase of a boss, which has to come anyway', () => {
+    const battle = openBattle();
+    battle.begin();
+    const { grid, hero, units } = battle;
+    const boss = units.find((unit) => unit.phases?.length > 0);
+    for (const foe of units) if (foe.team === 'enemy' && foe !== boss) Object.assign(foe, { alive: false, hp: 0 });
+    const [gx, gz] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .map(([dx, dz]) => [hero.gx + dx, hero.gz + dz])
+      .find(([x, z]) => grid.isWalkable(x, z) && !units.some((unit) => unit.alive && unit.gx === x && unit.gz === z));
+    Object.assign(boss, { gx, gz, hp: Math.ceil(boss.phases[0].hpBelow * boss.stats.maxHp) });
+    const strike = { do: 'skill', skillId: hero.basicSkill, gx, gz };
+    assert.ok(lookAhead(battle, [strike]) > lookAhead(battle, [{ do: 'wait' }]));
+    battle.give(strike);
+    assert.equal(boss.phaseIndex, 1, 'the blow really was the one that starts the phase');
+  });
+
   test('nobody can read the dice of the battle', () => {
     let rolls = 0;
     const battle = openBattle({ level: 5, dice: () => (rolls++, 0.5) });
@@ -206,6 +225,15 @@ describe('campaigns', () => {
     assert.equal(whole.games, 4);
   });
 
+  test('a fight after the end of the story is fought by as many heroes as it has seats', async () => {
+    const [entry] = await runBattles({
+      runJobs: async (jobs) => jobs.map(doJob),
+      journeys: { story: [journey] }, fights: ['veteran:ctr_terrace_scouts'], players: ['aggressive'], games: 2, seed: 1,
+    });
+    const basicSkills = Object.entries(entry.sums.known).filter(([id]) => id.startsWith('basic_')); // everybody has one
+    assert.equal(basicSkills.reduce((heroes, [, owners]) => heroes + owners, 0), entry.games * getFight(entry.key).seats);
+  });
+
   test('the counts of a battle add up', () => {
     const moment = journey.moments['chapter:2'].played;
     let blows = 0;
@@ -221,6 +249,27 @@ describe('campaigns', () => {
     const { hero, heroIdle, heroApproach } = record.turns;
     assert.ok(heroIdle + heroApproach <= hero);
   });
+});
+
+describe('what-ifs', () => {
+  test('change what their names say and nothing else', () => {
+    const company = createCompany();
+    changeCompany(company, readExperiments('noAnvil,starterGear'));
+    assert.deepEqual(company.world.itemUpgrades, {});
+    assert.deepEqual(company.heroes.tala.equip, startCampaign().heroes.tala.equip);
+
+    const [plain, changed] = [openBattle(), openBattle()];
+    changeBattle(changed, readExperiments('critCap:5,foeHp:2'));
+    for (const [i, unit] of plain.units.entries()) {
+      const { stats, hp } = changed.units[i];
+      const isHero = !!unit.heroId;
+      const maxHp = unit.stats.maxHp * (isHero ? 1 : 2);
+      assert.deepEqual(stats, { ...unit.stats, maxHp, crit: isHero ? Math.min(5, unit.stats.crit) : unit.stats.crit });
+      if (!isHero) assert.equal(hp, maxHp);
+    }
+  });
+
+  test('that nobody knows are refused', () => assert.throws(() => readExperiments('moreFun:2'), /No such experiment/));
 });
 
 describe('card tables', () => {

@@ -10,15 +10,19 @@ import { drawTable, oneDecimal, percent } from './table.mjs';
 const GAMES_PER_JOB = 8;
 const ARENA_WAVES = [1, 3, 5, 8, 12];
 
-/** The moment of a journey that a fight is played from. What only opens after the story is played from its end. */
+/**
+ * The moment of a journey that a fight is played from. What only opens after the story is played from its end, by a
+ * party that is picked when the number of seats is known.
+ */
 function findMoment(journey, key, when) {
   const moment = journey.moments[key];
   if (moment) return moment[when] || moment.opens;
-  return key.startsWith('veteran:') || key.startsWith('arena:') ? journey.moments.end : null;
+  return key.startsWith('veteran:') || key.startsWith('arena:') ? { ...journey.moments.end, party: null } : null;
 }
 
 export function listFightKeys(group) {
   if (group === 'story') return FIGHTS.filter((fight) => fight.isStory).map(({ key }) => key);
+  if (group === 'side') return FIGHTS.filter((fight) => !fight.isStory).map(({ key }) => key);
   if (group === 'veteran') return FIGHTS.filter(({ kind }) => kind === 'contract').map(({ def }) => `veteran:${def.id}`);
   if (group === 'arena') return ARENA_WAVES.map((wave) => `arena:${wave}`);
   if (group === 'all') return FIGHTS.map(({ key }) => key);

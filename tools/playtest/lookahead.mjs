@@ -37,18 +37,22 @@ function rememberBoard({ grid, units }) {
   };
 }
 
-/** What a board is worth to the heroes: their HP, MP and lives against those of the foes. */
-function rateSituation({ units }) {
+/**
+ * What a board is worth to the heroes: their HP, MP and lives against those of the foes. `known` holds everybody who
+ * was there before and their stats then. A new phase of a boss and the help it calls count for nothing: nobody can
+ * foresee them, and they have to come sooner or later.
+ */
+function rateSituation(units, known) {
   const result = getBattleResult(units);
   if (result === 'victory') return 10000;
   if (result === 'defeat') return -10000;
   let score = 0;
-  for (const unit of units) {
+  for (const [unit, stats] of known) {
     if (!unit.alive) {
       if (unit.team === 'player') score -= 110;
       continue;
     }
-    const { hp, mp, stats, statuses, ct } = unit;
+    const { hp, mp, statuses, ct } = unit;
     const strength = Math.max(stats.atk, stats.mag) * (canHeal(unit) ? 1.2 : 0.8);
     const wound = 1 - hp / stats.maxHp;
     let value = hp + 30 + strength + ct * 0.06 + (statuses.aegis > 0 ? 6 : 0);
@@ -83,24 +87,29 @@ function playFoe({ grid, units }, foe) {
   if (plan.face) faceToward(foe, plan.face.gx, plan.face.gz);
 }
 
-/** Plays the orders and the foes' answers up to the next hero turn, and returns what the board is worth then. */
+/**
+ * Plays the orders and the foes' answers up to the hero's next turn, and returns what the board is worth then. The
+ * other heroes stand still meanwhile: whoever moves first must not forget that all the foes come after him.
+ */
 export function lookAhead(battle, orders) {
   const { grid, units, hero } = battle;
   const reachable = battle.getReachable();
   const takeBack = rememberBoard(battle);
+  const known = new Map(units.map((unit) => [unit, { ...unit.stats }]));
   try {
     for (const order of orders) {
       const path = order.do === 'move' ? reachable.get(`${order.gx},${order.gz}`) : null;
       if (hero.alive) carryOut({ grid, units, hero }, { ...order, path });
     }
-    for (let i = 0; i < MAX_FOE_TURNS && !getBattleResult(units); i++) {
+    for (let answers = 0; answers < MAX_FOE_TURNS && !getBattleResult(units); ) {
       const next = advanceClock(units);
+      if (next === hero) break;
       startTurn(grid, next, units);
-      if (!next.alive) continue;
-      if (next.team === 'player') break;
+      if (!next.alive || !known.has(next) || next.team === 'player') continue;
       playFoe({ grid, units }, next);
+      answers += 1;
     }
-    return rateSituation({ units });
+    return rateSituation(units, known);
   } finally {
     takeBack();
   }

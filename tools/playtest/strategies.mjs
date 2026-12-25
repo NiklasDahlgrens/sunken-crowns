@@ -313,7 +313,7 @@ function createCareful() {
 // ---------------------------------------------------------------------------
 // Expert
 // ---------------------------------------------------------------------------
-const BOLD = { caution: 0.25, rangedCaution: 0.5, healFrom: 0.5 };
+const FORESIGHTED = { caution: 0.6, rangedCaution: 0.9, healFrom: 0.5 };
 const IDEAS_TO_TRY = 7;
 const BOREDOM = 8; // what every further turn without a blow costs, so that nobody sits a battle out
 
@@ -323,11 +323,11 @@ function createExpert() {
   return {
     arrange: arrangeByStrength,
     decide(battle) {
-      if (turn?.number === battle.turns) return goOn(battle, turn.orders, BOLD);
+      if (turn?.number === battle.turns) return goOn(battle, turn.orders, FORESIGHTED);
       const { hero } = battle;
       const patience = waited.get(hero.id) || 0;
       const isImpatient = patience >= PATIENCE;
-      const judge = createJudge(battle, BOLD, { isImpatient });
+      const judge = createJudge(battle, FORESIGHTED, { isImpatient });
       const { ideas, stops, shelter, values } = listIdeas(battle, judge);
       ideas.sort((a, b) => b.score - a.score);
       const orderId = pickValorOrder(battle, judge, ideas[0]?.gain || 0);

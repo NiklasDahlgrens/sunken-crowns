@@ -2,9 +2,24 @@
 // proposal would help. The game itself stays as it is. Written as name or name:number, for example critCap:50.
 
 import { getHeroSkills } from '../../src/data/roster.js';
+import { WORLD_CITIES, WORLD_SHOPS } from '../../src/data/worldData.js';
 import { startCampaign } from './saves.mjs';
 
 const eachHero = (campaign, change) => campaign.unlockedHeroes.forEach((id) => change(campaign.heroes[id], id));
+
+const MIST_REPUTATION = 340; // the isUnlocked() of Mist-Hollow in src/data/worldData.js
+
+/** Changed for the whole journey of a traveler, in the thread that plays it. */
+const WORLD = {
+  /** Everything reputation opens needs `factor` times as much of it: goods in the shops and the way to Mist-Hollow. */
+  repGates(factor) {
+    for (const { items = [], cards = [], packs = [] } of Object.values(WORLD_SHOPS)) {
+      for (const goods of [...items, ...cards, ...packs]) goods.minRep *= factor;
+    }
+    WORLD_CITIES.find(({ id }) => id === 'mist_hollow').isUnlocked = ({ world }) =>
+      world.keyItems.includes('mist_hollow_chart') || world.reputation >= MIST_REPUTATION * factor;
+  },
+};
 
 /** Taken away from the company before the battle. */
 const COMPANY = {
@@ -45,10 +60,19 @@ const scale = (stats, names, factor) => names.forEach((name) => (stats[name] = M
 export function readExperiments(text = '') {
   return text.split(',').filter(Boolean).map((word) => {
     const [name, amount] = word.split(':');
-    const known = { ...COMPANY, ...BATTLE, foeLevels: true };
+    const known = { ...WORLD, ...COMPANY, ...BATTLE, foeLevels: true };
     if (!Object.hasOwn(known, name)) throw new Error(`No such experiment: ${name}. There are: ${Object.keys(known).join(', ')}`);
     return { name, amount: Number(amount) };
   });
+}
+
+let isWorldChanged = false;
+
+/** Changes the world once per thread: every journey of a run lives in the same one. */
+export function changeWorld(experiments = []) {
+  if (isWorldChanged) return;
+  isWorldChanged = true;
+  for (const { name, amount } of experiments) WORLD[name]?.(amount);
 }
 
 export function changeCompany(campaign, experiments) {
