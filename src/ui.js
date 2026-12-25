@@ -249,7 +249,7 @@ function countUp(el) {
 }
 
 /** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
-function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }) {
+function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }, phaseByCrit) {
   const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
   const survives = damage && !damage.killed;
   const effects = [
@@ -261,7 +261,8 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
     heal?.mp && `+${heal.mp} MP`,
     survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
     survives && skill.delayCt && 'Turn delayed',
-    phase && '♛ Next phase',
+    phase && `♛ ${damage?.stopped ? 'Blow stops at next phase' : 'Next phase'} · acts next`,
+    !phase && phaseByCrit && '♛ Crit: next phase · acts next',
   ].filter(Boolean);
   return [
     ...outcome.tags.filter((tag) => tag.endsWith('%')).map((tag) => `<span>${esc(tag)}</span>`),
@@ -2997,9 +2998,8 @@ export class GameUI {
     if (targets.length === 0 && hitKegs.length === 0 && !freezesWater) return '';
 
     const events = this.rehearseSkill(attacker, skill, tile, 1);
-    const critHits = this.rehearseSkill(attacker, skill, tile, 0).filter(
-      (event) => event.type === 'damage' && event.source === 'skill'
-    );
+    const critEvents = this.rehearseSkill(attacker, skill, tile, 0);
+    const critHits = critEvents.filter((event) => event.type === 'damage' && event.source === 'skill');
     const rows = targets.map(({ unit, isSplash }) => {
       const outcome = this.game.computeCombatOutcome(attacker, skill, unit, { isSplash });
       const unitEvents = events.filter((e) => e.unit?.id === unit.id);
@@ -3008,7 +3008,8 @@ export class GameUI {
       if (mainDmg) own.damage = mainDmg;
       const bonusDmg = unitEvents.filter((e) => e.type === 'damage' && e.source !== 'skill');
       const critHit = critHits.find((event) => event.unit?.id === unit.id);
-      const tags = listForecastTags(skill, outcome, own);
+      const phaseByCrit = critEvents.some((event) => event.type === 'phase' && event.unit.id === unit.id);
+      const tags = listForecastTags(skill, outcome, own, phaseByCrit && outcome.critChance > 0);
       for (const b of bonusDmg) {
         if (b.tags?.[0]) tags.push(`<span class="effect">${esc(b.tags[0])} -${b.amount}</span>`);
       }

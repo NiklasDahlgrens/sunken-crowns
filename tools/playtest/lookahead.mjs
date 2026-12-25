@@ -18,6 +18,7 @@ import { canHeal } from './tactics.mjs';
 
 const NO_LUCK = () => 0.9999; // no critical hits
 const MAX_FOE_TURNS = 5;
+const PHASE_STEP = 20; // what it is worth to have a phase of a boss begun, however little the blow could take
 
 /** Remembers a board; calling the result puts everything back the way it was. */
 function rememberBoard({ grid, units }) {
@@ -39,8 +40,8 @@ function rememberBoard({ grid, units }) {
 
 /**
  * What a board is worth to the heroes: their HP, MP and lives against those of the foes. `known` holds everybody who
- * was there before and their stats then. A new phase of a boss and the help it calls count for nothing: nobody can
- * foresee them, and they have to come sooner or later.
+ * was there before, their stats and their phase then. What a new phase gives a boss and the help it calls count for
+ * nothing: nobody can foresee them, and they have to come sooner or later. So it is a step forward to begin one.
  */
 function rateSituation(units, known) {
   const result = getBattleResult(units);
@@ -58,7 +59,7 @@ function rateSituation(units, known) {
     let value = hp + 30 + strength + ct * 0.06 + (statuses.aegis > 0 ? 6 : 0);
     value -= (statuses.marked > 0 ? 7 : 0) + statuses.burn * 8 + (statuses.chill > 0 ? 4 : 0);
     if (unit.team === 'player') score += value + mp * 0.3 - wound * wound * 45; // the nearly dead are in peril
-    else score -= value + stats.maxHp * 0.1 * (1 - wound);
+    else score += (unit.phaseIndex - stats.phaseIndex) * PHASE_STEP - value - stats.maxHp * 0.1 * (1 - wound);
   }
   return score;
 }
@@ -87,6 +88,11 @@ function playFoe({ grid, units }, foe) {
   if (plan.face) faceToward(foe, plan.face.gx, plan.face.gz);
 }
 
+/** The turn that a new phase wins a boss counts for nothing either, or the expert would never dare to start one. */
+function takeBackWonTurns(readiness) {
+  for (const [unit, ct] of readiness) if (unit.actsNext) Object.assign(unit, { actsNext: false, ct });
+}
+
 /**
  * Plays the orders and the foes' answers up to the hero's next turn, and returns what the board is worth then. The
  * other heroes stand still meanwhile: whoever moves first must not forget that all the foes come after him.
@@ -95,12 +101,14 @@ export function lookAhead(battle, orders) {
   const { grid, units, hero } = battle;
   const reachable = battle.getReachable();
   const takeBack = rememberBoard(battle);
-  const known = new Map(units.map((unit) => [unit, { ...unit.stats }]));
+  const known = new Map(units.map((unit) => [unit, { ...unit.stats, phaseIndex: unit.phaseIndex }]));
+  const readiness = new Map(units.map((unit) => [unit, unit.ct]));
   try {
     for (const order of orders) {
       const path = order.do === 'move' ? reachable.get(`${order.gx},${order.gz}`) : null;
       if (hero.alive) carryOut({ grid, units, hero }, { ...order, path });
     }
+    takeBackWonTurns(readiness);
     // Help that a boss calls meanwhile does not answer. When only such help is left, a fallen hero waits for nobody.
     const isAwaited = () => hero.alive || units.some((unit) => unit.alive && unit.team === 'enemy' && known.has(unit));
     for (let answers = 0; answers < MAX_FOE_TURNS && !getBattleResult(units) && isAwaited(); ) {

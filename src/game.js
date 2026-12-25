@@ -1387,7 +1387,7 @@ export class SunkenCrownsGame {
     return null;
   }
 
-  playDamage({ unit, amount, hp, crit, tags, killed, source }, cast) {
+  playDamage({ unit, amount, hp, crit, tags, killed, stopped, source }, cast) {
     const isBurn = source === 'burn' || source === 'surface';
     const isChain = source === 'chain';
     const isValor = source === 'valor';
@@ -1399,19 +1399,21 @@ export class SunkenCrownsGame {
     else sfx.impact(killed);
     if (killed) sfx.knockOut();
     this.effects.say(unit.view, `-${amount}`, {
-      tag: source === 'burn'
-        ? 'BURN'
-        : source === 'surface'
-          ? tags?.[0] || '🔥 SCORCHED'
-          : isKeg || isImpactHazard
-            ? tags?.[0] || '💥 IMPACT'
-            : isChain
-              ? tags?.[0] || '⚡ CHAIN LIGHTNING'
-              : isValor
-                ? tags?.[0] || '☀ SOVEREIGN UNION'
-                : crit
-                  ? '★ CRITICAL!'
-                  : tags?.[0],
+      tag: stopped
+        ? '♛ STOPPED BY A NEW PHASE'
+        : source === 'burn'
+          ? 'BURN'
+          : source === 'surface'
+            ? tags?.[0] || '🔥 SCORCHED'
+            : isKeg || isImpactHazard
+              ? tags?.[0] || '💥 IMPACT'
+              : isChain
+                ? tags?.[0] || '⚡ CHAIN LIGHTNING'
+                : isValor
+                  ? tags?.[0] || '☀ SOVEREIGN UNION'
+                  : crit
+                    ? '★ CRITICAL!'
+                    : tags?.[0],
       kind: crit || isValor || isKeg || isImpactHazard ? 'crit' : 'dmg',
     });
     const attackerHasBank = Boolean(

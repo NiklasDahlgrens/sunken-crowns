@@ -122,7 +122,7 @@ export function collectChestAt(grid, unit) {
 
 /** Applies step-entry tile surface hazard (burning scorch) when a unit enters or is pushed onto a tile. */
 export function applyStepSurface(grid, unit, units = [unit], events = null) {
-  if (!unit?.alive || unit.effects?.burnImmune) return null;
+  if (!unit?.alive || unit.effects?.burnImmune || isPhaseDue(unit, unit.hp)) return null;
   const surface = grid?.surfaces?.get(tileKey(unit.gx, unit.gz));
   if (surface?.kind !== 'burning') return null;
   const ev = damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] });
@@ -199,6 +199,7 @@ function createUnit(fields) {
     ct: 0, // identical start for both teams: only Speed decides who acts first
     alive: true,
     onTurn: false, // from startTurn() until the clock moves on
+    actsNext: false, // a boss who has just entered a phase goes before everybody else
     moved: false,
     acted: false,
     tilesMovedThisTurn: 0,
@@ -331,6 +332,7 @@ export function faceToward(unit, gx, gz, from = unit) {
 // CT turn order
 // ---------------------------------------------------------------------------
 export function compareTurnReady(a, b) {
+  if (!a.actsNext !== !b.actsNext) return a.actsNext ? -1 : 1;
   if (b.ct !== a.ct) return b.ct - a.ct;
   if (b.stats.spd !== a.stats.spd) return b.stats.spd - a.stats.spd;
   if (a.team !== b.team) return a.team === 'player' ? -1 : 1;
@@ -345,6 +347,7 @@ export function advanceClock(units) {
   while (!alive.some((u) => u.ct >= TURN_CT)) alive.forEach((u) => (u.ct += u.stats.spd));
   const next = alive.filter((u) => u.ct >= TURN_CT).sort(compareTurnReady)[0];
   next.ct -= TURN_CT;
+  next.actsNext = false;
   return next;
 }
 
@@ -360,7 +363,7 @@ export function forecastTurnOrder(units, activeUnit, count = 8) {
   const order = activeUnit?.alive ? [activeUnit] : [];
   const clones = units
     .filter((u) => u.alive)
-    .map((u) => ({ id: u.id, team: u.team, ct: u.ct, stats: u.stats, alive: true, unit: u }));
+    .map((u) => ({ id: u.id, team: u.team, ct: u.ct, actsNext: u.actsNext, stats: u.stats, alive: true, unit: u }));
   while (order.length < count) {
     const next = advanceClock(clones);
     if (!next) break;
@@ -874,9 +877,12 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   };
 }
 
-/** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
+/**
+ * HP the unit has left after a blow of `amount`. A blow stops where the next phase of a boss begins, however hard it
+ * is, so no phase is skipped and nobody falls before the last one.
+ */
 export function getHpAfter(unit, amount) {
-  return Math.max(isPhaseDue(unit, 1) ? 1 : 0, unit.hp - amount);
+  return Math.max(Math.min(getPhaseLine(unit), unit.hp), unit.hp - amount);
 }
 
 function heal(unit, amount, source) {
@@ -886,15 +892,27 @@ function heal(unit, amount, source) {
 }
 
 function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
+  const line = getPhaseLine(unit);
+  const stopped = line > 0 && unit.hp - amount < line; // the next phase of a boss holds the rest of the blow off
   unit.hp = getHpAfter(unit, amount);
   unit.alive = unit.hp > 0;
   unit.hold = 0;
-  return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
+  return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, stopped, source };
 }
 
 function inflict(unit, status) {
   unit.statuses[status] = STATUS_TURNS;
   return { type: 'status', unit, status, turns: STATUS_TURNS };
+}
+
+/**
+ * What a push or a blast does on top of the blow behind it. A boss whom the blow has brought to his next phase, which
+ * begins when the attack is over, does not feel it any more.
+ */
+function hurtOnTop(grid, units, unit, amount, details, events) {
+  if (isPhaseDue(unit, unit.hp)) return;
+  events.push(damage(unit, amount, details));
+  enterDuePhases(grid, units, unit, events);
 }
 
 /** Detonates an Explosive Aether Keg in a 3×3 square, scorching units, igniting tiles, and chaining into nearby kegs. */
@@ -924,9 +942,8 @@ export function detonateKeg({ grid, units, keg, events, visited = new Set(), sur
   for (const victim of victims) {
     if (!victim.alive) continue;
     const blastDmg = Math.max(18, Math.round(victim.stats.maxHp * 0.26));
-    events.push(damage(victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }));
+    hurtOnTop(grid, units, victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }, events);
     if (victim.alive) events.push(inflict(victim, 'burn'));
-    enterDuePhases(grid, units, victim, events);
   }
   for (const other of chainKegs) {
     detonateKeg({ grid, units, keg: other, events, visited, surfaceChanges });
@@ -959,12 +976,8 @@ function knockBack(grid, units, attacker, target, events, kegVisited, surfaceCha
   if (bumped) {
     const targetCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
     const bumpedCrush = Math.max(10, Math.round(bumped.stats.maxHp * 0.14));
-    events.push(damage(target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
-    enterDuePhases(grid, units, target, events);
-    if (bumped.alive) {
-      events.push(damage(bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
-      enterDuePhases(grid, units, bumped, events);
-    }
+    hurtOnTop(grid, units, target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }, events);
+    if (bumped.alive) hurtOnTop(grid, units, bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }, events);
     return;
   }
 
@@ -972,8 +985,7 @@ function knockBack(grid, units, attacker, target, events, kegVisited, surfaceCha
   const isHighLedge = !!toCell && !!fromCell && toCell.h > fromCell.h + 1;
   if (!grid.isWalkable(to.gx, to.gz) || isHighLedge) {
     const wallCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
-    events.push(damage(target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }));
-    enterDuePhases(grid, units, target, events);
+    hurtOnTop(grid, units, target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }, events);
     return;
   }
 
@@ -983,8 +995,7 @@ function knockBack(grid, units, attacker, target, events, kegVisited, surfaceCha
   const drop = (fromCell?.h ?? 0) - (toCell?.h ?? 0);
   if (drop >= 2) {
     const fallDmg = Math.max(12, Math.round(target.stats.maxHp * 0.12 * (drop - 1)));
-    events.push(damage(target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }));
-    enterDuePhases(grid, units, target, events);
+    hurtOnTop(grid, units, target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }, events);
   }
   if (target.alive) {
     applyStepSurface(grid, target, units, events);
@@ -1216,7 +1227,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
       events.push({ type: 'bond', unit: ally, a: attacker.heroId, b: ally.heroId, amount: 1 });
     }
     const primary = hits[0]?.target;
-    if (!skill.aoe && primary?.alive) {
+    if (!skill.aoe && primary?.alive && !isPhaseDue(primary, primary.hp)) {
       const chainAlly = adjacentAllies.find((ally) => attacker.bonds?.[ally.heroId] === 'A');
       if (chainAlly) {
         const assistDmg = Math.max(6, Math.round(chainAlly.stats.atk * 0.45 + chainAlly.stats.mag * 0.15));
@@ -1444,13 +1455,23 @@ function isPhaseDue(unit, hp) {
   return !!phase && hp < phase.hpBelow * unit.stats.maxHp;
 }
 
-/** Starts every phase the unit has been beaten down to: new stats, new skills and the help it calls. */
+/** The HP a blow leaves a unit whose next phase it reaches, 0 when there is none to come. */
+function getPhaseLine(unit) {
+  const phase = unit.phases[unit.phaseIndex];
+  return phase ? Math.max(0, Math.ceil(phase.hpBelow * unit.stats.maxHp) - 1) : 0;
+}
+
+/**
+ * Starts the phase the unit has been beaten down to: new stats, new skills, the help it calls, and the next turn. Only
+ * who enters it in the middle of his own turn, by a burn or a counter-strike, has to be content with that one.
+ */
 function enterDuePhases(grid, units, unit, events) {
   while (unit.alive && isPhaseDue(unit, unit.hp)) {
     const phase = unit.phases[unit.phaseIndex];
     unit.phaseIndex += 1;
     for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
     if (phase.skills) unit.skills = [...phase.skills];
+    if (!unit.onTurn) Object.assign(unit, { ct: TURN_CT, actsNext: true });
     events.push({ type: 'phase', unit, phase });
     for (const spawn of phase.summon || []) {
       const tile = findFreeTile(grid, units, spawn);
