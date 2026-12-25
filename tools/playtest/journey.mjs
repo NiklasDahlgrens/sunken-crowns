@@ -33,7 +33,7 @@ export const TRAVELERS = {
 };
 
 const DUEL_FOR_THE_STORY = 'astrid_table'; // opens the Watchtower
-const MAX_STORY_DUELS = 40; // then the lab lets that one pass as well, and reports it
+const MAX_STORY_DUELS = 40; // if the way is still closed then, the lab lets that one pass as well, and reports it
 const CARDS_AFTER = 3; // duels lost in a row before the traveler buys cards
 const TRIES = 3; // defeats in a row before the traveler looks for something easier
 const MAX_DEFEATS = 9; // then the lab lets it pass and reports it
@@ -251,17 +251,17 @@ export class Journey {
 
   challenge(challengerId, cityId) {
     const { camp, habits } = this;
-    const isNeeded = challengerId === DUEL_FOR_THE_STORY && !camp.isCityUnlocked('watchtower_outpost');
-    const tries = isNeeded ? MAX_STORY_DUELS : habits.duels;
-    if (tries === 0 || camp.triad.beatenChallengers.includes(challengerId) || !this.isWorthATry(challengerId)) return;
+    const isNeeded = () => challengerId === DUEL_FOR_THE_STORY && !camp.isCityUnlocked('watchtower_outpost');
+    if (habits.duels === 0 && !isNeeded()) return;
+    if (camp.triad.beatenChallengers.includes(challengerId) || !this.isWorthATry(challengerId)) return;
     const table = TRIAD_CHALLENGERS.find((c) => c.id === challengerId);
     const tally = (this.duels[challengerId] ??= { played: 0, isWon: false });
-    for (let i = 1; i <= tries && !tally.isWon; i++) {
+    for (let i = 1; !tally.isWon && (i <= habits.duels || (isNeeded() && i <= MAX_STORY_DUELS)); i++) {
       tally.played += 1;
       tally.isWon = this.playTable(table, { id: challengerId, challengerId, cityId }) === 'win';
       if (!tally.isWon && i % CARDS_AFTER === 0) this.buyCards(table);
     }
-    if (isNeeded && !tally.isWon) {
+    if (isNeeded()) {
       tally.isForced = true;
       this.book('duel', () => camp.recordTriadMatch(challengerId, 'win', { cityId }));
     }

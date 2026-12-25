@@ -332,6 +332,13 @@ const BOSS_CONTRACTS = ['ctr_reyna', 'ctr_hadrik', 'ctr_endless_night', 'ctr_lio
 const CAPTAINS = ['reyna_table', 'hadrik_table', 'aldric_table', 'ysolde_table'];
 const TOWNSFOLK_TO_MEET = 12;
 
+/**
+ * Whoever plays a hand with Astrid or Dorian hears of the Watchtower over the cards. Winning is not asked for: the
+ * story must not wait for a match that a starter deck cannot win.
+ */
+const hasHeardOfWatchtower = ({ triad }) =>
+  ['astrid_table', 'dorian_rival_1'].some((id) => triad.playedChallengers.includes(id));
+
 const countVeteranContracts = (camp) => CONTRACTS.filter((c) => camp.getContractRecord(c.id).veteranClears > 0).length;
 const countSecondSecrets = (camp) =>
   WORLD_CITIES.flatMap((city) => city.extraSecrets).filter((s) => camp.world.discoveredSecrets.includes(s.id)).length;
@@ -368,13 +375,11 @@ export const QUESTS = {
     kind: 'main',
     title: 'Whispers in Port Solis',
     cityId: 'port_solis',
-    summary: 'Explore Port Solis! Defeat either Astrid or Rival Dorian at the Gilded Lantern to learn where Imperial inquisitors are draining the next Sky-Anchor.',
-    objectiveText: 'Win a Triad match against Astrid or Dorian in Port Solis',
+    summary: 'Explore Port Solis! Play a hand of Triad with Astrid or Rival Dorian. Win or lose, the talk over the cards tells you where Imperial inquisitors are draining the next Sky-Anchor.',
+    objectiveText: 'Play Triad with Astrid or Dorian in Port Solis, win or lose',
     rewards: { gold: 105, rep: 55, shards: 1 },
     startsWhen: (camp) => camp.completedChapters.includes(1),
-    checkComplete: (camp) =>
-      camp.triad.beatenChallengers.includes('astrid_table') ||
-      camp.triad.beatenChallengers.includes('dorian_rival_1'),
+    checkComplete: hasHeardOfWatchtower,
   },
   mq_watchtower_siege: {
     id: 'mq_watchtower_siege',
@@ -1034,7 +1039,7 @@ export const WORLD_CITIES = [
         challengerId: 'astrid_table',
         questId: 'mq_solis_leads',
         getDialogue: (camp) => {
-          if (!camp.triad.beatenChallengers.includes('astrid_table') && !camp.triad.beatenChallengers.includes('dorian_rival_1')) {
+          if (!hasHeardOfWatchtower(camp)) {
             return '“Scouts report Imperial sails heading toward the Weeping Watchtower! Let’s sharpen our tactics over a Same-rule Triad hand while the airship refuels.”';
           }
           if (!camp.completedChapters.includes(2)) {
@@ -1181,12 +1186,9 @@ export const WORLD_CITIES = [
     theme: 'dusk',
     skyGradient: 'linear-gradient(180deg, #3c4d84 0%, #ba6e58 55%, #ffd286 100%)',
     description: 'High canyon cliffs split by rushing waterfalls, where exiled Dragoons defend a cracked Sky-Anchor obelisk against Inquisitor Malrik.',
-    unlockHint: 'Win a Triad match against Astrid or Dorian in Port Solis',
+    unlockHint: 'Play Triad with Astrid or Dorian in Port Solis, win or lose',
     isUnlocked: (camp) =>
-      camp.completedChapters.includes(1) &&
-      (camp.triad.beatenChallengers.includes('astrid_table') ||
-        camp.triad.beatenChallengers.includes('dorian_rival_1') ||
-        camp.completedChapters.includes(2)),
+      camp.completedChapters.includes(1) && (hasHeardOfWatchtower(camp) || camp.completedChapters.includes(2)),
     secretSpot: {
       id: 'secret_obelisk_vault',
       name: 'Cracked Obelisk Rune',

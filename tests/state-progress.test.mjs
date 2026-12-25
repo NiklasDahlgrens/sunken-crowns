@@ -80,6 +80,30 @@ describe('the main quests', () => {
     assert.deepEqual(camp.world.completedQuests.filter((id) => mainQuests.includes(id)), mainQuests);
   });
 
+  test('the way to the Watchtower opens with a match in Port Solis, won or lost, and with nothing less', () => {
+    for (const rival of ['astrid_table', 'dorian_rival_1']) {
+      for (const outcome of ['win', 'draw', 'lose']) {
+        camp.startNewGame(1);
+        camp.recordTriadMatch(rival, outcome);
+        assert.equal(camp.isCityUnlocked('watchtower_outpost'), false, 'Chapter I comes first');
+
+        camp.startNewGame(1);
+        camp.recordTriadMatch('tomas_fisher', 'win');
+        camp.completeChapter(1);
+        assert.equal(camp.isCityUnlocked('watchtower_outpost'), false, 'the invitation to the table stands');
+        assert.ok(camp.world.activeQuests.includes('mq_solis_leads'));
+
+        camp.recordTriadMatch(rival, outcome);
+        assert.equal(camp.isCityUnlocked('watchtower_outpost'), true, `${rival}: ${outcome}`);
+        assert.ok(camp.world.completedQuests.includes('mq_solis_leads'));
+        assert.equal(camp.triad.beatenChallengers.includes(rival), outcome === 'win', 'a prize still takes a win');
+        const reloaded = new CampaignState();
+        reloaded.load(1);
+        assert.equal(reloaded.isCityUnlocked('watchtower_outpost'), true, 'and it stays open');
+      }
+    }
+  });
+
   test('the next one is announced after the reward of the last', () => {
     camp.recruitHero('kaelen');
     camp.popNotifications();

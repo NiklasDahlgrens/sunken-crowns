@@ -165,6 +165,7 @@ function createFreshTriadState() {
     activeDeckSlot: 0,
     deckSlots: TRIAD_DECK_SLOT_NAMES.map((name) => ({ name, cards: [...DEFAULT_TRIAD_DECK] })),
     beatenChallengers: [],
+    playedChallengers: [], // everybody the player has played a match with, however it ended
     wins: 0,
     losses: 0,
     draws: 0,
@@ -413,6 +414,7 @@ function repairTriad(raw) {
       cards: idx === activeDeckSlot ? [...repairedDeck] : repairLightDeck(DEFAULT_TRIAD_DECK, ownedCards),
     };
   });
+  const beatenChallengers = knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS));
   // Keep deck and active slot strictly synced (legacy saves without deckSlots preserve saved.deck verbatim).
   const deck = [...repairedDeck];
   deckSlots[activeDeckSlot].cards = [...deck];
@@ -421,7 +423,9 @@ function repairTriad(raw) {
     deck,
     activeDeckSlot,
     deckSlots,
-    beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
+    beatenChallengers,
+    // Older saves only know who was beaten.
+    playedChallengers: knownOnly([...beatenChallengers, ...asList(saved.playedChallengers)], isIdIn(TRIAD_CHALLENGERS)),
     wins: asCount(saved.wins),
     losses: asCount(saved.losses),
     draws: asCount(saved.draws),
@@ -1701,6 +1705,7 @@ export class CampaignState {
     const keepGold = this.gold;
     const keepTriad = structuredClone(this.triad);
     keepTriad.beatenChallengers = []; // let challengers pay fresh first-win prizes & advance NG+ quests
+    keepTriad.playedChallengers = [];
     const keepBonds = { ...(this.world.bonds || {}) };
     const keepViewed = [...(this.world.viewedBondScenes || [])];
     const keepFeats = [...(this.world.achievements || [])];
@@ -2222,6 +2227,7 @@ export class CampaignState {
       rewards = this.getMatchRewards(ch, outcome, firstWin, cityId || ch.cityId);
     }
     if (firstWin) this.triad.beatenChallengers.push(ch.id);
+    if (ch && !this.triad.playedChallengers.includes(ch.id)) this.triad.playedChallengers.push(ch.id);
     const { goldEarned, repEarned, shardsEarned, lootItems } = this.grantRewards(rewards);
     this.commit();
     return { goldEarned, repEarned, shardsEarned, itemEarned: lootItems[0] ?? null, cardEarned: null, firstWin };
