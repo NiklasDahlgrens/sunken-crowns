@@ -32,14 +32,17 @@
 //     scene: [...],             say(…), at most one choose({…}), on('<option id>', […])
 //   }],
 //   rewards,                    as in QUESTS: { gold, rep, shards, item, card, consumables }, or a function of the campaign
-//   keepsake,                   one sentence that stays in the quest log
+//   keepsake,                   one sentence that stays in the quest log; only if there is something to keep
 //   changes: [{                 how a town looks once the story is over. Everything but one of the last lines is optional.
 //                               Later entries win over earlier ones
 //     when, hours, sceneId,     sceneId: a city, an area, or the `id` of a room ('interior_stormwall_inn')
 //     afterJourneys,            how many journeys after the end it begins
-//     people,                   { '<id>': { x, y, route, job, with, facing, lines, call, spriteKey, cast } }, null: gone.
-//                               `route`: [[x, y], …]; the jobs are those of ../town/townLife.js. `lines`: ['…'] or
-//                               [{ text, when }]; a worker says them instead of his own, anybody else before his own.
+//     people,                   { '<id>': { x, y, route, job, with, leads, facing, lines, call, spriteKey, cast } }, null: gone.
+//                               `route`: [[x, y], …]; the jobs are those of ../town/townLife.js, and of two who `chat` the one
+//                               with `leads: true` speaks first. Whoever gets a new place without a `job` just stands there.
+//                               `load: '<worker id>'` lets him carry what that worker usually carries. `lines`: ['…']; a
+//                               worker says them instead of his own, anybody else before his own. Lines of several stories add up.
+//                               Somebody new needs `cast`, or `name` and `spriteKey`.
 //                               Without `hours` people still go home at night if they always do; an hour named wins over that
 //     shouts,                   ['…'] of the children
 //     call,                     { '<worker id>': '…' } what he calls out when Tala comes near
