@@ -152,7 +152,7 @@ export const STORY_CUTSCENES = {
         mood: 'thoughtful',
         side: 'left',
         cam: 'focus-left',
-        unvoiced: true,
+        voiceClip: 'cs_ch1_bridge_b2',
         line: 'Captain Varo, look below the parapet! There are elders and children still crossing from the lower terraces—this decree is murder, not stewardship!',
       },
       {
@@ -162,7 +162,7 @@ export const STORY_CUTSCENES = {
         mood: 'fierce',
         side: 'right',
         cam: 'focus-right',
-        unvoiced: true,
+        voiceClip: 'cs_ch1_bridge_b3',
         line: 'The Crown Citadel’s altitude comes before borderland sentiment, Knight-Captain. Step back into rank or be logged as a deserter!',
       },
       {
@@ -378,7 +378,7 @@ export const STORY_CUTSCENES = {
         mood: 'neutral',
         side: 'right',
         cam: 'pan-right',
-        unvoiced: true,
+        voiceClip: 'cs_ch3_citadel_b3',
         line: 'Three centuries ago, six rival rulers tore the First Crown apart in a single night. Mercy without authority is merely a slower fall into the sea.',
       },
       {
@@ -903,7 +903,6 @@ export const STORY_CUTSCENES = {
     particleTheme: 'dawn',
     grade: 'finale',
     musicTheme: 'lanterns_remember',
-    unvoiced: true,
     unlockCheck: (camp) => camp.completedChapters.includes(10) || camp.completedChapters.includes(9),
     beats: [
       {
@@ -969,7 +968,6 @@ export const STORY_CUTSCENES = {
         mood: 'happy',
         side: 'left',
         cam: 'focus-left',
-        unvoiced: true,
         line: 'Every island at this table holds an equal hand now—from mountain terraces to harbor docks.',
       },
       {
@@ -979,7 +977,6 @@ export const STORY_CUTSCENES = {
         mood: 'happy',
         side: 'left',
         cam: 'pan-right',
-        unvoiced: true,
         line: 'Six islands, a thousand flips of the cards, and the whole company standing shoulder to shoulder. I’d say we’ve got our answer ready, boss!',
       },
       {
