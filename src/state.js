@@ -111,12 +111,12 @@ export const DIFFICULTY_MODES = Object.freeze({
     id: 'veteran',
     name: 'Veteran',
     enemyDmgMult: 1.5,
-    enemyHpMult: 2.5,
-    enemySpdBonus: 5,
+    enemyHpMult: 2.2,
+    enemySpdBonus: 4,
     opening: { enemyDmgMult: 1.18, enemyHpMult: 1.2, enemySpdBonus: 0 },
     expMult: 1.1,
     goldMult: 1.35,
-    blurb: 'For a well-prepared company: from Chapter II on, foes have 150% more HP, deal 50% more damage and are faster (+35% Gold). In New Game+ they gain levels instead.',
+    blurb: 'For a well-prepared company: from Chapter II on, foes have 120% more HP, deal 50% more damage and are faster (+35% Gold). In New Game+ they gain levels instead.',
   },
 });
 
