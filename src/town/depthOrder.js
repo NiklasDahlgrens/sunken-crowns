@@ -48,8 +48,12 @@ export class DepthOrder {
       if (isInFront) above = Math.max(above, thing.base);
       else below = Math.min(below, thing.base);
     }
-    if (y <= above) return above + 0.01 + y * 0.0001;
-    if (y >= below) return below - 0.02 + y * 0.0001;
+    // Never let a background angled wall with a higher `base` push a figure in front of a closer foreground blocker (`below`).
+    if (below < Infinity && y >= below) return below - 0.02 + y * 0.0001;
+    if (above > -Infinity && y <= above) {
+      const pushed = above + 0.01 + y * 0.0001;
+      return below < Infinity && pushed >= below ? below - 0.02 + y * 0.0001 : pushed;
+    }
     return y;
   }
 

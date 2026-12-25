@@ -3,7 +3,7 @@ import { buildHeroEpilogues, buildJourneySummary } from './data/epilogues.js';
 import { HERO_DEFS, HERO_ORDER } from './data/roster.js';
 import { WORLD_CITIES } from './data/worldData.js';
 import { JUKEBOX_TRACKS, OST_TRACKS, music } from './music.js';
-import { prefersReducedMotion } from './settings.js';
+import { prefersReducedMotion, settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { voice } from './voice.js';
 
@@ -89,9 +89,12 @@ export class CutsceneEngine {
     this.ending = null;
     this.closeCard = null;
     this.isCurtainMoving = false;
+    this.transitionToken = 0;
+    this.pausedWalkForScene = false;
     this.typingTimer = null;
     this.typedFinishedAt = 0;
     this.autoTimer = null;
+    this.voiceFallbackTimer = null;
     this.autoBarRaf = null;
     this.autoMode = 0; // 0 = off, 1 = 1x, 2 = 1.5x
     this.backlogOpen = false;
@@ -147,10 +150,54 @@ export class CutsceneEngine {
 
     this.card.addEventListener('pointerdown', () => this.closeCard?.());
     this.endingStage?.addEventListener('click', (e) => this.handleEndingClick(e));
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!this.scene) return;
+        if (document.hidden) {
+          this.clearAutoAdvance();
+        } else if (this.autoMode > 0 && !this.typingTimer && !this.backlogOpen && !this.scene.loading) {
+          const beat = this.scene.beats[this.scene.index];
+          this.onBeatTextComplete(beat, Boolean(this.scene.currentClipId));
+        }
+      });
+    }
   }
 
   get active() {
     return !!(this.scene || this.closeCard || this.ending);
+  }
+
+  get isFullscreenActive() {
+    return !!(this.scene || this.ending);
+  }
+
+  get isEndingActive() {
+    return Boolean(this.ending);
+  }
+
+  pauseWalkForScene() {
+    const walk = this.ui?.worldUI?.walkEngine;
+    if (walk) {
+      walk.pause({ render: false });
+      this.pausedWalkForScene = true;
+    }
+  }
+
+  resumeWalkIfNeeded() {
+    if (!this.pausedWalkForScene || this.scene || this.ending) return;
+    this.pausedWalkForScene = false;
+    const worldUI = this.ui?.worldUI;
+    if (worldUI?.mode === 'city' && !worldUI.modal && !(this.ui?.openDialogCount > 0)) {
+      worldUI.walkEngine?.resume();
+    }
+  }
+
+  /** Unified clip ID resolver for preloading, live playback, and backlog replay (honors `beat.unvoiced`). */
+  getBeatClipId(scene, beat, index) {
+    if (!beat || beat.unvoiced || scene?.unvoiced) return null;
+    if (beat.voiceClip) return beat.voiceClip;
+    if (!beat.narrator && scene?.id) return `cs_${scene.id}_${index}`;
+    return null;
   }
 
   // =========================================================================
@@ -175,18 +222,24 @@ export class CutsceneEngine {
       particleTheme = 'dawn',
       grade = 'dawn',
       musicTheme = null,
+      unvoiced = false,
     } = sceneDef;
 
     const token = Symbol('scene');
     const trackBefore = music.current;
     this.game.dialogueActive = true;
+    this.pauseWalkForScene();
     this.toggleBacklog(false, true);
     this.syncAutoButton();
+    const chip = byId('cs-music-chip');
+    if (chip && !musicTheme) chip.hidden = true;
 
     return new Promise((resolve) => {
       this.scene = {
         token,
         id,
+        unvoiced: Boolean(unvoiced),
+        loading: true,
         beats,
         index: 0,
         onStage: {},
@@ -203,7 +256,7 @@ export class CutsceneEngine {
       const spriteKeys = [...new Set(beats.map((b) => b.spriteKey).filter(Boolean))];
       const cgUrls = [...new Set([cgUrl, ...beats.map((b) => b.cgUrl)].filter(Boolean))];
       const clipIds = beats
-        .map((b, i) => b.voiceClip || (id && !b.narrator && !b.unvoiced ? `cs_${id}_${i}` : null))
+        .map((b, i) => this.getBeatClipId(this.scene, b, i))
         .filter((cid) => cid && voice.hasClip(cid));
       if (clipIds.length) voice.preload(clipIds);
 
@@ -220,6 +273,7 @@ export class CutsceneEngine {
 
       Promise.all([this.game.spriteBank?.ensureReady?.(spriteKeys), ...cgUrls.map(preloadImage)]).then(() => {
         if (this.scene?.token !== token) return;
+        this.scene.loading = false;
         this.activeCgSlot = 0;
         if (this.cgLayers[0]) {
           this.cgLayers[0].src = cgUrl;
@@ -239,7 +293,10 @@ export class CutsceneEngine {
 
   applySceneMusic(musicKey, fadeSeconds = null) {
     const chip = byId('cs-music-chip');
-    if (!musicKey) return;
+    if (!musicKey) {
+      if (chip) chip.hidden = true;
+      return;
+    }
     if (musicKey === 'silence') {
       music.fadeOut(fadeSeconds ?? 0.95);
       if (chip) chip.hidden = true;
@@ -249,9 +306,12 @@ export class CutsceneEngine {
     if (!trackId) return;
     music.play(trackId, fadeSeconds ? { fadeSeconds } : {});
     const meta = OST_TRACKS[trackId];
-    if (chip && meta?.title) {
+    const musicAudible = settings.get('music') && !settings.get('muted') && settings.get('musicVolume') > 0;
+    if (chip && meta?.title && musicAudible) {
       chip.textContent = `♪ ${meta.title}`;
       chip.hidden = false;
+    } else if (chip) {
+      chip.hidden = true;
     }
   }
 
@@ -326,13 +386,11 @@ export class CutsceneEngine {
     byId('cs-counter').textContent = `${index + 1} / ${beats.length}`;
     byId('btn-cs-next').textContent = index === beats.length - 1 ? (beat.endLabel || 'Continue ⚔') : 'Next ▸';
 
+    this.theater.classList.remove('fx-shake', 'fx-flash');
     if (beat.fx) replay(this.theater, `fx-${beat.fx}`);
     if (beat.fx === 'flash' && !beat.sfx) sfx.cutin();
 
-    const clipId =
-      !isNarrator && !beat.unvoiced
-        ? beat.voiceClip || (this.scene.id ? `cs_${this.scene.id}_${index}` : null)
-        : beat.voiceClip || null;
+    const clipId = this.getBeatClipId(this.scene, beat, index);
     this.scene.voiceWaiter = null;
     const voiced = clipId
       ? voice.play(clipId, {
@@ -369,14 +427,22 @@ export class CutsceneEngine {
       return;
     }
     this.text.textContent = '';
-    const start = performance.now();
+    let elapsed = 0;
+    let lastTick = performance.now();
     let blips = 0;
     this.typingTimer = setInterval(() => {
-      const shown = Math.floor((performance.now() - start) / MS_PER_LETTER);
+      const now = performance.now();
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTick = now;
+        return;
+      }
+      elapsed += Math.min(80, Math.max(0, now - lastTick));
+      lastTick = now;
+      const shown = Math.floor(elapsed / MS_PER_LETTER);
       this.text.textContent = line.slice(0, shown);
       if (shown >= line.length) {
         this.stopTyping();
-        this.typedFinishedAt = performance.now();
+        this.typedFinishedAt = now;
         if (!voiced || !voice.isSpeaking) this.setSpeakingState(false);
         this.onBeatTextComplete(beat, voiced);
       } else if (!voiced && !beat.narrator && shown > blips * LETTERS_PER_BLIP) {
@@ -388,19 +454,21 @@ export class CutsceneEngine {
 
   onBeatTextComplete(beat, voiced) {
     if (!this.scene || this.autoMode === 0 || this.backlogOpen) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const { token, index: beatIdx } = this.scene;
     const speedMult = AUTO_MODES[this.autoMode].mult || 1;
     const startCountdown = (ms) => {
-      if (!this.scene || this.autoMode === 0 || this.backlogOpen) return;
+      if (this.scene?.token !== token || this.scene.index !== beatIdx || this.autoMode === 0 || this.backlogOpen) return;
       const startAt = performance.now();
       const tickBar = (now) => {
-        if (!this.scene || this.autoMode === 0 || this.backlogOpen) return;
+        if (this.scene?.token !== token || this.scene.index !== beatIdx || this.autoMode === 0 || this.backlogOpen) return;
         const pct = Math.min(100, ((now - startAt) / Math.max(1, ms)) * 100);
         if (this.autoBar) this.autoBar.style.width = `${pct}%`;
         if (pct < 100) this.autoBarRaf = requestAnimationFrame(tickBar);
       };
       this.autoBarRaf = requestAnimationFrame(tickBar);
       this.autoTimer = setTimeout(() => {
-        if (this.scene && this.autoMode > 0 && !this.backlogOpen && !this.typingTimer) {
+        if (this.scene?.token === token && this.scene.index === beatIdx && this.autoMode > 0 && !this.backlogOpen && !this.typingTimer) {
           this.advance(true);
         }
       }, ms);
@@ -412,11 +480,14 @@ export class CutsceneEngine {
       const onDone = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(fallbackTimer);
-        if (this.scene) this.scene.voiceWaiter = null;
+        clearTimeout(this.voiceFallbackTimer);
+        this.voiceFallbackTimer = null;
+        if (this.scene?.token !== token || this.scene.index !== beatIdx) return;
+        this.scene.voiceWaiter = null;
         startCountdown(breathMs);
       };
-      const fallbackTimer = setTimeout(onDone, 11000);
+      clearTimeout(this.voiceFallbackTimer);
+      this.voiceFallbackTimer = setTimeout(onDone, 11000);
       this.scene.voiceWaiter = onDone;
     } else {
       const readMs = Math.round((Math.max(2300, beat.line.length * 40) + (beat.pauseMs ?? 0)) / speedMult);
@@ -427,6 +498,9 @@ export class CutsceneEngine {
   clearAutoAdvance() {
     clearTimeout(this.autoTimer);
     this.autoTimer = null;
+    clearTimeout(this.voiceFallbackTimer);
+    this.voiceFallbackTimer = null;
+    if (this.scene) this.scene.voiceWaiter = null;
     if (this.autoBarRaf) cancelAnimationFrame(this.autoBarRaf);
     this.autoBarRaf = null;
     if (this.autoBar) this.autoBar.style.width = '0%';
@@ -452,11 +526,15 @@ export class CutsceneEngine {
 
   replayCurrentVoice() {
     if (!this.scene?.currentClipId) return;
-    this.setSpeakingState(true);
-    if (this.scene.activeSide) this.portraits[this.scene.activeSide]?.classList.add('is-speaking');
-    voice.play(this.scene.currentClipId, {
+    const started = voice.play(this.scene.currentClipId, {
       onEnded: () => this.setSpeakingState(false),
     });
+    if (!started) {
+      this.setSpeakingState(false);
+      return;
+    }
+    this.setSpeakingState(true);
+    if (this.scene.activeSide) this.portraits[this.scene.activeSide]?.classList.add('is-speaking');
   }
 
   toggleBacklog(force = !this.backlogOpen, silent = false) {
@@ -494,8 +572,8 @@ export class CutsceneEngine {
             </div>`;
         }
         const avatar = beat.spriteKey ? this.ui.getPortraitUrl(beat.spriteKey, beat.mood || 'neutral') : '';
-        const clipId = beat.voiceClip || (this.scene.id ? `cs_${this.scene.id}_${idx}` : '');
-        const hasVoice = clipId && voice.hasClip?.(clipId);
+        const clipId = this.getBeatClipId(this.scene, beat, idx) || '';
+        const hasVoice = Boolean(clipId && voice.hasClip?.(clipId));
         return `
           <div class="cs-log-entry">
             ${avatar ? `<img class="cs-log-avatar" src="${avatar}" alt="" />` : ''}
@@ -520,7 +598,7 @@ export class CutsceneEngine {
   /** Completes the line that is being typed, or goes on to the next one. */
   advance(fromAuto = false) {
     const { scene } = this;
-    if (!scene) return;
+    if (!scene || scene.loading) return;
     if (!fromAuto && this.typedFinishedAt > 0 && performance.now() - this.typedFinishedAt < NATURAL_TYPE_GRACE_MS) {
       // Player clicked right as the last word naturally finished streaming — absorb the race so the beat isn't skipped unread!
       this.typedFinishedAt = 0;
@@ -557,10 +635,11 @@ export class CutsceneEngine {
   // =========================================================================
   // GRAND FINALE: PERSONALIZED HERO EPILOGUE CARDS & ROLLING CREDITS
   // =========================================================================
-  playEndingSequence(campaign = this.game.campaign, { startOnCredits = false } = {}) {
+  playEndingSequence(campaign = this.game.campaign, { startOnCredits = false, exitTrack } = {}) {
     this.cancel();
     if (!this.endingStage) return Promise.resolve();
     this.game.dialogueActive = true;
+    this.pauseWalkForScene();
     const trackBefore = music.current;
     music.play('wings_free_sky');
     this.scatterMotes(byId('ec-particles'), MOTE_COLORS.dawn);
@@ -576,6 +655,7 @@ export class CutsceneEngine {
         epilogues,
         summary,
         trackBefore,
+        exitTrack,
         resolve,
       };
       Promise.all([
@@ -583,6 +663,8 @@ export class CutsceneEngine {
         preloadImage('./assets/cg_finale_free_skies.jpg'),
       ]).then(() => {
         if (!this.ending) return;
+        const bgImg = byId('ec-bg-img');
+        if (bgImg && !bgImg.getAttribute('src')) bgImg.src = './assets/cg_finale_free_skies.jpg';
         this.endingStage.classList.add('show');
         this.renderEndingState();
       });
@@ -749,8 +831,9 @@ export class CutsceneEngine {
 
   finishEnding() {
     if (!this.ending) return;
-    const { trackBefore } = this.ending;
-    if (trackBefore) music.play(trackBefore);
+    const { exitTrack, trackBefore } = this.ending;
+    const target = exitTrack !== undefined ? exitTrack : trackBefore;
+    if (target) music.play(target);
     this.cancel();
   }
 
@@ -779,17 +862,23 @@ export class CutsceneEngine {
 
   /** Draws the curtain, calls `onClosed` behind it and opens it again. */
   async playScreenTransition(label, onClosed) {
-    if (this.isCurtainMoving) return;
+    if (this.isCurtainMoving) {
+      onClosed?.();
+      return;
+    }
+    const token = ++this.transitionToken;
     this.isCurtainMoving = true;
     byId('wipe-label').textContent = label;
     this.curtain.classList.add('active');
     await sleep(CURTAIN_MS);
     try {
-      onClosed();
+      onClosed?.();
     } finally {
       await sleep(CURTAIN_MS);
-      this.curtain.classList.remove('active');
-      this.isCurtainMoving = false;
+      if (this.transitionToken === token) {
+        this.curtain.classList.remove('active');
+        this.isCurtainMoving = false;
+      }
     }
   }
 
@@ -809,13 +898,17 @@ export class CutsceneEngine {
     this.clearAutoAdvance();
     this.stopTyping();
     voice.stop();
+    this.transitionToken += 1;
     if (this.curtain) this.curtain.classList.remove('active');
     this.isCurtainMoving = false;
     if (this.ending) {
       const { resolve } = this.ending;
       this.ending = null;
       this.endingStage?.classList.remove('show');
+      const ecMotes = byId('ec-particles');
+      if (ecMotes) ecMotes.innerHTML = '';
       this.game.dialogueActive = false;
+      this.resumeWalkIfNeeded();
       resolve();
       return;
     }
@@ -824,8 +917,11 @@ export class CutsceneEngine {
     this.scene = null;
     this.toggleBacklog(false, true);
     this.setSpeakingState(false);
+    const csMotes = byId('cs-particles');
+    if (csMotes) csMotes.innerHTML = '';
     this.theater.classList.remove('show', 'is-loading', 'is-backlog-open', 'is-narrator', 'fx-shake', 'fx-flash');
     this.game.dialogueActive = false;
+    this.resumeWalkIfNeeded();
     scene.resolve();
   }
 
@@ -833,23 +929,34 @@ export class CutsceneEngine {
     if (!this.active) return false;
     const key = e.key.toLowerCase();
     if (this.ending) {
-      if (e.key === 'Escape') this.finishEnding();
-      else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
-        if (this.ending.phase === 'epilogue') {
-          sfx.select();
-          if (this.ending.index < this.ending.epilogues.length - 1) {
-            this.ending.index++;
-            this.renderEndingState();
-          } else {
-            this.ending.phase = 'credits';
-            this.renderEndingState();
-          }
-        } else if (e.key === 'Enter') {
+      if (e.key === 'Escape') {
+        this.finishEnding();
+      } else if (this.ending.phase === 'credits') {
+        if (e.key === 'Enter') {
           this.finishEnding();
+        } else if ([' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(e.key)) {
+          const crView = byId('ec-credits-view');
+          if (crView) {
+            const delta =
+              e.key === 'ArrowUp' ? -90
+              : e.key === 'ArrowDown' ? 90
+              : e.key === 'PageUp' ? -Math.max(240, crView.clientHeight * 0.7)
+              : Math.max(240, crView.clientHeight * 0.7);
+            crView.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+          }
         } else {
-          return false; // allow Space/Arrows to scroll credits
+          return true;
         }
-      } else if (e.key === 'ArrowLeft' && this.ending.phase === 'epilogue' && this.ending.index > 0) {
+      } else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+        sfx.select();
+        if (this.ending.index < this.ending.epilogues.length - 1) {
+          this.ending.index++;
+          this.renderEndingState();
+        } else {
+          this.ending.phase = 'credits';
+          this.renderEndingState();
+        }
+      } else if (e.key === 'ArrowLeft' && this.ending.index > 0) {
         sfx.select();
         this.ending.index--;
         this.renderEndingState();

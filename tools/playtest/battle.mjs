@@ -166,7 +166,7 @@ export class Battle {
     this.#demand(computeSkillTiles(grid, hero, skill).has(tileKey(gx, gz)), `${skillId} does not reach ${gx},${gz}`);
     this.#demand(canAimAt(grid, units, hero, skill, gx, gz), `${skillId} hits nothing at ${gx},${gz}`);
     this.#strike(hero, skill, gx, gz);
-    if (!this.#isOver() && hero.moved) this.#advance();
+    if (!this.#isOver() && (hero.moved || !hero.alive)) this.#advance(); // a counter-strike may have felled the hero
   }
 
   #useItem({ itemId, gx, gz }) {
@@ -224,10 +224,13 @@ export class Battle {
   #playEnemy(enemy) {
     const { grid, units } = this;
     const plan = planEnemyTurn({ grid, units, unit: enemy });
-    if (plan?.path?.length > 1) this.#walk(enemy, plan.path);
+    if (plan?.path?.length > 1) {
+      this.#walk(enemy, plan.path);
+      if (this.#isOver() || !enemy.alive) return; // burning ground
+    }
     if (plan?.skill) this.#strike(enemy, plan.skill, plan.tx, plan.tz);
     else this.#book({ unit: enemy, kind: 'wait', ...applyWaitBonus(enemy), events: [] });
-    if (plan?.face) faceToward(enemy, plan.face.gx, plan.face.gz);
+    if (enemy.alive && plan?.face) faceToward(enemy, plan.face.gx, plan.face.gz);
   }
 
   #walk(unit, path) {

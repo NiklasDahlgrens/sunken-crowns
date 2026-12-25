@@ -15,6 +15,7 @@ const CANDIDATES = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/opt/google/chrome/chrome',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
   '/usr/bin/chromium-browser',
@@ -31,6 +32,11 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
   const bin = findBrowser();
   if (!bin) throw new Error('No Chrome, Edge or Chromium found. Set BROWSER_BIN to its path.');
   const profile = await mkdtemp(path.join(tmpdir(), 'sunken-crowns-'));
+  const extraEnvArgs = process.env.BROWSER_ARGS ? process.env.BROWSER_ARGS.split(/\s+/).filter(Boolean) : [];
+  const linuxGlArgs =
+    process.platform === 'linux' && !args.some((a) => a.startsWith('--use-gl')) && !extraEnvArgs.some((a) => a.startsWith('--use-gl'))
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+      : [];
   const child = spawn(
     bin,
     [
@@ -51,6 +57,8 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
       '--autoplay-policy=no-user-gesture-required',
       '--enable-precise-memory-info',
       '--js-flags=--expose-gc',
+      ...linuxGlArgs,
+      ...extraEnvArgs,
       ...args,
       'about:blank',
     ],
@@ -166,7 +174,7 @@ async function openPage({ send, listeners, width, height }) {
       return result.value;
     },
     /** Polls an expression until it is truthy. */
-    async waitFor(expression, { timeout = 20000, every = 50 } = {}) {
+    async waitFor(expression, { timeout = 35000, every = 50 } = {}) {
       const started = Date.now();
       while (Date.now() - started < timeout) {
         const value = await page.eval(expression).catch(() => null);

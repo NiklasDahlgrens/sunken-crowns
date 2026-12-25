@@ -193,8 +193,15 @@ export class BattleTooltipController {
     this.bind();
   }
 
+  pruneDetached() {
+    if ((this.pinnedAnchor && !this.pinnedAnchor.isConnected) || (this.activeAnchor && !this.activeAnchor.isConnected)) {
+      this.hide();
+    }
+  }
+
   bind() {
     this.root.addEventListener('pointerover', (e) => {
+      this.pruneDetached();
       if (this.pinnedAnchor) return;
       const anchor = e.target.closest?.('[data-tip-title]');
       if (!anchor || anchor === this.activeAnchor) return;
@@ -204,6 +211,7 @@ export class BattleTooltipController {
     });
 
     this.root.addEventListener('pointerout', (e) => {
+      this.pruneDetached();
       if (this.pinnedAnchor) return;
       const anchor = e.target.closest?.('[data-tip-title]');
       if (!anchor) return;
@@ -215,17 +223,20 @@ export class BattleTooltipController {
     });
 
     this.root.addEventListener('focusin', (e) => {
+      this.pruneDetached();
       if (this.pinnedAnchor) return;
       const anchor = e.target.closest?.('[data-tip-title]');
       if (anchor) this.show(anchor);
     });
 
     this.root.addEventListener('focusout', () => {
+      this.pruneDetached();
       if (!this.pinnedAnchor) this.hide();
     });
 
     // Click/tap non-button tooltip targets (status chips, stats, passives, weather pill, terrain badge) to pin/toggle!
     this.root.addEventListener('click', (e) => {
+      this.pruneDetached();
       const anchor = e.target.closest?.('[data-tip-title]');
       if (!anchor) {
         if (this.pinnedAnchor) this.hide();
@@ -243,13 +254,14 @@ export class BattleTooltipController {
     });
 
     document.addEventListener('pointerdown', (e) => {
+      this.pruneDetached();
       if (!this.pinnedAnchor) return;
       if (e.target.closest?.('#battle-tooltip') || e.target.closest?.('[data-tip-title]') === this.pinnedAnchor) return;
       this.hide();
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.activeAnchor) this.hide();
+      if (e.key === 'Escape' && (this.activeAnchor || this.pinnedAnchor)) this.hide();
     });
   }
 

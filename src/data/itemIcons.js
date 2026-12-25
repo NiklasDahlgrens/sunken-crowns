@@ -212,7 +212,7 @@ export function getPaintedItemIcon(itemOrKey) {
 export function renderItemSvg(itemOrKey, cls = 'item-svg') {
   const painted = getPaintedItemIcon(itemOrKey);
   if (painted) {
-    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" draggable="false" />`;
+    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" loading="lazy" decoding="async" draggable="false" />`;
   }
   const key = typeof itemOrKey === 'string' ? itemOrKey : getItemIconKey(itemOrKey);
   const paths = SVG_PATHS[key] || SVG_PATHS.relic;
@@ -224,7 +224,7 @@ export function renderItemSvg(itemOrKey, cls = 'item-svg') {
 export function renderConsumableIcon(item, cls = 'item-icon-consumable') {
   const painted = getPaintedItemIcon(item);
   if (painted) {
-    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" draggable="false" />`;
+    return `<img class="item-icon-img ${cls}" src="${painted}" alt="" loading="lazy" decoding="async" draggable="false" />`;
   }
   return item?.icon || '🧪';
 }

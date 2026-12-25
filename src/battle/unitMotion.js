@@ -168,6 +168,7 @@ export function release(fx, view, seconds = 0.08) {
 }
 
 export function recover(fx, view, seconds = 0.22) {
+  if (!view.unit?.alive) return Promise.resolve();
   view.setActionState?.('idle', { swingProgress: 0 });
   return view.poseTo(fx.timeline, {}, seconds, EASE.inOut);
 }

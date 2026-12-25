@@ -22,7 +22,7 @@ import {
   tickSurfaces,
 } from './rules.js';
 
-const GALE_THEMES = ['highland', 'storm', 'harbor']; // the sky of a boss phase turns to wind here, elsewhere to eclipse
+const GALE_THEMES = ['highland', 'canyon', 'harbor']; // the sky of a boss phase turns to wind here, elsewhere to eclipse
 const MAX_VALOR = 100;
 const NO_DEEDS = { damage: 0, healing: 0, kills: 0 };
 
@@ -147,7 +147,7 @@ export function bookEvent(campaign, battle, event, attacker = null) {
     if (deeds) deeds.damage += amount;
     if (deeds && killed) deeds.kills += 1;
     if (killed && unit.team === 'enemy' && unit.archetype) campaign.recordDefeatedEnemy(unit.archetype);
-    if (killed && unit.heroId && type === 'damage') battle.heroKoCount += 1;
+    if (killed && unit.heroId) battle.heroKoCount += 1;
   }
   return null;
 }
@@ -211,8 +211,13 @@ function settleBonusObjective(campaign, battle, deployed) {
   return { label, gold, shards, sp };
 }
 
-/** Everything a victory pays, for the result window: skill points, MVP, bonus objective, reserve EXP and rewards. */
-export function settleVictory(campaign, battle) {
+/**
+ * Everything a victory pays, for the result window: skill points, MVP, bonus objective, reserve EXP and rewards. The
+ * campaign settles quests and saves once, when all of it is paid.
+ */
+export const settleVictory = (campaign, battle) => campaign.batch(() => payVictory(campaign, battle));
+
+function payVictory(campaign, battle) {
   const { encounter, units, battleStats, playerTurns } = battle;
   const { def, kind, veteran, wave } = encounter;
   const deployed = units.filter((u) => u.heroId);

@@ -29,12 +29,26 @@ function createEcho(context, seconds) {
   return buffer;
 }
 
-function createBus(context, echoSeconds) {
+function createBus(context, echoSeconds, { lazyEcho = false } = {}) {
   const input = context.createGain();
-  const echo = context.createConvolver();
-  echo.buffer = createEcho(context, echoSeconds);
-  echo.connect(input);
-  return { input, echo };
+  if (!lazyEcho) {
+    const echo = context.createConvolver();
+    echo.buffer = createEcho(context, echoSeconds);
+    echo.connect(input);
+    return { input, echo };
+  }
+  let echoNode = null;
+  return {
+    input,
+    get echo() {
+      if (!echoNode) {
+        echoNode = context.createConvolver();
+        echoNode.buffer = createEcho(context, echoSeconds);
+        echoNode.connect(input);
+      }
+      return echoNode;
+    },
+  };
 }
 
 /** The ear hears level as a curve, so half the slider is a quarter of the gain. */
@@ -55,10 +69,10 @@ export function createGraph(context) {
   const effects = createBus(context, ROOM);
   effects.input.gain.value = volumeOf('sfxVolume');
   effects.input.connect(compressor);
-  const music = createBus(context, HALL);
+  const music = createBus(context, HALL, { lazyEcho: true });
   music.input.gain.value = volumeOf('musicVolume');
   music.input.connect(compressor);
-  return { context, output, effects, music };
+  return { context, compressor, output, effects, music };
 }
 
 class Mixer {
@@ -88,7 +102,11 @@ class Mixer {
 
   unlock() {
     this.unlocked = true;
-    if (this.graph?.context.state !== 'running') this.update();
+    if (!this.graph) {
+      if (!settings.get('muted')) this.update();
+    } else if (this.audible && this.graph.context.state !== 'running') {
+      this.update();
+    }
   }
 
   /** Ducks music gently while a voiced line is playing. */

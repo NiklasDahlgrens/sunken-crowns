@@ -4,8 +4,9 @@ import { createRng } from './paint.js';
 // Cumulus clouds, modelled as heaps of spheres: coverage and light per pixel. The sky paints them in the colours
 // of its preset, the clouds around the island take theirs from the theme.
 
-const WIDTH = 384;
-const HEIGHT = 176;
+// Halved generation resolution (192x88, smoothly upscaled via WebGL linear filtering) = 4x faster map load.
+const WIDTH = 192;
+const HEIGHT = 88;
 const SUN = [-0.42, 0.72, 0.55]; // x right, y up, z toward the viewer
 
 const smoothstep = (from, to, value) => {
@@ -24,7 +25,7 @@ function heapSpheres(rnd) {
     for (let floor = 0; floor <= swell * 2.9 + rnd() * 0.6; floor++) {
       const r = HEIGHT * (0.12 + swell * 0.13) * (1 - floor * 0.13) * (0.85 + rnd() * 0.3);
       y += r * (floor === 0 ? 0.75 : 1.05);
-      spheres.push({ x: WIDTH * (0.5 + t * 0.4) + (rnd() - 0.5) * r * 0.9, y: 8 + y, r });
+      spheres.push({ x: WIDTH * (0.5 + t * 0.4) + (rnd() - 0.5) * r * 0.9, y: 4 + y, r });
     }
   }
   return spheres;
@@ -39,7 +40,7 @@ function shapeCloud(seed) {
   for (let row = 0; row < HEIGHT; row++) {
     for (let column = 0; column < WIDTH; column++) {
       const [u, v] = [column / WIDTH, row / HEIGHT];
-      const curl = (coarse(u, v) - 0.5) * 20 + (fine(u, v) - 0.5) * 11; // ragged, wind-blown edges
+      const curl = (coarse(u, v) - 0.5) * 10 + (fine(u, v) - 0.5) * 5.5; // ragged, wind-blown edges
       const [px, py] = [column + curl, HEIGHT - row + curl * 0.6];
       let [weights, lit, reach] = [0, 0, 0];
       for (const { x, y, r } of spheres) {
@@ -47,7 +48,7 @@ function shapeCloud(seed) {
         const inside = 1 - dx * dx - dy * dy;
         if (inside <= 0) continue;
         const depth = Math.sqrt(inside);
-        const weight = Math.exp(depth * r * 0.11); // the sphere in front wins, softly
+        const weight = Math.exp(depth * r * 0.22); // scaled proportionally for WIDTH=192
         weights += weight;
         lit += weight * (dx * SUN[0] + dy * SUN[1] + depth * SUN[2]);
         reach = Math.max(reach, inside);

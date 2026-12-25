@@ -96,6 +96,7 @@ describe('on the way', () => {
   test('a boss phase only changes a clear sky', () => {
     assert.equal(getPhaseWeather('rain', 'highland'), null);
     assert.equal(getPhaseWeather('clear', 'highland'), 'gale');
+    assert.equal(getPhaseWeather('clear', 'canyon'), 'gale');
     assert.equal(getPhaseWeather('clear', 'citadel'), 'eclipse');
   });
 
@@ -126,6 +127,15 @@ describe('on the way', () => {
     assert.equal(battle.heroKoCount, 1);
   });
 
+  test('a hero counts as lost however the last blow came', () => {
+    const battle = startBattle();
+    const [tala, kaelen] = battle.units;
+    const foe = battle.units.find((unit) => !unit.heroId);
+    bookEvent(campaign, battle, { type: 'reaction', unit: tala, actor: foe, amount: 99, killed: true }, tala);
+    bookEvent(campaign, battle, { type: 'assist', unit: kaelen, ally: foe, amount: 99, killed: true }, foe);
+    assert.equal(battle.heroKoCount, 2);
+  });
+
   test('EXP makes a hero grow in the middle of a battle', () => {
     const battle = startBattle();
     const [tala] = battle.units;
@@ -154,6 +164,18 @@ describe('a victory', () => {
     assert.ok(campaign.heroes.kaelen.sp >= sp + 25);
   });
 
+  test('is saved once, when everything is paid', () => {
+    const battle = startBattle();
+    let saves = 0;
+    const save = campaign.save.bind(campaign);
+    campaign.save = (...slot) => {
+      if (campaign.batchDepth === 0) saves += 1;
+      return save(...slot);
+    };
+    settleVictory(campaign, battle);
+    assert.equal(saves, 1);
+  });
+
   test('pays no bonus when a hero fell', () => {
     const battle = startBattle({ def: { ...CHAPTER_1, bonusObjective: null } });
     battle.heroKoCount = 1;
@@ -171,5 +193,15 @@ describe('arena waves', () => {
     }
     const [champion, companion] = waves[2].enemies;
     assert.equal(champion.level, companion.level + 1);
+  });
+
+  test('give every challenger a tile of its own to stand on, away from the heroes', () => {
+    for (let wave = 1; wave <= 24; wave++) {
+      const { map, enemies, heroSpawns } = createArenaWave(wave);
+      const places = [...enemies, ...heroSpawns].map(({ gx, gz }) => `${gx},${gz}`);
+      assert.equal(new Set(places).size, places.length, `wave ${wave}`);
+      const grid = createGrid(map);
+      for (const { gx, gz } of enemies) assert.ok(grid.isWalkable(gx, gz), `wave ${wave} at ${gx},${gz}`);
+    }
   });
 });

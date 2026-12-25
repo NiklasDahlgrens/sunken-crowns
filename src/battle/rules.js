@@ -568,18 +568,40 @@ export function computeTeamThreat(grid, units, team) {
 function addThreat(grid, units, unit, threat) {
   const stops = [unit, ...Array.from(computeReachable(grid, units, unit).values(), (path) => path.at(-1))];
   const skills = getNextTurnSkills(unit, grid).filter((skill) => skill.target === 'enemy');
-  const reach =
-    getMoveRange(unit, grid) +
-    Math.max(0, ...skills.map((skill) => getWeatherAdjustedMaxRange(grid, skill) + (skill.aoe ? 1 : 0)));
-  const canAimAt = (skill, gx, gz) => stops.some((stop) => isInRange(stop, skill, gx, gz, grid));
+  if (skills.length === 0) return;
 
-  for (let gz = 0; gz < grid.d; gz++) {
-    for (let gx = 0; gx < grid.w; gx++) {
-      if (getDistance(unit, { gx, gz }) > reach || !grid.isWalkable(gx, gz)) continue;
-      const splashes = (skill) =>
-        ORTHOGONAL.some(([dx, dz]) => grid.isWalkable(gx + dx, gz + dz) && canAimAt(skill, gx + dx, gz + dz));
-      if (skills.some((skill) => canAimAt(skill, gx, gz) || (skill.aoe && splashes(skill)))) {
-        threat.add(tileKey(gx, gz));
+  const { w, d } = grid;
+  const marked = new Uint8Array(w * d);
+  const stamp = (gx, gz) => {
+    if (gx < 0 || gx >= w || gz < 0 || gz >= d) return;
+    const idx = gz * w + gx;
+    if (marked[idx]) return;
+    if (!grid.isWalkable(gx, gz)) return;
+    marked[idx] = 1;
+    threat.add(tileKey(gx, gz));
+  };
+
+  for (const skill of skills) {
+    const maxR = getWeatherAdjustedMaxRange(grid, skill);
+    const minR = skill.minRange ?? 1;
+    for (const stop of stops) {
+      const zMin = Math.max(0, stop.gz - maxR);
+      const zMax = Math.min(d - 1, stop.gz + maxR);
+      for (let gz = zMin; gz <= zMax; gz++) {
+        const dz = Math.abs(gz - stop.gz);
+        const xSpan = maxR - dz;
+        const xMin = Math.max(0, stop.gx - xSpan);
+        const xMax = Math.min(w - 1, stop.gx + xSpan);
+        for (let gx = xMin; gx <= xMax; gx++) {
+          const dist = Math.abs(gx - stop.gx) + dz;
+          if (dist < minR || dist > maxR) continue;
+          if (!grid.isWalkable(gx, gz)) continue;
+          if (!isInRange(stop, skill, gx, gz, grid)) continue;
+          stamp(gx, gz);
+          if (skill.aoe) {
+            for (const [dx, ddz] of ORTHOGONAL) stamp(gx + dx, gz + ddz);
+          }
+        }
       }
     }
   }
@@ -1307,10 +1329,12 @@ export function computeConsumableTiles(grid, units, actor, consumableId) {
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
       if (getDistance(actor, { gx, gz }) > item.maxRange || !grid.isWalkable(gx, gz)) continue;
-      const aliveAlly = units.find((u) => u.alive && u.team === actor.team && u.gx === gx && u.gz === gz);
-      const fallenAlly = item.revive
-        ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz)
-        : null;
+      const occupier = getUnitAt(units, gx, gz);
+      const aliveAlly = occupier && occupier.team === actor.team ? occupier : null;
+      const fallenAlly =
+        item.revive && !occupier
+          ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz)
+          : null;
       if (aliveAlly || fallenAlly) tiles.add(tileKey(gx, gz));
     }
   }
@@ -1320,9 +1344,13 @@ export function computeConsumableTiles(grid, units, actor, consumableId) {
 export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
   const item = CONSUMABLES[consumableId];
   if (!item || !actor?.alive) return { ok: false, events: [] };
-  const target =
-    units.find((u) => u.alive && u.team === actor.team && u.gx === gx && u.gz === gz) ||
-    (item.revive ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz) : null);
+  const occupier = getUnitAt(units, gx, gz);
+  const aliveAlly = occupier && occupier.team === actor.team ? occupier : null;
+  const fallenAlly =
+    item.revive && !occupier
+      ? units.find((u) => !u.alive && u.team === actor.team && u.gx === gx && u.gz === gz)
+      : null;
+  const target = aliveAlly || fallenAlly;
   if (!target) return { ok: false, events: [] };
 
   actor.acted = true;
@@ -1332,27 +1360,30 @@ export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
     target.hp = Math.max(1, Math.round(target.stats.maxHp * 0.55));
     target.mp = Math.min(target.stats.maxMp, Math.max(target.mp, Math.round(target.stats.maxMp * 0.3)));
     target.ct = 30;
-    target.statuses = { marked: 0, aegis: 1, burn: 0, chill: 0 };
+    target.statuses = { marked: 0, aegis: 1, burn: 0, chill: 0, taunt: 0 };
     events.push({ type: 'revive', unit: target, hp: target.hp, mp: target.mp });
     return { ok: true, events };
   }
 
+  let healEv = null;
   if (item.healHp) {
-    const ev = heal(target, item.healHp, 'item');
-    if (item.cleanse && AILMENTS.some((s) => target.statuses[s] > 0)) {
-      AILMENTS.forEach((s) => (target.statuses[s] = 0));
-      ev.cleansed = true;
-    }
-    if (item.grantBuff === 'aegis') {
-      target.statuses.aegis = STATUS_TURNS;
-      ev.buff = 'aegis';
-    }
-    events.push(ev);
+    healEv = heal(target, item.healHp, 'item');
+    events.push(healEv);
+  }
+  if (item.cleanse && AILMENTS.some((s) => target.statuses[s] > 0)) {
+    AILMENTS.forEach((s) => (target.statuses[s] = 0));
+    if (healEv) healEv.cleansed = true;
+    else events.push({ type: 'heal', unit: target, amount: 0, cleansed: true, source: 'item' });
+  }
+  if (item.grantBuff === 'aegis') {
+    target.statuses.aegis = STATUS_TURNS;
+    if (healEv) healEv.buff = 'aegis';
+    else events.push({ type: 'heal', unit: target, amount: 0, buff: 'aegis', source: 'item' });
   }
   if (item.restoreMp) {
     const gain = Math.min(item.restoreMp, target.stats.maxMp - target.mp);
     target.mp += gain;
-    events.push({ type: 'mp', unit: target, amount: gain || item.restoreMp, source: 'item' });
+    if (gain > 0) events.push({ type: 'mp', unit: target, amount: gain, source: 'item' });
   }
   if (item.grantCt) {
     target.ct = Math.min(TURN_CT - 2, target.ct + item.grantCt);

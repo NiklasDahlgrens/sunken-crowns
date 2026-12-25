@@ -34,16 +34,38 @@ export class Stage {
     this.rig = new CameraRig();
     this.needsRender = true; // set when the picture is stale while nothing animates (see game.animate)
     this.governor = new ResolutionGovernor();
-    this.frameStart = 0;
-    this.judgeFrame = (now) => {
-      if (this.governor.frame((now - this.frameStart) / 1000)) this.resizeTargets();
-    };
+    this.occluded = false;
+    this.resizePending = false;
+    this.cachedRect = null;
 
     this.createLights();
     this.createComposer();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => {
+      this.cachedRect = null;
+      if (this.occluded) {
+        this.resizePending = true;
+        return;
+      }
+      this.resize();
+    });
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this.refreshShadows());
+  }
+
+  /** Marks whether the 3D battle canvas is fully covered by an opaque screen (Camp, Cutscene, Ending). */
+  setOccluded(occluded) {
+    const was = this.occluded;
+    this.occluded = Boolean(occluded);
+    if (was && !this.occluded && this.resizePending) {
+      this.resizePending = false;
+      this.resize();
+    }
+  }
+
+  /** Cached bounding rect for pointer picking — avoids per-frame getBoundingClientRect() layout reads. */
+  getRect() {
+    if (!this.cachedRect) this.cachedRect = this.renderer.domElement.getBoundingClientRect();
+    return this.cachedRect;
   }
 
   createLights() {
@@ -85,6 +107,7 @@ export class Stage {
     this.rig.resize(width, height);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(width, height);
+    this.cachedRect = null;
     this.governor.begin(width * height * this.pixelRatio ** 2);
     this.resizeTargets();
   }
@@ -120,20 +143,27 @@ export class Stage {
     this.refreshShadows();
   }
 
-  /** Fits the shadow map around everything that casts a shadow and has it drawn with the next frame. */
+  /** Fits the shadow map around everything that casts a shadow via O(8) AABB corners and draws on next frame. */
   refreshShadows() {
     const { position, target, shadow: { camera } } = this.sunLight;
     const toLight = new THREE.Matrix4().lookAt(position, target.position, THREE.Object3D.DEFAULT_UP);
     toLight.setPosition(position).invert();
     const bounds = new THREE.Box3();
-    const point = new THREE.Vector3();
+    const worldBox = new THREE.Box3();
+    const corner = new THREE.Vector3();
     this.scene.updateMatrixWorld();
     this.scene.traverse((object) => {
-      if (!object.isMesh || !object.castShadow) return;
-      const vertices = object.geometry.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        point.fromBufferAttribute(vertices, i).applyMatrix4(object.matrixWorld);
-        if (point.y > SHADOW_FLOOR) bounds.expandByPoint(point.applyMatrix4(toLight));
+      if (!object.isMesh || !object.castShadow || !object.geometry) return;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      if (!object.geometry.boundingBox || object.geometry.boundingBox.isEmpty()) return;
+      worldBox.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld);
+      if (worldBox.max.y <= SHADOW_FLOOR) return;
+      const minY = Math.max(worldBox.min.y, SHADOW_FLOOR);
+      const { x: x0, z: z0 } = worldBox.min;
+      const { x: x1, y: y1, z: z1 } = worldBox.max;
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? x1 : x0, i & 2 ? y1 : minY, i & 4 ? z1 : z0).applyMatrix4(toLight);
+        bounds.expandByPoint(corner);
       }
     });
     if (!bounds.isEmpty()) {
@@ -146,12 +176,16 @@ export class Stage {
     this.needsRender = true;
   }
 
-  /** Pre-compiles all active terrain, sprite, and effect shaders so the very first combat hit never stutters. */
+  /** Pre-compiles active shaders against the composer's linear HalfFloat target so the first frame never double-compiles or stutters. */
   warmUp() {
+    const prevTarget = this.renderer.getRenderTarget();
     try {
+      this.renderer.setRenderTarget(this.composer.renderTarget1);
       this.renderer.compile(this.scene, this.rig.camera);
     } catch {
       // Safe fallback in headless or minimal WebGL contexts
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
     }
     this.needsRender = true;
   }
@@ -168,13 +202,13 @@ export class Stage {
     this.rig.update(dt);
   }
 
-  render() {
+  render(frameDt = 0) {
     // Another screen can change the pixel ratio without a resize event.
     if (window.devicePixelRatio !== this.devicePixelRatio) this.resize();
     this.composer.render();
     this.needsRender = false;
-    // How long this frame keeps the computer busy shows when the browser asks for the next one.
-    this.frameStart = document.timeline.currentTime;
-    requestAnimationFrame(this.judgeFrame);
+    if (frameDt > 0 && this.governor.frame(frameDt)) {
+      this.resizeTargets();
+    }
   }
 }

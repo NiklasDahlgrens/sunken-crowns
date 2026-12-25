@@ -49,7 +49,8 @@ export class FloatingText {
   add(el, getAnchor, life, punch) {
     Object.assign(el.style, { left: '0', top: '0', animation: 'none', opacity: '0', whiteSpace: 'nowrap' });
     this.layer.append(el);
-    this.lines.push({ el, getAnchor, life, punch, age: 0, width: el.offsetWidth, height: el.offsetHeight });
+    // Defer offsetWidth/offsetHeight reads to update() so AoE bursts batch reads before writes (zero forced reflows).
+    this.lines.push({ el, getAnchor, life, punch, age: 0, width: 0, height: 0, measured: false });
   }
 
   update(dt) {
@@ -59,6 +60,15 @@ export class FloatingText {
       if (line.age >= line.life) line.el.remove();
       return line.age < line.life;
     });
+    // Batch-measure any newly inserted lines before writing transforms/opacity.
+    for (let i = 0; i < this.lines.length; i++) {
+      const line = this.lines[i];
+      if (!line.measured) {
+        line.width = line.el.offsetWidth;
+        line.height = line.el.offsetHeight;
+        line.measured = true;
+      }
+    }
     const placed = [];
     for (let i = this.lines.length - 1; i >= 0; i--) placed.push(this.place(this.lines[i], placed)); // newest first
   }

@@ -165,6 +165,7 @@ export class Particles {
 
   update(dt) {
     if (this.alive.length === 0 && this.geometry.instanceCount === 0) return;
+    if (dt <= 0 && this.geometry.instanceCount > 0) return;
     const [place, shape, tint] = this.buffers;
     let shown = 0;
     for (let i = this.alive.length - 1; i >= 0; i--) {
@@ -180,7 +181,8 @@ export class Particles {
       this.move(p, dt);
       const k = p.age / p.life;
       const size = p.size * (1 + (p.grow - 1) * k);
-      const alpha = p.alpha * Math.min(1, k / p.fadeIn, (1 - k) * 3);
+      const fadeIn = p.fadeIn > 0 ? k / p.fadeIn : 1;
+      const alpha = p.alpha * Math.min(1, fadeIn, (1 - k) * 3);
       let width = size * p.aspect;
       if (p.stretch > 0) {
         const heading = this.rig.toPlane(p.velocity, this.rig.yaw);
