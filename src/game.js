@@ -237,6 +237,7 @@ const PHASE_DUEL_STAKES = {
 export class SunkenCrownsGame {
   constructor() {
     this.campaign = new CampaignState();
+    this.campaign.awaitAdventure();
     this.screen = 'title'; // 'title' | 'camp' | 'battle'
 
     this.stage = new Stage(document.getElementById('viewport'));
@@ -378,8 +379,7 @@ export class SunkenCrownsGame {
     const preview = Object.hasOwn(PREVIEW_ROUTES, route ?? '') ? PREVIEW_ROUTES[route] : null;
     if (!preview) return false;
     const camp = this.campaign;
-    camp.reset(false);
-    camp.persist = false;
+    camp.awaitAdventure();
     camp.unlockedHeroes = [...preview.heroes];
     camp.completedChapters = [...preview.chapters];
     camp.seenRecruitChapters = CHAPTERS.map((c) => c.id);
@@ -474,7 +474,8 @@ export class SunkenCrownsGame {
 
   /** Stops everything that is still running in a battle: turns, tweens, effects and pending UI callbacks. */
   leaveBattle() {
-    if (this.isVoyage && this.screen === 'battle' && !this.battleEnded) this.ledger.interrupt();
+    if (!this.isVoyage) this.campaign.returnFinds();
+    else if (this.screen === 'battle' && !this.battleEnded) this.ledger.interrupt();
     this.battleSessionId++;
     this.battleEnded = true;
     this.timeline.cancelAll();

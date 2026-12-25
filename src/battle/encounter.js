@@ -118,26 +118,15 @@ export function getPhaseWeather(weather, theme) {
 
 /** Pays the loot of a battlefield chest and returns what it was, in words. */
 export function grantChestLoot(campaign, loot = {}) {
-  const parts = [];
-  if (loot.gold > 0) {
-    campaign.gold += loot.gold;
-    parts.push(`+${loot.gold} G`);
-  }
-  if (loot.shards > 0) {
-    campaign.world.shards = (campaign.world.shards || 0) + loot.shards;
-    parts.push(`+${loot.shards} Sky-Shard${loot.shards > 1 ? 's' : ''}`);
-  }
-  if (loot.consumable && CONSUMABLES[loot.consumable]) {
-    const res = campaign.grantConsumable(loot.consumable, 1, { save: false });
-    if (res.added > 0) parts.push(`+1 ${CONSUMABLES[loot.consumable].name}`);
-    else if (res.overflowGold > 0) parts.push(`+${res.overflowGold} G`);
-  }
-  if (loot.item) {
-    campaign.grantRewards({ item: loot.item });
-    parts.push(`+${loot.item}`);
-  }
-  campaign.save();
-  return parts;
+  const { added, overflowGold } = campaign.takeFind(loot);
+  const { gold, shards, consumable, item } = loot;
+  return [
+    gold > 0 && `+${gold} G`,
+    shards > 0 && `+${shards} Sky-Shard${shards > 1 ? 's' : ''}`,
+    added > 0 && `+1 ${CONSUMABLES[consumable].name}`,
+    overflowGold > 0 && `+${overflowGold} G`,
+    item && `+${item}`,
+  ].filter(Boolean);
 }
 
 /** Fills the shared Valor meter, which stops at its brim. */
@@ -242,6 +231,7 @@ function payVictory(campaign, battle) {
   const { encounter, units, battleStats, playerTurns } = battle;
   const { def, kind, veteran, wave } = encounter;
   const deployed = units.filter((u) => u.heroId);
+  campaign.keepFinds();
   campaign.recordBattleVitals(deployed);
   if (kind !== 'arena') campaign.passTime(); // ten waves in the arena are one long afternoon
 

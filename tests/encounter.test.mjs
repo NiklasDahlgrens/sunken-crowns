@@ -196,6 +196,42 @@ describe('on the way', () => {
     assert.deepEqual([campaign.gold, campaign.world.shards], [gold + 40, shards + 2]);
   });
 
+  test('what a battle turns up can be used at once, and goes back when the battle is not won', () => {
+    const { consumables } = campaign.world;
+    consumables.healing_draught = 9; // the pouch is full: the next one is paid in gold
+    const purse = () => [campaign.gold, campaign.world.shards, consumables.remedy_herb ?? 0, campaign.inventory.length];
+    const before = purse();
+    const open = () => {
+      grantChestLoot(campaign, { gold: 40, shards: 2, consumable: 'remedy_herb', item: 'flintlock_saber' });
+      grantChestLoot(campaign, { consumable: 'healing_draught' });
+      bookEvent(campaign, startBattle(), { type: 'steal', amount: 25 });
+    };
+    open();
+    assert.ok(purse().every((n, i) => n > before[i]));
+    campaign.returnFinds();
+    assert.deepEqual(purse(), before);
+    campaign.returnFinds();
+    assert.deepEqual(purse(), before, 'only once');
+
+    open();
+    const reloaded = new CampaignState();
+    reloaded.load();
+    assert.equal(reloaded.gold, before[0], 'the same when the page is closed in the middle');
+
+    campaign.useConsumable('remedy_herb');
+    campaign.returnFinds();
+    assert.deepEqual(purse(), before, 'nothing is taken that is no longer there');
+  });
+
+  test('a victory keeps what the battle has turned up', () => {
+    const battle = startBattle();
+    grantChestLoot(campaign, { gold: 40, shards: 2 });
+    settleVictory(campaign, battle);
+    const { gold } = campaign;
+    campaign.returnFinds();
+    assert.equal(campaign.gold, gold);
+  });
+
   test('Valor stops at its brim', () => {
     const battle = { valor: 95 };
     gainValor(battle, 20);

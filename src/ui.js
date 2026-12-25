@@ -593,6 +593,9 @@ export class GameUI {
     ).join('');
     const camp = this.game.campaign;
     const currentDiff = camp.getDifficulty().id;
+    // On the title no adventure is open yet: an adventure that waits in a slot keeps the difficulty it has.
+    const isForNewAdventure = this.game.screen === 'title' && !camp.persist;
+    const describeDifficulty = () => `${isForNewAdventure ? 'For the next new adventure. ' : ''}${camp.getDifficulty().blurb}`;
     const diffPills = Object.values(DIFFICULTY_MODES)
       .map(
         (d) => `
@@ -637,7 +640,7 @@ export class GameUI {
             <span>Difficulty</span>
             <span class="set-pills">${diffPills}</span>
           </div>
-          <p class="set-diff-blurb" id="set-diff-blurb">${esc(camp.getDifficulty().blurb)}</p>
+          <p class="set-diff-blurb" id="set-diff-blurb">${esc(describeDifficulty())}</p>
           <div class="set-row" role="radiogroup" aria-label="Battle speed">
             <span>Battle speed</span>
             <span class="set-pills">${speedPills}</span>
@@ -659,7 +662,7 @@ export class GameUI {
       if (target.dataset.difficulty) {
         camp.setDifficulty(target.value);
         const blurb = dialog.querySelector('#set-diff-blurb');
-        if (blurb) blurb.textContent = camp.getDifficulty().blurb;
+        if (blurb) blurb.textContent = describeDifficulty();
         return;
       }
       const key = target.dataset.setting;
@@ -706,7 +709,14 @@ export class GameUI {
     document.querySelectorAll('[data-count]').forEach((el) => {
       el.textContent = CONTENT_COUNTS[el.dataset.count];
     });
+    // A key held down presses a button once. The browser would press it again and again, and spend all the gold in a shop.
+    document.addEventListener('keydown', (e) => {
+      if (e.repeat && e.key === 'Enter' && e.target.closest?.('button, summary')) e.preventDefault();
+    }, true);
+    window.addEventListener('storage', (e) => this.followOtherWindow(e));
+
     this.elBtnNew.addEventListener('click', async () => {
+      if (this.game.screen !== 'title') return; // it keeps the focus while the title fades
       sfx.select();
       const slot = await this.findSlotForNewGame();
       if (slot) this.game.startNewCampaign(slot);
@@ -874,7 +884,7 @@ export class GameUI {
         title,
         text: game.isVoyage
           ? 'The battle will be told again from the beginning, and the tale remembers that it was interrupted.'
-          : 'Your heroes keep the experience they have earned, but the battle will start from the beginning.',
+          : 'Your heroes keep the experience they have earned, but the battle will start from the beginning, and whatever they found in it goes back.',
         confirmLabel,
         cancelLabel: 'Fight On',
       }));
@@ -976,6 +986,30 @@ export class GameUI {
     if (!slot) return;
     if (this.game.campaign.load(slot)) this.game.openCamp();
     else this.showToast(`Slot ${slot} could not be opened.`);
+  }
+
+  /** Two windows would write over each other in the same slot: the one that was used last keeps it, and this one takes over from there. */
+  async followOtherWindow(change) {
+    const { game } = this;
+    const { campaign } = game;
+    if (!campaign.isWrittenElsewhere(change)) return;
+    if (game.screen === 'title') {
+      campaign.awaitAdventure();
+      this.renderTitleMenu();
+      return;
+    }
+    campaign.persist = false;
+    await this.openDialog(
+      'confirm-dialog',
+      `<h2>This adventure goes on elsewhere</h2>
+      <p>It was played and saved in another window. Go on here from where it stands now.</p>
+      <div class="dialog-actions"><button class="btn-primary" value="confirm">Go On Here</button></div>`
+    );
+    this.triad.leaveMatch();
+    game.leaveBattle();
+    this.worldUI.destroyWalkEngine();
+    if (campaign.load(campaign.activeSlot)) game.openCamp();
+    else this.showTitle();
   }
 
   /** Resolves to the number of the chosen save slot, or to null. */

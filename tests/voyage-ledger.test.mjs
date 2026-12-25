@@ -257,15 +257,16 @@ describe('the game asks the ledger', () => {
 
   test('only what no voyage battle can reach still says this.campaign', () => {
     const mentions = Object.entries(listMethods(withoutComments(source))).filter(([, body]) => /this\.campaign\b/.test(body)).map(([name]) => name);
-    // Starting something, the two ends of a battle of the campaign, and two places behind a look at `isVoyage`.
+    // Starting something, the two ends of a battle of the campaign, and three places behind a look at `isVoyage`.
     const allowed = [
       'constructor', 'ledger', 'openPreview', 'startNewCampaign', 'continueCampaign', 'startChapter', 'startContract', 'startArenaWave',
-      'startVoyageBattle', 'grantBattleChestLoot', 'finishVictory', 'finishDefeat', 'grantExp',
+      'startVoyageBattle', 'leaveBattle', 'grantBattleChestLoot', 'finishVictory', 'finishDefeat', 'grantExp',
     ];
     assert.deepEqual(mentions.filter((name) => !allowed.includes(name)), [], 'not on the list');
     assert.deepEqual(allowed.filter((name) => !mentions.includes(name)), [], 'on the list for nothing');
     const methods = listMethods(source);
     assert.match(methods.grantExp, /^[^\n]*\n {4}if \(this\.isVoyage\) return;/);
+    assert.match(methods.leaveBattle, /if \(!this\.isVoyage\) this\.campaign\.returnFinds\(\);/);
     assert.match(methods.grantBattleChestLoot, /this\.isVoyage \? this\.ledger\.takeLoot\(loot\) : grantChestLoot\(this\.campaign, loot\)/);
     assert.match(methods.spawnUnits, /createEncounterUnits\(this\.ledger, encounter\)/);
     assert.match(methods.playEvent, /bookEvent\(this\.ledger, this, event, /);

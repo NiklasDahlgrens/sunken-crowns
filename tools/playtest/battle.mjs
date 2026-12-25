@@ -254,7 +254,10 @@ export class Battle {
     if (!this.result) return false;
     this.hero = null;
     if (this.result === 'victory') this.rewards = settleVictory(this.campaign, this);
-    else this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
+    else {
+      this.campaign.returnFinds();
+      this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
+    }
     return true;
   }
 }

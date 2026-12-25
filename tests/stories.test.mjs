@@ -712,6 +712,8 @@ test('old, broken and foreign saves are repaired', () => {
     step: 'two_stripes', chosen: ['crooked'], journey: 2, done: false,
   });
   assert.equal(repair({ step: 'gone', chosen: ['straight'], done: true }).done, true, 'a finished story never pays again');
+  const early = repairStories({ st_crooked_stripe: { step: 'corn', chosen: [], journey: 99, done: false } }, 4);
+  assert.equal(early.st_crooked_stripe.journey, 4, 'no step has ended on a journey that is still to come');
 });
 
 test('a save keeps an open story, and a new cycle starts them all anew', () => {

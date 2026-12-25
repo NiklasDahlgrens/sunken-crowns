@@ -422,11 +422,14 @@ export function hearEcho({ key }, campaign) {
 // =========================================================================
 // SAVES
 // =========================================================================
-/** An old, broken or foreign save: only records that a story could really have written stay. */
-export function repairStories(raw) {
+/**
+ * An old, broken or foreign save: only records that a story could really have written stay. No step can have ended on a journey
+ * that is still to come: the next one would wait for it.
+ */
+export function repairStories(raw, travelCount = Infinity) {
   const records = {};
   for (const story of STORIES) {
-    const record = repairRecord(story, isPlainRecord(raw) ? raw[story.id] : null);
+    const record = repairRecord(story, isPlainRecord(raw) ? raw[story.id] : null, travelCount);
     if (record) records[story.id] = record;
   }
   return records;
@@ -437,7 +440,7 @@ export function repairEchoes(raw) {
   return Array.isArray(raw) ? known.filter((key) => raw.includes(key)) : [];
 }
 
-function repairRecord(story, saved) {
+function repairRecord(story, saved, travelCount) {
   if (!isPlainRecord(saved)) return null;
   const answers = Array.isArray(saved.chosen) ? saved.chosen : [];
   // One answer to each question, in the order of the questions.
@@ -445,7 +448,7 @@ function repairRecord(story, saved) {
     const options = Object.keys(findChoice(step)?.options ?? {});
     return answers.filter((id) => options.includes(id)).slice(0, 1);
   });
-  const journey = Number.isFinite(saved.journey) && saved.journey >= 0 ? Math.floor(saved.journey) : 0;
+  const journey = Number.isFinite(saved.journey) && saved.journey >= 0 ? Math.min(travelCount, Math.floor(saved.journey)) : 0;
   const at = story.steps.findIndex(({ id }) => id === saved.step);
   if (saved.done === true) return { step: story.steps.at(Math.max(at, -1)).id, chosen, journey, done: true };
   if (at < 0 || !couldReach(story, at, chosen)) return null; // it starts again, and nothing is lost: rewards come at the end

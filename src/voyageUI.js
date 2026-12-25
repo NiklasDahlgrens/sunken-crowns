@@ -1682,10 +1682,11 @@ export class VoyageUI {
   /** Numbers choose, arrows walk from choice to choice, Enter goes on, Escape leaves. */
   handleKey(e) {
     if (!this.hasKeys(e)) return;
+    if (e.repeat && !e.key.startsWith('Arrow')) return; // a key held down counts once
     const action = this.findKeyAction(e);
-    const isHeld = e.repeat && !e.key.startsWith('Arrow'); // a key held down counts once, also for the button that has the focus
-    if (action || isHeld) e.preventDefault();
-    if (action && !isHeld) action();
+    if (!action) return;
+    e.preventDefault();
+    action();
   }
 
   findKeyAction({ key }) {

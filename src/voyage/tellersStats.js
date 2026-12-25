@@ -19,7 +19,7 @@ export function computeTellersStats(heroId, region) {
   const key = `${heroId}/${region}`;
   if (!known.has(key)) {
     const nobodys = new CampaignState();
-    nobodys.persist = false;
+    nobodys.awaitAdventure();
     Object.assign(nobodys.heroes[heroId], { level: getTellersLevel(region), equip: getTellersEquip(heroId, region) });
     known.set(key, nobodys.getHeroComputedStats(heroId));
   }

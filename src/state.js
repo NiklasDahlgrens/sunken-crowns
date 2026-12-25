@@ -230,6 +230,7 @@ function createFreshWorldState() {
     squadCaptain: 'tala',
     defeatedEnemies: {},
     mvpCounts: {},
+    battleFinds: null, // what the battle under way has turned up, see takeFind()
     voyage: createFreshVoyage(), // The Endless Sky: { run, daily, wetPage, records }, see src/voyage
   };
 }
@@ -490,6 +491,17 @@ function repairVitals(raw) {
   return vitals;
 }
 
+function repairFinds(raw) {
+  if (!isRecord(raw)) return null;
+  const { gold, shards, consumables, items } = raw;
+  return {
+    gold: asCount(gold),
+    shards: asCount(shards),
+    consumables: asList(consumables).filter((id) => has(CONSUMABLES, id)),
+    items: asList(items).filter((id) => has(ITEMS, id)),
+  };
+}
+
 function repairBonds(raw) {
   const bonds = {};
   for (const [key, val] of Object.entries(asRecord(raw))) {
@@ -528,7 +540,7 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
     achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
     tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
     seenCutscenes: knownOnly(saved.seenCutscenes, isIdIn(Object.values(STORY_CUTSCENES))),
-    stories: repairStories(saved.stories),
+    stories: repairStories(saved.stories, asCount(saved.travelCount)),
     storyEchoes: repairEchoes(saved.storyEchoes),
     packsOpened: asCount(saved.packsOpened),
     cardsModded: asCount(saved.cardsModded),
@@ -584,6 +596,7 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
         .filter(([id, n]) => has(HERO_DEFS, id) && asCount(n) > 0)
         .map(([id, n]) => [id, asCount(n)])
     ),
+    battleFinds: repairFinds(saved.battleFinds),
     voyage: repairVoyage(saved.voyage),
   };
 }
@@ -817,6 +830,7 @@ export class CampaignState {
     if (!stored?.campaign) return false;
     this.reset(false, target);
     Object.assign(this, stored.campaign);
+    this.returnFinds(); // the page was closed in the middle of a battle
     this.announceNewQuests(this.startAvailableQuests());
     this.mentionWetPage();
     rememberActiveSlot(target);
@@ -836,15 +850,28 @@ export class CampaignState {
   // Start with almost nothing — earn everything through exploration, quests & Triad!
   reset(clearStorage = true, slot = this.activeSlot) {
     this.activeSlot = slot;
-    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
+    this.persist = true; // off for whatever is not the adventure in the slot: a preview, or what stands behind the title
     this.pendingNotifications = [];
     Object.assign(this, createFreshCampaign());
     if (clearStorage) this.deleteSlot(slot);
   }
 
-  /** Starts a fresh campaign in a slot, replacing whatever was saved there. */
+  /** Whether a `storage` event means that this adventure goes on in another window. */
+  isWrittenElsewhere({ key, newValue }) {
+    return this.persist && key === slotKey(this.activeSlot) && Boolean(newValue);
+  }
+
+  /** A fresh campaign that is not an adventure yet: nothing of it is saved until one is loaded or begun. */
+  awaitAdventure() {
+    this.reset(false);
+    this.persist = false;
+  }
+
+  /** Starts a fresh campaign in a slot, replacing whatever was saved there. A difficulty chosen on the title goes along. */
   startNewGame(slot = this.activeSlot) {
+    const { difficulty } = this.persist ? createFreshWorldState() : this.world;
     this.reset(false, slot);
+    this.world.difficulty = difficulty;
     return this.save();
   }
 
@@ -1631,9 +1658,43 @@ export class CampaignState {
 
   /** Gold that a blow has knocked out of somebody's pocket. Returns what to call it. */
   pocketGold(amount) {
-    this.gold += amount;
-    this.save();
+    this.takeFind({ gold: amount });
     return `+${amount} G`;
+  }
+
+  /**
+   * Pays what a battle turns up on the way. The company can use it at once, but keeps it only with a victory: a battle that starts
+   * over has its chests back. Returns { added, overflowGold } of the thing for the pouch, see grantConsumable().
+   */
+  takeFind({ gold = 0, shards = 0, consumable = null, item = null }) {
+    const finds = (this.world.battleFinds ??= { gold: 0, shards: 0, consumables: [], items: [] });
+    const { added, overflowGold } = this.grantConsumable(consumable, 1, { save: false });
+    const { lootItems } = this.grantRewards({ gold, shards, item });
+    finds.gold += gold + overflowGold;
+    finds.shards += shards;
+    finds.items.push(...lootItems);
+    if (added > 0) finds.consumables.push(consumable);
+    this.save();
+    return { added, overflowGold };
+  }
+
+  keepFinds() {
+    this.world.battleFinds = null;
+  }
+
+  /** The battle was left, lost or begun again. What has been used up in the meantime stays used up. */
+  returnFinds() {
+    const { battleFinds: finds, consumables } = this.world;
+    if (!finds) return;
+    this.world.battleFinds = null;
+    this.gold = Math.max(0, this.gold - finds.gold);
+    this.world.shards = Math.max(0, this.world.shards - finds.shards);
+    for (const id of finds.consumables) consumables[id] = Math.max(0, (consumables[id] || 0) - 1);
+    for (const id of finds.items) {
+      const at = this.inventory.lastIndexOf(id);
+      if (at >= 0) this.inventory.splice(at, 1);
+    }
+    this.save();
   }
 
   recordDefeatedEnemy(archetypeId) {
