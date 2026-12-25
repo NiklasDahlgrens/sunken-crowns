@@ -134,12 +134,14 @@ export class TownEngine extends CityWalkEngine {
 
   /** Until everybody stands on the stage its painting hides it, in the light of the hour. */
   coverStage(frame) {
-    const { overlay, layout, painting, city, plan, hour } = this;
+    const { overlay, layout, city, plan, hour } = this;
     if (hour === getHoursOf(city.id).painted) {
       overlay.showPainting(layout.image, frame);
       return;
     }
     overlay.showPainting(null, frame);
+    const painting = new Image(); // the layers do not need the whole painting, so nobody has loaded it yet
+    painting.src = layout.image;
     painting.decode().then(() => {
       if (!this.isComplete) overlay.showPainting(gradePicture(painting, getLight(city.id, plan.evening, hour), COVER_WIDTH), frame);
     }, () => {});
@@ -252,8 +254,9 @@ export class TownEngine extends CityWalkEngine {
   // STAGE
   // =========================================================================
   resize() {
+    if (this.isDestroyed || !this.canvas.parentElement) return;
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
-    if (this.isDestroyed || width < 10 || height < 10) return;
+    if (width < 10 || height < 10) return;
     if (!this.cut) return;
     if (!this.stage) this.openStage();
     if (!this.stage) return;
