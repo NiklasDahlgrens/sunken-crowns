@@ -22,6 +22,7 @@ import {
   getEffectiveRank,
   getElementModifier,
   getSuddenDeathHands,
+  getTightestCap,
   getTournamentRound,
   getTriadContacts,
   isDeckLegalForCap,
@@ -525,11 +526,11 @@ export class TriadController {
   }
 
   describeDeckEligibility(stars) {
-    if (stars <= 8) return 'Qualifies for all Commoner (★8+), Tactician & Open tables';
-    if (stars <= 10) return 'Qualifies for ★10+ Commoner, Tactician & Open tables';
-    if (stars <= 12) return 'Qualifies for ★12+ Tactician, Port Solis Cup & Open tables';
-    if (stars <= 16) return 'Qualifies for ★15–16 Elite & Open tables';
-    return 'Open Format tables only (swap in Lv.1–2 cards for Star-Capped tables)';
+    const cap = getTightestCap(stars);
+    if (!cap) return 'Open Format tables only (swap in Lv.1–2 cards for Star-Capped tables)';
+    if (cap <= 10) return `Qualifies for ★${cap}+ Commoner, Tactician & Open tables`;
+    if (cap <= 12) return `Qualifies for ★${cap}+ Tactician, Port Solis Cup & Open tables`;
+    return `Qualifies for ★${cap}+ Elite & Open tables`;
   }
 
   buildDeckBuilderHTML() {

@@ -1677,6 +1677,14 @@ export const TRIAD_TOURNAMENTS = [
   },
 ];
 
+/** Every Star Cap in use, the tightest first. */
+const STAR_CAPS = [...TRIAD_CHALLENGERS, ...TRIAD_TOURNAMENTS].flatMap(({ maxStars }) => maxStars || []).sort((a, b) => a - b);
+
+/** The tightest Star Cap a hand of this weight still fits, or null when only Open tables will have it. */
+export function getTightestCap(stars) {
+  return STAR_CAPS.find((cap) => cap >= stars) ?? null;
+}
+
 /**
  * A cup round as { challenger, rules, rulesLabel, deck, difficulty }. The rules are the cup's and the rest is the
  * challenger's own, unless the round is given as an object that says otherwise.
