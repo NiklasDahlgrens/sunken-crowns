@@ -5,6 +5,7 @@ import { before, describe, test } from 'node:test';
 
 import { advanceClock, computeCombatOutcome, createGrid, resolveSkill, startTurn } from '../src/battle/rules.js';
 import { SKILLS } from '../src/data/roster.js';
+import { DIFFICULTY_MODES } from '../src/state.js';
 import { createFighter, openField } from './helpers/battle.mjs';
 import { installStorage } from './helpers/browserless.mjs';
 
@@ -40,6 +41,13 @@ test('the hint names the skill, its damage and the foe', () => {
   const hint = { skill: SKILLS.sky_jump, target: createFighter({ name: 'Crimson Lancer' }), amount: 141 };
   const text = GameUI.prototype.formatSkillHint(hint).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   assert.equal(text, `Tip You have the MP for ${SKILLS.sky_jump.name}: it could do 141 damage to Crimson Lancer.`);
+});
+
+test('a lost battle tells of Story mode, except to those who play in it', () => {
+  const tell = (mode) => GameUI.prototype.formatEasierMode.call({ game: { campaign: { getDifficulty: () => mode } } });
+  const { story, tactical, veteran } = DIFFICULTY_MODES;
+  for (const mode of [tactical, veteran]) assert.match(tell(mode), /Pick <b>Story<\/b> under Difficulty in the settings/);
+  assert.equal(tell(story), '');
 });
 
 describe('the forecast of a blow at a boss', () => {

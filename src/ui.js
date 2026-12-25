@@ -3295,13 +3295,21 @@ export class GameUI {
       <div class="res-kicker">${esc(def.code)}</div>
       <h2 class="res-title">Company Fallen</h2>
       <p class="res-sub">${esc(def.title)}</p>
-      <div class="res-note">${esc(hint.text)}</div>`,
+      <div class="res-note">${esc(hint.text)}</div>
+      ${this.formatEasierMode()}`,
       [
         { id: 'retry', label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
         ...(hint.gear ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
         { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
       ]
     );
+  }
+
+  /** Only the settings name the modes, and whoever has just lost is the one who should hear of the easier one. */
+  formatEasierMode() {
+    const { story } = DIFFICULTY_MODES;
+    if (this.game.campaign.getDifficulty() === story) return '';
+    return `<p class="res-sub">Here for the story? Pick <b>${esc(story.name)}</b> under Difficulty in the settings: foes are weaker, and you can change back at any time.</p>`;
   }
 
   /** The most useful thing to try before the next attempt: gear, then levels, then tactics. */
