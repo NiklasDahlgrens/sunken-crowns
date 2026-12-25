@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import { LAND_CELLS, UPRIGHT_CELLS } from '../src/town/layers.js';
 import { groundPoint, heightAlong, skyPoint, toPainting, uprightPoint } from '../src/town/perspective.js';
+import { TownStage } from '../src/town/townStage.js';
 import { FIGURE_RIGS, SPRITE_RIGS, getRig } from '../src/data/figureRigs.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { CITY_LAYOUTS, findPath, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
@@ -93,4 +94,16 @@ test('people and things of a living town stand where they can', () => {
       assert.ok(Number.isFinite(base) && outlines.every((outline) => outline.length > 2), `${cityId}: ${name}`);
     }
   }
+});
+
+test('a stage changes its resolution before it draws a frame, because that empties the canvas', () => {
+  const done = [];
+  const stage = Object.assign(Object.create(TownStage.prototype), {
+    speed: { step: 0, slow: 1, time: 1490, frames: 20 }, // too slow for a while already
+    light: { uTime: { value: 0 } }, daylight: { update() {} }, shot: { x: 50, y: 80, zoom: 1 }, width: 800, height: 450,
+    updateFlare() {}, aim() {}, toScreen: () => ({ x: 400, y: 225 }), resize: () => done.push('resize'), lens: { render: () => done.push('draw') },
+  });
+  stage.render(0.08, 80);
+  assert.equal(stage.speed.step, 1);
+  assert.deepEqual(done, ['resize', 'draw']);
 });
