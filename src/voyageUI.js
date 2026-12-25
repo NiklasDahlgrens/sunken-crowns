@@ -911,6 +911,7 @@ export class VoyageUI {
     const next = sailTo(run, lane);
     if (next === run || this.isSailing) return;
     const way = getWayTo(this.chart, run, lane);
+    new Image().src = this.findPainting(next); // it has the whole crossing to arrive
     sfx.wings();
     if (way && !prefersReducedMotion()) {
       this.isSailing = true;
@@ -920,6 +921,13 @@ export class VoyageUI {
     }
     this.store(next);
     this.show(next.stop.isElite || next.stop.boss ? 'bellToll' : 'footstep');
+  }
+
+  /** What hangs behind a stop. */
+  findPainting(run) {
+    if (run.step === 'event') return describeEvent(run).painting;
+    if (run.step === 'merchant') return `./assets/${SHOP_ROOMS[run.stop.merchant]}.jpg`;
+    return run.step === 'duel' ? CARD_ROOM : getRegion(run).painting;
   }
 
   playSailing(points, lane) {
@@ -1119,7 +1127,7 @@ export class VoyageUI {
   // STEP: something odd
   // =========================================================================
   buildEvent(run) {
-    const { title, speaker, painting, text, told, gains, answers } = describeEvent(run);
+    const { title, speaker, text, told, gains, answers } = describeEvent(run);
     const ask = run.asks.length > 0 ? this.renderAsk() : null;
     const isAnswered = run.stop.answer !== null;
     const next = ask
@@ -1128,7 +1136,7 @@ export class VoyageUI {
         ? renderActions(renderGo('data-leave-stop=""', '“And then?”', { isReady: canLeave(run) }))
         : `<div class="vg-answers">${answers.map((answer, i) => this.renderAnswer(answer, i)).join('')}</div>`;
     return {
-      className: `event ${ask ? 'asking' : ''}`, painting, music: getRegion(run).music, faces: [speaker],
+      className: `event ${ask ? 'asking' : ''}`, painting: this.findPainting(run), music: getRegion(run).music, faces: [speaker],
       html: `
         ${this.renderBar()}
         <div class="vg-paper vg-story" data-scrolls>
@@ -1252,7 +1260,7 @@ export class VoyageUI {
       <h2>Which card may go? <small>${CARD_BUYBACK} buttons each, and ${SMALLEST_HAND} always stay</small></h2>
       ${this.renderHand('sell', ({ copies }) => ({ isOff: !canLoseCard(run), badge: copies > 1 ? `×${copies}` : '' }))}`;
     return {
-      className: 'merchant', painting: `./assets/${SHOP_ROOMS[id]}.jpg`, music: getRegion(run).music, faces: [id],
+      className: 'merchant', painting: this.findPainting(run), music: getRegion(run).music, faces: [id],
       html: `
         ${this.renderBar()}
         <div class="vg-paper vg-shop" data-scrolls>

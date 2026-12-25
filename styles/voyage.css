@@ -18,6 +18,15 @@
   scrollbar-gutter: auto;
 }
 
+/* The name of the music goes to the top: at the bottom of these pages is the button that goes on. */
+body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
+  top: 1.2em;
+  right: auto;
+  bottom: auto;
+  left: 38%;
+  translate: -50% 0;
+}
+
 .voyage {
   --paper-ink: #3b2a1a;
   --paper-soft: #6d543a;
@@ -1803,6 +1812,11 @@ button.vg-tag.chosen {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* The prices hang in one line. */
+.vg-shelf.keepsake .vg-tag .vg-buttons {
+  margin-top: auto;
+}
+
 .vg-shelf.keepsake .vg-tag {
   padding: 1.35em 0.8em 0.6em;
   font-size: 0.92em;
@@ -2381,6 +2395,22 @@ button.vg-good:hover:not(:disabled) {
   .vg-tales {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.55em;
+  }
+
+  body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
+    top: 0.6em;
+    left: 0.6em;
+    translate: none;
+  }
+
+  /* What stands beside a heading comes under it. */
+  .vg-paper h2 small {
+    display: block;
+    margin: 0.25em 0 0;
+  }
+
+  .vg-chip {
+    min-height: 2.9em;
   }
 
   .vg-heroes.five {
