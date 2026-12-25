@@ -113,7 +113,7 @@ describe('boss phases', () => {
 describe('a boss who enters a phase', () => {
   const phases = [{ hpBelow: 0.7, name: 'One' }, { hpBelow: 0.4, name: 'Two' }];
 
-  test('acts next, before heroes whose turn was already due, and pays for that turn', () => {
+  test('acts next, before heroes whose turn was already due', () => {
     const { hero, boss, units } = bossFight(phases, { hero: { stats: { atk: 900 } } });
     const fast = createFighter({ id: 'fast', team: 'player', gx: 0, gz: 0, ct: 120, stats: { spd: 30 } });
     units.push(fast);
@@ -124,6 +124,32 @@ describe('a boss who enters a phase', () => {
     assert.deepEqual(forecast.slice(0, 3), ['hero', 'boss', 'fast']);
     assert.deepEqual(['hero', ...[1, 2, 3, 4, 5].map(() => advanceClock(units).id)], forecast);
     assert.ok(!boss.actsNext);
+  });
+
+  test('gets his turn early and not on top: in the end he has had as many as ever', () => {
+    const countTurns = (blows) => {
+      const { hero, boss, units } = bossFight(phases.map(({ name, hpBelow }) => ({ name, hpBelow })), { hero: { stats: { atk: 900 } } });
+      let turns = 0;
+      for (let i = 0; i < 60; i++) {
+        const unit = advanceClock(units);
+        startTurn(field, unit, units);
+        if (unit === boss) turns += 1;
+        else if (blows-- > 0) strike(hero, boss, units);
+      }
+      return turns;
+    };
+    assert.equal(countTurns(2), countTurns(0));
+  });
+
+  test('is not helped by a blow that would have delayed him', () => {
+    const { hero, boss, units } = bossFight(phases, { hero: { stats: { atk: 900 } } });
+    startTurn(field, hero, units);
+    strike(hero, boss, units);
+    assert.equal(advanceClock(units), boss);
+    const waiting = boss.ct;
+    assert.ok(waiting < 0);
+    resolveSkill({ grid: field, units, attacker: hero, skill: { ...SKILLS.basic_melee, power: 0.1, delayCt: 25 }, gx: boss.gx, gz: boss.gz, rng: noCrit });
+    assert.equal(boss.ct, waiting);
   });
 
   test('goes before the extra turn a hero has bought, and the hero still gets it', () => {

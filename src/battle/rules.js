@@ -345,9 +345,10 @@ export function advanceClock(units) {
   units.forEach(endTurn);
   const alive = units.filter((u) => u.alive && u.stats.spd > 0);
   if (alive.length === 0) return null;
-  while (!alive.some((u) => u.ct >= TURN_CT)) alive.forEach((u) => (u.ct += u.stats.spd));
-  const next = alive.filter((u) => u.ct >= TURN_CT).sort(compareTurnReady)[0];
-  next.ct -= TURN_CT;
+  const isReady = (u) => u.actsNext || u.ct >= TURN_CT;
+  while (!alive.some(isReady)) alive.forEach((u) => (u.ct += u.stats.spd));
+  const next = alive.filter(isReady).sort(compareTurnReady)[0];
+  next.ct -= TURN_CT; // below zero for a boss who goes early: he has to wait the longer afterwards
   next.actsNext = false;
   return next;
 }
@@ -1164,7 +1165,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
       events.push(inflict(target, 'burn'));
     }
     const totalDelay = (skill.delayCt || 0) + (!skill.aoe ? attacker.effects?.bonusDelayCt || 0 : 0);
-    if (totalDelay > 0) target.ct = Math.max(0, target.ct - totalDelay);
+    if (totalDelay > 0) target.ct = Math.max(Math.min(0, target.ct), target.ct - totalDelay);
 
     if (crit && hasPassive(attacker, 'corsair_gambit')) {
       attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + GAMBIT_MP);
@@ -1463,8 +1464,9 @@ function getPhaseLine(unit) {
 }
 
 /**
- * Starts the phase the unit has been beaten down to: new stats, new skills, the help it calls, and the next turn. Only
- * who enters it in the middle of his own turn, by a burn or a counter-strike, has to be content with that one.
+ * Starts the phase the unit has been beaten down to: new stats, new skills, the help it calls, and the next turn. That
+ * turn is not a gift, it only comes early. Who enters a phase in the middle of his own turn, by a burn or a
+ * counter-strike, has to be content with that one.
  */
 function enterDuePhases(grid, units, unit, events) {
   while (unit.alive && isPhaseDue(unit, unit.hp)) {
@@ -1472,7 +1474,7 @@ function enterDuePhases(grid, units, unit, events) {
     unit.phaseIndex += 1;
     for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
     if (phase.skills) unit.skills = [...phase.skills];
-    if (!unit.onTurn) Object.assign(unit, { ct: TURN_CT, actsNext: true });
+    if (!unit.onTurn) unit.actsNext = true;
     events.push({ type: 'phase', unit, phase });
     for (const spawn of phase.summon || []) {
       const tile = findFreeTile(grid, units, spawn);

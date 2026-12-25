@@ -172,7 +172,7 @@ function surveyScene(grid, units, unit, foes) {
         getMoveRange(ally, grid) +
         Math.max(0, ...getNextTurnSkills(ally, grid).map((s) => getWeatherAdjustedMaxRange(grid, s)));
       if (dist <= maxReach) {
-        const readiness = 0.55 + Math.min(1, ally.ct / TURN_CT) * 0.45;
+        const readiness = 0.55 + Math.max(0, Math.min(1, ally.ct / TURN_CT)) * 0.45;
         pressure += (ally.stats.atk + ally.stats.mag) * 0.3 * readiness;
       }
     }

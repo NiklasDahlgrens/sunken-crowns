@@ -88,11 +88,6 @@ function playFoe({ grid, units }, foe) {
   if (plan.face) faceToward(foe, plan.face.gx, plan.face.gz);
 }
 
-/** The turn that a new phase wins a boss counts for nothing either, or the expert would never dare to start one. */
-function takeBackWonTurns(readiness) {
-  for (const [unit, ct] of readiness) if (unit.actsNext) Object.assign(unit, { actsNext: false, ct });
-}
-
 /**
  * Plays the orders and the foes' answers up to the hero's next turn, and returns what the board is worth then. The
  * other heroes stand still meanwhile: whoever moves first must not forget that all the foes come after him.
@@ -102,13 +97,13 @@ export function lookAhead(battle, orders) {
   const reachable = battle.getReachable();
   const takeBack = rememberBoard(battle);
   const known = new Map(units.map((unit) => [unit, { ...unit.stats, phaseIndex: unit.phaseIndex }]));
-  const readiness = new Map(units.map((unit) => [unit, unit.ct]));
   try {
     for (const order of orders) {
       const path = order.do === 'move' ? reachable.get(`${order.gx},${order.gz}`) : null;
       if (hero.alive) carryOut({ grid, units, hero }, { ...order, path });
     }
-    takeBackWonTurns(readiness);
+    // That a new phase brings the boss his turn early counts for nothing either, or nobody would dare to start one.
+    for (const unit of units) unit.actsNext = false;
     // Help that a boss calls meanwhile does not answer. When only such help is left, a fallen hero waits for nobody.
     const isAwaited = () => hero.alive || units.some((unit) => unit.alive && unit.team === 'enemy' && known.has(unit));
     for (let answers = 0; answers < MAX_FOE_TURNS && !getBattleResult(units) && isAwaited(); ) {
