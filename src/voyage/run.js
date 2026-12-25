@@ -29,7 +29,7 @@ import { CARD_BUYBACK, PRICES, SOUP_HEAL } from '../data/voyage/merchants.js';
 import { answerFirstAsk, ask, askCard, askKeepsake } from './asks.js';
 import {
   addButtons, addCard, addKeepsake, addSupply, canEmbroider, canLoseCard, countAwake, embroider, embroiderWeakestSide, getLayLimit,
-  hasKeepsake, isDuelHand, putToSleep, removeCard, wakeAll, wakeCard,
+  hasKeepsake, putToSleep, removeCard, wakeAll, wakeCard,
 } from './cargo.js';
 import { addBond, canBond, getFullVitals, healAll, makeWhole, recoverAfterBattle, refillMp } from './crew.js';
 import { applyEffects, getAnswerBar, getEvent, noteDeed } from './effects.js';
@@ -106,7 +106,7 @@ function setOut({ kind, dateKey = null, whim = null, seed, wind, crew, letter })
     letter, // how the last tale ended: { isWon, boss, lastKeepsake } or null
     seen: { keepsakes: [], events: {} }, // for the book: keepsakes laid eyes on, events with the answers tried
     deeds: [], // for the feats, see data/voyage/feats.js
-    choices: null, // { party, laid, weather } of the last battle
+    choices: null, // { party, laid, weather } of the battle at this stop
     before: null, // the run as it stood before the battle under way
     ending: null, // { isWon } once the tale is told
   }, 0);
@@ -116,16 +116,16 @@ function enterRegion(run, region) {
   const drawn = drawRegion(region, openStream(run.seed, 'region', region));
   return {
     ...run, region, regions: [...run.regions, drawn], column: FIRST_COLUMN, lane: MIDDLE_LANE, step: 'chart', stop: null, asks: [],
+    choices: null,
   };
 }
 
 // ---------------------------------------------------------------------------
 // Sailing
 // ---------------------------------------------------------------------------
-const STEPS = {
-  battle: 'prepare', elite: 'prepare', boss: 'prepare', event: 'event', duel: 'duel', merchant: 'merchant', treasure: 'treasure', fire: 'fire',
-};
-export const getStepOf = (stop) => STEPS[stop.kind] ?? stop.kind;
+const FIGHTS = ['battle', 'elite', 'boss'];
+/** The step of a stop. All kinds but battles are called like their step. */
+export const getStepOf = ({ kind }) => (FIGHTS.includes(kind) ? 'prepare' : kind);
 
 /** Sails to a stop of the next column, one of `listNextStops`. */
 export function sailTo(run, lane) {
@@ -138,7 +138,7 @@ export function sailTo(run, lane) {
 
 function arriveAt(run, column, lane) {
   const letter = getStopLetter(run.regions[run.region], column, lane);
-  return meetStop({ ...run, column, lane, attempt: 0, choices: null, trail: run.trail + letter });
+  return meetStop({ ...run, column, lane, attempt: 0, trail: run.trail + letter });
 }
 
 /** Draws what waits where the ship is, and what is asked there at once. */
@@ -163,7 +163,7 @@ export function leaveStop(run) {
   if (!canLeave(run)) return run;
   if (run.column === BOSS_COLUMN) return enterRegion(run, run.region + 1);
   const isStop = run.column !== FIRST_COLUMN;
-  const next = { ...run, step: 'chart', stop: null, tally: { ...run.tally, stops: run.tally.stops + (isStop ? 1 : 0) } };
+  const next = { ...run, step: 'chart', stop: null, choices: null, tally: { ...run.tally, stops: run.tally.stops + (isStop ? 1 : 0) } };
   return run.stop.skipTo === 'campfire' ? arriveAt(next, FIRE_COLUMN, MIDDLE_LANE) : next;
 }
 
@@ -393,7 +393,7 @@ export function restAtFire(run, { choice, card = null, heroes = [] }) {
 // The end
 // ---------------------------------------------------------------------------
 function endRun(run, isWon) {
-  return { ...run, step: 'ended', stop: null, asks: [], before: null, next: null, ending: { isWon } };
+  return { ...run, step: 'ended', stop: null, asks: [], choices: null, before: null, next: null, ending: { isWon } };
 }
 
 /** “And there they turned for home, which is also a way to end.” */

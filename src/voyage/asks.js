@@ -40,7 +40,6 @@ const ANSWERS = {
   },
   double: { fits: (run, { options }, id) => options.includes(id), follow: (run, question, id) => addCard(run, id) },
 };
-export const ASK_KINDS = Object.keys(ANSWERS);
 
 export const canChoose = (run, choice) => run.asks.length > 0 && ANSWERS[run.asks[0].kind].fits(run, run.asks[0], choice);
 

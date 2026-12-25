@@ -32,6 +32,7 @@ const isCard = (id) => has(TRIAD_CARDS, id);
 const isKeepsake = (id) => has(KEEPSAKES, id);
 const isHero = (id) => HERO_ORDER.includes(id);
 const isEvent = isIdIn(VOYAGE_EVENTS);
+const isAnswerOf = (eventId) => (index) => isIndex(index, VOYAGE_EVENTS.find(({ id }) => id === eventId).answers);
 const isFlag = (() => {
   const flags = new Set(['parcel_kept']);
   for (const { answers } of VOYAGE_EVENTS) answers.flatMap(({ effects }) => effects).forEach(({ flag }) => flag && flags.add(flag));
@@ -41,8 +42,14 @@ const isIndex = (value, list) => Number.isInteger(value) && value >= 0 && value 
 const atMost = (value, most, fallback = 0) => Math.min(most, asCount(value, fallback));
 /** Entries of a record whose key and value pass, with the value mended by `mend`. */
 const mendEntries = (raw, isKnown, mend) =>
-  Object.fromEntries(Object.entries(asRecord(raw)).filter(([key]) => isKnown(key)).map(([key, value]) => [key, mend(value)]).filter(([, value]) => value));
-const asTrail = (raw) => (typeof raw === 'string' && [...raw].every((letter) => has(STOP_KINDS, letter)) ? raw.slice(0, REGION_COUNT * COLUMNS) : '');
+  Object.fromEntries(
+    Object.entries(asRecord(raw))
+      .filter(([key]) => isKnown(key))
+      .map(([key, value]) => [key, mend(value)])
+      .filter(([, value]) => value)
+  );
+const isTrail = (raw) => typeof raw === 'string' && [...raw].every((letter) => has(STOP_KINDS, letter));
+const asTrail = (raw) => (isTrail(raw) ? raw.slice(0, REGION_COUNT * COLUMNS) : '');
 
 /** What a campaign without any voyage has. `wetPage` is set when a stored tale could not be read anymore, until it is said. */
 export const createFreshVoyage = () => ({ run: null, daily: null, wetPage: false, records: createRecords() });
@@ -84,9 +91,8 @@ function repairRecords(raw) {
 }
 
 function repairSeenEvents(raw) {
-  const countAnswers = (id) => VOYAGE_EVENTS.find((event) => event.id === id).answers;
   const seen = Object.entries(asRecord(raw)).filter(([id]) => isEvent(id));
-  return Object.fromEntries(seen.map(([id, tried]) => [id, knownOnly(tried, (index) => isIndex(index, countAnswers(id))).sort((a, b) => a - b)]));
+  return Object.fromEntries(seen.map(([id, tried]) => [id, knownOnly(tried, isAnswerOf(id)).sort((a, b) => a - b)]));
 }
 
 function repairDailyLast(raw) {
@@ -96,10 +102,9 @@ function repairDailyLast(raw) {
 }
 
 function repairLastTelling(raw) {
-  if (!isRecord(raw)) return null;
-  const boss = has(BOSSES, raw.boss) ? raw.boss : null;
-  if (raw.isWon !== true && !boss) return null;
-  return { isWon: raw.isWon === true, boss: raw.isWon === true ? null : boss, lastKeepsake: isKeepsake(raw.lastKeepsake) ? raw.lastKeepsake : null };
+  const { isWon, boss, lastKeepsake } = asRecord(raw);
+  if (isWon !== true && !has(BOSSES, boss)) return null;
+  return { isWon: isWon === true, boss: isWon === true ? null : boss, lastKeepsake: isKeepsake(lastKeepsake) ? lastKeepsake : null };
 }
 
 const repairTelling = ({ dateKey, kind, wind, crew, isWon, trail, keepsakes }) => ({
@@ -235,7 +240,8 @@ function mendPromise(raw) {
   if (asCount(raw.foeLevel) > 0) promise.foeLevel = atMost(raw.foeLevel, 9);
   if (asCount(raw.valor) > 0) promise.valor = atMost(raw.valor, 100);
   if (isRecord(raw.opening)) {
-    const opening = Object.fromEntries(OPENING_NUMBERS.filter((key) => Number.isFinite(raw.opening[key])).map((key) => [key, raw.opening[key]]));
+    const numbers = OPENING_NUMBERS.filter((key) => Number.isFinite(raw.opening[key]));
+    const opening = Object.fromEntries(numbers.map((key) => [key, raw.opening[key]]));
     if (raw.opening.aegis === 'all') opening.aegis = 'all';
     if (raw.opening.mp === 'full') opening.mp = 'full';
     if (Object.keys(opening).length > 0) promise.opening = opening;
@@ -281,7 +287,7 @@ const STOP_FIELDS = {
   },
   event: {
     event: isEvent,
-    answer: (index, run, stop) => index === null || (isEvent(stop.event) && isIndex(index, VOYAGE_EVENTS.find(({ id }) => id === stop.event).answers)),
+    answer: (index, run, stop) => index === null || (isEvent(stop.event) && isAnswerOf(stop.event)(index)),
     outcome: (value) => isOneOf(null, 'right', 'wrong')(value) || isWhole(value),
     stays: isWhole,
     gains: Array.isArray,

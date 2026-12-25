@@ -43,7 +43,8 @@ const TELL = {
   event: ({ stop }) => ({ title: getEvent(stop.event).title, line: null }),
   duel: ({ stop }) => {
     const duelist = VOYAGE_DUELISTS.find(({ id }) => id === stop.duelist);
-    return duelist ? { title: duelist.name, line: duelist.quote } : { title: getEvent('mirror_duel').title, line: '‘I never lose to him.’' };
+    if (!duelist) return { title: getEvent('mirror_duel').title, line: '‘I never lose to him.’' };
+    return { title: duelist.name, line: duelist.quote };
   },
   merchant: ({ stop }) => MERCHANTS.find(({ id }) => id === stop.merchant),
   treasure: (run) => pickLine(run, TREASURE_TALES),

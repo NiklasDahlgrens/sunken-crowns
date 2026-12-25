@@ -21,7 +21,6 @@ function changeVitals(run, change) {
 }
 
 export const healAll = (run, share) => changeVitals(run, ({ hp, mp }) => ({ hp: asHp(hp + share), mp }));
-export const hurtAll = (run, share) => healAll(run, -share);
 export const refillMp = (run) => changeVitals(run, ({ hp }) => ({ hp, mp: 1 }));
 export const makeWhole = (run) => ({ ...run, vitals: getFullVitals(run.crew) });
 

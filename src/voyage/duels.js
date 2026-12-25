@@ -13,7 +13,8 @@ const MIRROR = {
 const MIRROR_RULES = DUEL_TIERS[1].rules;
 const ONE_THREAD = [1, 1, 1, 1];
 
-const getThreadsOf = (run, cards) => Object.fromEntries(cards.map((id) => [id, getThread(run, id)]).filter(([, thread]) => thread.some(Boolean)));
+const getThreadsOf = (run, cards) =>
+  Object.fromEntries(cards.map((id) => [id, getThread(run, id)]).filter(([, thread]) => thread.some(Boolean)));
 
 /** The rules of a table with everything the keepsakes and the embroidery of the company change. */
 function getTableRules(run, rules, hand, rivalThreads) {

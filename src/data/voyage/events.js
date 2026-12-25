@@ -5,7 +5,7 @@
 // needs     only if one of these flags was set earlier in the voyage
 // hint      what the answer does, for answers whose words do not say it
 // price     buttons the company must have to choose the answer
-// {claims}, {letter} and {lastKeepsake} are filled in by src/voyage/effects.js
+// {claims} and {letter} are filled in by src/voyage/telling.js, {lastKeepsake} by src/voyage/effects.js
 
 export const VOYAGE_EVENTS = [
   {
