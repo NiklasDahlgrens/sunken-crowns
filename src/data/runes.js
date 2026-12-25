@@ -20,7 +20,7 @@ export const AETHER_RUNES = Object.freeze({
     armorStats: { res: 4, maxHp: 6 },
     weaponPerk: 'Hits have +25% chance to inflict Burn; +10% DMG vs Chilled foes.',
     armorPerk: 'Immune to Burn damage.',
-    weaponEffect: { burnChance: 0.25 },
+    weaponEffect: { burnChance: 0.25, chillSlayer: 0.1 },
     armorEffect: { burnImmune: true },
   },
   frost_rune: {
@@ -164,7 +164,7 @@ export const AETHER_RUNES = Object.freeze({
     armorStats: { def: 4, res: 4, maxHp: 20, mov: 1 },
     weaponPerk: '+12% damage against Bosses & +10% Valor gain.',
     armorPerk: '+1 MOV and +10% damage reduction against all attacks.',
-    weaponEffect: { bossSlayer: 0.12 },
+    weaponEffect: { bossSlayer: 0.12, valorBonus: 0.1 },
     armorEffect: { dmgReduce: 0.1 },
   },
 });

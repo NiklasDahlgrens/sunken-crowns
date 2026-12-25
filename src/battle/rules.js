@@ -792,6 +792,10 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 1 + attacker.effects.bossSlayer;
     tags.push(`★ BOSS SLAYER +${Math.round(attacker.effects.bossSlayer * 100)}%`);
   }
+  if (target.statuses.chill > 0 && attacker.effects?.chillSlayer) {
+    raw *= 1 + attacker.effects.chillSlayer;
+    tags.push(`🔥 EMBER RUNE +${Math.round(attacker.effects.chillSlayer * 100)}%`);
+  }
   if ((target.statuses.marked > 0 || target.statuses.burn > 0) && attacker.effects?.statusSlayer) {
     raw *= 1 + attacker.effects.statusSlayer;
   }
@@ -1264,7 +1268,7 @@ export function getValorGainFromEvents(attacker, events) {
     }
   }
   if (gain === 0 && supported) gain = 8;
-  const mult = attacker.captainAura?.valorMult || 1;
+  const mult = (attacker.captainAura?.valorMult || 1) * (1 + (attacker.effects?.valorBonus || 0));
   return Math.round(gain * mult);
 }
 
