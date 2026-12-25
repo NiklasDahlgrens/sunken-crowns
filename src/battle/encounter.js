@@ -15,6 +15,7 @@ import { CAPTAIN_AURAS } from '../data/skillTrees.js';
 import { VETERAN_LEVELS } from '../data/contracts.js';
 import { getHeroRole } from '../data/roster.js';
 import {
+  addCaptainBonus,
   applyStepSurface,
   collectChestAt,
   createEnemyUnit,
@@ -154,16 +155,16 @@ export function bookEvent(campaign, battle, event, attacker = null) {
 
 /** Gives a hero in the battle what the campaign says about the new level: stats, skills, some HP and all MP. */
 function raiseLevel(campaign, hero, newLevel) {
-  const { total } = campaign.getHeroComputedStats(hero.heroId);
-  const hpGain = Math.max(15, total.maxHp - hero.stats.maxHp);
+  const stats = addCaptainBonus(campaign.getHeroComputedStats(hero.heroId).total, hero.captainAura);
+  const hpGain = Math.max(15, stats.maxHp - hero.stats.maxHp);
   const loadout = campaign.getHeroBattleLoadout(hero.heroId);
   hero.level = newLevel;
   hero.role = getHeroRole(hero.heroId, newLevel, loadout.branch);
   hero.skills = loadout.skills;
   hero.skillRanks = loadout.skillRanks;
-  hero.stats = { ...total };
-  hero.hp = Math.min(total.maxHp, hero.hp + hpGain);
-  hero.mp = total.maxMp;
+  hero.stats = stats;
+  hero.hp = Math.min(stats.maxHp, hero.hp + hpGain);
+  hero.mp = stats.maxMp;
 }
 
 /** Pays the EXP of one action, and lets the hero grow at once when it is enough. Returns what grantExp() says. */

@@ -206,18 +206,19 @@ function createUnit(fields) {
   };
 }
 
+/** The stats of a hero who fights under the captain with this aura. */
+export function addCaptainBonus(stats, captainAura) {
+  const total = { ...stats };
+  for (const [stat, bonus] of Object.entries(captainAura?.statBonus || {})) if (stat in total) total[stat] += bonus;
+  return total;
+}
+
 export function createHeroUnit(
   heroId,
   { level, stats, gx, gz, hp = null, mp = null, bonds = null, loadout = null, captainAura = null }
 ) {
   const def = HERO_DEFS[heroId];
   const branch = loadout?.branch || 0;
-  const effectiveStats = { ...stats };
-  if (captainAura?.statBonus) {
-    for (const [stat, val] of Object.entries(captainAura.statBonus)) {
-      if (stat in effectiveStats) effectiveStats[stat] += val;
-    }
-  }
   const unit = createUnit({
     id: heroId,
     heroId,
@@ -230,7 +231,7 @@ export function createHeroUnit(
     gx,
     gz,
     dir: { x: 0, z: -1 }, // facing north toward the enemies
-    stats: effectiveStats,
+    stats: addCaptainBonus(stats, captainAura),
     basicSkill: def.basicSkill,
     skills: loadout?.skills?.length ? [...loadout.skills] : getHeroSkills(heroId, level, { branch }),
     skillRanks: loadout?.skillRanks ? { ...loadout.skillRanks } : {},

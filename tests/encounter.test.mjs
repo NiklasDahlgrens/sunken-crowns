@@ -20,6 +20,7 @@ import { createGrid } from '../src/battle/rules.js';
 import { createArenaWave } from '../src/data/arena.js';
 import { CHAPTERS } from '../src/data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS } from '../src/data/contracts.js';
+import { CAPTAIN_AURAS } from '../src/data/skillTrees.js';
 import { CampaignState } from '../src/state.js';
 import { createFighter, openField } from './helpers/battle.mjs';
 import { installStorage } from './helpers/browserless.mjs';
@@ -146,6 +147,21 @@ describe('on the way', () => {
     assert.equal(tala.level, campaign.heroes.tala.level);
     assert.ok(tala.level > 1 && tala.stats.maxHp > maxHp);
     assert.equal(tala.mp, tala.stats.maxMp);
+  });
+
+  test('a new level does not take the captain’s bonus away', () => {
+    campaign.setSquadCaptain('astrid');
+    const battle = startBattle({ party: ['astrid', 'tala'] });
+    const tala = battle.units.find((unit) => unit.heroId === 'tala');
+    const getBonus = () => {
+      const { total } = campaign.getHeroComputedStats('tala');
+      return Object.keys(total).filter((stat) => tala.stats[stat] !== total[stat]).map((stat) => [stat, tala.stats[stat] - total[stat]]);
+    };
+    const promised = Object.entries(CAPTAIN_AURAS.astrid.statBonus).sort();
+    assert.deepEqual(getBonus().sort(), promised);
+    earnExp(campaign, battle, tala, 100);
+    assert.ok(tala.level > 1);
+    assert.deepEqual(getBonus().sort(), promised);
   });
 });
 
