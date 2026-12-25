@@ -663,8 +663,11 @@ export const STORMWALL_BASTION = {
       [50.8, 35, 0.6, 5.2], [50, 53.6, 1.8, 5], [49.9, 5.2, 0.7, 3.6],
     ].map(([x, y, w, h]) => ({ x, y, w, h, base: 56 })),
     // Lamps on walls and posts.
-    ...[[12.7, 59.6], [24.7, 60.6], [30.5, 61.2]].map(([x, y]) => ({ x, y, base: 73.5, kind: 'lantern', pool: 4 })),
-    ...[[82, 61], [90.4, 60.6]].map(([x, y]) => ({ x, y, base: 72.3, kind: 'lantern', pool: 4 })),
+    { x: 12.7, y: 59.6, base: 73.5, kind: 'lantern', pool: 4, glass: [12.6, 60, 1, 1.7] },
+    { x: 24.7, y: 60.6, base: 73.5, kind: 'lantern', pool: 4, glass: [24.7, 61, 0.8, 1.4] },
+    { x: 30.5, y: 61.2, base: 73.5, kind: 'lantern', pool: 4, glass: [30.5, 61.7, 0.7, 1.3] },
+    { x: 82, y: 61, base: 72.3, kind: 'lantern', pool: 4, glass: [81.92, 61.2, 0.8, 1.6] },
+    { x: 90.4, y: 60.6, base: 72.3, kind: 'lantern', pool: 4, glass: [90.35, 60.8, 0.85, 1.7] },
     ...[[35.2, 47], [65, 47]].map(([x, y]) => ({ x, y, w: 1.2, h: 2.8, base: 74.6, kind: 'lantern', pool: 5 })),
   ],
   chimneys: [

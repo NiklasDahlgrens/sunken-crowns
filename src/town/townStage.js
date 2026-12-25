@@ -76,7 +76,9 @@ export class TownStage {
     this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
     this.particles = new ParticleKit(this.light);
     this.lampSwitch = new LampSwitch();
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null, this.lampSwitch));
+    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, {
+      room: isRoom ? CITY_LAYOUTS[sceneId].image : null, lampSwitch: this.lampSwitch, things: plan.things,
+    }));
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js

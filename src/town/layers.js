@@ -100,6 +100,15 @@ const turnAround = ([cx, cy], angle, place) => (x, y) => {
   );
 };
 
+const seedOf = (i) => i * 1.7; // of the thing number `i` of a town, so that no two of them move alike
+
+/** How the thing of this name goes up and down: [height, speed, seed]. For lights that hang on it. */
+export function floatOf(things = [], name) {
+  const i = things.findIndex((thing) => thing.name === name);
+  const [height = 0, speed = 0.9] = [things[i]?.float ?? 0].flat();
+  return [height, speed, seedOf(i)];
+}
+
 /** The uniforms that make a thing move; see `things` in data/townScenes.js. */
 function getMotion({ base, sway = 0, swing, rock, spin, float, flutter, glow }, middle, seed) {
   const anchor = swing ?? spin ?? rock?.at ?? middle;
@@ -273,7 +282,7 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
     const hasMotion = Boolean(thing.sway || thing.swing || thing.rock || spin || thing.float || thing.flutter);
     const uniforms = {
       ...light,
-      ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7),
+      ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], seedOf(i)),
       uTime: clock,
       uClock: light.uTime,
       uPaint: paint,

@@ -217,6 +217,11 @@ describe('the lamplighters', () => {
           assert.ok(['lantern', 'hearth'].includes(lamp.kind), `${id}: ${spot}`);
           assert.ok(Math.abs(lamp.x - x) < 12, `${id}: ${spot} is too far from ${x}, ${y}`);
           assert.ok(!lit.includes(lamp), `${id}: ${spot} twice`);
+          // Out, its glass is dulled and nothing around it: a lamp has to say how large that is.
+          const [glassX, glassY, w, h] = lamp.glass ?? [lamp.x, lamp.y, lamp.w, lamp.h];
+          assert.ok(w > 0 && h > 0, `${id}: the glass of ${spot}`);
+          if (lamp.on) assert.ok(TOWN_SCENES[id].things.some(({ name, float }) => name === lamp.on && float), `${id}: ${lamp.on}`);
+          assert.ok(Math.abs(glassX - lamp.x) < 0.3 && Math.abs(glassY - lamp.y) < 0.6, `${id}: the glass of ${spot}`);
           lit.push(lamp);
         }
       }

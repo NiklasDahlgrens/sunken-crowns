@@ -586,11 +586,11 @@ export const MIST_HOLLOW = {
     { x: 16, y: 104, size: 14, base: 104, dense: 0.6 },
   ],
   windows: [
-    { x: 52.1, y: 54, w: 1.6, base: 69.4, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
-    { x: 57.4, y: 44.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52] },
-    { x: 71.3, y: 46.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52] },
-    { x: 88.4, y: 52, w: 1.6, base: 71, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8 },
-    { x: 92.6, y: 42.6, w: 1.6, base: 48, kind: 'lantern', color: [1, 0.86, 0.52] },
+    { on: 'west lantern', x: 52.1, y: 54, w: 1.6, base: 69.4, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8, glass: [52.1, 54, 2.8, 3.4] },
+    { on: 'far west lantern', x: 57.4, y: 44.6, w: 1.6, base: 46, kind: 'lantern', color: [1, 0.86, 0.52], glass: [57.47, 44.7, 1.55, 2.4] },
+    { on: 'gate lantern', x: 71.3, y: 46.6, w: 1.6, base: 58, kind: 'lantern', color: [1, 0.86, 0.52], glass: [71.48, 46.7, 1.85, 2.4] },
+    { on: 'east lantern', x: 88.4, y: 52, w: 1.6, base: 71, kind: 'lantern', color: [1, 0.86, 0.52], glow: 0.8, glass: [88.4, 52.2, 2.8, 3.5] },
+    { on: 'far east lantern', x: 92.6, y: 42.6, w: 1.6, base: 48, kind: 'lantern', color: [1, 0.86, 0.52], glass: [92.6, 42.7, 1.75, 2.7] },
   ],
   air: {
     wind: 0.6, dust: [0.9, 0.9, 0.86],

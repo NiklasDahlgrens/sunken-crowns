@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
 import { createCanvas } from './fill.js';
-import { LAND } from './layers.js';
+import { LAND, floatOf } from './layers.js';
 import { UP, groundPoint, uprightPoint } from './perspective.js';
 import { GLASS_MARGIN, findGlass } from './windowGlass.js';
 import { WIND } from './wind.js';
@@ -18,6 +18,8 @@ import { WIND } from './wind.js';
 //   color       [r, g, b]
 //   glow        strength, 1
 //   reach       how far it shines around itself, in units (somebody is 5.4 units tall)
+//   glass       [x, y, w, h] of the painted glass of a lamp that somebody lights (lampRound.js), if it is not the box above
+//   on          name of the floating thing it hangs on, to go up and down with it
 //   pool        radius of the light it throws on the ground below, in units; none if left out. A street lamp has 8
 // }]
 // Fires with real flames are not windows: see `air.fires` in townAir.js, which bring their glow and pool along.
@@ -73,6 +75,15 @@ const LIT = /* glsl */ `
   }
 `;
 
+// A lamp on a floating thing goes up and down with it, as in MOVED of layerShaders.js.
+const FLOATING = /* glsl */ `
+  attribute vec3 floats; // height, speed, seed
+  uniform float uFloatTime;
+  vec3 floating(vec3 p) {
+    return vec3(p.x, p.y + floats.x * sin(uFloatTime * floats.y + floats.z), p.z);
+  }
+`;
+
 const GLOW_VERTEX = /* glsl */ `
   attribute vec4 lamp; // place on the card, seed, kind
   attribute vec4 pane; // half its size, how far it shines, strength
@@ -83,11 +94,12 @@ const GLOW_VERTEX = /* glsl */ `
   varying vec4 vPane;
   varying vec3 vTint;
   ${BEAT}
+  ${FLOATING}
   void main() {
     vLamp = lamp;
     vPane = pane;
     vTint = tint * beatOf(lamp.w, lamp.z, uTime) * pane.w * litAt(lamp.z, lamp.w);
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(floating(position), 1.0);
   }
 `;
 
@@ -132,24 +144,25 @@ const GLOW_FRAGMENT = /* glsl */ `
 
 // In most paintings the lamps already burn. The glass of one that nobody has lit yet is dulled, or it would look lit.
 const UNLIT_VERTEX = /* glsl */ `
-  attribute vec4 lamp; // as for the glow
-  attribute vec4 pane;
+  attribute vec2 glass; // -1..1 from edge to edge
   attribute float kindled;
   uniform float uWindows;
-  varying vec2 vAway;
+  varying vec2 vGlass;
   varying float vDark;
+  ${FLOATING}
   void main() {
-    vAway = lamp.xy / pane.xy;
+    vGlass = glass;
     vDark = clamp(1.0 - kindled, 0.0, 1.0) * uWindows;
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(floating(position), 1.0);
   }
 `;
 
 const UNLIT_FRAGMENT = /* glsl */ `
-  varying vec2 vAway;
+  varying vec2 vGlass;
   varying float vDark;
   void main() {
-    float glass = 1.0 - smoothstep(0.75, 1.5, length(vAway));
+    vec2 square = vGlass * vGlass;
+    float glass = 1.0 - smoothstep(0.85, 1.25, sqrt(length(square))); // a box with round corners
     gl_FragColor = vec4(mix(vec3(1.0), vec3(0.46, 0.48, 0.64), glass * vDark), 1.0);
   }
 `;
@@ -308,11 +321,12 @@ function addPanes(scene, panes, light, image) {
 
 /**
  * Lights of a scene (`windows` in data/townScenes.js). For a room, `room` is the address of its painting. `lampSwitch` gets
- * hold of all of them. Returns what has to be disposed of.
+ * hold of all of them. `things` are those of the scene, for lights that hang on one. Returns what has to be disposed of.
  */
-export function addWindows(scene, windows = [], light, room = null, lampSwitch = null) {
+export function addWindows(scene, windows = [], light, { room = null, lampSwitch = null, things = [] } = {}) {
   if (room) windows = windows.map((lamp) => ({ ...lamp, kind: (lamp.kind ?? 'window') === 'window' ? 'pane' : lamp.kind }));
-  const uniforms = { ...light, uUnrest: { value: prefersReducedMotion() ? 0.15 : 1 } };
+  const isStill = prefersReducedMotion();
+  const uniforms = { ...light, uUnrest: { value: isStill ? 0.15 : 1 }, uFloatTime: isStill ? { value: 0 } : light.uTime };
   // Light over paint like on a photograph exposed twice: it never burns out.
   const material = new THREE.ShaderMaterial({
     ...SHINING, uniforms, vertexShader: GLOW_VERTEX, fragmentShader: GLOW_FRAGMENT,
@@ -332,15 +346,21 @@ export function addWindows(scene, windows = [], light, room = null, lampSwitch =
       const lean = getLean(lamp, half);
       const far = (lamp.reach ?? reach) * glow ** 0.5;
       const [wide, high] = [half[0] + far, half[1] + far];
+      const [glassX, glassY, glassWide, glassHigh] = lamp.glass ?? [x, y, w, h];
+      const [paneX, paneY] = uprightPoint(glassX, glassY, lamp.base);
+      const floats = floatOf(things, lamp.on);
+      const paneHalf = measure(glassX, glassY, glassWide, glassHigh, lamp.base);
       return {
         position: (cx, cy) => [middleX + cx * wide, middleY + (cy * high + cx * wide * lean) / UP[1], z],
         lamp: (cx, cy) => [cx * wide, cy * high, i * 2.7 + x, id],
         pane: () => [...half, far, glow],
         tint: () => lamp.color ?? color,
+        glass: (cx, cy) => [(cx * wide + middleX - paneX) / paneHalf[0], (cy * high + (middleY - paneY) * UP[1]) / paneHalf[1]],
+        floats: () => floats,
         kindled: () => [1],
       };
     });
-    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, kindled: 1 });
+    const geometry = buildCards(cards, { position: 3, lamp: 4, pane: 4, tint: 3, glass: 2, floats: 3, kindled: 1 });
     if (lampSwitch) {
       lampSwitch.connect(geometry, group);
       const veil = showCards(scene, geometry, unlit, base + 0.04);
