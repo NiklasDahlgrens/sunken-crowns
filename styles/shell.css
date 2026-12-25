@@ -768,11 +768,13 @@ label.set-row {
 #screen-camp.mode-city #camp-body {
   padding: 0;
   overflow: hidden;
+  scrollbar-gutter: auto; /* nothing scrolls here, so no strip is kept free for a scrollbar */
 }
 
 #screen-camp.mode-map #camp-body {
   padding: 10px 12px;
   overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 @media (max-width: 1120px) {
