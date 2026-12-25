@@ -1323,6 +1323,30 @@ describe('the three bosses', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('what the foes make of it', () => {
+  test('on the day the world is upside down they look for low ground', () => {
+    // The hero is out of reach, and two ways around the rock are equally long: over a hill or through a hollow.
+    const map = sketchMap('1 1 1', '2 1# 0', ...Array(7).fill('1 1 1'));
+    const pickHeight = (twist) => {
+      const units = [hero('tala', 1, 8), foe(1, 0, { stats: { mov: 2, jmp: 2 } })];
+      const { grid } = stage(units, { twist, map });
+      const { path } = planEnemyTurn({ grid, units, unit: units[1] });
+      return grid.getCell(path.at(-1).gx, path.at(-1).gz).h;
+    };
+    assert.deepEqual([pickHeight(null), pickHeight('upside_down')], [2, 0]);
+  });
+
+  test('nobody lights a keg to warm the company', () => {
+    const seen = compare('friendly_flame', (keepsakes) => {
+      const units = [hero('tala', 3, 7, { hp: 60 }), hero('astrid', 5, 7, { hp: 60 }), foe(4, 2, { basicSkill: 'basic_bow', stats: { mov: 1 } })];
+      const { grid } = stage(units, { keepsakes, map: { ...openField(9, 9), kegs: [{ gx: 4, gz: 6 }] } });
+      const { skill, tx, tz } = planEnemyTurn({ grid, units, unit: units[2] });
+      return !!skill && tx === 4 && tz === 6;
+    });
+    assert.deepEqual(seen, { with: false, without: true });
+  });
+});
+
 /**
  * One turn as the game carries it out: every tile of the walk counts, chests are picked up, trails are left and waiting is
  * waiting. (playTurn() of the helpers knows nothing of a tale.)

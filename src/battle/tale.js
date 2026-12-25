@@ -38,8 +38,8 @@
 //                                                                    ask getBattleResult() afterwards, a round can win
 //   5. leaveTrail({ grid, units, unit })                             when a hero's turn ends, before the clock moves on
 //
-// NEW IN EVENTS. `keepsake` names the keepsake that caused an event. Sources of damage: 'same', 'exit', 'surrender'; of healing:
-// 'warmth', 'scarves', 'take_back', 'card'. A slide is one 'knockback' event with the last tile in `to`. One new type:
+// NEW IN EVENTS. `keepsake` names the keepsake that caused an event. Sources of damage: 'same', 'exit', 'surrender', 'duel';
+// of healing: 'warmth', 'scarves', 'take_back', 'card'. A slide is one 'knockback' event with the last tile in `to`. One new type:
 //   { type: 'weather', unit, weather, next }   the wheel has turned, or the First Falconer has laid a card
 
 import { GOALS, QUIRKS, TWISTS } from '../data/voyage/twists.js';
@@ -58,7 +58,7 @@ const TAKE_BACK_CT = 30;
 const SQUARE_AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 /**
- * What tale.js needs of rules.js: { damage, heal, inflict, detonateKeg, enterDuePhases, getUnitAt, getDistance, findFreeTile,
+ * What tale.js needs of rules.js: { damage, heal, inflict, enterDuePhases, getUnitAt, getDistance, findFreeTile,
  * createEnemyUnit, createGrid, explorePaths, tileKey, parseTileKey, STATUS_TURNS, TURN_CT }. rules.js hands it over when it
  * loads, because the two modules cannot import each other.
  */
