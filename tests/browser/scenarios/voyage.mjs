@@ -25,13 +25,24 @@ const findMisfits = (page) =>
   });
 
 /** Lays another place of a tale on the table, without loading the game again. */
-const showPlace = (page, step) =>
-  page.eval(async (wanted) => {
+const showPlace = (page, step, keepsakes = 'weathervane,long_rope') =>
+  page.eval(async (wanted, held) => {
     const { createPreviewRun } = await import('/src/voyage/preview.js');
     const { campaign, ui } = window.__tactics;
-    campaign.world.voyage.run = createPreviewRun(new URLSearchParams(`step=${wanted}&seed=7&region=1&keepsakes=weathervane,long_rope&buttons=60`));
+    campaign.world.voyage.run = createPreviewRun(new URLSearchParams(`step=${wanted}&seed=7&region=1&keepsakes=${held}&buttons=60`));
     ui.voyage.goOn('tale');
-  }, step);
+  }, step, keepsakes);
+
+/** The name of the music comes up for a moment. Returns whether any keepsake in the line on top lies under it. */
+const coversKeepsakes = (page) =>
+  page.eval(async () => {
+    const { OST_TRACKS } = await import('/src/music.js');
+    window.__tactics.ui.showNowPlaying(OST_TRACKS.boss);
+    const name = document.getElementById('now-playing-pill').getBoundingClientRect();
+    const icons = [...document.querySelectorAll('.vg-carried > *')].map((icon) => icon.getBoundingClientRect());
+    if (icons.length < 9) throw new Error(`only ${icons.length} keepsakes`);
+    return icons.some((icon) => name.left < icon.right && name.right > icon.left && name.top < icon.bottom && name.bottom > icon.top);
+  });
 
 /** Fights a battle of a tale until its last words are said. The foes are nearly beaten already, so it is won. */
 async function winBattle(page) {
@@ -64,6 +75,10 @@ export default {
       await page.waitFor(`!document.querySelector('dialog[open]')`);
     }
     await resize(page, SIZES[0]);
+    await showPlace(page, 'prepare', 'rude_wind,buttered_deck,friendly_flame,long_candle,stolen_minute,big_spoon,misers_bell,other_hat,heavy_crown');
+    await page.sleep(300);
+    assert.equal(await coversKeepsakes(page), false, 'the name of the music leaves the keepsakes free');
+    await shot('voyage-music-name');
     await showPlace(page, 'chart');
     await page.sleep(300);
     await page.press('1');

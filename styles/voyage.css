@@ -18,13 +18,15 @@
   scrollbar-gutter: auto;
 }
 
-/* The name of the music goes to the top: at the bottom of these pages is the button that goes on. */
+/* The name of the music hangs under the middle of the line on top. In that line it would lie over the keepsakes, and at the bottom
+   of these pages is the button that goes on. */
 body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
-  top: 1.2em;
+  top: calc(3.9 * clamp(14.5px, min(1.2vw, 2.13vh), 23px));
   right: auto;
   bottom: auto;
-  left: 38%;
+  left: 50%;
   translate: -50% 0;
+  white-space: nowrap;
 }
 
 .voyage {
@@ -2524,9 +2526,11 @@ button.vg-good.chosen {
   }
 
   body:has(#screen-camp.show.mode-voyage) #now-playing-pill {
-    top: 0.6em;
-    left: 0.6em;
-    translate: none;
+    top: 56px;
+  }
+
+  body:has(#screen-camp.show.mode-voyage) #now-playing-pill .np-sub {
+    display: none;
   }
 
   /* What stands beside a heading comes under it. */
