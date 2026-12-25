@@ -1,7 +1,7 @@
 // "What if": small changes to a company or a battle inside the lab, to find out where a result comes from and whether a
 // proposal would help. The game itself stays as it is. Written as name or name:number, for example critCap:50.
 
-import { getHeroSkills } from '../../src/data/roster.js';
+import { SKILLS, getHeroSkills } from '../../src/data/roster.js';
 import { WORLD_CITIES, WORLD_SHOPS } from '../../src/data/worldData.js';
 import { startCampaign } from './saves.mjs';
 
@@ -9,7 +9,7 @@ const eachHero = (campaign, change) => campaign.unlockedHeroes.forEach((id) => c
 
 const MIST_REPUTATION = 340; // the isUnlocked() of Mist-Hollow in src/data/worldData.js
 
-/** Changed for the whole journey of a traveler, in the thread that plays it. */
+/** Changed in the data of the game itself, for journeys and battles, in every thread of the run. */
 const WORLD = {
   /** Everything reputation opens needs `factor` times as much of it: goods in the shops and the way to Mist-Hollow. */
   repGates(factor) {
@@ -18,6 +18,10 @@ const WORLD = {
     }
     WORLD_CITIES.find(({ id }) => id === 'mist_hollow').isUnlocked = ({ world }) =>
       world.keyItems.includes('mist_hollow_chart') || world.reputation >= MIST_REPUTATION * factor;
+  },
+  /** Attacks that can strike several units at once, whoever uses them. */
+  areaPower(factor) {
+    for (const skill of Object.values(SKILLS)) if (skill.target === 'enemy' && (skill.aoe || skill.linePierce)) skill.power *= factor;
   },
 };
 
@@ -68,7 +72,7 @@ export function readExperiments(text = '') {
 
 let isWorldChanged = false;
 
-/** Changes the world once per thread: every journey of a run lives in the same one. */
+/** Changes the world once per thread: a run has one list of experiments. */
 export function changeWorld(experiments = []) {
   if (isWorldChanged) return;
   isWorldChanged = true;

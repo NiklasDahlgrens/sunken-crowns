@@ -23,6 +23,7 @@ const JOBS = {
 
   /** `games` battles of one fight by one player, in turn from each of the given moments. */
   battles({ key, moments, player, seed, first, games, difficulty, changes }) {
+    changeWorld(changes);
     const records = [];
     for (let i = first; i < first + games; i++) {
       const moment = moments[i % moments.length];
