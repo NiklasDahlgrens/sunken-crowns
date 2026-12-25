@@ -642,7 +642,7 @@ export const BANAUE_AERIE = {
 
     // Woods in the haze, and the roots that hang out of the cliff.
     {
-      name: 'far-woods', base: 9, haze: 0,
+      name: 'far-woods', base: 9, haze: 0, rim: false,
       shape: [
         [
           [0, 18.1], [0.6, 18.1], [1.2, 18.3], [1.6, 17.9], [2.1, 17.3], [2.7, 17.7], [3, 18.8], [4.2, 19], [5.5, 18.6], [5.7, 17.1],

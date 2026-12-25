@@ -21,6 +21,7 @@
 //     holes,    outlines inside it where one looks through
 //     haze,     0..1, instead of the one that comes with its distance
 //     shadow,   false for what throws none
+//     rim,      false for what goes on behind something else: no low sun and no moon lights up its cut edge
 //     sway,     0.2 (bush) .. 1 (tree): moves in the wind, from the foot up
 //     swing,    [x, y] the point it hangs from and swings around: bells, lanterns, signs
 //     rock,     { angle, at: [x, y] } radians: tilts slowly to and fro, like a ship (0.02);
