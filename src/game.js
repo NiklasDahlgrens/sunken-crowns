@@ -1332,7 +1332,7 @@ export class SunkenCrownsGame {
       case 'damage':
         return this.playDamage(event, cast);
       case 'heal':
-        return this.playHeal(event);
+        return this.playHeal(event, cast);
       case 'mp':
         if (event.amount > 0) {
           const mpTag = { shrine: 'SHRINE', item: 'POUCH', ward: 'ARCANE WARD' }[event.source] || 'MOMENTUM';
@@ -1486,7 +1486,7 @@ export class SunkenCrownsGame {
   }
 
   /** A heal may also ward, cleanse or restore MP, and an amount of 0 means that it only did that. */
-  playHeal({ unit, amount, hp, source, buff, mp, ct, cleansed }) {
+  playHeal({ unit, amount, hp, source, buff, mp, ct, cleansed }, cast) {
     const { effects } = this;
     const extra = mp
       ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP`
