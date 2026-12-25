@@ -1142,7 +1142,6 @@ export const STORY_CUTSCENES = {
     particleTheme: 'dawn',
     grade: 'dawn',
     musicTheme: 'port_solis',
-    unvoiced: true,
     unlockCheck: (camp) => camp.completedChapters.includes(4) || camp.unlockedHeroes.includes('vaan'),
     beats: [
       {
@@ -1232,7 +1231,6 @@ export const STORY_CUTSCENES = {
     particleTheme: 'crystal',
     grade: 'drowned',
     musicTheme: 'mystic',
-    unvoiced: true,
     unlockCheck: (camp) => camp.completedChapters.includes(6) || camp.world.keyItems.includes('mist_hollow_chart'),
     beats: [
       {
