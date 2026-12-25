@@ -425,7 +425,7 @@ function repairTriad(raw) {
     deckSlots,
     beatenChallengers,
     // Older saves only know who was beaten.
-    playedChallengers: knownOnly([...beatenChallengers, ...asList(saved.playedChallengers)], isIdIn(TRIAD_CHALLENGERS)),
+    playedChallengers: knownOnly([...asList(saved.playedChallengers), ...beatenChallengers], isIdIn(TRIAD_CHALLENGERS)),
     wins: asCount(saved.wins),
     losses: asCount(saved.losses),
     draws: asCount(saved.draws),
