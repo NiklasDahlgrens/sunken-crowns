@@ -319,9 +319,10 @@ export function getBattleResult(units) {
   return null;
 }
 
-export function faceToward(unit, gx, gz) {
-  const dx = gx - unit.gx;
-  const dz = gz - unit.gz;
+/** Turns the unit to look from the tile it stands on, or from another one, toward (gx, gz). */
+export function faceToward(unit, gx, gz, from = unit) {
+  const dx = gx - from.gx;
+  const dz = gz - from.gz;
   if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) unit.dir = { x: Math.sign(dx), z: 0 };
   else if (dz !== 0) unit.dir = { x: 0, z: Math.sign(dz) };
 }

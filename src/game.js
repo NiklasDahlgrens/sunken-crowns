@@ -1144,7 +1144,7 @@ export class SunkenCrownsGame {
     const footings = path.map((step) => this.getFooting(step.gx, step.gz));
     await walkPath(this.effects, unit.view, footings, {
       onStep: (idx, footing) => {
-        rules.faceToward(unit, path[idx].gx, path[idx].gz);
+        rules.faceToward(unit, path[idx].gx, path[idx].gz, path[idx - 1]);
         sfx.step();
         this.stage.rig.focusOn(footing.position);
       },

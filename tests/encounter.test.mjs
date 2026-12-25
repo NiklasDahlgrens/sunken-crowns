@@ -94,6 +94,18 @@ describe('on the way', () => {
     assert.deepEqual([unit.gx, unit.gz, unit.moved, unit.tilesMovedThisTurn], [2, 0, true, 2]);
   });
 
+  test('after a walk around a corner a unit looks where its last step went', () => {
+    const grid = createGrid(openField(4, 4));
+    const end = (...tiles) => {
+      const unit = createFighter({ team: 'player', gx: 0, gz: 0, dir: { x: 0, z: -1 } });
+      finishWalk(grid, [unit], unit, tiles.map(([gx, gz]) => ({ gx, gz })));
+      return unit.dir;
+    };
+    assert.deepEqual(end([0, 0], [1, 0], [2, 0], [2, 1]), { x: 0, z: 1 });
+    assert.deepEqual(end([0, 0], [0, 1], [0, 2], [1, 2]), { x: 1, z: 0 });
+    assert.deepEqual(end([0, 0]), { x: 0, z: -1 }, 'who stays keeps looking the same way');
+  });
+
   test('a boss phase only changes a clear sky', () => {
     assert.equal(getPhaseWeather('rain', 'highland'), null);
     assert.equal(getPhaseWeather('clear', 'highland'), 'gale');

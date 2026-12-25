@@ -55,16 +55,6 @@ export function canAimAt(grid, units, unit, skill, gx, gz) {
   );
 }
 
-/**
- * Walks a unit along a path and returns what finishWalk() found there. In the game a unit stands on its first tile
- * until the walk is over, so it ends up looking from there to the last tile, however the path bends.
- */
-export function walk(grid, units, unit, path) {
-  const { gx, gz } = path.at(-1);
-  faceToward(unit, gx, gz);
-  return finishWalk(grid, units, unit, path);
-}
-
 export class Battle {
   #dice;
   #orders = 0;
@@ -234,7 +224,7 @@ export class Battle {
   }
 
   #walk(unit, path) {
-    const { chest, scorch } = walk(this.grid, this.units, unit, path);
+    const { chest, scorch } = finishWalk(this.grid, this.units, unit, path);
     const loot = chest ? grantChestLoot(this.campaign, chest.loot) : null;
     const events = scorch ? [scorch, ...(scorch.phaseEvents || [])] : [];
     this.#book({ unit, kind: 'walk', path, loot, events });

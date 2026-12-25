@@ -3,6 +3,7 @@
 // than most people can foresee, so the expert is the ceiling and not the average.
 
 import { planEnemyTurn } from '../../src/battle/ai.js';
+import { finishWalk } from '../../src/battle/encounter.js';
 import {
   advanceClock,
   applyWaitBonus,
@@ -13,7 +14,6 @@ import {
   resolveSkill,
   startTurn,
 } from '../../src/battle/rules.js';
-import { walk } from './battle.mjs';
 import { canHeal } from './tactics.mjs';
 
 const NO_LUCK = () => 0.9999; // no critical hits
@@ -66,7 +66,7 @@ function rateSituation(units, known) {
 function carryOut({ grid, units, hero }, order) {
   if (order.do === 'move') {
     const path = order.path || [{ gx: hero.gx, gz: hero.gz }, { gx: order.gx, gz: order.gz }];
-    walk(grid, units, hero, path);
+    finishWalk(grid, units, hero, path);
   } else if (order.do === 'skill') {
     faceToward(hero, order.gx, order.gz);
     const skill = getEffectiveSkill(hero, order.skillId, grid);
@@ -79,7 +79,7 @@ function carryOut({ grid, units, hero }, order) {
 function playFoe({ grid, units }, foe) {
   const plan = planEnemyTurn({ grid, units, unit: foe });
   if (!plan) return;
-  if (plan.path.length > 1) walk(grid, units, foe, plan.path);
+  if (plan.path.length > 1) finishWalk(grid, units, foe, plan.path);
   if (plan.skill && foe.alive) {
     faceToward(foe, plan.tx, plan.tz);
     resolveSkill({ grid, units, attacker: foe, skill: plan.skill, gx: plan.tx, gz: plan.tz, rng: NO_LUCK });

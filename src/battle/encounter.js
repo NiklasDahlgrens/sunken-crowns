@@ -20,6 +20,7 @@ import {
   collectChestAt,
   createEnemyUnit,
   createHeroUnit,
+  faceToward,
   tickSurfaces,
 } from './rules.js';
 
@@ -81,9 +82,13 @@ export function tickRound(grid, units, unit, roundActors) {
   return isNewRound && tickSurfaces(grid, units);
 }
 
-/** Puts a unit where its walk ends, and returns the `chest` it opens and the `scorch` it steps into, or null. */
+/**
+ * Puts a unit where its walk ends, looking the way of its last step, and returns the `chest` it opens and the
+ * `scorch` it steps into, or null.
+ */
 export function finishWalk(grid, units, unit, path) {
   const { gx, gz } = path.at(-1);
+  if (path.length > 1) faceToward(unit, gx, gz, path.at(-2));
   Object.assign(unit, { gx, gz, moved: true, tilesMovedThisTurn: path.length - 1 });
   return { chest: collectChestAt(grid, unit), scorch: applyStepSurface(grid, unit, units) };
 }
