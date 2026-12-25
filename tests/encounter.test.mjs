@@ -16,12 +16,13 @@ import {
   settleVictory,
   tickRound,
 } from '../src/battle/encounter.js';
-import { createGrid } from '../src/battle/rules.js';
+import { createEnemyUnit, createGrid, resolveSkill } from '../src/battle/rules.js';
 import { createArenaWave } from '../src/data/arena.js';
 import { CHAPTERS } from '../src/data/chapters.js';
 import { CONTRACTS, VETERAN_LEVELS } from '../src/data/contracts.js';
+import { SKILLS } from '../src/data/roster.js';
 import { CAPTAIN_AURAS } from '../src/data/skillTrees.js';
-import { CampaignState } from '../src/state.js';
+import { CampaignState, DIFFICULTY_MODES } from '../src/state.js';
 import { createFighter, openField } from './helpers/battle.mjs';
 import { installStorage } from './helpers/browserless.mjs';
 
@@ -71,6 +72,80 @@ describe('the start of a battle', () => {
     const [def] = CONTRACTS;
     const levels = (veteran) => startBattle({ def, kind: 'contract', veteran }).units.filter((u) => !u.heroId).map((u) => u.level);
     assert.deepEqual(levels(true), levels(false).map((level) => level + VETERAN_LEVELS));
+  });
+});
+
+describe('the difficulty mode', () => {
+  const { story, tactical, veteran } = DIFFICULTY_MODES;
+  const chapter = (id) => CHAPTERS.find((def) => def.id === id);
+  const strengthOf = ({ stats, dmgMult }) => [stats.maxHp, stats.spd, dmgMult];
+
+  /** The first foe of a battle as the campaign's mode makes him, and as `mode` should. */
+  function assertStrength(def, mode, note) {
+    const spawn = def.enemies[0];
+    const [foe] = startBattle({ def }).units.filter((unit) => !unit.heroId);
+    const extraLevels = foe.level - spawn.level;
+    assert.deepEqual(strengthOf(foe), strengthOf(createEnemyUnit(spawn, 0, extraLevels, mode)), note);
+  }
+
+  test('Veteran spares the opening and is in earnest once Chapter I is won', () => {
+    campaign.setDifficulty('veteran');
+    const [contract] = CONTRACTS;
+    const opening = { ...veteran, ...veteran.opening };
+    assertStrength(chapter(1), opening, 'Chapter I');
+    assertStrength(contract, opening, 'whatever can be fought before it');
+    campaign.completedChapters = [1];
+    assertStrength(chapter(2), veteran, 'Chapter II');
+    assertStrength(contract, veteran, 'a contract after Chapter I');
+    assertStrength(createArenaWave(1), veteran, 'the arena');
+    assertStrength(chapter(1), opening, 'Chapter I once more');
+  });
+
+  test('New Game+, which is always Veteran, adds levels to the milder strength and not to the full one', () => {
+    campaign.completedChapters = [1];
+    campaign.world.ngPlusCount = 1;
+    campaign.setDifficulty('veteran');
+    assertStrength(chapter(2), { ...veteran, ...veteran.opening });
+    const [foe] = startBattle({ def: chapter(2) }).units.filter((unit) => !unit.heroId);
+    assert.equal(foe.level, chapter(2).enemies[0].level + 2);
+  });
+
+  test('Story and Tactical are the same from the first battle to the last', () => {
+    for (const mode of [story, tactical]) {
+      campaign.setDifficulty(mode.id);
+      for (const done of [[], [1, 2, 3]]) {
+        campaign.completedChapters = done;
+        assertStrength(chapter(1), mode, mode.id);
+        assertStrength(chapter(8), mode, mode.id);
+      }
+    }
+  });
+
+  test('help that a boss calls in the middle of a battle follows it', () => {
+    const valerius = chapter(8);
+    campaign.completedChapters = [1, 2, 3, 7];
+    for (const mode of [story, tactical, veteran]) {
+      campaign.setDifficulty(mode.id);
+      const { units } = startBattle({ def: valerius });
+      const boss = units.find((unit) => unit.isBoss);
+      const known = new Set(units);
+      const hero = createFighter({ team: 'player', gx: boss.gx, gz: boss.gz + 1, stats: { atk: 2000 } });
+      const grid = createGrid(valerius.map);
+      resolveSkill({ grid, units, attacker: hero, skill: SKILLS.basic_melee, gx: boss.gx, gz: boss.gz, rng: () => 0.99 });
+      const [helper] = units.filter((unit) => !known.has(unit));
+      const [spawn] = boss.phases[0].summon;
+      assert.deepEqual(strengthOf(helper), strengthOf(createEnemyUnit(spawn, 0, 0, mode)), mode.id);
+    }
+  });
+
+  test('is described with the numbers it has', () => {
+    const percent = (factor) => `${Math.round(Math.abs(factor - 1) * 100)}%`;
+    assert.match(story.blurb, new RegExp(`${percent(story.enemyHpMult)} less HP and deal ${percent(story.enemyDmgMult)} less damage`));
+    assert.match(veteran.blurb, new RegExp(`from Chapter II on, foes have ${percent(veteran.enemyHpMult)} more HP, deal ${percent(veteran.enemyDmgMult)} more damage and are faster`));
+    for (const mode of [story, veteran]) {
+      if (mode.goldMult > 1.2) assert.ok(mode.blurb.includes(`+${percent(mode.goldMult)} Gold`));
+      if (mode.expMult > 1.2) assert.ok(mode.blurb.includes(`+${percent(mode.expMult)} EXP`));
+    }
   });
 });
 

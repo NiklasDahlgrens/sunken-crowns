@@ -84,15 +84,19 @@ export const CITY_INNS = {
   stormwall_bastion: { name: 'Stormwall Hearth', cost: 25 },
 };
 
+/**
+ * What the player chooses in the settings. `opening` holds the foes' strength until Chapter I is won, and in New Game+,
+ * where they gain levels instead.
+ */
 export const DIFFICULTY_MODES = Object.freeze({
   story: {
     id: 'story',
     name: 'Story',
-    enemyDmgMult: 0.8,
-    enemyHpMult: 0.88,
+    enemyDmgMult: 0.55,
+    enemyHpMult: 0.6,
     expMult: 1.25,
     goldMult: 1.1,
-    blurb: 'Relaxed story pace (−20% foe damage, +25% EXP)',
+    blurb: 'For the story: foes have 40% less HP and deal 45% less damage (+25% EXP)',
   },
   tactical: {
     id: 'tactical',
@@ -106,11 +110,13 @@ export const DIFFICULTY_MODES = Object.freeze({
   veteran: {
     id: 'veteran',
     name: 'Veteran',
-    enemyDmgMult: 1.18,
-    enemyHpMult: 1.2,
+    enemyDmgMult: 1.5,
+    enemyHpMult: 2.5,
+    enemySpdBonus: 5,
+    opening: { enemyDmgMult: 1.18, enemyHpMult: 1.2, enemySpdBonus: 0 },
     expMult: 1.1,
     goldMult: 1.35,
-    blurb: 'Fierce foes (+20% HP, +18% DMG, +35% Gold)',
+    blurb: 'For a well-prepared company: from Chapter II on, foes have 150% more HP, deal 50% more damage and are faster (+35% Gold). In New Game+ they gain levels instead.',
   },
 });
 

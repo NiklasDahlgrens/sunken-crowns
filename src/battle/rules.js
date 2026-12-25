@@ -283,6 +283,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
   if (difficulty?.enemyHpMult && difficulty.enemyHpMult !== 1) {
     stats.maxHp = Math.max(20, Math.round(stats.maxHp * difficulty.enemyHpMult));
   }
+  stats.spd += difficulty?.enemySpdBonus || 0;
   return createUnit({
     id: `enemy_${index}_${spawn.archetype}`,
     heroId: null,
@@ -304,7 +305,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
     isBoss: !!arch.isBoss,
     hold: spawn.hold || 0,
     phases: arch.phases || [],
-    extraLevels, // units it summons get them too
+    extraLevels, // units it summons get both of these too
     difficulty,
   });
 }

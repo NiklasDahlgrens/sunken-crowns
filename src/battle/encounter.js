@@ -46,6 +46,13 @@ export function placeParty(campaign, def, party) {
   });
 }
 
+/** The mode of the campaign with the strength it gives the foes of this battle, see DIFFICULTY_MODES. */
+function getFoeStrength(campaign, def) {
+  const mode = campaign.getDifficulty();
+  const isOpening = def.id === 1 || !campaign.completedChapters.includes(1) || campaign.world.ngPlusCount > 0;
+  return isOpening ? { ...mode, ...mode.opening } : mode;
+}
+
 /** Everyone who is there when the battle starts, with the captain and the Valor the company begins with. */
 export function createEncounterUnits(campaign, { def, party, veteran }) {
   const placed = placeParty(campaign, def, party);
@@ -58,7 +65,7 @@ export function createEncounterUnits(campaign, { def, party, veteran }) {
     const loadout = campaign.getHeroBattleLoadout(id);
     return createHeroUnit(id, { level: campaign.heroes[id].level, stats, gx, gz, hp, mp, bonds, loadout, captainAura });
   });
-  const difficulty = campaign.getDifficulty();
+  const difficulty = getFoeStrength(campaign, def);
   const extraLevels = (veteran ? VETERAN_LEVELS : 0) + (campaign.world.ngPlusCount || 0) * 2;
   const enemies = def.enemies.map((spawn, i) => createEnemyUnit(spawn, i, extraLevels, difficulty));
   return { units: [...heroes, ...enemies], captainId, valor: captainAura?.startValor || 0 };
