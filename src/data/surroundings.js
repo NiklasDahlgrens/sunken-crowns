@@ -12,7 +12,7 @@ const always = (value) => ({ morning: value, day: value, evening: value, night: 
 
 /**
  * How a call sounds wherever it is heard: how many takes there are, how wide around the player, how much echo. The small
- * sounds nearby have none, because an echo that never falls silent would cost more than everything else here together.
+ * sounds nearby have none: they come so often that the echo, which costs about as much as all loops, would never rest.
  */
 export const CALL_KINDS = {
   songbird: { takes: 6, spread: 0.8, echo: 0 },
