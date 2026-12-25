@@ -286,6 +286,7 @@ export class WorldExplorerUI {
     this.mode = initialMode;
     this.activeInteriorId = null;
     this.modal = null;
+    this.ui.triad.targetTable = null; // it may belong to another save
     this.selectedMapCityId = this.game.campaign.world.currentCityId;
     this.render();
   }
@@ -2339,6 +2340,7 @@ export class WorldExplorerUI {
         targetTable = {
           label: ch.name,
           maxStars: ch.maxStars || null,
+          cityId: camp.world.currentCityId,
           returnModal: { kind: 'npc', data: { spot } },
         };
       }
@@ -2348,6 +2350,7 @@ export class WorldExplorerUI {
         targetTable = {
           label: t.name,
           maxStars: t.maxStars || null,
+          cityId: camp.world.currentCityId,
           returnModal: { kind: 'tournament', data: { tournamentId: t.id } },
         };
       }

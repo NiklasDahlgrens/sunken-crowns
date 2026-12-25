@@ -32,3 +32,14 @@ test('the hall names the tightest cap that a hand fits, for every weight a hand 
     }
   }
 });
+
+test('a hand is built for a table in this town, and the way back ends with the journey', () => {
+  const { campaign, hall } = openHall();
+  hall.targetTable = { label: 'Old Tomas', maxStars: 8, cityId: 'banaue_aerie', returnModal: {} };
+  hall.forgetDistantTable();
+  assert.equal(hall.targetTable.label, 'Old Tomas');
+  campaign.completeChapter(1);
+  campaign.travelToCity('port_solis');
+  hall.forgetDistantTable();
+  assert.equal(hall.targetTable, null);
+});

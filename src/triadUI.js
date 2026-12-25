@@ -282,7 +282,7 @@ export class TriadController {
     this.lastRenderedHallTab = null;
     this.deckSlot = null; // hand slot that waits for a card from the album
     this.albumFilter = 'all'; // 'all' | 'wind' | 'fire' | 'light' | 'earth' | 'water' | 'low' | 'ace_slayer'
-    this.targetTable = null; // optional { label, maxStars, returnModal } when adjusting a hand for a capped table
+    this.targetTable = null; // optional { label, maxStars, cityId, returnModal } when adjusting a hand for a capped table
     this.inspectedCard = null;
     this.modHeroId = 'tala';
 
@@ -395,7 +395,13 @@ export class TriadController {
   // =========================================================================
   // VIEW 1: TRIAD HALL (DECK & ALBUM · MASTERY & RIVALS · CARD-MOD FORGE)
   // =========================================================================
+  /** A hand is built for a table in this town. After a journey nobody can be sent back to it. */
+  forgetDistantTable() {
+    if (this.targetTable && this.targetTable.cityId !== this.camp.world.currentCityId) this.targetTable = null;
+  }
+
   renderHall() {
+    this.forgetDistantTable();
     const { wins, draws, losses, ownedCards } = this.camp.triad;
     const { uniqueCount } = this.camp.getTriadMasteryBonuses();
     const spares = Object.values(ownedCards).reduce((sum, count) => sum + Math.max(0, count - 1), 0);
