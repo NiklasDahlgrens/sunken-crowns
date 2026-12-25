@@ -21,11 +21,17 @@ import {
   nearestGround,
   stepOnGround,
 } from './data/cityLayouts.js';
-import { whoIsOut } from './data/routines.js';
+import { getShopInterior } from './data/interiors.js';
+import { HOME_AT_NIGHT } from './data/routines.js';
 import { COMPANION_BANTER, TOWNSFOLK, getTownsfolkLines } from './data/townsfolk.js';
+import { TOWN_SCENES } from './data/townScenes.js';
 import { getHoursOf, getLight, gradePicture } from './town/hourLight.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
+import {
+  findStoryWay, getBanterEchoes, getChanges, getCityOf, getEchoes, getGuests, getMissing, getOpenStories, getStaging, getStepScene,
+  getStoriesIn, getStoryMarks, getStoryScene, hearEcho, isEchoHeard, placePerson,
+} from './storyProgress.js';
 
 const TAU = Math.PI * 2;
 
@@ -43,6 +49,8 @@ const LOOK_AHEAD_MAX_X = 7.2;
 const LOOK_AHEAD_MAX_Y = 3.8;
 const REACH = 11;
 const TALK_REACH = 8;
+const HURRY = 10; // percent per second, of somebody whom a story calls to another place
+const STORY_REACH = 34; // whoever has a part in a scene stands at most this far from its middle
 const PATH_END = 2.4; // this close to its end, a path is taken
 const PATH_LEFT = 7; // and from here on it can be taken by whoever arrived along it
 const COMPANION_GAPS = [8.5, 16];
@@ -840,13 +848,24 @@ export class Figure {
   }
 }
 
+/** Somebody's way as a list of { x, y, wait }. Whoever only stands somewhere has a single stop. */
+export const getStops = ({ route, x, y }) =>
+  (route ?? [{ x, y }]).map((stop) => (Array.isArray(stop) ? { x: stop[0], y: stop[1] } : stop));
+
+/** What somebody does and where, as a text: as long as it stays the same he goes on with it. */
+export const getPlaceKey = ({ route, x, y, facing, job, with: friend, load }) =>
+  JSON.stringify([getStops({ route, x, y }), facing, job, friend, Boolean(load)]);
+
 /** Someone from townsfolk.js who strolls along a route and stops to chat. */
 class Townsperson extends Figure {
   constructor(person, layout) {
-    const start = nearestGround(layout, person.route[0].x, person.route[0].y);
-    super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, scale: person.scale ?? 0.88 });
+    const [first] = getStops(person);
+    const start = nearestGround(layout, first.x, first.y);
+    super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, facing: person.facing, scale: person.scale ?? 0.88 });
     this.kind = 'person';
     this.data = person;
+    this.stops = getStops(person);
+    this.placeKey = getPlaceKey(person);
     this.layout = layout;
     this.stop = 0;
     this.path = [];
@@ -855,12 +874,33 @@ class Townsperson extends Figure {
     this.talkLeft = 0;
   }
 
+  /** A story calls: over to the new place without a stroll. */
+  moveTo(person) {
+    this.stops = getStops(person);
+    this.placeKey = getPlaceKey(person);
+    this.stop = 0;
+    this.path = findPath(this.layout, this, this.stops[0]);
+    this.waitLeft = 0;
+    this.isHurrying = true;
+  }
+
+  /** A scene begins: whoever strolls stops, and whoever is called to it still arrives. */
+  attend() {
+    this.attends = true;
+    if (this.isHurrying) return;
+    this.path = [];
+    this.moveSpeed = 0;
+    this.waitLeft = 1.5;
+  }
+
   /** `tala` is the player's figure; `isAwaited` is true while she walks over to talk. */
   update(dt, tala, isAwaited) {
     const fromX = this.x;
     const fromY = this.y;
     const distance = groundDistance(this.x, this.y, tala.x, tala.y);
-    if (this.talkLeft > 0 || isAwaited) {
+    if (this.attends) {
+      if (this.path.length > 0) this.stroll(dt); // where he looks is up to the scene
+    } else if (this.talkLeft > 0 || isAwaited) {
       this.talkLeft -= dt;
       this.moveSpeed = 0;
       this.lookAt(tala.x);
@@ -878,14 +918,14 @@ class Townsperson extends Figure {
   }
 
   setOff() {
-    const { route } = this.data;
-    if (route.length < 2) {
+    const { stops, data } = this;
+    if (stops.length < 2) {
       this.waitLeft = pick([4, 8]);
-      this.look(this.facing === 'right' ? 'left' : 'right');
+      this.look(data.facing ?? (this.facing === 'right' ? 'left' : 'right'));
       return;
     }
-    this.stop = (this.stop + 1) % route.length;
-    this.path = findPath(this.layout, this, route[this.stop]);
+    this.stop = (this.stop + 1) % stops.length;
+    this.path = findPath(this.layout, this, stops[this.stop]);
   }
 
   stroll(dt) {
@@ -894,7 +934,7 @@ class Townsperson extends Figure {
     const dy = goal.y - this.y;
     const distance = Math.hypot(dx, dy * DEPTH_STRETCH);
     const slowing = this.path.length === 1 ? clamp(0.28 + 0.72 * (distance / 1.8), 0.28, 1) : 1;
-    const desiredSpeed = this.data.speed * slowing;
+    const desiredSpeed = (this.isHurrying ? HURRY : (this.data.speed ?? 6)) * slowing;
     this.moveSpeed += (desiredSpeed - this.moveSpeed) * expBlend(10, dt);
     const step = this.moveSpeed * dt;
     if (distance > step) {
@@ -907,7 +947,9 @@ class Townsperson extends Figure {
     this.path.shift();
     if (this.path.length === 0) {
       this.moveSpeed = 0;
-      this.waitLeft = (this.data.route[this.stop].wait || 0) + pick([0.2, 1.6]);
+      this.waitLeft = (this.stops[this.stop].wait || 0) + pick([0.2, 1.6]);
+      this.isHurrying = false;
+      if (this.stops.length === 1 && this.data.facing) this.look(this.data.facing);
     }
   }
 }
@@ -1006,6 +1048,8 @@ const TAGS = {
   cupWon: { text: '🏆 WON', bg: '#eab308', fg: '#1f140a' },
   secretShop: { text: 'SECRET', bg: '#9333ea', fg: '#ffffff' },
   cleared: { text: '✓ CLEARED', bg: '#14532d', fg: '#96f7c2' },
+  story: { text: '📖 STORY', bg: '#ffe9b0', fg: '#5a3806' },
+  storyLater: { text: '📖 LATER', bg: '#4a3817', fg: '#ffe9b8' },
 };
 const SHOP_LOOKS = {
   card: { icon: '🃏', color: '#5ef0e0' },
@@ -1064,6 +1108,9 @@ function getBeaconLook(spot, locked, city, camp) {
   if (spot.kind === 'examine') {
     return { icon: spot.icon || '✦', color: '#5ef0e0', tag: null };
   }
+  if (spot.kind === 'story') {
+    return { icon: '📖', color: '#ffcf5c', tag: null };
+  }
   if (spot.kind === 'path') {
     return { icon: getPathArrow(spot), color: '#ffe066', tag: locked ? TAGS.locked : null };
   }
@@ -1076,7 +1123,8 @@ const PROMPT_VERBS = {
 
 function getPromptText(target) {
   if (target.kind === 'secret') return `[E] Inspect ${target.data.name}`;
-  if (target.kind === 'person') return `[E] Chat with ${target.data.name}`;
+  if (target.kind === 'person' || target.kind === 'worker') return `[E] Chat with ${target.data.name}`;
+  if (target.data.kind === 'story') return `[E] ${target.data.name}`;
   return `[E] ${PROMPT_VERBS[target.data.kind] || 'Enter'} ${target.data.name}`;
 }
 
@@ -1086,11 +1134,13 @@ function getPromptText(target) {
 
 export class CityWalkEngine {
   /**
-   * onInteractSpot(spot), onInteractSecret(secret), onChat(person) and onOpenMap() tell the explorer what Tala does.
+   * onInteractSpot(spot), onInteractSecret(secret), onChat(person) and onOpenMap() tell the explorer what Tala does;
+   * onStory(mark, target, goOn) that she uses somebody or something with the mark of a story, see StoryUI.start(), and
+   * onArrival(engine) that the player can see the city now.
    * The explorer calls refresh() after the campaign changed, pause() and resume() around its modals, and destroy().
    * `header` holds the title and buttons that lie over the top of the stage; no label hides behind them.
    */
-  constructor({ canvas, header, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap, onFallback }) {
+  constructor({ canvas, header, game, city, onInteractSpot, onInteractSecret, onChat, onOpenMap, onStory, onArrival, onFallback }) {
     this.canvas = canvas;
     this.header = header;
     this.headerBoxes = [];
@@ -1105,6 +1155,10 @@ export class CityWalkEngine {
     this.onInteractSecret = onInteractSecret;
     this.onChat = onChat;
     this.onOpenMap = onOpenMap;
+    this.onStory = onStory;
+    this.onArrival = onArrival;
+    this.toldToTravel = new Set(); // stories whose people have already asked for patience on this visit
+    this.storyCast = null; // while a scene is played: sprite key -> who speaks with it
     this.memory = getMemory(game.campaign);
     this.listeners = new AbortController();
 
@@ -1257,13 +1311,16 @@ export class CityWalkEngine {
   // =========================================================================
   refresh() {
     const camp = this.game.campaign;
+    this.readStories();
     if (camp.world.hour !== this.hour) this.changeHour(camp.world.hour);
+    else this.gatherPeople();
     const known = new Map(this.targets.map((t) => [t.id, t]));
-    const spots = this.city.spots
-      .filter((spot) => !spot.isHiddenUntil || spot.isHiddenUntil(camp))
+    const spots = this.gatherSpots()
       .map((spot) => {
         const locked = !!spot.isUnlocked && !spot.isUnlocked(camp);
-        const target = known.get(spot.id) || this.createSpotTarget(spot);
+        const before = known.get(spot.id);
+        const isSame = before && (spot.kind !== 'npc' || before.placeKey === getPlaceKey(spot));
+        const target = isSame ? Object.assign(before, { data: spot }) : this.createSpotTarget(spot);
         target.locked = locked;
         if (target.kind === 'npc') target.tag = getNpcTag(spot, camp);
         else Object.assign(target, getBeaconLook(spot, locked, this.city, camp));
@@ -1276,7 +1333,8 @@ export class CityWalkEngine {
         kind: 'secret', id: secret.id, data: secret, x: secret.x, y: secret.y,
         door: nearestDoorstep(this.layout, secret.x, secret.y),
       });
-    this.targets = [...spots, ...secrets, ...this.people];
+    this.targets = [...spots, ...secrets, ...this.people, ...this.getOthers()];
+    this.hangMarks();
     this.near = null;
     this.hovered = null;
     this.gatherCompanions();
@@ -1288,13 +1346,207 @@ export class CityWalkEngine {
   /** It got later: other people are out, and another light lies on the town. */
   changeHour(hour) {
     this.hour = hour;
-    const known = new Map(this.people.map((person) => [person.id, person]));
-    this.people = whoIsOut(TOWNSFOLK[this.city.id], hour).map((person) => {
-      const figure = known.get(person.id);
-      if (figure?.data.route !== person.route) return new Townsperson(person, this.layout);
-      return Object.assign(figure, { data: person }); // goes on as before
+    this.people = this.people.filter(({ placeKey, id }) => {
+      const now = this.findPlace(this.residents.get(id) ?? { id });
+      return now && getPlaceKey(now) === placeKey; // goes on as before; nobody hurries through the town because it gets dark
     });
+    this.gatherPeople();
     this.showHour();
+  }
+
+  // =========================================================================
+  // STORIES: who is where because of them, and what goes on here
+  // =========================================================================
+  readStories() {
+    const { campaign } = this.game;
+    const { id } = this.city;
+    this.residents ??= this.listResidents();
+    this.staging = getStaging(id, campaign, this.playedStory);
+    this.missing = getMissing(id, campaign);
+    this.changes = getChanges(id, campaign);
+    this.storyMarks = getStoryMarks(id, campaign);
+  }
+
+  /** Everybody who belongs to this painting, at whatever hour, by id: strollers, workers, children and the people of its spots. */
+  listResidents() {
+    const { workers = [], children } = TOWN_SCENES[this.city.id]?.life ?? {};
+    const young = (children?.spriteKeys ?? []).slice(0, 2).map((spriteKey, i) => ({
+      hours: HOME_AT_NIGHT, id: `child_${i}`, name: (children.names ?? ['Isko', 'Luz'])[i], spriteKey, scale: 0.6, speed: 8,
+      route: children.route, lines: children.shouts ?? [], ...(children.hours && { hours: children.hours }),
+    }));
+    const spots = this.city.spots.filter(({ kind }) => kind === 'npc');
+    return new Map([...(TOWNSFOLK[this.city.id] ?? []), ...workers, ...young, ...spots].map((person) => [person.id, person]));
+  }
+
+  /** Somebody of this painting as he is at this hour, where a story may have put him, or null if he is not here. */
+  findPlace(person) {
+    return placePerson(person, this.hour, this.staging.get(person.id), this.missing.has(person.id));
+  }
+
+  /** Who strolls about at this hour, or stands here because of a story. */
+  gatherPeople() {
+    const known = new Map(this.people.map((person) => [person.id, person]));
+    const guests = getGuests(this.staging, (id) => this.residents.has(id));
+    const own = (TOWNSFOLK[this.city.id] ?? []).map((person) => this.findPlace(person)).filter(Boolean);
+    this.guestSpots = guests.filter(({ kind }) => kind === 'npc');
+    this.people = this.chooseStrollers(own, guests.filter(({ kind }) => kind !== 'npc')).map((person) => {
+      const figure = known.get(person.id);
+      if (!figure) return new Townsperson(person, this.layout);
+      if (figure.placeKey !== getPlaceKey(person)) figure.moveTo(person);
+      return Object.assign(figure, { data: person });
+    });
+  }
+
+  /** In a flat city nobody works or plays, so whoever of them a story needs comes out like everybody else. */
+  chooseStrollers(own, guests) {
+    const { campaign } = this.game;
+    const isNeeded = ({ id }) => this.staging.has(id) || getEchoes(id, this.city.id, campaign).length > 0;
+    const { workers = [] } = TOWN_SCENES[this.city.id]?.life ?? {};
+    const others = [...workers, this.residents.get('child_0'), this.residents.get('child_1')].filter((person) => person && isNeeded(person));
+    return [...own, ...guests, ...others.map((person) => this.findPlace(person)).filter(Boolean)];
+  }
+
+  /** Whoever else can be spoken to; in a living town that is everybody at work. */
+  getOthers() {
+    return [];
+  }
+
+  /** The spots that can be seen now, with their people where stories have put them, and the places of open stories. */
+  gatherSpots() {
+    const isShown = ({ isHiddenUntil }) => !isHiddenUntil || isHiddenUntil(this.game.campaign);
+    const own = this.city.spots.map((spot) => (spot.kind === 'npc' ? this.findPlace(spot) : spot)).filter(Boolean);
+    return [...own, ...this.guestSpots, ...this.findStoryPlaces()].filter(isShown);
+  }
+
+  /** Marks that hang over a place: something to look at, or where somebody will come later whom nobody can ask now. */
+  findStoryPlaces() {
+    const { residents, staging } = this;
+    const isOut = (person) => residents.has(person) && this.findPlace(residents.get(person));
+    const isTold = ({ spriteKey, person }) =>
+      isOut(person) || staging.get(person) || [...residents.values()].some((one) => one.spriteKey === spriteKey && this.findPlace(one));
+    return this.storyMarks
+      .filter((mark) => mark.x !== undefined && !(mark.wait?.journeys > 0) && (mark.wait ? !isTold(mark) : !mark.person))
+      .map(({ story, look, x, y, wait }) => ({
+        id: `story_${story.id}`, kind: 'story', name: look ?? story.title, role: wait ? 'Not at this hour' : story.title, x, y,
+      }));
+  }
+
+  /** Every mark hangs over whoever, or whatever, goes on with its story; ways that lead to one get a mark as well. */
+  hangMarks() {
+    for (const target of this.targets) Object.assign(target, { story: null, leadsTo: null, hasNews: target instanceof Figure && this.hasNews(target.id) });
+    for (const mark of this.storyMarks) {
+      const target = this.findMarked(mark);
+      if (target && !target.story) target.story = mark;
+    }
+    for (const { story, step } of getStoriesIn(getCityOf(this.city.id), this.game.campaign)) {
+      const way = findStoryWay(this.city.id, getStepScene(story, step), this.game.campaign);
+      const target = way && this.targets.find(({ data }) => this.isOnWay(data, way, getStepScene(story, step)));
+      if (target) target.leadsTo ??= story;
+    }
+    for (const { story, step, told } of getOpenStories(this.game.campaign)) {
+      const isHere = getCityContracts(this.city.id).some(({ id }) => id === step.needs?.contract);
+      const board = isHere && (told || !step.scene) && this.targets.find(({ data }) => data.kind === 'board');
+      if (board) board.leadsTo ??= story;
+    }
+    for (const target of this.targets) {
+      if (['person', 'worker'].includes(target.kind)) target.tag = null;
+      if (target.story && !(target.story.wait?.journeys > 0)) target.tag = target.story.wait ? TAGS.storyLater : TAGS.story;
+      else if (target.leadsTo && target.kind === 'beacon') target.tag = TAGS.story;
+    }
+  }
+
+  findMarked({ story, person, spriteKey, wait }) {
+    const { targets } = this;
+    const asker = wait && targets.find((target) => target instanceof Figure && target.spriteKey === spriteKey);
+    return asker || targets.find(({ id }) => id === person) || targets.find(({ id }) => id === `story_${story.id}`);
+  }
+
+  isOnWay({ kind, to, shopId, interiorId }, way, goalId) {
+    if (way.to) return kind === 'path' && to === way.to;
+    if (way.isExit) return kind === 'exit';
+    return ['shop', 'inn'].includes(kind) && getShopInterior(shopId ?? interiorId)?.id === goalId;
+  }
+
+  /** True if a story goes on right here and has something to say about it. */
+  hasStory({ story: mark }) {
+    if (!mark) return false;
+    if (mark.wait) return Boolean(mark.step.waiting) && !(mark.wait.journeys > 0 && this.toldToTravel.has(mark.story.id));
+    const { before, choice } = getStoryScene(mark);
+    return before.length > 0 || Boolean(choice);
+  }
+
+  /** The story comes first; whatever else this person has to offer comes afterward, and is there again the next time. */
+  tellStory(target) {
+    if (!this.onStory || !this.hasStory(target)) return false;
+    const { story: mark } = target;
+    if (mark.wait?.journeys > 0) this.toldToTravel.add(mark.story.id);
+    this.onStory(mark, target, () => this.goOn(target));
+    return true;
+  }
+
+  /** Somebody has said that it is too early. Whoever deals cards or sells something does that now. */
+  goOn(target) {
+    if (target.kind === 'npc') this.onInteractSpot(target.data);
+  }
+
+  /** The nearest target close to Tala whose mark passes a test. */
+  findStoryTarget(test) {
+    const { x, y } = this.player;
+    const distanceTo = (target) => groundDistance(x, y, target.x, target.y);
+    const [nearest] = this.targets.filter(({ story }) => story && test(story)).sort((a, b) => distanceTo(a) - distanceTo(b));
+    return nearest && distanceTo(nearest) < REACH * 1.6 ? nearest : null;
+  }
+
+  // =========================================================================
+  // PLAYING A SCENE: everybody who speaks stands still, and turns to whoever is speaking
+  // =========================================================================
+  beginStory(mark, target, spriteKeys) {
+    this.keys.clear();
+    this.walk = null;
+    this.near = null;
+    this.hush();
+    this.playedStory = mark.story.id;
+    const distanceTo = (figure) => groundDistance(figure.x, figure.y, target.x, target.y);
+    const everybody = this.actors.filter((actor) => actor instanceof Figure && actor !== this.player && !(actor.shownAs === 0));
+    this.storyCast = new Map(target instanceof Figure ? [[target.spriteKey, target]] : []);
+    for (const key of spriteKeys) {
+      if (key === 'tala' || this.storyCast.has(key)) continue;
+      const [nearest] = everybody.filter((figure) => figure.spriteKey === key).sort((a, b) => distanceTo(a) - distanceTo(b));
+      if (nearest && distanceTo(nearest) < STORY_REACH) this.storyCast.set(key, nearest);
+    }
+    for (const figure of this.storyCast.values()) {
+      if (figure.attend) figure.attend();
+      else figure.attends = true;
+    }
+    this.storyVoice = { speaker: target instanceof Figure ? target : null, partner: this.player };
+  }
+
+  /** Somebody of the scene begins to speak, to whoever spoke before him. */
+  listenTo(spriteKey) {
+    const speaker = spriteKey === 'tala' ? this.player : this.storyCast.get(spriteKey);
+    const before = this.storyVoice.speaker;
+    if (!speaker || speaker === before) return;
+    this.storyVoice = { speaker, partner: before ?? this.player };
+  }
+
+  /** The text over the city has changed its size. */
+  reframeStory() {
+    // A flat city has only one view.
+  }
+
+  updateStory() {
+    if (!this.storyCast) return;
+    const { speaker, partner } = this.storyVoice;
+    for (const figure of [this.player, ...this.storyCast.values()]) {
+      const seen = figure === speaker ? partner : speaker;
+      if (seen && seen !== figure && !figure.moving) figure.lookAt(seen.x);
+    }
+  }
+
+  endStory() {
+    for (const figure of this.storyCast?.values() ?? []) figure.attends = false;
+    this.storyCast = null;
+    this.playedStory = null;
   }
 
   /** The light of the hour on the painting and on everybody. */
@@ -1307,13 +1559,15 @@ export class CityWalkEngine {
 
   createSpotTarget(spot) {
     const isPerson = spot.kind === 'npc';
-    const { id, x, y, name, talkSpot } = spot;
+    const { id, name, talkSpot } = spot;
+    const [{ x, y }] = getStops(spot);
     const target = isPerson
       ? new Figure(spot.spriteKey, x, y, { id, name, facing: spot.facing || 'left', scale: spot.scale ?? 1 })
       : { id, x, y };
     return Object.assign(target, {
       kind: isPerson ? 'npc' : 'beacon',
       data: spot,
+      placeKey: isPerson ? getPlaceKey(spot) : null,
       door: nearestDoorstep(this.layout, talkSpot?.x ?? x, talkSpot?.y ?? y),
       isInFront: spot.isInFront ?? !isWalkable(this.layout, x, y), // someone placed in a stall or window stays visible
     });
@@ -1564,7 +1818,7 @@ export class CityWalkEngine {
   }
 
   getReach(target) {
-    return target.kind === 'person' ? TALK_REACH : REACH;
+    return ['person', 'worker'].includes(target.kind) ? TALK_REACH : REACH;
   }
 
   interact(target) {
@@ -1573,7 +1827,10 @@ export class CityWalkEngine {
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.lookAt(target.x);
-    if (target.kind === 'person') this.talkTo(target);
+    if (this.tellStory(target)) return;
+    if (target.data.kind === 'story') return;
+    if (target.kind === 'person' || target.kind === 'worker') this.talkTo(target);
+    else if (target.kind === 'npc') this.greet(target);
     else if (target.kind === 'secret') this.onInteractSecret(target.data);
     else if (target.data?.kind === 'examine') this.examineSpot(target);
     else this.onInteractSpot(target.data);
@@ -1591,18 +1848,68 @@ export class CityWalkEngine {
     sfx.select();
   }
 
-  talkTo(person) {
-    const lines = getTownsfolkLines(person.data, this.game.campaign);
-    if (lines.length === 0) return;
+  /** What somebody says on any day. */
+  getUsualLines({ data, lines }) {
+    return lines ?? (data.lines ?? []).filter((line) => typeof line === 'string').concat(
+      getTownsfolkLines({ lines: (data.lines ?? []).filter((line) => typeof line !== 'string') }, this.game.campaign)
+    );
+  }
+
+  /**
+   * What somebody says next, or null: first whatever is new about a finished story, and after that one line at a time, those
+   * that a story has given him before his `usual` ones.
+   */
+  pickLine(target, usual) {
+    const { campaign } = this.game;
+    const { id, data } = target;
+    const echoes = getEchoes(id, this.city.id, campaign);
+    const news = echoes.find((echo) => !isEchoHeard(echo, campaign));
+    if (news) {
+      hearEcho(news, campaign);
+      target.hasNews = this.hasNews(id);
+      return news.text;
+    }
+    const { storyLines = [] } = data;
+    const lines = [...storyLines, ...usual, ...echoes.map(({ text }) => text)];
+    if (lines.length === 0) return null;
     const { chats } = this.memory;
-    const count = chats[person.id] || 0;
-    chats[person.id] = count + 1;
+    const key = [id, ...storyLines].join(' '); // new lines of a story begin with the first
+    chats[key] = (chats[key] ?? 0) + 1;
+    return lines[(chats[key] - 1) % lines.length];
+  }
+
+  talkTo(person) {
+    const line = this.pickLine(person, this.getUsualLines(person));
+    if (!line) return;
     this.hush();
-    person.say(lines[count % lines.length]);
+    person.say(line);
     person.lookAt(this.player.x);
     person.talkLeft = person.speech.seconds;
     sfx.select();
-    this.onChat(person.data);
+    if (person.kind === 'person') this.onChat(person.data);
+  }
+
+  /** The person of a spot. What he has to say about a story comes before his table, his shop or his errand. */
+  greet(target) {
+    const { ui } = this.game;
+    const { data } = target;
+    const line = data.storyLines || target.hasNews ? this.pickLine(target, [data.getDialogue(this.game.campaign)]) : null;
+    if (!line) {
+      this.onInteractSpot(data);
+      return;
+    }
+    this.game.dialogueActive = true;
+    const beat = { speaker: data.name, title: data.role, spriteKey: data.spriteKey, line: line.replace(/^“|”$/g, ''), mood: 'neutral' };
+    ui.playDialogue([beat], () => {
+      this.game.dialogueActive = false;
+      if (!this.isDestroyed) this.onInteractSpot(data);
+    }, { isInTown: true });
+  }
+
+  /** True if somebody has something to say about a finished story that Tala has not heard yet. */
+  hasNews(id) {
+    const { campaign } = this.game;
+    return getEchoes(id, this.city.id, campaign).some((echo) => !isEchoHeard(echo, campaign));
   }
 
   // =========================================================================
@@ -1624,14 +1931,17 @@ export class CityWalkEngine {
     for (const target of this.targets) {
       if (target.kind === 'person') {
         target.update(dt, this.player, this.walk?.target === target);
+      } else if (target.kind === 'worker' || target.work) {
+        target.isAwaited = this.walk?.target === target; // everything else is up to townLife.js
       } else if (target.kind === 'npc') {
-        if (Math.abs(target.x - this.player.x) < 20) target.lookAt(this.player.x);
+        if (!target.attends && Math.abs(target.x - this.player.x) < 20) target.lookAt(this.player.x);
         const isClose = this.distanceTo(target) < REACH;
         if (isClose && !target.wasClose && !isHeld) target.greetingLeft = GREETING_SECONDS; // a hop of joy
         target.wasClose = isClose;
         target.animate(dt, 0, 0);
       }
     }
+    this.updateStory();
     for (const ripple of this.ripples) ripple.age += dt / 0.55;
     if (this.dust.length > 0) {
       const dustDrag = Math.exp(-3.4 * dt);
@@ -1647,10 +1957,20 @@ export class CityWalkEngine {
     this.moveCamera(dt);
     if (this.awaited.some((figure) => this.getSprite(figure))) this.arrangeSigns(); // plates hang above the heads
     if (isHeld) return;
+    if (!this.hasArrived && this.isInSight()) {
+      this.hasArrived = true;
+      this.onArrival?.(this);
+    }
     this.watchPaths();
     this.updateNear();
     this.updateVoices(dt);
     this.updateHover();
+  }
+
+  /** True as soon as the player can see the city. */
+  isInSight() {
+    const { cutscene } = this.game.ui;
+    return !cutscene.isCurtainMoving && !cutscene.active;
   }
 
   movePlayer(dt) {
@@ -1843,12 +2163,30 @@ export class CityWalkEngine {
     for (const target of this.targets) {
       const distance = this.distanceTo(target);
       if (distance > this.getReach(target)) continue;
-      const rank = target.kind === 'person' ? distance + 3 : distance;
+      if (!this.canTalkTo(target)) continue;
+      const rank = distance + this.getDelay(target);
       if (rank < shortest) {
         shortest = rank;
         this.near = target;
       }
     }
+  }
+
+  /** Children are too quick to be spoken to unless they stop, or have something to tell. */
+  canTalkTo(target) {
+    return !target.isChild || !target.moving || this.hasSomethingToTell(target);
+  }
+
+  hasSomethingToTell(target) {
+    return target.hasNews || this.hasStory(target);
+  }
+
+  /** Doors and people with business come before those who stroll, and these before those who work; stories before everything. */
+  getDelay(target) {
+    if (this.hasStory(target)) return -4;
+    if (target.kind === 'person') return 3;
+    if (target.kind === 'worker') return target.hasNews ? 2 : 9;
+    return 0;
   }
 
   ripple(x, y, color) {
@@ -1904,7 +2242,17 @@ export class CityWalkEngine {
   speakBanter() {
     const { heardBanter } = this.memory;
     const findSpeaker = ({ speakerId }) => [this.player, ...this.companions].find(({ id }) => id === speakerId);
-    const lines = COMPANION_BANTER.filter(
+    const echoes = getBanterEchoes(this.city.id, this.game.campaign).map((echo) => ({
+      ...echo, id: echo.key, speakerId: echo.heroId, cityId: this.city.id,
+    }));
+    const news = echoes.find((echo) => !isEchoHeard(echo, this.game.campaign) && findSpeaker(echo));
+    if (news) {
+      hearEcho(news, this.game.campaign);
+      heardBanter.add(news.id);
+      findSpeaker(news).say(news.text);
+      return;
+    }
+    const lines = [...COMPANION_BANTER, ...echoes].filter(
       (line) =>
         (!line.cityId || line.cityId === this.city.id) &&
         findSpeaker(line) &&
@@ -1927,7 +2275,7 @@ export class CityWalkEngine {
     const nearby = this.people.filter((p) => groundDistance(p.x, p.y, this.player.x, this.player.y) < 34);
     if (nearby.length === 0) return;
     const person = pickOne(nearby);
-    const lines = getTownsfolkLines(person.data, this.game.campaign);
+    const lines = [...(person.data.storyLines ?? []), ...this.getUsualLines(person)];
     if (lines.length > 0) person.say(pickOne(lines));
   }
 
@@ -2181,8 +2529,8 @@ export class CityWalkEngine {
       target.litPlate = this.signs.pill('Inspect?');
       return;
     }
-    target.plate = kind === 'person' ? null : this.signs.plate(data.name, '', tag, false);
-    target.litPlate = this.signs.plate(data.name, data.role, tag, true);
+    target.plate = kind === 'person' && !tag ? null : this.signs.plate(data.name, '', tag, false);
+    target.litPlate = this.signs.plate(data.name, data.role ?? '', tag, true);
     if (kind === 'beacon') {
       target.medallion = this.signs.medallion(target.icon, target.color, target.locked, false);
       target.litMedallion = this.signs.medallion(target.icon, target.color, target.locked, true);

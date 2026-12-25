@@ -42,6 +42,8 @@ import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
+import { StoryUI } from './storyUI.js';
+import { getCityOf, getFinishedStories, getOpenStories, getStepScene, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
@@ -265,10 +267,12 @@ export class WorldExplorerUI {
     this.focusBeforeModal = '';
     this.waitingNotices = [];
     this.returnFromHotkey = null;
+    this.stories = new StoryUI(this);
     window.addEventListener('keydown', (e) => this.handleKey(e));
   }
 
   destroyWalkEngine() {
+    this.stories.breakOff();
     this.walkEpoch += 1;
     this.walkEngine?.destroy();
     this.walkEngine = null;
@@ -323,6 +327,9 @@ export class WorldExplorerUI {
         ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
         ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
         ...(sceneLife?.children?.spriteKeys || []),
+        ...getOpenStories(camp)
+          .filter(({ story, step }) => getStepScene(story, step) === sceneCity?.id)
+          .flatMap(({ step }) => (step.scene ?? []).map((beat) => beat.spriteKey).filter(Boolean)),
       ]);
     } else {
       this.game.spriteBank?.ensureReady?.(camp.unlockedHeroes);
@@ -364,8 +371,9 @@ export class WorldExplorerUI {
     this.ui.elCampProgress.title = `${city.name} · ${rank.title} (${world.reputation} Rep) · ${plural(world.shards, 'Shard')}`;
     const questBadge = document.getElementById('badge-quests');
     if (questBadge) {
-      questBadge.textContent = String(world.activeQuests.length);
-      questBadge.hidden = world.activeQuests.length === 0;
+      const count = world.activeQuests.length + getOpenStories(camp).filter(({ isBegun }) => isBegun).length;
+      questBadge.textContent = String(count);
+      questBadge.hidden = count === 0;
     }
     const featsBtn = document.getElementById('btn-open-feats');
     if (featsBtn) featsBtn.title = `Feats (${world.achievements.length}/${ACHIEVEMENTS.length}) · ${rank.title} (${world.reputation} Rep)`;
@@ -435,6 +443,7 @@ export class WorldExplorerUI {
         if (epoch !== this.walkEpoch || !canvas.isConnected) return;
         console.warn('Living town renderer unavailable, falling back to 2D stage:', err);
         this.hasWebGL2 = false;
+        this.stories.breakOff();
         this.walkEngine?.destroy();
         this.walkEngine = null;
         const fresh = canvas.cloneNode(false);
@@ -479,6 +488,8 @@ export class WorldExplorerUI {
         if (this.game.campaign.meetTownsfolk(person.id)) this.render();
       },
       onOpenMap: () => this.openMap(),
+      onStory: (mark, target, goOn) => this.stories.start(mark, target, goOn),
+      onArrival: (engine) => this.stories.resume(engine),
       ...extra,
     });
   }
@@ -615,6 +626,7 @@ export class WorldExplorerUI {
     const found = secrets.filter(({ id }) => discoveredSecrets.includes(id)).length;
     const summary = isKnown ? (scene.summary ?? scene.subtitle) : 'You have not been there yet. Follow the path on foot.';
     const mark = isHere ? 'You are here' : isKnown && secrets.length > 0 ? `✦ ${found} / ${secrets.length} secrets` : '';
+    const [tale] = getStoriesOnStreet(scene.id, camp);
     return `
       <button class="plan-card ${isHere ? 'here' : ''} ${isKnown ? '' : 'unknown'}" style="left:${x}%; top:${y}%"
         data-walk-to="${scene.id}" ${isHere || !isKnown ? 'disabled' : ''}>
@@ -622,6 +634,7 @@ export class WorldExplorerUI {
         <strong>${esc(scene.name)}</strong>
         <small>${esc(summary)}</small>
         ${mark ? `<em>${mark}</em>` : ''}
+        ${tale ? `<em class="plan-story">📖 ${esc(tale.story.title)}</em>` : ''}
       </button>
     `;
   }
@@ -658,6 +671,7 @@ export class WorldExplorerUI {
   }
 
   exitInterior({ withTransition = false } = {}) {
+    this.stories.breakOff();
     const interior = this.activeInteriorId ? getShopInterior(this.activeInteriorId) : null;
     if (!interior) return;
     const leave = () => {
@@ -685,6 +699,7 @@ export class WorldExplorerUI {
 
   /** `until`: one of HOURS, for an inn or a fire; left out, a short rest of one hour. A fire costs nothing. */
   restAtCurrentCity(until = null) {
+    this.stories.breakOff();
     const camp = this.game.campaign;
     const wasTired = camp.needsRest();
     const fire = this.modal?.kind === 'fire' ? this.modal.data.place : null;
@@ -882,6 +897,7 @@ export class WorldExplorerUI {
     if (hasEvent) badges.push('<span class="map-status-tag tag-event">✦ EVENT</span>');
     if (hasQuest) badges.push('<span class="map-status-tag tag-quest">! QUEST</span>');
     if (hasBattle) badges.push('<span class="map-status-tag tag-battle">⚔ BATTLE</span>');
+    if (isOpen && getStoriesIn(city.id, camp).length > 0) badges.push('<span class="map-status-tag tag-story" title="A story goes on here">📖<span class="tag-word"> STORY</span></span>');
     const landmarkSrc = `./assets/map/landmark_${city.id}.png`;
     return `
       <button class="map-island-node ${stateClass} ${isHere ? 'current' : ''} ${isSelected ? 'selected' : ''}"
@@ -942,6 +958,9 @@ export class WorldExplorerUI {
       <div class="md-sub">${esc(city.subtitle)}</div>
       <p class="md-desc">${esc(city.description)}</p>
       ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
+      ${getStoriesIn(city.id, camp)
+        .map(({ story, step, isBegun }) => `<p class="event-note"><b>📖 ${esc(story.title)}</b>${esc(isBegun ? step.objective : story.hook)}</p>`)
+        .join('')}
       <div class="md-stats">
         <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
         ${rows.map(buildRow).join('')}
@@ -1046,6 +1065,7 @@ export class WorldExplorerUI {
   }
 
   openMap(cityId = this.game.campaign.world.currentCityId) {
+    this.stories.breakOff();
     sfx.select();
     this.mode = 'map';
     this.activeInteriorId = null;
@@ -1120,6 +1140,7 @@ export class WorldExplorerUI {
   // MODALS: one at a time; a modal opened from another one returns to it
   // =========================================================================
   openModal(kind, data = {}, sound = 'open') {
+    this.stories.breakOff();
     sfx[sound]();
     if (!this.modal) this.focusBeforeModal = getControlSelector(document.activeElement);
     // Topbar journal modals replace each other instead of infinitely stacking on repeated clicks.
@@ -1188,6 +1209,7 @@ export class WorldExplorerUI {
       fire: () => this.buildFireHTML(data.place),
       plan: () => this.buildPlanHTML(),
       secret: () => this.buildSecretHTML(data.sec),
+      story: () => this.buildStoryEndHTML(data),
       pack: () => this.buildPackHTML(data),
       board: () => this.buildBoardHTML(),
       deploy: () => this.buildDeployHTML(this.game.campaign.getChapter(data.chapterId), data),
@@ -2054,6 +2076,19 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** The last page of a side story. */
+  buildStoryEndHTML({ story, rewards }) {
+    return `
+      <div class="story-end">
+        <div class="modal-kicker">📖 The end of a story</div>
+        <h2 class="res-title" id="world-modal-title">${esc(story.title)}</h2>
+        ${story.keepsake ? `<p class="story-hook">${esc(story.keepsake)}</p>` : ''}
+        <div class="tr-claimed-summary">${buildRewardChips(rewards)}</div>
+        <div class="res-actions"><button class="btn-primary" id="btn-secret-ok" data-default>Close the book</button></div>
+      </div>
+    `;
+  }
+
   // =========================================================================
   // BOUNTY BOARD: the city's bounty as the headline, its contracts pinned below
   // =========================================================================
@@ -2633,7 +2668,7 @@ export class WorldExplorerUI {
       <h2 class="npc-dialog-name" id="world-modal-title">Sky-Archipelago Log</h2>
       <div class="shop-modal-tabs">
         <button class="filter-pill ${tab === 'quests' ? 'active' : ''}" data-log-tab="quests">
-          📜 Quests (${activeQuests.length} active)
+          📜 Quests (${activeQuests.length + getOpenStories(camp).length} active)
         </button>
         <button class="filter-pill ${tab === 'feats' ? 'active' : ''}" data-log-tab="feats">
           🏆 Feats (${achievements.length}/${ACHIEVEMENTS.length})
@@ -2700,8 +2735,39 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** An open story as a row of the log: what it is about until it has begun, and then what to do, where and when. */
+  buildStoryRowHTML(camp, progress) {
+    const { story, step, isBegun } = progress;
+    const cityId = getCityOf(getStepScene(story, step) ?? story.cityId);
+    const wait = getWait(progress, camp);
+    const hours = (step.hours ?? []).map((hour) => getHourLook(cityId, hour)).map(({ icon, name }) => `${icon} ${esc(name)}`);
+    const facts = [
+      `📍 ${esc(getCity(cityId).name)}`,
+      hours.length > 0 && hours.join(' or '),
+      wait?.journeys > 0 && `⛵ After ${wait.journeys === 1 ? 'another journey' : `${wait.journeys} more journeys`}`,
+      step.carries && `🎒 ${esc(step.carries)}`,
+    ].filter(Boolean);
+    return `
+      <div class="quest-row active story">
+        <div class="qr-top"><span class="badge badge-story">📖 STORY</span><strong>${esc(story.title)}</strong></div>
+        ${isBegun ? `<div class="qr-obj">▸ <b>${esc(step.objective)}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
+        <div class="story-facts">${facts.map((fact) => `<span>${fact}</span>`).join('')}</div>
+      </div>
+    `;
+  }
+
   buildQuestListHTML(camp) {
     const { activeQuests, completedQuests } = camp.world;
+    const tales = getOpenStories(camp)
+      .sort((a, b) => b.isBegun - a.isBegun)
+      .map((progress) => this.buildStoryRowHTML(camp, progress));
+    const told = getFinishedStories(camp).map(
+      ({ title, keepsake }) => `
+        <div class="quest-row done story-done">
+          <span>✓ ${esc(title)}</span>${keepsake ? `<p>${esc(keepsake)}</p>` : ''}
+        </div>
+      `
+    );
     const active = activeQuests
       .map((id) => QUESTS[id])
       .filter(Boolean)
@@ -2731,7 +2797,8 @@ export class WorldExplorerUI {
       );
     return `
       <div class="modal-scroll">
-        ${active.join('') || '<div class="empty-note">Explore cities and talk to people to discover new quests!</div>'}
+        ${[...active, ...tales].join('') || '<div class="empty-note">Explore cities and talk to people to discover new quests!</div>'}
+        ${told.length > 0 ? `<div class="shop-section-title">Stories (${told.length})</div>${told.join('')}` : ''}
         ${done.length > 0 ? `<div class="shop-section-title">Completed (${done.length})</div>${done.join('')}` : ''}
       </div>
     `;

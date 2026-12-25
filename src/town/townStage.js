@@ -75,13 +75,30 @@ export class TownStage {
     this.lamps = findLamps(plan, isRoom);
     this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
     this.particles = new ParticleKit(this.light);
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, isRoom ? CITY_LAYOUTS[sceneId].image : null));
+    this.isRoom = isRoom;
+    this.roomImage = isRoom ? CITY_LAYOUTS[sceneId].image : null;
+    this.lightWindows(plan.windows);
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js
     this.indoors = 0;
     this.speed = { step: 0, frames: 0, time: 0 };
     this.lens = new Lens(this.renderer, this.daylight, this.light);
+  }
+
+  /**
+   * The lit windows and lanterns of the scene, or other ones than before because a story has lit a lamp or put one out. What
+   * they throw on the ground and on walls was worked out as the town opened and stays; people pass through the new light.
+   */
+  lightWindows(windows) {
+    if (this.windows === windows) return;
+    this.windows = windows;
+    for (const thing of this.windowThings ?? []) thing.dispose();
+    this.windowGroup?.removeFromParent();
+    this.windowGroup = new THREE.Group();
+    this.scene.add(this.windowGroup);
+    this.windowThings = addWindows(this.windowGroup, windows, this.light, this.roomImage);
+    this.lamps = findLamps({ ...this.plan, windows }, this.isRoom);
   }
 
   /** A flat ring on the ground: { set(x, y, radius, color, alpha, fill), hide() }. */
@@ -255,7 +272,7 @@ export class TownStage {
   }
 
   dispose() {
-    for (const thing of this.disposables) thing.dispose();
+    for (const thing of [...this.disposables, ...this.windowThings]) thing.dispose();
     this.ringShape?.dispose();
     this.particles.dispose();
     this.lens.dispose();

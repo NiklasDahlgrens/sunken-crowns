@@ -47,7 +47,7 @@
 //     shouts,                   ['…'] of the children
 //     call,                     { '<worker id>': '…' } what he calls out when Tala comes near
 //     windows, flocks, birds,   as in the town scene. All four are added; with `off: true` in the entry those with the same
-//                               text or the same x and y are taken away instead
+//                               text or the same x and y are taken away instead (not birds: they only ever come)
 //   }],
 //   echoes: [{ who | banter, sceneId, when, text }],   what people (or a companion, by hero id) say about it afterward
 // }

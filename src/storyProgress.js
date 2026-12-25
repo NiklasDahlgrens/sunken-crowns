@@ -18,6 +18,7 @@ import { ALL_INTERIORS, getShopInterior } from './data/interiors.js';
 import { atHour } from './data/routines.js';
 import { CAST } from './data/stories/cast.js';
 import { STORIES, getStory } from './data/stories.js';
+import { TOWN_SCENES } from './data/townScenes.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
 import { WORLD_CITIES, formatRewards } from './data/worldData.js';
 
@@ -441,14 +442,25 @@ function couldReach(story, at, chosen) {
 // =========================================================================
 // PREVIEWS
 // =========================================================================
+/** Where a step is played, { x, y }, or null: whoever has to be spoken to may stand where he always does. */
+export function findStepPlace(story, { at, people = {} }) {
+  if (!at?.person) return at ?? null;
+  if (people[at.person]) return asPlace(people[at.person]);
+  const sceneId = at.sceneId ?? story.cityId;
+  const workers = TOWN_SCENES[sceneId]?.life?.workers ?? [];
+  const spots = AREAS[sceneId]?.spots ?? getCitySpots(sceneId);
+  const person = [findPerson(at.person), ...workers, ...spots].find((one) => one?.id === at.person);
+  return person ? asPlace(person.route?.[0] ?? person) : null;
+}
+
 /** Puts a story at one of its steps, as if everything before had happened, or at its end with the step 'end'. */
 export function openStoryAt(campaign, storyId, stepId, chosen = []) {
   const story = getStory(storyId);
   if (!story) return null;
   const { world } = campaign;
   const step = story.steps.find(({ id }) => id === stepId) ?? (stepId === 'end' ? story.steps.at(-1) : story.steps[0]);
-  const journey = world.travelCount;
-  world.stories = { ...world.stories, [storyId]: { step: step.id, chosen, journey, done: stepId === 'end' } };
+  const isNew = step === story.steps[0] && story.opensWhen(campaign); // then the log still shows its hook
+  if (!isNew) world.stories = { ...world.stories, [storyId]: { step: step.id, chosen, journey: world.travelCount, done: stepId === 'end' } };
   world.travelCount += step.afterJourneys ?? 0;
   if (step.hours) world.hour = step.hours[0];
   return { story, step, sceneId: getStepScene(story, step) ?? story.cityId };

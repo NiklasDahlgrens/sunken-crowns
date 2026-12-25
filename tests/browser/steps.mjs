@@ -102,3 +102,20 @@ export const callbacksPerFrame = (page) =>
         real.call(window, count);
       })
   );
+
+/** Gives the player the strongest card and the opponent the weakest, then plays the match to its end. */
+export const winMatch = (page) =>
+  page.eval(async () => {
+    const { triad } = window.__tactics.ui;
+    const { match } = triad;
+    match.playerHand = match.playerHand.map(() => 'sky_queen_card');
+    match.opponentHand = match.opponentHand.map(() => 'village_sparrow');
+    match.rules = { same: false, plus: false, elemental: false };
+    for (let i = 0; i < 800 && !match.finished; i++) {
+      if (match.turn === 'player' && !match.busy) {
+        triad.playCardAt('player', 0, match.board.findIndex((cell) => !cell));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return match.outcome;
+  });

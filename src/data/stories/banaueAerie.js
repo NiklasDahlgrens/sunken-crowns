@@ -211,8 +211,8 @@ const WHEN_THE_CLOTH_IS_DONE = {
   hours: ['evening'],
   waiting: { who: 'dalisay', text: 'Still weaving, child. Come back when you’ve seen another island. In the evening.' },
   people: {
-    spot_bayani_terrace: { x: 22.4, y: 32.8, facing: 'right' },
-    nila: { x: 25.5, y: 32.5, facing: 'right' },
+    spot_bayani_terrace: { x: 32.2, y: 35.4, facing: 'left' },
+    nila: { x: 16.9, y: 32.5, facing: 'right' },
   },
 };
 
@@ -297,7 +297,7 @@ const CROOKED_STRIPE = {
       id: 'corn',
       objective: 'Ask Bayani about one evening, forty years ago. He is with his corn.',
       at: { person: 'spot_bayani_terrace' },
-      people: { spot_bayani_terrace: { x: 33.6, y: 38, facing: 'left' } },
+      people: { spot_bayani_terrace: { x: 29, y: 37.6, facing: 'right' } },
       scene: [
         say('bayani', 'happy', 'There! Up to my knee. And it’s a perfectly good knee.'),
         say('tala', 'thoughtful', 'Bayani, do you remember an evening forty years ago? Dalisay was weaving.'),
@@ -315,7 +315,7 @@ const CROOKED_STRIPE = {
       id: 'last_width',
       objective: 'Dalisay has come to the place where the stripe belongs. Go to her.',
       at: { person: 'dalisay' },
-      people: { nila: { x: 23.5, y: 32.5, facing: 'right' } },
+      people: { nila: { x: 16.9, y: 32.5, facing: 'right' } },
       scene: [
         say('dalisay', 'neutral', 'One hand’s width to go. This is the place.'),
         say('nila_b', 'thoughtful', 'I heard everything. I put the buckets down very quietly.'),

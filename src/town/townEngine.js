@@ -1,11 +1,13 @@
 import { WORLD_SHOPS } from '../data/worldData.js';
-import { CityWalkEngine, Figure, Trail, getPathArrow } from '../cityWalkEngine.js';
+import { CityWalkEngine, Figure, Trail, getPathArrow, getPlaceKey } from '../cityWalkEngine.js';
 import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
 import { CAST } from '../data/spriteCast.js';
+import { getHourLook } from '../data/townHours.js';
 import { TOWN_SCENES } from '../data/townScenes.js';
 import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
+import { decorate } from '../storyProgress.js';
 import { DepthOrder } from './depthOrder.js';
 import { FigureModel, Puppet, getPeopleFactor } from './figureModel.js';
 import { Glimpse } from './glimpse.js';
@@ -28,6 +30,10 @@ const GAPS = [8.5, 16]; // between Tala and her companions, in percent
 const CHEST = 2.6; // units above the ground: where lamps are measured for people
 const LABEL_REACH = 13; // names appear from this close
 const DOOR_REACH = 20;
+const GLINTS = 4; // as many as townAir.js can show
+const GESTURE = 1.7; // seconds in which somebody underlines the beginning of a line with hand and head
+const AT_EASE = { arm: 0, nod: 0, bend: 0 };
+const ELBOW_ROOM = 3.6; // percent between two people who listen to a third
 const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
@@ -186,6 +192,7 @@ export class TownEngine extends CityWalkEngine {
       const start = this.scripted.trail.points[0];
       if (groundDistance(this.player.x, this.player.y, start.x, start.y) < 3) this.trail = this.scripted.trail;
     }
+    if (this.scripted?.kind === 'talk') this.scripted.target.attends = false;
     this.scripted = null;
   }
 
@@ -195,13 +202,38 @@ export class TownEngine extends CityWalkEngine {
   }
 
   refresh() {
-    for (const person of this.people) person.spriteKey = this.plan.life?.dress?.[person.id] ?? person.data.spriteKey;
+    const before = this.listFigures();
     super.refresh();
+    this.life.introduce(this.targets.filter(({ kind, work }) => kind === 'npc' && work));
+    if (before.length > 0) this.fadeOver(before, this.listFigures());
     this.pace = PACE;
-    this.actors.push(...this.life.figures, ...this.leaving);
+    this.actors.push(...this.leaving);
     this.secrets = this.targets.filter((t) => t.kind === 'secret');
+    this.sights = [...this.targets.filter(({ data, story }) => data.kind === 'story' && !story?.wait), ...this.secrets].slice(0, GLINTS);
+    this.decorateStage();
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     this.dropPuppets();
+  }
+
+  /** Everybody but Tala's company. */
+  listFigures() {
+    return this.targets.filter((target) => target instanceof Figure);
+  }
+
+  /** Whoever is not here any more fades away, and whoever is new appears. */
+  fadeOver(before, now) {
+    this.leaving = [...this.leaving, ...before.filter((figure) => !now.includes(figure))];
+    for (const figure of now) if (!before.includes(figure)) figure.shownAs = 0;
+  }
+
+  /** Lamps and birds that finished stories have changed. */
+  decorateStage() {
+    if (!this.stage) return;
+    const { windows = [] } = this.plan;
+    const wanted = decorate(windows, 'windows', this.changes);
+    const isSame = wanted.length === this.stage.windows?.length && wanted.every((lamp, i) => lamp === this.stage.windows[i]);
+    if (!isSame) this.stage.lightWindows(wanted);
+    this.air.inviteBirds(this.changes.flatMap(({ birds = [] }) => birds));
   }
 
   /** Forgets the puppets of everybody who is not here any more. */
@@ -219,13 +251,10 @@ export class TownEngine extends CityWalkEngine {
   /** The light wanders over the whole town while people go home and others come out. */
   changeHour(hour) {
     const before = this.hour;
-    const wereOut = [...this.people, ...this.life.figures];
+    this.isNewHour = true;
     super.changeHour(hour);
-    this.life.gather(hour);
+    this.isNewHour = false;
     if (!before) return; // the town only opens
-    const areOut = [...this.people, ...this.life.figures];
-    this.leaving.push(...wereOut.filter((figure) => !areOut.includes(figure)));
-    for (const figure of areOut) if (!wereOut.includes(figure)) figure.shownAs = 0;
     const isCalm = prefersReducedMotion();
     this.stage?.daylight.turnTo(hour, isCalm ? 0 : HOUR_SECONDS);
     if (!isCalm) this.camera.watch(getHoursBetween(before, hour).length * HOUR_SECONDS + 2);
@@ -235,12 +264,45 @@ export class TownEngine extends CityWalkEngine {
     // The stage does it: see daylight.js.
   }
 
+  gatherPeople() {
+    super.gatherPeople();
+    for (const person of this.people) person.spriteKey = this.plan.life?.dress?.[person.id] ?? person.data.spriteKey;
+    this.life.gather({ findPlace: (plan) => this.findPlace(plan), guests: this.hands, changes: this.changes, isNew: this.isNewHour });
+  }
+
+  /** Whoever got something to do from a story does it like the workers of the town, with arms and tools. */
+  chooseStrollers(own, guests) {
+    const isAtWork = ({ id, job }) => job && (job !== 'rest' || !id.startsWith('tf_'));
+    const everybody = [...own, ...guests];
+    this.hands = everybody.filter(isAtWork).map((person) => this.dressForWork(person));
+    return everybody.filter((person) => !isAtWork(person));
+  }
+
+  /** Strollers keep the size and the clothes they always have. */
+  dressForWork(person) {
+    if (!person.id.startsWith('tf_')) return person;
+    return { scale: 0.88, ...person, spriteKey: this.plan.life?.dress?.[person.id] ?? person.spriteKey, storyLines: person.storyLines ?? [] };
+  }
+
+  getOthers() {
+    return this.life.figures;
+  }
+
+  /** Somebody of a spot whom a story has given work, or a way to walk, is a worker for the eye and himself for everything else. */
+  createSpotTarget(spot) {
+    const target = super.createSpotTarget(spot);
+    const hasWork = target.kind === 'npc' && (spot.route || (spot.job && spot.job !== 'rest'));
+    if (!hasWork) return target;
+    const { kind, data, door, isInFront } = target;
+    return Object.assign(this.life.hire({ ...spot, scale: spot.scale ?? 1 }), { kind, data, door: spot.route ? null : door, isInFront, placeKey: getPlaceKey(spot) });
+  }
+
   fadePeople(dt) {
     for (const figure of this.leaving) {
       figure.shownAs = (figure.shownAs ?? 1) - dt / FADE;
       figure.animate(dt, 0, 0);
     }
-    for (const figure of [...this.people, ...this.life.figures]) {
+    for (const figure of this.listFigures()) {
       if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
     }
     const gone = this.leaving.filter((figure) => figure.shownAs <= 0);
@@ -283,6 +345,7 @@ export class TownEngine extends CityWalkEngine {
     this.stage.shot = this.camera.shot;
     this.air = new TownAir(this.stage, this.cut.sky, this.city.id);
     this.life.settle(this.stage);
+    this.decorateStage();
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
     this.rippleRings = this.ripples.map(() => this.stage.createRing());
     this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal: this.listeners.signal });
@@ -326,7 +389,7 @@ export class TownEngine extends CityWalkEngine {
   /** Who is chatting with Tala right now, as long as she stays close. */
   get partner() {
     const { x, y } = this.player;
-    return this.people.find((person) => person.talkLeft > 0 && person.speech && groundDistance(person.x, person.y, x, y) < 14);
+    return this.listFigures().find((person) => person.talkLeft > 0 && person.speech && groundDistance(person.x, person.y, x, y) < 14);
   }
 
   moveCamera(dt) {
@@ -344,8 +407,7 @@ export class TownEngine extends CityWalkEngine {
 
   /** True as soon as the player can see the town: everybody is there and no curtain or cutscene covers it. */
   isInSight() {
-    const { cutscene } = this.game.ui;
-    return !!this.isComplete && !cutscene.isCurtainMoving && !cutscene.active;
+    return !!this.isComplete && super.isInSight();
   }
 
   /** The painting that covers the stage goes once everybody stands on it, and the name of the town comes and goes. */
@@ -391,7 +453,9 @@ export class TownEngine extends CityWalkEngine {
       const size = isFigure ? this.sizeOf(target) : 0;
       const [half, height] = isFigure ? [size * 0.3 * unit, size * 0.95 * unit] : [2.6 * unit, 4.4 * unit];
       if (Math.abs(px - foot.x) > half || py > foot.y + unit || py < foot.y - height) continue;
-      const rank = target.y + (isFigure ? 100 : 0);
+      if (!this.canTalkTo(target)) continue;
+      const isIdle = target.kind === 'worker' && !this.hasSomethingToTell(target); // a door behind somebody at work is meant, not he
+      const rank = target.y + (isIdle ? -200 : isFigure ? 100 : 0);
       if (rank > bestRank) [best, bestRank] = [target, rank];
     }
     return best;
@@ -407,6 +471,7 @@ export class TownEngine extends CityWalkEngine {
 
   interact(target) {
     if (this.scripted) return;
+    if (this.tellStory(target)) return;
     if (target.kind === 'npc') this.converse(target);
     else if (
       target.kind === 'beacon' &&
@@ -452,7 +517,9 @@ export class TownEngine extends CityWalkEngine {
     this.hush();
     sfx.select();
     const { name, role, spriteKey } = target.data;
-    const lines = splitLine(target.data.getDialogue(campaign)).map((line) => ({
+    const usual = target.data.getDialogue(campaign);
+    const text = target.data.storyLines || target.hasNews ? this.pickLine(target, [usual]) : usual;
+    const lines = splitLine(text).map((line) => ({
       speaker: name, title: role, spriteKey, line, mood: getMood(line),
     }));
     if (lines.length === 0) {
@@ -460,13 +527,118 @@ export class TownEngine extends CityWalkEngine {
       return;
     }
     this.scripted = this.stageTalk(target);
+    target.attend?.(); // somebody at work, or on his way
     this.game.dialogueActive = true;
     ui.playDialogue(lines, () => {
       this.game.dialogueActive = false;
       if (this.isDestroyed) return;
       this.onInteractSpot(target.data, { fromConverse: true });
       if (!this.paused) this.endScene(); // nothing opened
-    });
+    }, { isInTown: true });
+    this.reframeStory();
+  }
+
+  goOn(target) {
+    if (target.kind === 'npc') this.onInteractSpot(target.data, { fromConverse: true });
+  }
+
+  // =========================================================================
+  // SCENES OF A STORY: a conversation with several people
+  // =========================================================================
+  beginStory(mark, target, spriteKeys) {
+    super.beginStory(mark, target, spriteKeys);
+    sfx.select();
+    this.scripted = this.stageStory(target);
+  }
+
+  /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
+  stageStory(target) {
+    const { layout, player } = this;
+    const cast = [...this.storyCast.values()];
+    const isPlace = !(target instanceof Figure);
+    const others = cast.filter((figure) => figure !== target).map((figure) => this.getGoal(figure));
+    const spot = isPlace ? this.getStandingRoom(cast) : this.standAside(this.getTalkSpot(target, others), [this.getGoal(target), ...others]);
+    const facing = target.x > spot.x ? 'right' : 'left';
+    const trail = Trail.leadingTo(layout, spot, facing);
+    const ways = new Map([[player, isPlace ? findPath(layout, player, spot) : this.goAround(target, spot)]]);
+    const taken = [spot, ...cast.map((figure) => this.getGoal(figure))];
+    for (const [i, companion] of this.companions.entries()) {
+      const place = this.standAside(trail.sample(trail.points[0], GAPS[i]), taken);
+      taken.push(place);
+      ways.set(companion, findPath(layout, companion, place));
+    }
+    const isPart = (point) => groundDistance(point.x, point.y, spot.x, spot.y) < 30;
+    const points = [spot, ...cast.map((figure) => this.getGoal(figure)).filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : [])];
+    return { kind: 'talk', target, facing, trail, ways, points, shot: this.getGroupShot(points) };
+  }
+
+  /** Somebody who stops between two who talk goes on with his stroll. */
+  askToWalkOn(spot, target) {
+    const [left, right] = [spot.x, target.x].sort((a, b) => a - b);
+    const isBetween = ({ x, y }) => x > left - 2 && x < right + 2 && Math.abs(y - (spot.y + target.y) / 2) < 7;
+    for (const person of this.people) {
+      const isResting = !person.attends && person.waitLeft > 0 && person.stops.length > 1;
+      if (isResting && isBetween(person)) person.waitLeft = 0.01;
+    }
+  }
+
+  /** Where somebody is going to stand: whom a story calls may still be on the way. */
+  getGoal(figure) {
+    return figure.path?.at(-1) ?? { x: figure.x, y: figure.y };
+  }
+
+  /** Where Tala is, or a step beside it if somebody else stands there. */
+  getStandingRoom(cast) {
+    return this.standAside(this.player, cast.map((figure) => this.getGoal(figure)));
+  }
+
+  /** The free place closest to a point where nobody hides anybody. */
+  standAside({ x, y }, taken) {
+    const steps = [[0, 0], [0, 3], [0, -3], [-4, 1], [4, 1], [-4, -4], [4, -4], [-7, 2], [7, 2], [0, -7], [-10, 0], [10, 0], [0, 8]];
+    const places = steps.map(([right, down]) => nearestGround(this.layout, x + right, y + down));
+    const isFree = (place) => taken.every((other) => groundDistance(other.x, other.y, place.x, place.y) >= ELBOW_ROOM && !this.isHiding(place, other));
+    return places.find(isFree) ?? places[0];
+  }
+
+  /** True if somebody at `place` stands right in front of somebody at `other`. */
+  isHiding(place, other) {
+    const [front, back] = place.y > other.y ? [place, other] : [other, place];
+    return Math.abs(front.x - back.x) < 2.6 && this.headOf(front) < back.y - 1;
+  }
+
+  listenTo(spriteKey) {
+    const { speaker } = this.storyVoice;
+    super.listenTo(spriteKey);
+    if (this.storyVoice.speaker === speaker && this.gesture) return;
+    if (speaker) Object.assign(speaker, AT_EASE);
+    this.gesture = { left: GESTURE };
+  }
+
+  /** Before the text is open nobody knows how much of the town it hides. */
+  reframeStory() {
+    if (this.scripted?.points) this.scripted.shot = this.getGroupShot(this.scripted.points);
+  }
+
+  /** Whoever begins to speak leans forward and nods. Tala's own hands stay at the sword: behind them her picture has no paint. */
+  updateStory(dt = 0) {
+    super.updateStory();
+    if (!this.storyCast) return;
+    if (this.scripted?.points) this.askToWalkOn(this.scripted.points[0], this.scripted.target);
+    const { speaker } = this.storyVoice;
+    if (!speaker || speaker.moving || prefersReducedMotion() || !this.gesture) return;
+    this.gesture.left = Math.max(0, this.gesture.left - dt);
+    const share = 1 - this.gesture.left / GESTURE;
+    const swing = Math.sin(share * Math.PI);
+    if (speaker !== this.player) speaker.arm = -0.4 * swing - 0.1 * Math.sin(share * 11) * swing;
+    speaker.nod = Math.sin(share * 10) * 0.035 * swing;
+    speaker.bend = 0.035 * swing;
+  }
+
+  endStory() {
+    for (const figure of [this.player, ...(this.storyCast?.values() ?? [])]) Object.assign(figure, AT_EASE);
+    this.gesture = null;
+    super.endStory();
+    this.endScene();
   }
 
   /** Gives everybody a place for a conversation: Tala beside the other, her companions behind her back. */
@@ -477,15 +649,16 @@ export class TownEngine extends CityWalkEngine {
     const trail = Trail.leadingTo(layout, spot, facing);
     const ways = new Map([[player, this.goAround(target, spot)]]);
     target.look(facing === 'right' ? 'left' : 'right');
-    return { kind: 'talk', target, facing, trail, ways, shot: this.getTalkShot(spot, target) };
+    return { kind: 'talk', target, facing, trail, ways, points: [spot, target], shot: this.getGroupShot([spot, target]) };
   }
 
   /**
    * Where Tala stands to talk: an arm's length to the side, where neither hides the other and nothing hides her.
-   * The side she comes from is best, and a little in front or behind does no harm.
+   * The side she comes from is best, and a little in front or behind does no harm. `company` are the places of others who
+   * have a part in the talk: she neither covers them nor vanishes behind them.
    */
-  getTalkSpot(target) {
-    const { player, layout, depth } = this;
+  getTalkSpot(target, company = []) {
+    const { player, layout } = this;
     const { x, y } = target;
     if (target.data?.talkSpot) return nearestGround(layout, target.data.talkSpot.x, target.data.talkSpot.y);
     const ownSide = player.x < x ? -1 : 1;
@@ -498,12 +671,20 @@ export class TownEngine extends CityWalkEngine {
         const across = (spot.x - x) * side;
         if (across < TALK_DISTANCE * 0.62) continue;
         const crowd = others.filter((actor) => groundDistance(actor.x, actor.y, spot.x, spot.y) < 3.4).length;
-        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(across - TALK_DISTANCE) + crowd * 4 + (side === ownSide ? 0 : 5)
-          + depth.coverAt(spot.x, spot.y, this.headOf(spot)) * 9;
+        const hidden = company.filter((other) => this.isHiding(spot, other)).length;
+        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(groundDistance(x, y, spot.x, spot.y) - TALK_DISTANCE) + crowd * 6 + hidden * 12 + (side === ownSide ? 0 : 5)
+          + this.getCover(spot) * 12;
         if (cost < lowest) [best, lowest] = [spot, cost];
       }
     }
     return best ?? { x: player.x, y: player.y };
+  }
+
+  /** How much of somebody at a spot is hidden by the painting, 0 to 1: by a post in front of one shoulder as well. */
+  getCover(spot) {
+    const head = this.headOf(spot);
+    const parts = [-1.7, 0, 1.7].map((side) => this.depth.coverAt(spot.x + side, spot.y, head));
+    return (parts[0] + parts[1] + parts[2]) / 3;
   }
 
   /** The y of the top of the head of somebody who stands at a spot. */
@@ -521,22 +702,23 @@ export class TownEngine extends CityWalkEngine {
     return front ? [...findPath(layout, player, front), ...findPath(layout, front, spot)] : findPath(layout, player, spot);
   }
 
-  /** Both of them, as large as fits between the header and the text of the conversation. */
-  getTalkShot(spot, target) {
+  /** Everybody who talks, as large as fits between the header and the text of the conversation; `points` are where they stand. */
+  getGroupShot(points) {
     const { view } = this.stage;
     const stage = this.canvas.getBoundingClientRect();
     const text = this.game.ui.elDialogue.getBoundingClientRect();
     const top = 0.1;
     const bottom = text.height > 0 ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
-    const feet = Math.max(spot.y, target.y);
-    const tall = feet - Math.min(this.headOf(spot), this.headOf(target));
-    const wide = Math.abs(spot.x - target.x) + 12;
+    const [left, right] = [Math.min(...points.map(({ x }) => x)), Math.max(...points.map(({ x }) => x))];
+    const feet = Math.max(...points.map(({ y }) => y));
+    const tall = feet - Math.min(...points.map((point) => this.headOf(point)));
+    const wide = right - left + 12;
     const zoom = Math.min(((bottom - top) * 0.62 * view.high * 100) / tall, (0.8 * view.wide * 100) / wide);
     const near = clamp(zoom, ...TALK_ZOOM);
     const share = (tall / 100 / view.high) * near; // of the stage's height
     const line = Math.min(bottom - 0.03, (top + bottom) / 2 + share / 2);
     const covered = text.width > stage.width * 0.85 ? 1 - bottom : 0; // on a phone the text hides the whole lower part
-    return { x: (spot.x + target.x) / 2, y: feet, zoom: near, line, covered, pace: 3.1 };
+    return { x: (left + right) / 2, y: feet, zoom: near, line, covered, pace: 3.1 };
   }
 
   /** The last steps to the place of the conversation, while the camera moves in. */
@@ -556,8 +738,8 @@ export class TownEngine extends CityWalkEngine {
     }
     figure.animate(dt, figure.x - fromX, figure.y - fromY);
     if (way.length > 0) return;
-    if (figure === this.player) figure.lookAt(target.x);
-    else figure.look(facing);
+    if (figure !== this.player) figure.look(facing);
+    else if (!this.storyCast) figure.lookAt(target.x); // in a scene she looks at whoever speaks
   }
 
   updateTalk(dt) {
@@ -673,8 +855,9 @@ export class TownEngine extends CityWalkEngine {
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
     this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
+    this.updateStory(dt);
     this.fadePeople(dt);
-    this.air.glints = this.secrets;
+    this.air.glints = this.sights;
     this.air.update(dt);
     this.player.shownAs = Math.min(1, (this.player.shownAs ?? 1) + (this.scripted ? 0 : dt * 2.4));
     this.updateArrival(dt);
@@ -843,7 +1026,9 @@ export class TownEngine extends CityWalkEngine {
 
   /** Compact storybook waypoint badge for shops, bounties, battles, cups, exits, and actionable NPCs. */
   describePin(item) {
-    if (item.kind === 'person' || item.kind === 'secret') return null;
+    const story = this.describeStoryPin(item);
+    if (story) return story;
+    if (['person', 'worker', 'secret'].includes(item.kind)) return null;
     if (item.kind === 'npc') {
       if (item.data?.opensShopId) {
         const shop = WORLD_SHOPS[item.data.opensShopId];
@@ -915,10 +1100,24 @@ export class TownEngine extends CityWalkEngine {
     return null;
   }
 
+  /** The golden mark of a story, over whoever goes on with it, over a place, and over the way that leads there. */
+  describeStoryPin({ story: mark, leadsTo, kind, data, locked }) {
+    if (mark && !(mark.wait?.journeys > 0)) {
+      const { story, step, wait } = mark;
+      if (!wait) return { icon: '📖', label: 'Story', title: `${story.title}: ${step.objective}`, tone: 'story' };
+      const { icon, name } = getHourLook(this.city.cityId ?? this.city.id, wait.hours[0]);
+      return { icon: '📖', label: icon, title: `${story.title}: ${name}`, tone: 'story-later' };
+    }
+    if (!leadsTo || locked || kind !== 'beacon') return null;
+    const label = { shop: 'Inside', inn: 'Inside', exit: 'Outside', board: 'Board' }[data.kind] ?? data.name;
+    return { icon: '📖', label, title: `${leadsTo.title} goes on here: ${data.name}`, tone: 'story' };
+  }
+
   getPromptFor({ kind, data, locked }) {
     if (locked) return 'Locked';
     if (kind === 'secret') return 'Look closer';
-    if (kind === 'person' || kind === 'npc') return 'Talk';
+    if (['person', 'worker', 'npc'].includes(kind)) return 'Talk';
+    if (data.kind === 'story') return 'Look';
     return { shop: 'Enter', inn: 'Enter', rest: 'Rest', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine', path: 'Go' }[data.kind] || 'Join';
   }
 }
