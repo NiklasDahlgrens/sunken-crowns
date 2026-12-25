@@ -101,7 +101,9 @@ export function lookAhead(battle, orders) {
       const path = order.do === 'move' ? reachable.get(`${order.gx},${order.gz}`) : null;
       if (hero.alive) carryOut({ grid, units, hero }, { ...order, path });
     }
-    for (let answers = 0; answers < MAX_FOE_TURNS && !getBattleResult(units); ) {
+    // Help that a boss calls meanwhile does not answer. When only such help is left, a fallen hero waits for nobody.
+    const isAwaited = () => hero.alive || units.some((unit) => unit.alive && unit.team === 'enemy' && known.has(unit));
+    for (let answers = 0; answers < MAX_FOE_TURNS && !getBattleResult(units) && isAwaited(); ) {
       const next = advanceClock(units);
       if (next === hero) break;
       startTurn(grid, next, units);

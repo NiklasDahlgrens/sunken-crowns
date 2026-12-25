@@ -26,8 +26,9 @@ const JOBS = {
     changeWorld(changes);
     const records = [];
     for (let i = first; i < first + games; i++) {
-      const moment = moments[i % moments.length];
-      records.push(measureBattle({ key, moment, player, difficulty, changes, seed: mixSeed(seed, key, player, i) }));
+      const index = i % moments.length;
+      const record = measureBattle({ key, moment: moments[index], player, difficulty, changes, seed: mixSeed(seed, key, player, i) });
+      records.push({ ...record, byJourney: { [index]: { played: 1, won: Number(record.result === 'victory') } } });
     }
     return addUp(records);
   },

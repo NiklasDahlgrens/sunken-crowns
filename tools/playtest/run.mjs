@@ -66,7 +66,10 @@ async function main() {
   const run = (jobs) =>
     runJobs(jobs, {
       workers,
-      onProgress: (done, all) => process.stderr.isTTY && process.stderr.write(`\r${done}/${all} `),
+      onProgress: (done, all) => {
+        if (process.stderr.isTTY) process.stderr.write(`\r${done}/${all} `);
+        else if (done % Math.ceil(all / 10) === 0) process.stderr.write(`${done}/${all}\n`); // for a log file
+      },
     });
 
   const played = await run(travelers.flatMap((from) => Array.from({ length: count }, (_, i) => ({ job: 'journey', from, seed: `${seed}.${i}`, changes }))));

@@ -25,7 +25,7 @@ import { FIGHTS, deploy, getFight, pickParty } from '../tools/playtest/fights.mj
 import { doJob } from '../tools/playtest/jobs.mjs';
 import { Journey } from '../tools/playtest/journey.mjs';
 import { lookAhead } from '../tools/playtest/lookahead.mjs';
-import { addUp, describeSums, measureBattle } from '../tools/playtest/measure.mjs';
+import { addUp, describeSums, getWinMargin, measureBattle } from '../tools/playtest/measure.mjs';
 import { runJobs } from '../tools/playtest/pool.mjs';
 import { createDice } from '../tools/playtest/random.mjs';
 import { runBattles } from '../tools/playtest/reportBattles.mjs';
@@ -174,6 +174,28 @@ describe('the players', () => {
     assert.equal(boss.phaseIndex, 1, 'the blow really was the one that starts the phase');
   });
 
+  test('the expert stops thinking when he falls and only the help is left that a dying boss has called', () => {
+    const battle = openBattle({ key: 'chapter:7' });
+    battle.begin();
+    const { hero, units } = battle;
+    const boss = units.find((unit) => unit.phases?.some(({ summon }) => summon?.length > 0));
+    for (const foe of units) if (foe.team === 'enemy' && foe !== boss) Object.assign(foe, { alive: false, hp: 0 });
+    // The fire takes the hero at once, starts the phase on the boss's first turn and kills the boss on the second.
+    const phaseIndex = boss.phases.findIndex(({ summon }) => summon?.length > 0);
+    Object.assign(boss, { hp: 5, phaseIndex, phases: boss.phases.slice(0, phaseIndex + 1), statuses: { ...boss.statuses, burn: 3 } });
+    Object.assign(hero, { alive: false, hp: 0 });
+    let looks = 0; // a loop without end has to fail here and not hang
+    const { spd } = boss.stats;
+    const other = units.find((unit) => unit.team === 'player' && unit !== hero);
+    Object.defineProperty(other.stats, 'spd', { configurable: true, enumerable: true, set() {}, get() {
+      if (++looks > 100000) throw new Error('the expert never stops thinking');
+      return spd;
+    } });
+    const board = describeBoard(battle);
+    assert.ok(Number.isFinite(lookAhead(battle, [{ do: 'wait' }])));
+    assert.equal(describeBoard(battle), board, 'and everything is taken back');
+  });
+
   test('nobody can read the dice of the battle', () => {
     let rolls = 0;
     const battle = openBattle({ level: 5, dice: () => (rolls++, 0.5) });
@@ -250,6 +272,13 @@ describe('campaigns', () => {
     const { hero, heroIdle, heroApproach } = record.turns;
     assert.ok(heroIdle + heroApproach <= hero);
   });
+});
+
+test('the margin of a win rate counts campaigns and not battles', () => {
+  const [few, many] = [10, 1000].map((played) => getWinMargin({ 0: { played, won: played / 2 }, 1: { played, won: played } }));
+  assert.equal(few, many);
+  assert.equal(few, 0.5); // 50% and 100%: 75% on average, give or take 50 points
+  assert.equal(getWinMargin({ 0: { played: 1000, won: 500 } }), null, 'one campaign alone says nothing about others');
 });
 
 describe('what-ifs', () => {

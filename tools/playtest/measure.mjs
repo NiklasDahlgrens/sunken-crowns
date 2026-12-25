@@ -158,6 +158,18 @@ export function addUp(records) {
 
 const share = (part, whole) => (whole > 0 ? part / whole : 0);
 
+/**
+ * How far a win rate may be off (95%). Battles from the same save are much alike, a short one often comes out the very
+ * same, so the campaigns are counted and not the battles. Without at least two campaigns nobody can tell.
+ */
+export function getWinMargin(byJourney = {}) {
+  const rates = Object.values(byJourney).map(({ played, won }) => won / played);
+  if (rates.length < 2) return null;
+  const mean = rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
+  const variance = rates.reduce((sum, rate) => sum + (rate - mean) ** 2, 0) / (rates.length - 1);
+  return 2 * Math.sqrt(variance / rates.length);
+}
+
 /** The averages of what addUp() returned. */
 export function describeSums(sums) {
   const { games, turns, totals, skills, known } = sums;
@@ -175,6 +187,7 @@ export function describeSums(sums) {
   return {
     games,
     winRate: share(sums.wins, games),
+    winMargin: getWinMargin(sums.byJourney),
     timeouts: sums.timeouts,
     rounds: share(sums.rounds, games),
     heroTurns: share(turns.hero, games),
