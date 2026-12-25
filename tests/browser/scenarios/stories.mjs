@@ -164,6 +164,7 @@ export default {
     await read(page);
     await page.waitFor(isAsked);
     assert.match(await getShown(page, '.dlg-choice'), /map/i);
+    await page.sleep(700); // a key that comes too early is not meant as an answer
     await page.press('Escape');
     await page.waitFor(`!${isTalking}`);
   },

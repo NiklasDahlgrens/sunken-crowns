@@ -167,8 +167,8 @@ export default {
 
     const visitCity = async () => {
       await page.eval(() => window.__tactics.openCamp());
-      await page.waitFor(`!!document.querySelector('#city-walk-canvas')`);
-      await page.sleep(200);
+      // The town loads its engine first. Counted before that, a visit would seem to have one loop less than the next one.
+      await page.waitFor(`!!window.__tactics.ui.worldUI.walkEngine?.hasArrived`, { timeout: 60000 });
       return callbacksPerFrame(page);
     };
     const firstVisit = await visitCity();
@@ -178,6 +178,7 @@ export default {
       await page.click('[data-camp-tab="city"]');
       await page.sleep(80);
     }
-    assert.ok((await visitCity()) <= firstVisit + 0.2, 'coming back to a city never adds a second loop');
+    const lastVisit = await visitCity();
+    assert.ok(lastVisit <= firstVisit + 0.2, `coming back to a city never adds a second loop: ${firstVisit}, then ${lastVisit}`);
   },
 };
