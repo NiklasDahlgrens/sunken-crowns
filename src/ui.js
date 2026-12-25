@@ -879,6 +879,7 @@ export class GameUI {
     this.dialogueCallback = null;
     this.recruitCallback = null;
     this.game.dialogueActive = false;
+    this.worldUI?.stories.breakOff();
     this.elDialogue.classList.remove('show', 'rival');
     this.elHud.classList.remove('cutscene-mode');
     this.closePanel(this.elRecruitModal);
@@ -2082,18 +2083,25 @@ export class GameUI {
   // =========================================================================
   // STORY CUTSCENE DIALOGUE & RECRUITMENT BANNER
   // =========================================================================
-  playDialogue(lines, onComplete) {
+  /**
+   * Shows `lines` one after the other and then calls onComplete. In a town (`isInTown`) nobody is about to fight: whoever
+   * speaks is no rival, and the last button says `lastLabel`. `onBeat(beat)` hears about every line as it begins. With
+   * `onLeave` Escape breaks the talk off and calls that instead of onComplete.
+   */
+  playDialogue(lines, onComplete, { isInTown = false, lastLabel = isInTown ? 'Goodbye' : 'Continue ⚔', onBeat = null, onLeave = null } = {}) {
     this.stopTyping();
     voice.stop();
     this.dialogueLines = lines || [];
     this.dialogueIndex = 0;
     this.dialogueCallback = onComplete;
+    this.dialogueStyle = { isInTown, lastLabel, onBeat, onLeave };
     if (this.dialogueLines.length === 0) {
       this.dialogueCallback = null;
       if (onComplete) onComplete();
       return;
     }
     this.elHud.classList.add('cutscene-mode');
+    this.elDialogue.classList.remove('above'); // unless the town asks for it
     this.elDialogue.classList.add('show');
     this.renderDialogueBeat();
   }
@@ -2110,13 +2118,14 @@ export class GameUI {
     const beat = this.dialogueLines[this.dialogueIndex];
     if (!beat) return;
 
-    const isRival = beat.side === 'right';
+    const { isInTown, lastLabel, onBeat } = this.dialogueStyle;
+    onBeat?.(beat);
+    const isRival = beat.side === 'right' && !isInTown;
     this.elDialogue.classList.toggle('rival', isRival);
     this.elDlgSpeaker.textContent = beat.speaker;
     this.elDlgTitle.textContent = beat.title || '';
     this.elDlgCounter.textContent = `${this.dialogueIndex + 1} / ${this.dialogueLines.length}`;
-    this.elDlgNext.textContent =
-      this.dialogueIndex === this.dialogueLines.length - 1 ? 'Continue ⚔' : 'Next ▸';
+    this.elDlgNext.textContent = this.dialogueIndex === this.dialogueLines.length - 1 ? lastLabel : 'Next ▸';
 
     const mood = beat.mood || (beat.line.includes('!') ? 'fierce' : 'neutral');
     const pUrl = this.getPortraitUrl(beat.spriteKey, mood);
@@ -2142,7 +2151,7 @@ export class GameUI {
   }
 
   advanceDialogue() {
-    if (!this.elDialogue.classList.contains('show')) return;
+    if (!this.elDialogue.classList.contains('show') || this.isChoosing) return;
     sfx.select();
     // If still typing, reveal the full line first!
     if (this.typingTimer) {
@@ -2166,10 +2175,24 @@ export class GameUI {
     }
     if (this.cutscene.skip()) return;
     if (this.elRecruitModal.classList.contains('show')) this.elRecruitContinue.click();
+    else if (this.dialogueCallback && this.dialogueStyle.onLeave) this.leaveDialogue();
     else this.skipDialogue();
   }
 
+  /** True while the dialogue box waits for an answer, see ChoicePanel in storyUI.js: nothing but an answer ends that. */
+  get isChoosing() {
+    return this.elDialogue.classList.contains('choosing');
+  }
+
+  /** Escape in a talk that can be broken off. */
+  leaveDialogue() {
+    const { onLeave } = this.dialogueStyle;
+    this.dialogueCallback = onLeave;
+    this.skipDialogue();
+  }
+
   skipDialogue(silent = false) {
+    if (this.isChoosing) return;
     if (!silent) sfx.select();
     this.stopTyping();
     this.elDialogue.classList.remove('show', 'rival');

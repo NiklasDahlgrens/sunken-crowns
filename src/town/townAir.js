@@ -75,6 +75,8 @@ export class TownAir {
     addLively(toList(air.stars).filter(({ shooting }) => shooting), (spec) => new ShootingStar(stage, spec), () => 'stars');
     addLively(air.lightning, (spec) => new Lightning(stage, spec));
     addLively(air.birds, (spec) => new FarBirds(stage, spec), () => 'birds');
+    this.stage = stage;
+    this.newBirds = new Set(); // that a story has brought
 
     this.nightSky = new NightSky(stage, sky, sceneId, isCalm);
 
@@ -90,6 +92,16 @@ export class TownAir {
     });
     for (let i = 0; i < GLINTS; i++) this.high.dress(SPARKS + i, CELL.star, [1, 0.84, 0.4], 1);
     this.glints = []; // hidden things that catch the light, set by townEngine.js
+  }
+
+  /** More birds far away, since a story has ended. */
+  inviteBirds(specs) {
+    if (prefersReducedMotion()) return;
+    for (const spec of specs) {
+      if (this.newBirds.has(spec)) continue;
+      this.newBirds.add(spec);
+      this.effects.push({ effect: new FarBirds(this.stage, spec), share: 'birds' });
+    }
   }
 
   raiseDust(x, y, facing) {

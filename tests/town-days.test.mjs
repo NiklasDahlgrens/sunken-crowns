@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { CityWalkEngine } from '../src/cityWalkEngine.js';
+import { installStorage } from './helpers/browserless.mjs';
+import { enterTown, findPerson, wait } from './helpers/town.mjs';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { atHour, whoIsOut } from '../src/data/routines.js';
 import { CAST } from '../src/data/spriteCast.js';
@@ -12,11 +13,21 @@ import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { Passage, findWay, isOverEdge } from '../src/town/comings.js';
-import { getPeopleFactor } from '../src/town/figureModel.js';
+import { PEOPLE_SIZE, getPeopleFactor } from '../src/town/figureModel.js';
 import { LampRound, findLamp, isRound, readStops } from '../src/town/lampRound.js';
 import { UP, groundPoint, toPainting } from '../src/town/perspective.js';
-import { PEOPLE_SIZE, TownEngine } from '../src/town/townEngine.js';
 import { TownLife } from '../src/town/townLife.js';
+
+installStorage();
+const { CampaignState } = await import('../src/state.js');
+
+/** A new game at an hour of the day. */
+const beginAt = (hour) => {
+  const campaign = new CampaignState();
+  campaign.persist = false;
+  campaign.world.hour = hour;
+  return campaign;
+};
 
 const GAP = 3.2; // how far apart two people stand at least; what lies behind counts less, as on the painting
 const PASSING = 2; // the same where somebody only passes: even there they pause for a moment
@@ -112,20 +123,18 @@ describe('everybody has a place', () => {
   });
 
   test('whoever sets off sees who stands there just then', () => {
-    const { life, people } = TOWN_SCENES.port_solis;
+    const { life } = TOWN_SCENES.port_solis;
     const isAround = ({ path, x, y }, other) => [{ x, y }, ...path].every((spot) => groundDistance(spot.x, spot.y, other.x, other.y) > 1.2);
-    const tala = { x: 33.4, y: 50.8, spriteKey: 'tala', moving: false };
-    const engine = Object.assign(Object.create(CityWalkEngine.prototype), {
-      city: { id: 'port_solis' }, layout: CITY_LAYOUTS.port_solis, people: [], actors: [tala], showHour() {},
-    });
-    engine.changeHour('day');
-    const pell = engine.people.find(({ id }) => id === 'tf_pell');
+    const solis = enterTown('port_solis', beginAt('day'));
+    Object.assign(solis.player, { x: 33.4, y: 50.8 });
+    const pell = findPerson(solis, 'tf_pell');
     pell.setOff();
-    assert.ok(pell.path.length > 2 && isAround(pell, tala), JSON.stringify(pell.path));
+    assert.ok(pell.path.length > 2 && isAround(pell, solis.player), JSON.stringify(pell.path));
 
     const crate = { x: 72, y: 87 };
-    const town = new TownLife({ ...life, workers: [{ ...life.workers[0], hours: {}, route: [[66, 90], [78, 84]] }] }, CITY_LAYOUTS.port_solis, people, () => [crate]);
-    town.gather('day');
+    const layout = CITY_LAYOUTS.port_solis;
+    const town = new TownLife({ ...life, workers: [{ ...life.workers[0], route: [[66, 90], [78, 84]] }] }, layout);
+    town.gather({ findPlace: (plan) => plan, settle: (plan, Kind) => new Kind(plan, { layout, getStanding: () => [crate] }) });
     const [worker] = town.workers;
     worker.leave();
     assert.ok(worker.path.length > 1 && isAround(worker, crate), JSON.stringify(worker.path));
@@ -264,31 +273,30 @@ describe('coming and going', () => {
   });
 
   test('a quest giver whose hour changes twice on the way ends up where the last hour has them', () => {
-    const tomas = { ...createFigure(24, 74), id: 'spot_tomas', data: { x: 24, y: 74 }, look() {} };
-    const engine = Object.assign(Object.create(TownEngine.prototype), {
-      layout: CITY_LAYOUTS.banaue_aerie, plan: TOWN_SCENES.banaue_aerie, targets: [tomas], actors: [], moving: [], hour: 'night',
-    });
-    engine.placeRegulars();
-    engine.isHourWatched = true;
-    for (const hour of ['morning', 'day']) {
-      engine.hour = hour;
-      engine.placeRegulars();
-    }
-    for (let t = 0; t < 30; t += 1 / 30) engine.moveRegulars(1 / 30);
+    const campaign = beginAt('night');
+    const town = enterTown('banaue_aerie', campaign);
+    const tomas = findPerson(town, 'spot_tomas');
+    campaign.passTime('morning');
+    town.refresh();
+    wait(town, 4);
+    assert.ok(groundDistance(tomas.x, tomas.y, 24, 74) > 1, 'he is on his way');
+    campaign.passTime('day');
+    town.refresh();
+    wait(town, 30);
+    assert.equal(findPerson(town, 'spot_tomas'), tomas);
     assert.ok(groundDistance(tomas.x, tomas.y, 24, 74) < 0.5, `${tomas.x}, ${tomas.y}`);
   });
 
   test('Tala does not walk up to somebody who has gone home', () => {
-    const people = whoIsOut(TOWNSFOLK.port_solis, 'evening').map(({ id }) => ({ id }));
-    const engine = Object.assign(Object.create(CityWalkEngine.prototype), {
-      city: { id: 'port_solis', spots: [] }, targets: [], people, companions: [], hour: 'evening', walk: { path: [], target: people[0] },
-      game: { campaign: { world: { hour: 'evening' }, getSceneSecrets: () => [] } }, gatherCompanions() {}, arrangeSigns() {},
-    });
-    engine.refresh();
-    assert.equal(engine.walk.target, people[0], 'still there');
-    engine.people = people.slice(1);
-    engine.refresh();
-    assert.equal(engine.walk, null);
+    const campaign = beginAt('evening');
+    const town = enterTown('port_solis', campaign);
+    const [person] = town.people.filter(({ plan }) => plan.hours?.night === null);
+    town.walk = { path: [], target: person };
+    town.refresh();
+    assert.equal(town.walk.target, person, 'still there');
+    campaign.passTime('night');
+    town.refresh();
+    assert.equal(town.walk, null);
   });
 
   test('whoever comes steps out of the door, and one with a home comes from there', () => {
@@ -375,22 +383,17 @@ describe('the lamplighters', () => {
   });
 
   test('a visit to a shop does not begin the round anew, another evening does', () => {
-    const { life, windows: lamps } = TOWN_SCENES.port_solis;
-    const memory = {};
+    const campaign = beginAt('evening');
     const enter = (hour) => {
-      const wick = { data: atHour(TOWNSFOLK.port_solis.find(({ id }) => id === 'tf_wick'), hour), path: [], lookAt() {} };
-      const engine = Object.assign(Object.create(TownEngine.prototype), {
-        memory, hour, city: { id: 'port_solis' }, layout: CITY_LAYOUTS.port_solis, plan: { life, windows: lamps }, passages: [],
-        people: wick.data ? [wick] : [], townLife: { figures: [] }, stage: { kindle() {} }, game: { campaign: { world: { travelCount: 0 } } },
-      });
-      engine.startLampRound(false);
-      return engine.lampRound;
+      campaign.world.hour = hour;
+      return enterTown('port_solis', campaign);
     };
     const first = enter('evening');
-    memory.lamps.port_solis.done = first.stops.length; // all of it, while Tala was there
-    assert.equal(enter('evening').waiting.size, 0);
+    assert.ok(first.lampRound.waiting.size > 0);
+    first.memory.lamps.port_solis.done = first.lampRound.stops.length; // all of it, while Tala was there
+    assert.equal(enter('evening').lampRound.waiting.size, 0);
     enter('night');
-    assert.ok(enter('evening').waiting.size > 0);
+    assert.ok(enter('evening').lampRound.waiting.size > 0);
   });
 
   test('a round that was begun goes on, and when the evening is over nothing stays dark', () => {

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { AREAS } from './data/areas.js';
+import { findStepPlace, getCityOf, openStoryAt } from './storyProgress.js';
 import { CHAPTERS } from './data/chapters.js';
 import { BOND_THRESHOLDS } from './data/bonds.js';
 import { findRivalClash, getBossPhaseMoment } from './data/rivalDialogues.js';
-import { VETERAN_LEVELS, getContract } from './data/contracts.js';
+import { CONTRACTS, VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { CONSUMABLES, VALOR_ORDERS } from './data/runes.js';
@@ -26,7 +27,7 @@ import { sfx } from './sfx.js';
 import { voice } from './voice.js';
 import { loadOverlordSprites } from './sprites.js';
 import { Stage } from './stage.js';
-import { CampaignState } from './state.js';
+import { ALL_SECRETS, CampaignState } from './state.js';
 import { createTextures } from './textures.js';
 import { GameUI } from './ui.js';
 import { DioramaWorld } from './world.js';
@@ -106,6 +107,33 @@ const PREVIEW_ROUTES = {
       const area = AREAS[params.get('id')];
       if (area) Object.assign(game.campaign.world, { currentCityId: area.cityId, currentAreaId: area.id, visitedAreas: [area.id] });
       game.openCamp('city');
+    },
+  },
+  // ?preview=story&id=<storyId>[&step=<stepId>|end][&chosen=<a,b>][&hour=<hour>], beside whoever goes on with it
+  story: {
+    chapters: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, gold: 980, shards: 9, reputation: 720,
+    keyItems: ['mist_hollow_chart'],
+    open: (game, params) => {
+      const { campaign, ui } = game;
+      const chosen = (params.get('chosen') ?? '').split(',').filter(Boolean);
+      // Whoever takes part in a story, or opens it, may be there only after a battle or a find.
+      campaign.world.contracts = Object.fromEntries(CONTRACTS.map(({ id }) => [id, { clears: 1, veteranClears: 0, bestTurns: 9 }]));
+      campaign.world.discoveredSecrets = ALL_SECRETS.map(({ id }) => id);
+      campaign.commit(); // whatever so much progress has earned is paid before, not in the middle of the story
+      campaign.popNotifications();
+      const opened = openStoryAt(campaign, params.get('id'), params.get('step'), chosen);
+      if (!opened) return game.openCamp('city');
+      const { story, step, sceneId } = opened;
+      const area = AREAS[sceneId];
+      const cityId = getCityOf(sceneId);
+      Object.assign(campaign.world, { currentCityId: cityId, currentAreaId: area?.id ?? null, visitedAreas: area ? [area.id] : [] });
+      campaign.world.visitedCities = [...new Set([...campaign.world.visitedCities, story.cityId, cityId])];
+      if (HOURS.includes(params.get('hour'))) campaign.world.hour = params.get('hour');
+      const { x, y } = findStepPlace(story, step) ?? {};
+      if (x !== undefined) ui.worldUI.placeTala(sceneId, { x: x + (x < 50 ? 8 : -8), y });
+      game.openCamp('city');
+      if (step.at?.roomId) ui.worldUI.enterInterior(step.at.roomId);
+      return undefined;
     },
   },
   interior_mina: {

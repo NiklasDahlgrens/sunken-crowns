@@ -4,7 +4,7 @@ import { prefersReducedMotion } from '../settings.js';
 import { Daylight } from './daylight.js';
 import { disposeEnhanceKit } from './enhance.js';
 import { isIndoors } from './hourLight.js';
-import { findLamps } from './lamplight.js';
+import { findLamps, spotOf } from './lamplight.js';
 import { buildLayers } from './layers.js';
 import { Lens } from './lens.js';
 import { LampSwitch, addWindows } from './townGlow.js';
@@ -51,8 +51,11 @@ const RING_FRAGMENT = /* glsl */ `
 `;
 
 export class TownStage {
-  /** `hour`: one of HOURS in data/townHours.js; left out, the hour of the painting. */
-  constructor(canvas, cut, plan, sceneId, hour) {
+  /**
+   * `hour`: one of HOURS in data/townHours.js; left out, the hour of the painting. `windows`: those of the plan, or what
+   * stories have made of them.
+   */
+  constructor(canvas, cut, plan, sceneId, hour, windows = plan.windows) {
     this.canvas = canvas;
     this.plan = plan;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -71,14 +74,12 @@ export class TownStage {
     this.camera = new THREE.PerspectiveCamera(30, ASPECT, 1, 2000);
     this.camera.rotation.x = -PITCH;
     this.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const isRoom = isIndoors(sceneId);
-    this.lamps = findLamps(plan, isRoom);
+    this.room = isIndoors(sceneId) ? CITY_LAYOUTS[sceneId].image : null;
+    this.kindled = new Map(); // spotOf(lamp) -> how brightly it burns, of those that somebody has to light
+    this.arrangeLamps(windows ?? []);
     this.disposables = buildLayers(this.renderer, this.scene, cut, plan, this.light, this.lamps, this.anisotropy);
     this.particles = new ParticleKit(this.light);
-    this.lampSwitch = new LampSwitch();
-    this.disposables.push(...addWindows(this.scene, plan.windows, this.light, {
-      room: isRoom ? CITY_LAYOUTS[sceneId].image : null, lampSwitch: this.lampSwitch, things: plan.things,
-    }));
+    this.hangLamps();
     this.rings = [];
 
     this.shot = { x: 50, y: 60, zoom: 1 }; // what the camera frames right now, see townCamera.js
@@ -87,11 +88,55 @@ export class TownStage {
     this.lens = new Lens(this.renderer, this.daylight, this.light);
   }
 
-  /** Lets a lamp of the scene's `windows` burn: 0 dark, 1 as bright as this hour has it. */
-  kindle(window, share) {
-    this.lampSwitch.set(window, share);
-    const lamp = this.lamps.find((other) => other.window === window);
-    if (lamp) lamp.share = share;
+  /**
+   * The lit windows and lanterns of the scene, or other ones than before because a story has lit a lamp or put one out. What
+   * they throw on the ground and on walls is worked out as the town opens and stays; people pass through the new light.
+   */
+  lightWindows(windows) {
+    const isSame = windows.length === this.windows.length && windows.every((lamp, i) => lamp === this.windows[i]);
+    if (isSame) return;
+    this.arrangeLamps(windows);
+    this.hangLamps();
+  }
+
+  /** What burns, and what is painted as if it did although a story has put it out: that stays dark, whoever comes to light it. */
+  arrangeLamps(windows) {
+    const burning = new Set(windows.map(spotOf));
+    const out = (this.plan.windows ?? []).filter((lamp) => !burning.has(spotOf(lamp)));
+    this.windows = windows;
+    this.putOut = new Set(out.map(spotOf));
+    this.lamps = findLamps({ ...this.plan, windows: [...windows, ...out] }, Boolean(this.room));
+    for (const lamp of this.lamps) if (lamp.window) lamp.share = this.getShare(lamp.window);
+    this.painted = [...windows, ...out];
+  }
+
+  hangLamps() {
+    const { scene, plan, light, room, painted } = this;
+    for (const thing of this.glows ?? []) thing.dispose();
+    this.glowGroup?.removeFromParent();
+    this.glowGroup = new THREE.Group();
+    scene.add(this.glowGroup);
+    this.lampSwitch = new LampSwitch();
+    this.glows = addWindows(this.glowGroup, painted, light, { room, lampSwitch: this.lampSwitch, things: plan.things });
+    for (const lamp of painted) if (this.getShare(lamp) !== 1) this.lampSwitch.set(lamp, this.getShare(lamp));
+  }
+
+  isOut(lamp) {
+    return this.putOut.has(spotOf(lamp));
+  }
+
+  /** How brightly a lamp burns: 0 dark, 1 as bright as this hour has it. */
+  getShare(lamp) {
+    return this.isOut(lamp) ? 0 : (this.kindled.get(spotOf(lamp)) ?? 1);
+  }
+
+  /** Somebody lights a lamp of the scene, or it goes out until somebody does; see lampRound.js. */
+  kindle(lamp, share) {
+    this.kindled.set(spotOf(lamp), share);
+    this.lampSwitch.set(lamp, this.getShare(lamp));
+    for (const other of this.lamps) {
+      if (other.window && spotOf(other.window) === spotOf(lamp)) other.share = this.getShare(lamp);
+    }
   }
 
   /** A flat ring on the ground: { set(x, y, radius, color, alpha, fill), hide() }. */
@@ -265,7 +310,7 @@ export class TownStage {
   }
 
   dispose() {
-    for (const thing of this.disposables) thing.dispose();
+    for (const thing of [...this.disposables, ...this.glows]) thing.dispose();
     this.ringShape?.dispose();
     this.particles.dispose();
     this.lens.dispose();

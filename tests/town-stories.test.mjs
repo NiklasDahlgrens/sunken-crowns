@@ -1,0 +1,265 @@
+// The stories and the hours in one town: a story says what somebody does now and where, the hour says when they sleep, and
+// as long as Tala watches everybody gets there on foot.
+
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+
+import { installStorage } from './helpers/browserless.mjs';
+import { enterTown, findPerson, listSeen, wait } from './helpers/town.mjs';
+import { Townsperson } from '../src/cityWalkEngine.js';
+import { AREAS } from '../src/data/areas.js';
+import { CHAPTERS } from '../src/data/chapters.js';
+import { CITY_LAYOUTS, groundDistance, isWalkable } from '../src/data/cityLayouts.js';
+import { atHour } from '../src/data/routines.js';
+import { STORIES } from '../src/data/stories.js';
+import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { TOWNSFOLK } from '../src/data/townsfolk.js';
+import { WORLD_CITIES } from '../src/data/worldData.js';
+import { findWayOut, isOverEdge } from '../src/town/comings.js';
+import { getStaging, openStoryAt } from '../src/storyProgress.js';
+
+installStorage();
+const { CampaignState } = await import('../src/state.js');
+
+const PORT = 'port_solis';
+const LAMP = TOWN_SCENES[PORT].windows.filter(({ x, y }) => isOnRound(x, y)).at(-1); // far from where he comes in
+
+/** Whether the lamplighter of the port lights this lamp. */
+function isOnRound(x, y) {
+  const { hours, route } = TOWNSFOLK[PORT].find(({ id }) => id === 'tf_wick');
+  const stops = hours?.evening?.route ?? route;
+  return stops.some(({ lights = [] }) => lights.some((spot) => Math.hypot(spot[0] - x, spot[1] - y) < 0.05));
+}
+
+/** What no story of the game does yet. It is over as soon as a campaign says so. */
+const TEST_STORY = {
+  id: 'st_test', cityId: PORT, title: 'A Test', hook: 'A test.', opensWhen: () => false, steps: [{ id: 'only', objective: 'A test.' }], rewards: {},
+  changes: [
+    { when: 'dark', windows: [LAMP], off: true },
+    { when: 'again', windows: [LAMP], off: true },
+    { when: 'again', windows: [{ ...LAMP, glow: 1.5 }] },
+    ...Object.values(AREAS).map(({ id }) => ({
+      when: 'visit', sceneId: id, hours: ['evening'], people: { visitor: { cast: 'wick_o', ...CITY_LAYOUTS[id].spawn } },
+    })),
+  ],
+};
+before(() => STORIES.push(TEST_STORY));
+after(() => STORIES.splice(STORIES.indexOf(TEST_STORY), 1));
+
+/** A campaign that has seen every town, at an hour of the day. */
+function travelAt(hour) {
+  const campaign = new CampaignState();
+  campaign.persist = false;
+  campaign.completedChapters = CHAPTERS.map(({ id }) => id);
+  campaign.world.visitedCities = WORLD_CITIES.map(({ id }) => id);
+  campaign.world.hour = hour;
+  return campaign;
+}
+
+const endStory = (campaign, id, ...chosen) => {
+  campaign.world.stories = { ...campaign.world.stories, [id]: { step: 'end', chosen, journey: campaign.world.travelCount, done: true } };
+};
+
+/** Watches a town until everybody has got where they are going, and fails if anybody jumps, pops up or fades in the street. */
+function watch(town, label, seconds = 60) {
+  const seen = new Map(listSeen(town).map((figure) => [figure, { x: figure.x, y: figure.y }]));
+  const doors = Object.values(town.getWays()).flat();
+  const isAtWay = ({ x, y }) => doors.some((door) => groundDistance(x, y, ...door) < 3) || !isInPicture({ x, y });
+  wait(town, seconds, () => {
+    const now = new Set(listSeen(town));
+    for (const figure of now) {
+      const last = seen.get(figure);
+      if (last) assert.ok(groundDistance(figure.x, figure.y, last.x, last.y) < 1.2, `${label}: ${figure.id ?? figure.spriteKey} jumps`);
+      else assert.ok(isAtWay(figure), `${label}: ${figure.id} turns up at ${figure.x.toFixed(1)}, ${figure.y.toFixed(1)}`);
+      seen.set(figure, { x: figure.x, y: figure.y });
+    }
+    for (const [figure, last] of seen) {
+      if (now.has(figure)) continue;
+      assert.ok(isAtWay(last), `${label}: ${figure.id} is gone at ${last.x.toFixed(1)}, ${last.y.toFixed(1)}`);
+      seen.delete(figure);
+    }
+    return town.comings.passages.length === 0 && town.listFigures().every(({ errand }) => !errand);
+  });
+  assert.equal(town.comings.passages.length, 0, `${label}: everybody is through`);
+}
+
+const isInPicture = ({ x, y }) => x >= 0 && x <= 100 && y <= 100;
+
+function turnTo(town, hour) {
+  town.game.campaign.passTime(hour);
+  town.refresh();
+}
+
+describe('the people of a story', () => {
+  test('come into town and go home with the hour, on foot like everybody else', () => {
+    const campaign = travelAt('night');
+    endStory(campaign, 'st_other_wick', 'brother');
+    const town = enterTown(PORT, campaign);
+    assert.equal(findPerson(town, 'wick'), undefined, 'he is asleep');
+    turnTo(town, 'morning');
+    assert.equal(findPerson(town, 'wick'), undefined, 'he is still on his way');
+    watch(town, 'morning');
+    const wick = findPerson(town, 'wick');
+    assert.ok(wick);
+    turnTo(town, 'evening');
+    watch(town, 'evening');
+    assert.equal(findPerson(town, 'wick'), wick, 'he has walked over to his evening round');
+    turnTo(town, 'night');
+    assert.equal(findPerson(town, 'wick'), undefined, 'nobody talks to somebody who goes home');
+    assert.ok(listSeen(town).includes(wick), 'but he can still be seen');
+    watch(town, 'night');
+    assert.ok(!listSeen(town).includes(wick));
+  });
+
+  test('stay up as long as a story waits for them, however late it is', () => {
+    const sleepers = STORIES.flatMap((story) => story.steps.map((step) => ({ story, step }))).filter(({ story, step }) => {
+      if (!step.at?.person || step.at.roomId || (step.hours && !step.hours.includes('night'))) return false;
+      const people = [...(TOWNSFOLK[step.at.sceneId ?? story.cityId] ?? []), ...(TOWN_SCENES[step.at.sceneId ?? story.cityId].life?.workers ?? [])];
+      const person = people.find(({ id }) => id === step.at.person);
+      return person && !atHour(person, 'night');
+    });
+    assert.ok(sleepers.length >= 3, `${sleepers.length}`);
+    for (const { story, step } of sleepers) {
+      const label = `${story.id}/${step.id}`;
+      const campaign = travelAt('evening');
+      const { sceneId } = openStoryAt(campaign, story.id, step.id, step.when ? [step.when] : []);
+      campaign.world.hour = 'evening';
+      const town = enterTown(sceneId, campaign);
+      const person = findPerson(town, step.at.person);
+      assert.ok(person, label);
+      turnTo(town, 'night');
+      assert.equal(findPerson(town, step.at.person), person, `${label}: still there, and still to be spoken to`);
+      wait(town, 20);
+      const place = getStaging(sceneId, campaign).get(step.at.person);
+      assert.equal(findPerson(town, step.at.person), person, label);
+      if (place.x !== undefined) assert.ok(groundDistance(person.x, person.y, place.x, place.y) < 0.5, label);
+    }
+  });
+
+  test('walk to their new places when a scene is over, without waiting for the hour', () => {
+    const campaign = travelAt('evening');
+    openStoryAt(campaign, 'st_other_wick', 'letter');
+    const town = enterTown('observatory_quarter', campaign);
+    const wick = findPerson(town, 'wick');
+    const { x, y } = wick;
+    campaign.world.stories = { st_other_wick: { step: 'wrong_wick', chosen: [], journey: 0, done: false } };
+    town.refresh();
+    assert.ok(groundDistance(wick.x, wick.y, x, y) < 0.01, 'not in one jump');
+    watch(town, 'after the letter');
+  });
+
+  test('whoever strolls goes on to where there is room, or stays', () => {
+    const others = [];
+    const stroller = new Townsperson({ id: 'tf', spriteKey: 'teo', route: [[20, 80], [40, 80], [60, 80]].map(([x, y]) => ({ x, y, wait: 1 })) },
+      { layout: { ground: [[[0, 50], [100, 50], [100, 100], [0, 100]]], holes: [], spawn: { x: 20, y: 80 } }, getStanding: () => [stroller, ...others] });
+    const setOff = () => {
+      stroller.setOff();
+      return stroller.stop;
+    };
+    assert.equal(setOff(), 1);
+    others.push({ x: 60, y: 80 });
+    assert.equal(setOff(), 0, 'past the one that is taken');
+    others.push({ x: 41, y: 80 });
+    assert.equal(setOff(), 0, 'nowhere to go');
+    others.push({ x: 20.5, y: 80 });
+    assert.equal(setOff(), 1, 'the most room, when all are taken');
+  });
+
+  test('nobody pauses where a story has put somebody else', () => {
+    const campaign = travelAt('day');
+    const { sceneId } = openStoryAt(campaign, 'st_dented_moon', 'scholar');
+    campaign.world.hour = 'day';
+    const town = enterTown(sceneId, campaign);
+    const thessaly = findPerson(town, 'tf_thessaly');
+    let crowded = 0;
+    wait(town, 90, () => {
+      const isIn = (other) => other !== thessaly && !other.moving && Math.hypot(other.x - thessaly.x, (other.y - thessaly.y) * 0.6) < 2;
+      if (town.people.some(isIn)) crowded++;
+    });
+    assert.equal(crowded, 0);
+  });
+});
+
+describe('lamps that stories change', () => {
+  const key = `${LAMP.x},${LAMP.y}`;
+  const enter = (hour, ...chosen) => {
+    const campaign = travelAt(hour);
+    if (chosen.length > 0) endStory(campaign, TEST_STORY.id, ...chosen);
+    return enterTown(PORT, campaign);
+  };
+
+  test('the lamplighter lights the lamps of his round', () => {
+    const town = enter('day');
+    turnTo(town, 'evening');
+    wait(town, 3);
+    assert.equal(town.stage.shown.get(key), 0, 'out until he comes');
+    wait(town, 150);
+    assert.equal(town.stage.shown.get(key), 1);
+  });
+
+  test('but not one that a story has put out, neither that evening nor after a visit to a shop', () => {
+    const town = enter('day', 'dark');
+    turnTo(town, 'evening');
+    wait(town, 150, () => assert.equal(town.stage.shown.get(key), 0));
+    const again = enterTown(PORT, town.game.campaign);
+    wait(again, 60, () => assert.equal(again.stage.shown.get(key), 0));
+    const others = [...again.stage.shown].filter(([lamp]) => lamp !== key);
+    assert.ok(others.some(([, share]) => share === 1), 'all the others are his');
+    turnTo(again, 'night');
+    wait(again, 20, () => assert.equal(again.stage.shown.get(key), 0));
+  });
+
+  test('and he lights it again as soon as the story does', () => {
+    const town = enter('day', 'again');
+    turnTo(town, 'evening');
+    wait(town, 3);
+    assert.equal(town.stage.shown.get(key), 0);
+    wait(town, 150);
+    assert.equal(town.stage.shown.get(key), 1);
+  });
+
+  test('a story that ends while Tala is there puts a lamp out, or lights it, under her eyes', () => {
+    const town = enter('night');
+    assert.equal(town.stage.shown.get(key), 1);
+    endStory(town.game.campaign, TEST_STORY.id, 'dark');
+    town.refresh();
+    wait(town, 5);
+    assert.equal(town.stage.shown.get(key), 0);
+    endStory(town.game.campaign, TEST_STORY.id, 'again');
+    town.refresh();
+    wait(town, 5);
+    assert.equal(town.stage.shown.get(key), 1);
+  });
+});
+
+describe('stories in the areas', () => {
+  test('every path leads out of sight, and begins on the ground', () => {
+    for (const { id } of Object.values(AREAS)) {
+      const town = enterTown(id, travelAt('day'));
+      for (const [name, [at, into]] of Object.entries(town.getWays())) {
+        const label = `${id}: ${name}`;
+        assert.ok(isWalkable(CITY_LAYOUTS[id], ...at), label);
+        const [step] = [{ x: at[0], y: at[1] }];
+        const way = { at: step, into: { x: into[0], y: into[1] } };
+        if (isOverEdge(way)) assert.deepEqual(way.into, findWayOut(step, TOWN_SCENES[id].people), label);
+      }
+    }
+  });
+
+  test('somebody whom a story brings there comes in by a way, and leaves by one', () => {
+    for (const { id } of Object.values(AREAS)) {
+      const campaign = travelAt('day');
+      endStory(campaign, TEST_STORY.id, 'visit');
+      const town = enterTown(id, campaign);
+      assert.equal(findPerson(town, 'visitor'), undefined, id);
+      turnTo(town, 'evening');
+      watch(town, `${id}, evening`);
+      const visitor = findPerson(town, 'visitor');
+      const { x, y } = CITY_LAYOUTS[id].spawn;
+      assert.ok(visitor && groundDistance(visitor.x, visitor.y, x, y) < 0.5, id);
+      turnTo(town, 'night');
+      watch(town, `${id}, night`);
+      assert.ok(!listSeen(town).includes(visitor), id);
+    }
+  });
+});

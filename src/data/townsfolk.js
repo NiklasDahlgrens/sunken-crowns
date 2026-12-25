@@ -19,17 +19,8 @@
 // }]
 
 import { AREAS, collectFromAreas } from './areas.js';
+import { both, cleared, contractDone, eventIs, hasBeaten, hasFound, hasWon, isHour, not } from './conditions.js';
 import { HOME_AT_NIGHT } from './routines.js';
-
-const cleared = (chapterId) => (camp) => camp.completedChapters.includes(chapterId);
-const contractDone = (contractId) => (camp) => camp.isContractCleared(contractId);
-const eventIs = (eventId) => (camp) => camp.getActiveWorldEvent().id === eventId;
-const hasBeaten = (challengerId) => (camp) => camp.triad.beatenChallengers.includes(challengerId);
-const hasFound = (secretId) => (camp) => camp.world.discoveredSecrets.includes(secretId);
-const hasWon = (tournamentId) => (camp) => camp.world.tournamentsWon.includes(tournamentId);
-const isHour = (hour) => (camp) => camp.world.hour === hour;
-const not = (condition) => (camp) => !condition(camp);
-const both = (first, second) => (camp) => first(camp) && second(camp);
 
 export const TOWNSFOLK = {
   ...collectFromAreas('people'),
@@ -367,7 +358,7 @@ export const TOWNSFOLK = {
       spriteKey: 'teo',
       speed: 6,
       home: 'gate',
-      hours: { morning: { route: [{ x: 21, y: 81, wait: 5 }, { x: 16.6, y: 79, wait: 3 }] }, day: null, night: null },
+      hours: { morning: { route: [{ x: 18.4, y: 85, wait: 5 }] }, day: null, night: null },
       route: [{ x: 13.6, y: 49.4, wait: 4 }, { x: 17, y: 50 }, { x: 25.6, y: 58, wait: 2 }, { x: 17, y: 50 }],
       lines: [
         { text: 'Down the canyon at first light, back for supper. If I am late, start with the soup.', when: isHour('morning') },
@@ -468,7 +459,7 @@ export const TOWNSFOLK = {
       role: 'Star-Scholar',
       spriteKey: 'thessaly',
       speed: 4,
-      hours: { day: null, evening: { route: [{ x: 41, y: 66, wait: 6 }, { x: 33.6, y: 71.6, wait: 4 }] } },
+      hours: { day: null, evening: { route: [{ x: 41.8, y: 64.8, wait: 6 }, { x: 33.6, y: 71.6, wait: 4 }] } },
       route: [{ x: 41, y: 66, wait: 4 }, { x: 41.4, y: 75, wait: 3 }],
       lines: [
         { text: 'Nine minutes until the first star. Wick is always one lamp ahead of it.', when: isHour('evening') },

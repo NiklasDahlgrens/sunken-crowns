@@ -17,6 +17,9 @@ const WALL = 1.6; // percent of the painting over which the light ends at the ou
 const FIRE_REACH = 3.4; // of a fire, per percent of its height
 const BEHIND = 2.5; // units; whatever stands that far in front of a lamp shows its dark side
 
+/** Where a lamp hangs, as a text. A story may put a brighter one there, and it is still the lamp of that place. */
+export const spotOf = ({ x, y }) => `${x},${y}`;
+
 /**
  * A painted spot in units of space, but flat. The walls of a room are layers that stand far from each other, though they
  * meet in the picture; measured like this, light goes over their edges without a break.

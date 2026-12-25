@@ -46,6 +46,7 @@ import {
   rollBoosterPack,
 } from './data/triad.js';
 import { STORY_CUTSCENES } from './data/cutscenes.js';
+import { noteContractWon, noteDuelPlayed, repairEchoes, repairStories } from './storyProgress.js';
 import { getAllTownsfolk } from './data/townsfolk.js';
 import { AREAS, getCityAreas } from './data/areas.js';
 import {
@@ -191,6 +192,8 @@ function createFreshWorldState() {
     achievements: [],
     tournamentsWon: [],
     seenCutscenes: [],
+    stories: {}, // side stories by id, see storyProgress.js
+    storyEchoes: [], // which lines about finished stories were heard
     packsOpened: 0,
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
@@ -246,7 +249,7 @@ const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
 
 const listAreaSecrets = (city) => getCityAreas(city.id).flatMap((area) => area.secrets ?? []);
 const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets, ...listAreaSecrets(city)];
-const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
+export const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
 const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
 const isTownsperson = isIdIn(getAllTownsfolk());
 
@@ -504,6 +507,8 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
     achievements: knownOnly(saved.achievements, isIdIn(ACHIEVEMENTS)),
     tournamentsWon: knownOnly(saved.tournamentsWon, isIdIn(TRIAD_TOURNAMENTS)),
     seenCutscenes: knownOnly(saved.seenCutscenes, isIdIn(Object.values(STORY_CUTSCENES))),
+    stories: repairStories(saved.stories),
+    storyEchoes: repairEchoes(saved.storyEchoes),
     packsOpened: asCount(saved.packsOpened),
     cardsModded: asCount(saved.cardsModded),
     activeEventId: isIdIn(WORLD_EVENTS)(saved.activeEventId) ? saved.activeEventId : fresh.activeEventId,
@@ -2020,6 +2025,7 @@ export class CampaignState {
     if (turns && (!record.bestTurns || turns < record.bestTurns)) record.bestTurns = turns;
     this.world.contracts[contractId] = record;
     const paid = this.grantRewards(rewards);
+    noteContractWon(this, contractId);
     this.rotateWorldEvent();
     this.commit();
     return { firstClear, veteran, ...paid };
@@ -2271,6 +2277,7 @@ export class CampaignState {
     }
     if (firstWin) this.triad.beatenChallengers.push(ch.id);
     const { goldEarned, repEarned, shardsEarned, lootItems } = this.grantRewards(rewards);
+    noteDuelPlayed(this, challengerId, outcome);
     this.commit();
     return { goldEarned, repEarned, shardsEarned, itemEarned: lootItems[0] ?? null, cardEarned: null, firstWin };
   }

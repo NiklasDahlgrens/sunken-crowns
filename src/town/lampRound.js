@@ -16,8 +16,8 @@ const CATCHING = 1.3; // seconds until a new flame burns calmly
 const GOING_OUT = 0.9; // seconds for a lamp to go out before the round
 const FLARE = 0.7; // how much brighter than usual a flame is when it catches
 
-/** The stops of a way, whoever's it is, as { x, y, lights }. */
-export const readStops = (route = []) => route.map((stop) => (Array.isArray(stop) ? { x: stop[0], y: stop[1], ...stop[2] } : stop));
+/** The stops of a way, whoever's it is, as { x, y, wait, lights }. */
+export const readStops = (route) => (route ?? []).map((stop) => (Array.isArray(stop) ? { x: stop[0], y: stop[1], ...stop[2] } : stop));
 
 export const isRound = (route) => readStops(route).some(({ lights }) => lights?.length > 0);
 
@@ -50,6 +50,7 @@ export class LampRound {
 
   /** How many stops from the beginning are lit, to go on there later. */
   get done() {
+    if (!this.figure) return this.stops.length;
     const next = this.stops.findIndex(({ isLit }) => !isLit);
     return next < 0 ? this.stops.length : next;
   }
@@ -74,7 +75,7 @@ export class LampRound {
   lightUp() {
     const { figure } = this;
     // Whoever is still to come into town already stands at the first stop, but nobody can see them there.
-    if (!figure || figure.shownAs < 1 || figure.moving || figure.path?.length > 0) return;
+    if (!figure || figure.shownAs < 1 || figure.moving || figure.errand || figure.path?.length > 0) return;
     const stop = this.stops.find(({ x, y, isLit }) => !isLit && groundDistance(x, y, figure.x, figure.y) < REACH);
     if (!stop) return;
     stop.isLit = true;

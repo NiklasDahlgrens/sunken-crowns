@@ -28,6 +28,8 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 /** Units of space per percent of the painting's width, at a height of the painting. */
 const getUnitsPerPercent = (y) => groundPoint(51, y)[0] - groundPoint(50, y)[0];
 
+export const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
+
 /** How large people are where the painting's houses are larger or smaller: `people` is [[y, factor], ...] of a scene. */
 export function getPeopleFactor(people, y) {
   if (!people?.length) return 1;

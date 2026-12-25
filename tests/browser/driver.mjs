@@ -173,6 +173,11 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
       await Promise.race([exited, sleep(1200).then(killChild)]);
       freeSlot();
       process.removeListener('exit', killChild);
+      // On a busy computer Windows may go on listing a browser that has ended, and never says so. Without this the script would
+      // wait for that forever.
+      socket.close();
+      child.unref();
+      for (const pipe of child.stdio) pipe?.destroy();
       // Windows holds on to a few files for a while after the browser is gone. Nobody should wait for that: what is left
       // over goes when another browser starts.
       await Promise.race([rm(profile, { recursive: true, force: true }).catch(() => {}), sleep(1500)]);

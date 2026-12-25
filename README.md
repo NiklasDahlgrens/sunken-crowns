@@ -43,6 +43,7 @@ The browser walkthrough uses the Chrome, Edge, or Chromium on your computer, or 
 | `bounty1`, `trial` | The Corsair's Cove bounty and the Trial of the First Falconer |
 | `cutscene&scene=<scene>` | A painted story scene from `src/data/cutscenes.js` |
 | `contract&id=<contract>` | A contract from `src/data/contracts.js`; add `&veteran=1` for veteran terms |
+| `story&id=<story>` | A side story from `src/data/stories/`; add `&step=<step>`, `&chosen=<option,option>` and `&hour=<hour>`, or `&step=end` for the town afterward |
 | `world_banaue`, `world_solis`, `world_watchtower`, `world_observatory`, `world_mist`, `world_stormwall` | A city, with the party and purse of that point in the story |
 
 ## What Is Inside
@@ -56,6 +57,7 @@ The title screen counts islands, battles, and cards from the same files.
 | Weapons / armors / accessories | 21 / 17 / 13 | `items.js` |
 | Cities / shops / quests / achievements | 5 / 9 / 25 / 29 | `worldData.js`, `cityLayouts.js`, `townsfolk.js` |
 | Triad cards / challengers / tournaments | 43 / 16 / 4 | `triad.js` |
+| Side stories | 12 | `stories.js`, `stories/` |
 | Songs / arrangements | 4 / 13 | `score.js` |
 
 ## Project Map
@@ -72,6 +74,8 @@ src/
   worldExplorerUI.js    cities, sky map, shops, quests, bounty boards
   cityWalkEngine.js     walking through the painted cities; draws them flat (Canvas 2D) where there is no WebGL 2
   town/                 the living towns: the painting in depth, camera, light, air, walking figures
+  storyProgress.js      the side stories: what is open, who stands where because of it, rewards, saves; no graphics
+  storyUI.js            plays their scenes and asks their questions
   triadUI.js            Aerie Triad: table, deck, album, forge
   battle/rules.js       the rules, without any graphics; the tests and the enemies use them too
   battle/ai.js          the enemy planner
@@ -91,6 +95,7 @@ tools/look-at-town.mjs  optional: takes pictures of a living town, to check chan
 - **Battle map:** draw it in `src/data/battleMaps.js`; the legend is at the top of that file. Choose a look from `src/world/themes.js` and scenery from `src/world/props.js`. `npm test` checks the size, the stairs, and that every tile can be reached.
 - **Contract:** add an entry to `CONTRACTS` in `src/data/contracts.js`; the fields are explained at the top. The Bounty Board of its city, veteran terms, records, and result windows pick it up by themselves. Try it with `?preview=contract&id=<contract>`.
 - **Living town:** describe how its painting stands in space in `src/data/towns/`; the fields are explained in `src/data/townScenes.js`. `node tools/cut-town.mjs <city id> --look=<folder> --crop=0,50,25,75` shows part of the painting with a grid to read coordinates from, and without `--crop` cuts it. `npm test` tells when a town has to be cut again. Its hours are set in `src/data/townHours.js`: at which hour it was painted, how its sky is read, and where the moon hangs.
+- **Side story:** write it in the file of its city in `src/data/stories/`; the fields are explained in `src/data/stories.js`. `npm test` plays every story with every choice; look at each step with `?preview=story&id=<story>&step=<step>`.
 - **Triad card:** add it to `TRIAD_CARDS` in `src/data/triad.js` with an element, four ranks (top, right, bottom, left; 10 reads as A), and either the `spriteKey` of a portrait or an `emblem` from `src/triadUI.js`. Then let players win it: from a booster pack, a challenger, a tournament, or as the `card` of a battle. Album, Deck Mastery, and title screen count along.
 - **Music track:** write it in `src/data/score.js`; the notation is explained at the top. A song is a set of bars, a track arranges them for one place. Then call `music.play('<track>')` where its screen opens. A city plays the track `city:<city id>` by itself.
 - **Sound effect:** describe its layers in `src/data/sounds.js` and play it with `sfx.<name>()`.

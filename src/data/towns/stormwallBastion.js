@@ -745,7 +745,7 @@ export const STORMWALL_BASTION = {
               [66, 75.6, { lights: [[65, 47]] }],
               [37, 75.6, { lights: [[35.2, 47]] }],
               [32.7, 74.6, { lights: [[30.5, 61.2]] }],
-              [25.2, 74, { lights: [[24.7, 60.6]] }],
+              [29, 74.6, { lights: [[24.7, 60.6]] }],
               [13.5, 72, { lights: [[12.7, 59.6]] }],
             ],
             lines: ['You do not fight the wind. You wait until it breathes in.', 'My twin lights Port Solis. He got the quiet wind.'],

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../settings.js';
 import { createCanvas } from './fill.js';
+import { spotOf } from './lamplight.js';
 import { LAND, floatOf } from './layers.js';
 import { UP, groundPoint, uprightPoint } from './perspective.js';
 import { GLASS_MARGIN, findGlass } from './windowGlass.js';
@@ -218,7 +219,7 @@ const PANE_FRAGMENT = /* glsl */ `
 /** Lets single lamps of a town burn brighter, darker or not at all, besides what the hour does with all of them. */
 export class LampSwitch {
   constructor() {
-    this.cards = new Map(); // lamp -> [{ attribute, first }], its glow and the pool of light on the ground
+    this.cards = new Map(); // spotOf(lamp) -> [{ attribute, first }], its glow and the pool of light on the ground
     this.veils = []; // what dulls the painted light of lamps that are out, drawn only while there are any
     this.out = new Set();
   }
@@ -226,17 +227,21 @@ export class LampSwitch {
   /** `geometry` has one card for each of the lamps, in this order. */
   connect(geometry, lamps) {
     const attribute = geometry.getAttribute('kindled');
-    lamps.forEach((lamp, i) => this.cards.set(lamp, [...(this.cards.get(lamp) ?? []), { attribute, first: i * 4 }]));
+    lamps.forEach((lamp, i) => {
+      const spot = spotOf(lamp);
+      this.cards.set(spot, [...(this.cards.get(spot) ?? []), { attribute, first: i * 4 }]);
+    });
   }
 
   /** `share`: 0 dark, 1 as bright as this hour has it. */
   set(lamp, share) {
-    for (const { attribute, first } of this.cards.get(lamp) ?? []) {
+    const spot = spotOf(lamp);
+    for (const { attribute, first } of this.cards.get(spot) ?? []) {
       for (let k = 0; k < 4; k++) attribute.setX(first + k, share);
       attribute.needsUpdate = true;
     }
-    if (share < 1) this.out.add(lamp);
-    else this.out.delete(lamp);
+    if (share < 1) this.out.add(spot);
+    else this.out.delete(spot);
     for (const veil of this.veils) veil.visible = this.out.size > 0;
   }
 }
