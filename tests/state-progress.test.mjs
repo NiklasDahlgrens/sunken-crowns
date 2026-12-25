@@ -68,9 +68,9 @@ describe('the main quests', () => {
     camp.completeChapter(2);
     assert.deepEqual(activeMain(), ['mq_observatory_summit']);
     camp.completeChapter(3);
-    assert.deepEqual(activeMain(), ['mq_drowned_crown', 'mq_stormwall_siege']);
+    assert.deepEqual(activeMain(), ['mq_drowned_crown']);
     camp.completeChapter(7);
-    assert.deepEqual(activeMain(), ['mq_stormwall_siege', 'mq_lantern_feast']);
+    assert.deepEqual(activeMain(), ['mq_lantern_feast', 'mq_stormwall_siege']);
     camp.recordTournamentWin(TRIAD_TOURNAMENTS.find((cup) => cup.id === 'sunken_crown_championship'));
     assert.deepEqual(activeMain(), ['mq_stormwall_siege']);
     camp.completeChapter(8);
@@ -80,6 +80,27 @@ describe('the main quests', () => {
     camp.completeChapter(10);
     const mainQuests = Object.keys(QUESTS).filter((id) => QUESTS[id].kind === 'main');
     assert.deepEqual(camp.world.completedQuests.filter((id) => mainQuests.includes(id)), mainQuests);
+  });
+
+  test('Chapter V needs Chapter IV, which whoever only follows the story can always reach', () => {
+    camp.recruitHero('kaelen');
+    camp.recordTriadMatch('tomas_fisher', 'win');
+    camp.completeChapter(1);
+    camp.recordTriadMatch('dorian_rival_1', 'lose');
+    camp.completeChapter(2);
+    camp.completeChapter(3);
+    assert.deepEqual([camp.isChapterUnlocked(7), camp.isChapterUnlocked(8)], [true, false]);
+    camp.completeChapter(7);
+    const spot = WORLD_CITIES.flatMap((city) => city.spots).find(({ chapterId }) => chapterId === 8);
+    assert.deepEqual([camp.isChapterUnlocked(8), spot.isUnlocked(camp)], [true, true]);
+  });
+
+  test('a save that won Chapter V when it did not need Chapter IV goes on from there', () => {
+    camp.completedChapters = [1, 2, 3, 8];
+    camp.save();
+    const reloaded = new CampaignState();
+    reloaded.load(1);
+    assert.deepEqual([8, 9].map((id) => reloaded.isChapterUnlocked(id)), [true, true]);
   });
 
   test('the way to the Watchtower opens with a match in Port Solis, won or lost, and with nothing less', () => {

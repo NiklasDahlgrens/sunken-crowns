@@ -368,7 +368,7 @@ export const CHAPTERS = [
     ],
     victoryTitle: 'Dawn Over the Clouds',
     victoryNote:
-      '✦ Act I Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Act II now opens across the clouds: descend beneath Mist-Hollow Shrine for Chapter IV, and cross the eastern gale to Stormwall Bastion!',
+      '✦ Act I Complete! You shattered Prince Alaric’s Sky-Anchor siphon and saved Banaue Aerie. Act II now opens across the clouds: descend beneath Mist-Hollow Shrine for Chapter IV, then face the marshal of Stormwall Bastion in Chapter V!',
     rewards: {
       gold: 440,
       shards: 3,
@@ -696,7 +696,8 @@ export const CHAPTERS = [
   },
   {
     id: 8,
-    isUnlocked: (camp) => camp.completedChapters.includes(3),
+    // Whoever won it before it needed Chapter IV can still play it again.
+    isUnlocked: (camp) => camp.completedChapters.includes(7) || camp.completedChapters.includes(8),
     postGame: true,
     cityId: 'stormwall_bastion',
     musicTrack: 'act2_boss',
@@ -714,7 +715,7 @@ export const CHAPTERS = [
       sp: 30,
     },
     maxParty: 5,
-    recommendedLevel: 9,
+    recommendedLevel: 8,
     map: BATTLE_MAPS.stormwall_ramparts,
     unlocksOnStart: ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'],
     newlyRecruited: [],
@@ -728,14 +729,15 @@ export const CHAPTERS = [
       { id: 'vaan', gx: 4, gz: 7 },
       { id: 'dorian', gx: 9, gz: 7 },
     ],
+    // The sentries on the towers stay at their posts until somebody comes near or hurts them.
     enemies: [
-      { archetype: 'archon_valerius', gx: 6, gz: 1, level: 9 },
-      { archetype: 'storm_forge_captain', gx: 5, gz: 3, level: 8 },
-      { archetype: 'storm_forge_captain', gx: 8, gz: 3, level: 8 },
-      { archetype: 'imperial_sapper', gx: 2, gz: 1, level: 8 },
-      { archetype: 'aether_valkyrie', gx: 11, gz: 1, level: 8 },
-      { archetype: 'sky_alchemist', gx: 8, gz: 1, level: 8 },
-      { archetype: 'tempest_harpy', gx: 1, gz: 2, level: 8 },
+      { archetype: 'archon_valerius', gx: 6, gz: 1, level: 8 },
+      { archetype: 'storm_forge_captain', gx: 5, gz: 3, level: 7 },
+      { archetype: 'storm_forge_captain', gx: 8, gz: 3, level: 7 },
+      { archetype: 'imperial_sapper', gx: 2, gz: 1, level: 7, hold: 4 },
+      { archetype: 'aether_valkyrie', gx: 11, gz: 1, level: 7, hold: 4 },
+      { archetype: 'sky_alchemist', gx: 8, gz: 1, level: 7 },
+      { archetype: 'tempest_harpy', gx: 1, gz: 2, level: 7, hold: 4 },
     ],
     introDialogue: [
       {
