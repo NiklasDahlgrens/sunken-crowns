@@ -7,7 +7,9 @@ import { FIGURE_RIGS } from '../src/data/figureRigs.js';
 import { TOWNSPEOPLE_PORTRAITS, TOWNSPEOPLE_SHEETS } from '../src/data/townspeopleArt.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
-import { TRIAD_CHALLENGERS } from '../src/data/triad.js';
+import { CONTRACTS } from '../src/data/contracts.js';
+import { ENEMY_ARCHETYPES } from '../src/data/roster.js';
+import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { WORLD_CITIES, WORLD_SHOPS } from '../src/data/worldData.js';
 
 const DATA_DIR = new URL('../src/data/', import.meta.url);
@@ -102,6 +104,19 @@ test('Step 1 bespoke townspeople (Mina, Lola Sabel, Amihan) use their own sprite
     assert.equal(PAINTED_PORTRAITS[key]?.art, portraitFile);
     assert.ok(assets.has(portraitFile), portraitFile);
   }
+});
+
+test('captains with a painted portrait show it in battle and on their card', () => {
+  const portraits = { captain_reyna: 'captain_reyna', warlord_hadrik: 'hadrik', sir_aldric: 'sir_aldric' };
+  for (const [archetype, portrait] of Object.entries(portraits)) {
+    const key = ENEMY_ARCHETYPES[archetype].spriteKey;
+    assert.equal(PAINTED_PORTRAITS[key]?.art, `portrait_${portrait}.jpg`);
+    const card = Object.values(TRIAD_CARDS).find(({ name }) => name.startsWith(ENEMY_ARCHETYPES[archetype].name));
+    assert.equal(card.spriteKey, key, card.name);
+  }
+  const elder = CONTRACTS.flatMap((c) => [...c.introDialogue, ...c.victoryDialogue]).filter((b) => b.speaker === 'Elder Mateo');
+  assert.ok(elder.length > 0);
+  for (const { spriteKey } of elder) assert.equal(spriteKey, 'elder_mateo');
 });
 
 test('Step 2 bespoke townspeople have valid sheets, portraits, and two-leg walking rigs', () => {

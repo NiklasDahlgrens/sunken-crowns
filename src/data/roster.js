@@ -2214,7 +2214,7 @@ export const ENEMY_ARCHETYPES = {
   captain_reyna: {
     name: 'Captain Reyna',
     role: 'Corsair Queen',
-    spriteKey: 'smuggler',
+    spriteKey: 'captain_reyna',
     isBoss: true,
     stats: { maxHp: 150, maxMp: 40, atk: 25, mag: 12, def: 11, res: 11, spd: 17, mov: 4, jmp: 2, crit: 16 },
     basicSkill: 'basic_bow',
@@ -2238,7 +2238,7 @@ export const ENEMY_ARCHETYPES = {
   warlord_hadrik: {
     name: 'Warlord Hadrik',
     role: 'Storm of the Gorge',
-    spriteKey: 'storm_halberdier',
+    spriteKey: 'warlord_hadrik',
     isBoss: true,
     stats: { maxHp: 190, maxMp: 40, atk: 28, mag: 12, def: 15, res: 10, spd: 15, mov: 3, jmp: 2, crit: 12 },
     basicSkill: 'basic_lance',
@@ -2279,7 +2279,7 @@ export const ENEMY_ARCHETYPES = {
   sir_aldric: {
     name: 'Sir Aldric',
     role: 'Last Knight of the Old Crown',
-    spriteKey: 'lion_knight',
+    spriteKey: 'sir_aldric',
     isBoss: true,
     stats: { maxHp: 260, maxMp: 46, atk: 31, mag: 18, def: 17, res: 13, spd: 18, mov: 3, jmp: 1, crit: 14 },
     basicSkill: 'basic_melee',
