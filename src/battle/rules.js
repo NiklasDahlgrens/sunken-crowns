@@ -23,6 +23,9 @@
 //   { type: 'phase',     unit, phase }      a boss enters its next phase
 //   { type: 'summon',    unit }             a new unit joined `units`
 // `hp` is the unit's HP right after that event. A heal of 0 HP cleansed the unit or restored MP.
+//
+// In a battle of The Endless Sky the grid carries a `tale` (see tale.js), which changes rules in many places. Every one of them
+// asks `grid.tale` first, so a battle of the campaign takes the same way as ever.
 
 import { ENEMY_ARCHETYPES, HERO_DEFS, SKILLS, getHeroRole, getHeroSkills, isHeroPromoted } from '../data/roster.js';
 import { BOND_COMBAT_BONUSES } from '../data/bonds.js';
@@ -34,6 +37,50 @@ import {
   isBowOrHawkSkill,
   isNonMagicRanged,
 } from '../data/battleWeather.js';
+import {
+  adjustElevation,
+  adjustMoveRange,
+  adjustOrder,
+  adjustOutcome,
+  adjustSkill,
+  afterHit,
+  afterStrike,
+  afterSupport,
+  afterTurnStart,
+  afterWait,
+  beginStrike,
+  getBlastDamage,
+  getBlockers,
+  getHelpers,
+  getItemNeighbors,
+  getPushPlan,
+  getTaleResult,
+  isRoped,
+  isWarmedByFire,
+  keepsSurface,
+  lendRules,
+  limitShare,
+  playTrick,
+  settleFalls,
+  spendFollowUp,
+  turnsFacing,
+  warm,
+  welcomeSummoned,
+} from './tale.js';
+
+// What the game, the builder of battles and the tests need of a tale. From here, so that tale.js always has these rules.
+export {
+  chooseWeather,
+  createTale,
+  describeGoal,
+  dressFoes,
+  dressMap,
+  leaveTrail,
+  mergeAuras,
+  openBattle,
+  settlePhaseDuel,
+  turnRound,
+} from './tale.js';
 
 export const TURN_CT = 100;
 export const TURN_MP_REGEN = 2;
@@ -125,6 +172,11 @@ export function applyStepSurface(grid, unit, units = [unit], events = null) {
   if (!unit?.alive || unit.effects?.burnImmune) return null;
   const surface = grid?.surfaces?.get(tileKey(unit.gx, unit.gz));
   if (surface?.kind !== 'burning') return null;
+  if (grid.tale && isWarmedByFire(grid, unit)) {
+    const warmth = warm(unit);
+    if (warmth) events?.push(warmth);
+    return warmth;
+  }
   const ev = damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] });
   if (Array.isArray(events)) {
     events.push(ev);
@@ -132,6 +184,10 @@ export function applyStepSurface(grid, unit, units = [unit], events = null) {
   } else {
     const phaseEvents = [];
     enterDuePhases(grid, units, unit, phaseEvents);
+    if (grid.tale) {
+      beginStrike(grid);
+      settleFalls({ grid, units, events: phaseEvents });
+    }
     if (phaseEvents.length > 0) ev.phaseEvents = phaseEvents;
   }
   return ev;
@@ -152,6 +208,11 @@ export function tickSurfaces(grid, units = []) {
           entry.turns = 1;
           continue;
         }
+      }
+      const { kind } = entry;
+      if (grid.tale && keepsSurface(grid, key, entry)) {
+        changed ||= entry.kind !== kind;
+        continue;
       }
       surfaces.delete(key);
       changed = true;
@@ -203,6 +264,10 @@ function createUnit(fields) {
     acted: false,
     tilesMovedThisTurn: 0,
     statuses: { marked: 0, aegis: 0, burn: 0, chill: 0, taunt: 0 },
+    // Only a tale sets these:
+    lastStand: false, // the next deadly blow leaves 1 HP
+    borrowed: null, // id of a skill that may be used once, at no MP
+    walkedPath: null, // this turn's walk, from the first tile to the last
   };
 }
 
@@ -273,7 +338,11 @@ export function scaleEnemyStats(baseStats, level) {
   };
 }
 
-/** `spawn` is an entry of an encounter's `enemies` list; `extraLevels` is used by veteran contracts & arena waves. */
+/**
+ * `spawn` is an entry of an encounter's `enemies` list; `extraLevels` is used by veteran contracts & arena waves.
+ * `spawn.guise` turns the archetype into somebody else: `name, role, skills, passive, phases, effects, supportId, trick, size, team`
+ * replace what the archetype has, `stats` are added and `hpScale` multiplies the health.
+ */
 export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null) {
   const arch = ENEMY_ARCHETYPES[spawn.archetype];
   const level = (spawn.level || 1) + extraLevels;
@@ -281,7 +350,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
   if (difficulty?.enemyHpMult && difficulty.enemyHpMult !== 1) {
     stats.maxHp = Math.max(20, Math.round(stats.maxHp * difficulty.enemyHpMult));
   }
-  return createUnit({
+  const fields = {
     id: `enemy_${index}_${spawn.archetype}`,
     heroId: null,
     archetype: spawn.archetype,
@@ -304,15 +373,23 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
     phases: arch.phases || [],
     extraLevels, // units it summons get them too
     difficulty,
-  });
+  };
+  return createUnit(spawn.guise ? putOnGuise(fields, spawn.guise) : fields);
+}
+
+function putOnGuise(fields, { stats: gains = {}, hpScale = 1, ...guise }) {
+  const stats = { ...fields.stats, maxHp: Math.round(fields.stats.maxHp * hpScale) };
+  for (const [stat, gain] of Object.entries(gains)) stats[stat] = Math.max(1, stats[stat] + gain);
+  return { ...fields, ...guise, stats, dir: guise.team === 'player' ? { x: 0, z: -1 } : fields.dir };
 }
 
 export function getUnitAt(units, gx, gz) {
   return units.find((u) => u.alive && u.gx === gx && u.gz === gz) || null;
 }
 
-/** 'victory', 'defeat' or null while both teams still stand. */
-export function getBattleResult(units) {
+/** 'victory', 'defeat' or null while both teams still stand. A tale may have another goal, so it needs the `grid`. */
+export function getBattleResult(units, grid = null) {
+  if (grid?.tale) return getTaleResult(units, grid);
   if (!units.some((u) => u.alive && u.team === 'enemy')) return 'victory';
   if (!units.some((u) => u.alive && u.team === 'player')) return 'defeat';
   return null;
@@ -367,15 +444,19 @@ export function forecastTurnOrder(units, activeUnit, count = 8) {
   return order.slice(0, count);
 }
 
-/** Ending a turn without acting focuses the unit: saves CT and recovers MP (+8 standing, +4 after moving). */
-export function applyWaitBonus(unit) {
+/**
+ * Ending a turn without acting focuses the unit: saves CT and recovers MP (+8 standing, +4 after moving). With `context`,
+ * { grid, units }, a tale can add to it; what else happened is then in `events`.
+ */
+export function applyWaitBonus(unit, context = null) {
   if (unit.acted) return { ctGain: 0, mpGain: 0 };
   const prevCt = unit.ct;
   const prevMp = unit.mp;
   unit.ct = Math.max(unit.ct, Math.min(MAX_WAIT_CT, unit.ct + (unit.moved ? 12 : 24)));
   const focusMp = unit.moved ? FOCUS_MOVE_MP : FOCUS_STAND_MP;
   unit.mp = Math.min(unit.stats.maxMp, unit.mp + focusMp);
-  return { ctGain: unit.ct - prevCt, mpGain: unit.mp - prevMp };
+  const gains = { ctGain: unit.ct - prevCt, mpGain: unit.mp - prevMp };
+  return context?.grid.tale ? { ...gains, events: afterWait(context, unit) } : gains;
 }
 
 /** Start-of-turn upkeep: MP, status countdown, shrine healing/MP and burn. A boss phase may add to `units`. */
@@ -410,14 +491,26 @@ export function startTurn(grid, unit, units = [unit]) {
   }
   if (statuses.burn > 0) {
     statuses.burn -= 1;
-    if (!unit.effects?.burnImmune) {
+    if (grid.tale && isWarmedByFire(grid, unit)) {
+      const warmth = warm(unit, BURN_DAMAGE);
+      if (warmth) events.push(warmth);
+    } else if (!unit.effects?.burnImmune) {
       events.push(damage(unit, BURN_DAMAGE, { source: 'burn' }));
       enterDuePhases(grid, units, unit, events);
     }
   }
   if (unit.alive && grid?.surfaces?.get(tileKey(unit.gx, unit.gz))?.kind === 'burning' && !unit.effects?.burnImmune) {
-    events.push(damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] }));
-    enterDuePhases(grid, units, unit, events);
+    if (grid.tale && isWarmedByFire(grid, unit)) {
+      const warmth = warm(unit);
+      if (warmth) events.push(warmth);
+    } else {
+      events.push(damage(unit, SURFACE_BURN_DAMAGE, { source: 'surface', tags: ['🔥 SCORCHED'] }));
+      enterDuePhases(grid, units, unit, events);
+    }
+  }
+  if (grid.tale) {
+    afterTurnStart({ grid, units, unit, events });
+    settleFalls({ grid, units, events });
   }
   return events;
 }
@@ -435,7 +528,7 @@ export function getMoveRange(unit, grid = null) {
   if (grid?.surfaces?.get(tileKey(unit.gx, unit.gz))?.kind === 'frozen' && range > 0) {
     range = Math.max(1, range - 1);
   }
-  return range;
+  return grid?.tale ? adjustMoveRange(grid, unit, range) : range;
 }
 
 /**
@@ -444,7 +537,8 @@ export function getMoveRange(unit, grid = null) {
  * path begins at the nearest one.
  */
 export function explorePaths(grid, units, unit, { starts, steps = Infinity } = {}) {
-  const foes = units.filter((u) => u.alive && u.team !== unit.team);
+  let foes = units.filter((u) => u.alive && u.team !== unit.team);
+  if (grid.tale) foes = getBlockers(grid, unit, foes);
   let frontier = starts || [{ gx: unit.gx, gz: unit.gz }];
   const paths = new Map(frontier.map((tile) => [tileKey(tile.gx, tile.gz), [tile]]));
   for (let step = 0; step < steps && frontier.length > 0; step++) {
@@ -506,11 +600,12 @@ export function getEffectiveSkill(unit, skillOrId, grid = null) {
       eff = { ...eff, maxRange: adjustedMax, _weatherRangeApplied: grid.weather };
     }
   }
-  return eff;
+  return grid?.tale && unit ? adjustSkill(grid, unit, eff) : eff;
 }
 
 export function getUsableSkills(unit, grid = null) {
-  return [...unit.skills, unit.basicSkill]
+  const isGuest = unit.borrowed && !unit.skills.includes(unit.borrowed);
+  return [...unit.skills, ...(isGuest ? [unit.borrowed] : []), unit.basicSkill]
     .map((id) => getEffectiveSkill(unit, id, grid))
     .filter((s) => s && unit.mp >= s.mpCost);
 }
@@ -643,13 +738,16 @@ function isGuardedByRose(units, target) {
   );
 }
 
-function getBestAdjacentBond(units, attacker) {
+/** Side by side, or as good as in a tale. */
+const areBeside = (grid, a, b) => getDistance(a, b) === 1 || (!!grid.tale && isRoped(grid, a, b));
+
+function getBestAdjacentBond(grid, units, attacker) {
   if (!attacker.heroId || !attacker.bonds) return null;
   const order = { A: 3, B: 2, C: 1 };
   let best = null;
   for (const ally of units) {
     if (!ally.alive || ally.team !== attacker.team || !ally.heroId || ally.id === attacker.id) continue;
-    if (getDistance(attacker, ally) !== 1) continue;
+    if (!areBeside(grid, attacker, ally)) continue;
     const rank = attacker.bonds[ally.heroId];
     if (!rank) continue;
     if (!best || order[rank] > order[best.rank]) best = { ally, rank };
@@ -695,7 +793,8 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
 
   const tags = [];
   let critChance = attacker.stats.crit + (skill.bonusCrit || 0) + (attacker.captainAura?.critBonus || 0);
-  const elevation = (attackerCell?.h || 0) - (targetCell?.h || 0);
+  let elevation = (attackerCell?.h || 0) - (targetCell?.h || 0);
+  if (grid.tale) elevation = adjustElevation(grid, elevation);
 
   if (!isMagic) {
     if (elevation > 0) {
@@ -785,7 +884,7 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 1.15;
     tags.push('🔥 VENGEANCE +15%');
   }
-  if (skill.mpCost > 0 && attacker.captainAura?.skillDmgBonus) {
+  if ((skill.mpCost > 0 || skill.wasArt) && attacker.captainAura?.skillDmgBonus) {
     raw *= 1 + attacker.captainAura.skillDmgBonus;
   }
   if (target.isBoss && attacker.effects?.bossSlayer) {
@@ -812,7 +911,7 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 1 - Math.min(0.3, target.effects.dmgReduce);
   }
 
-  const bond = getBestAdjacentBond(units, attacker);
+  const bond = getBestAdjacentBond(grid, units, attacker);
   if (bond) {
     const bonus = BOND_COMBAT_BONUSES[bond.rank];
     raw *= bonus.dmgMult;
@@ -832,11 +931,13 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     const toAttackerX = attacker.gx - target.gx;
     const toAttackerZ = attacker.gz - target.gz;
     const length = Math.hypot(toAttackerX, toAttackerZ) || 1;
-    const facing = (toAttackerX * target.dir.x + toAttackerZ * target.dir.z) / length;
+    let facing = (toAttackerX * target.dir.x + toAttackerZ * target.dir.z) / length;
+    const isTurned = !!grid.tale && turnsFacing(grid, attacker);
+    if (isTurned) facing = -facing;
     if (facing < -0.35) {
       raw *= 1.3;
       critChance += 15;
-      tags.push('✦ BACKSTAB +30%');
+      tags.push(isTurned ? '✦ FACE TO FACE +30%' : '✦ BACKSTAB +30%');
     } else if (facing <= 0.35) {
       raw *= 1.15;
       critChance += 6;
@@ -860,17 +961,18 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   if (skill.delayCt || attacker.effects?.bonusDelayCt) tags.push('DELAY TURN');
   if (skill.drain || attacker.effects?.lifeDrain || attacker.supportId === 'vampiric_edge') tags.push('DRAINS LIFE');
 
-  return {
+  const outcome = {
     isHeal: false,
     amount: Math.max(4, Math.round(raw)),
     critChance: Math.min(95, Math.max(5, Math.round(critChance))),
     tags,
   };
+  return grid.tale ? adjustOutcome({ grid, units, attacker }, outcome) : outcome;
 }
 
 /** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
 export function getHpAfter(unit, amount) {
-  return Math.max(isPhaseDue(unit, 1) ? 1 : 0, unit.hp - amount);
+  return Math.max(isPhaseDue(unit, 1) || unit.lastStand ? 1 : 0, unit.hp - amount);
 }
 
 function heal(unit, amount, source) {
@@ -880,10 +982,14 @@ function heal(unit, amount, source) {
 }
 
 function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
+  const isHatHit = unit.lastStand && amount >= unit.hp;
   unit.hp = getHpAfter(unit, amount);
   unit.alive = unit.hp > 0;
   unit.hold = 0;
-  return { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
+  const event = { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
+  if (!isHatHit) return event;
+  unit.lastStand = false;
+  return { ...event, tags: ['✦ ONLY THE HAT', ...tags], keepsake: 'hat_on_a_stick' };
 }
 
 function inflict(unit, status) {
@@ -917,7 +1023,13 @@ export function detonateKeg({ grid, units, keg, events, visited = new Set(), sur
   }
   for (const victim of victims) {
     if (!victim.alive) continue;
-    const blastDmg = Math.max(18, Math.round(victim.stats.maxHp * 0.26));
+    let blastDmg = Math.max(18, Math.round(victim.stats.maxHp * 0.26));
+    if (grid.tale) blastDmg = getBlastDamage(grid, victim, blastDmg);
+    if (blastDmg < 0) {
+      const warmth = warm(victim, -blastDmg);
+      if (warmth) events.push(warmth);
+      continue;
+    }
     events.push(damage(victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }));
     if (victim.alive) events.push(inflict(victim, 'burn'));
     enterDuePhases(grid, units, victim, events);
@@ -929,60 +1041,92 @@ export function detonateKeg({ grid, units, keg, events, visited = new Set(), sur
 }
 
 /**
- * Pushes the target one tile away from the attacker with tactical collision, wall-crush, cliff-drop & keg physics.
+ * Pushes the target one tile away from the attacker with tactical collision, wall-crush, cliff-drop & keg physics. In a tale it
+ * may slide on, fall deeper or pass the push on, see getPushPlan().
  */
 function knockBack(grid, units, attacker, target, events, kegVisited, surfaceChanges) {
-  if (!target.alive || target.supportId === 'iron_will') return;
+  const direction = { dx: Math.sign(target.gx - attacker.gx), dz: Math.sign(target.gz - attacker.gz) };
+  const context = { grid, units, events, kegVisited, surfaceChanges };
+  if (!grid.tale) pushOneTile(context, target, direction);
+  else pushOn(context, target, direction, getPushPlan(grid, attacker));
+}
+
+/** A push in a tale: tile by tile, each one checked anew, until something stops the target. */
+function pushOn(context, target, direction, plan) {
+  const { grid, events } = context;
+  let slide = null; // one event for the whole way
+  for (let tile = 0; tile < plan.tiles; tile++) {
+    if (tile > 0 && !spendFollowUp(grid)) return;
+    const known = events.length;
+    const step = pushOneTile(context, target, direction, tile === 0 ? plan.extraDrop : 0);
+    if (step.bumped?.alive && plan.passesOn && !plan.pushed.has(step.bumped.id) && spendFollowUp(grid)) {
+      plan.pushed.add(target.id).add(step.bumped.id);
+      pushOn(context, step.bumped, direction, plan);
+    }
+    if (!step.hasMoved) return;
+    if (slide) {
+      slide.to = events[known].to;
+      events.splice(known, 1);
+    } else {
+      slide = events[known];
+    }
+    if (!target.alive) return;
+  }
+}
+
+/** Returns { hasMoved, bumped }: whether the target stands on the next tile now, and whom it ran into. */
+function pushOneTile({ grid, units, events, kegVisited, surfaceChanges }, target, { dx, dz }, extraDrop = 0) {
+  if (!target.alive || target.supportId === 'iron_will') return { hasMoved: false };
   const from = { gx: target.gx, gz: target.gz };
-  const dx = Math.sign(from.gx - attacker.gx);
-  const dz = Math.sign(from.gz - attacker.gz);
-  if (dx === 0 && dz === 0) return;
+  if (dx === 0 && dz === 0) return { hasMoved: false };
   const to = { gx: from.gx + dx, gz: from.gz + dz };
   const fromCell = grid.getCell(from.gx, from.gz);
   const toCell = grid.getCell(to.gx, to.gz);
+  const limit = (unit, amount) => (grid.tale ? limitShare(unit, amount) : amount);
 
   // Case 1: Knocked into an intact Explosive Aether Keg -> detonate immediately!
   const keg = getObjectAt(grid, to.gx, to.gz, 'keg');
   if (keg) {
     detonateKeg({ grid, units, keg, events, visited: kegVisited, surfaceChanges });
-    return;
+    return { hasMoved: false };
   }
 
   // Case 2: Knocked into another alive unit -> collision crush damage to BOTH!
   const bumped = getUnitAt(units, to.gx, to.gz);
   if (bumped) {
-    const targetCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
-    const bumpedCrush = Math.max(10, Math.round(bumped.stats.maxHp * 0.14));
+    const targetCrush = limit(target, Math.max(10, Math.round(target.stats.maxHp * 0.14)));
+    const bumpedCrush = limit(bumped, Math.max(10, Math.round(bumped.stats.maxHp * 0.14)));
     events.push(damage(target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
     enterDuePhases(grid, units, target, events);
     if (bumped.alive) {
       events.push(damage(bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
       enterDuePhases(grid, units, bumped, events);
     }
-    return;
+    return { hasMoved: false, bumped };
   }
 
   // Case 3: Knocked against a blocked tile, wall, void/water edge, or high ledge -> wall crush!
   const isHighLedge = !!toCell && !!fromCell && toCell.h > fromCell.h + 1;
   if (!grid.isWalkable(to.gx, to.gz) || isHighLedge) {
-    const wallCrush = Math.max(10, Math.round(target.stats.maxHp * 0.14));
+    const wallCrush = limit(target, Math.max(10, Math.round(target.stats.maxHp * 0.14)));
     events.push(damage(target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }));
     enterDuePhases(grid, units, target, events);
-    return;
+    return { hasMoved: false };
   }
 
   // Case 4: Clean push onto `to` -> check cliff drop fall damage & burning tile scorch!
   Object.assign(target, to);
   events.push({ type: 'knockback', unit: target, from, to });
-  const drop = (fromCell?.h ?? 0) - (toCell?.h ?? 0);
+  const drop = (fromCell?.h ?? 0) - (toCell?.h ?? 0) + extraDrop;
   if (drop >= 2) {
-    const fallDmg = Math.max(12, Math.round(target.stats.maxHp * 0.12 * (drop - 1)));
+    const fallDmg = limit(target, Math.max(12, Math.round(target.stats.maxHp * 0.12 * (drop - 1))));
     events.push(damage(target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }));
     enterDuePhases(grid, units, target, events);
   }
   if (target.alive) {
     applyStepSurface(grid, target, units, events);
   }
+  return { hasMoved: true };
 }
 
 /** Transforms affected tiles' elemental surfaces on `grid.surfaces` without polluting `events`. */
@@ -1035,6 +1179,8 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
   }));
   attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
   attacker.acted = true;
+  if (skill.isBorrowed) attacker.borrowed = null;
+  if (grid.tale) beginStrike(grid);
 
   const events = [];
   const surfaceChanges = [];
@@ -1063,6 +1209,10 @@ export function resolveSkill({ grid, units, attacker, skill, gx, gz, rng = Math.
       if (keg) detonateKeg({ grid, units, keg, events, visited: kegVisited, surfaceChanges });
     }
     applySkillSurfaces(grid, units, attacker, skill, gx, gz, surfaceChanges);
+  }
+  if (grid.tale) {
+    if (skill.target === 'ally') afterSupport({ grid, units, hits, events });
+    settleFalls({ grid, units, events });
   }
 
   const cappedExp = Math.min(MAX_ACTION_EXP, exp);
@@ -1146,7 +1296,9 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
       events.push(inflict(target, 'burn'));
     }
     const totalDelay = (skill.delayCt || 0) + (!skill.aoe ? attacker.effects?.bonusDelayCt || 0 : 0);
+    const ctBefore = target.ct;
     if (totalDelay > 0) target.ct = Math.max(0, target.ct - totalDelay);
+    if (grid.tale) afterHit({ grid, units, attacker, target, skill, hit, before, ctBefore, events });
 
     if (crit && hasPassive(attacker, 'corsair_gambit')) {
       attacker.mp = Math.min(attacker.stats.maxMp, attacker.mp + GAMBIT_MP);
@@ -1204,7 +1356,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
   // Hero Bond growth + Bond Rank A Chain Assist follow-up strike!
   if (attacker.heroId && hits.length > 0) {
     const adjacentAllies = units.filter(
-      (ally) => ally.alive && ally.team === attacker.team && ally.heroId && ally.id !== attacker.id && getDistance(attacker, ally) === 1
+      (ally) => ally.alive && ally.team === attacker.team && ally.heroId && ally.id !== attacker.id && areBeside(grid, attacker, ally)
     );
     for (const ally of adjacentAllies) {
       events.push({ type: 'bond', unit: ally, a: attacker.heroId, b: ally.heroId, amount: 1 });
@@ -1212,10 +1364,13 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
     const primary = hits[0]?.target;
     if (!skill.aoe && primary?.alive) {
       const chainAlly = adjacentAllies.find((ally) => attacker.bonds?.[ally.heroId] === 'A');
-      if (chainAlly) {
-        const assistDmg = Math.max(6, Math.round(chainAlly.stats.atk * 0.45 + chainAlly.stats.mag * 0.15));
+      let helpers = chainAlly ? [{ ally: chainAlly, share: 1 }] : [];
+      if (grid.tale) helpers = getHelpers(grid, adjacentAllies, chainAlly);
+      for (const { ally, share } of helpers) {
+        if (!primary.alive) break;
+        const assistDmg = Math.max(6, Math.round((ally.stats.atk * 0.45 + ally.stats.mag * 0.15) * share));
         const assistHit = damage(primary, assistDmg, { tags: ['♥ CHAIN ASSIST'], source: 'assist' });
-        events.push({ ...assistHit, type: 'assist', ally: chainAlly });
+        events.push({ ...assistHit, type: 'assist', ally });
         if (assistHit.killed) exp += scaleActionExp(KILL_EXP, attacker.level, primary.level);
       }
     }
@@ -1237,7 +1392,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
     const event = heal(attacker, Math.round(dealt * Math.min(0.85, totalDrain)), 'drain');
     if (event.amount > 0) events.push(event);
   }
-  const mpFromHit = (skill.mpCost === 0 ? BASIC_HIT_MP : 0) + (attacker.effects?.hitMp || 0);
+  const mpFromHit = (skill.mpCost === 0 && !skill.wasArt ? BASIC_HIT_MP : 0) + (attacker.effects?.hitMp || 0);
   if (mpFromHit > 0 && hits.length > 0 && attacker.alive && attacker.mp < attacker.stats.maxMp) {
     const mpGain = Math.min(mpFromHit, attacker.stats.maxMp - attacker.mp);
     if (mpGain > 0) {
@@ -1245,6 +1400,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
       events.push({ type: 'mp', unit: attacker, amount: mpGain, source: 'basic' });
     }
   }
+  if (grid.tale) afterStrike({ grid, attacker, events });
   for (const { target } of hits) enterDuePhases(grid, units, target, events);
   return exp;
 }
@@ -1341,7 +1497,8 @@ export function computeConsumableTiles(grid, units, actor, consumableId) {
   return tiles;
 }
 
-export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
+/** `grid` is only needed in a tale, where a thing from the pouch may be enough for several. */
+export function resolveConsumable({ grid = null, units, actor, consumableId, gx, gz }) {
   const item = CONSUMABLES[consumableId];
   if (!item || !actor?.alive) return { ok: false, events: [] };
   const occupier = getUnitAt(units, gx, gz);
@@ -1364,7 +1521,13 @@ export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
     events.push({ type: 'revive', unit: target, hp: target.hp, mp: target.mp });
     return { ok: true, events };
   }
+  useItem(item, target, events);
+  if (grid?.tale) getItemNeighbors(grid, units, target).forEach((unit) => useItem(item, unit, events));
+  return { ok: true, events };
+}
 
+/** What a thing from the pouch does for somebody who stands. */
+function useItem(item, target, events) {
   let healEv = null;
   if (item.healHp) {
     healEv = heal(target, item.healHp, 'item');
@@ -1389,11 +1552,16 @@ export function resolveConsumable({ units, actor, consumableId, gx, gz }) {
     target.ct = Math.min(TURN_CT - 2, target.ct + item.grantCt);
     events.push({ type: 'passive', unit: target, tag: `${item.icon} ${item.name.toUpperCase()}`, text: `+${item.grantCt} CT` });
   }
-  return { ok: true, events };
+}
+
+/** An order with the price it has in this battle. */
+export function getValorOrder(orderId, grid = null) {
+  const order = VALOR_ORDERS[orderId];
+  return order && grid?.tale ? adjustOrder(grid, order) : order;
 }
 
 export function resolveValorOrder({ grid, units, activeUnit, orderId }) {
-  const order = VALOR_ORDERS[orderId];
+  const order = getValorOrder(orderId, grid);
   if (!order || !activeUnit?.alive) return { ok: false, cost: 0, events: [] };
   const events = [];
   const heroes = units.filter((u) => u.alive && u.team === 'player');
@@ -1415,8 +1583,8 @@ export function resolveValorOrder({ grid, units, activeUnit, orderId }) {
       events.push(ev);
     }
   } else if (orderId === 'sovereign_union') {
-    for (const h of heroes) {
-      events.push(heal(h, 35, 'valor'));
+    if (order.heals !== false) {
+      for (const h of heroes) events.push(heal(h, 35, 'valor'));
     }
     const powerBase = heroes.reduce((sum, h) => sum + Math.max(h.stats.atk, h.stats.mag), 0) / Math.max(1, heroes.length);
     const unionDmg = Math.max(26, Math.round(powerBase * 1.45));
@@ -1425,6 +1593,10 @@ export function resolveValorOrder({ grid, units, activeUnit, orderId }) {
       events.push(hit);
       enterDuePhases(grid, units, foe, events);
     }
+  }
+  if (grid?.tale) {
+    beginStrike(grid);
+    settleFalls({ grid, units, events });
   }
   return { ok: true, cost: order.cost, events };
 }
@@ -1446,18 +1618,20 @@ function enterDuePhases(grid, units, unit, events) {
     for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
     if (phase.skills) unit.skills = [...phase.skills];
     events.push({ type: 'phase', unit, phase });
+    if (phase.trick) playTrick({ grid, units, unit, phase, events });
     for (const spawn of phase.summon || []) {
       const tile = findFreeTile(grid, units, spawn);
       if (!tile) continue; // not a single free tile left
       const summoned = createEnemyUnit({ ...spawn, ...tile }, units.length, unit.extraLevels, unit.difficulty);
       units.push(summoned);
+      if (grid.tale) welcomeSummoned(grid, summoned);
       events.push({ type: 'summon', unit: summoned });
     }
   }
 }
 
 /** The free tile nearest to the wanted one, or null on a full map. */
-function findFreeTile(grid, units, wanted) {
+export function findFreeTile(grid, units, wanted) {
   let nearest = null;
   for (let gz = 0; gz < grid.d; gz++) {
     for (let gx = 0; gx < grid.w; gx++) {
@@ -1468,3 +1642,21 @@ function findFreeTile(grid, units, wanted) {
   return nearest;
 }
 
+lendRules(
+  Object.freeze({
+    STATUS_TURNS,
+    TURN_CT,
+    createEnemyUnit,
+    createGrid,
+    damage,
+    enterDuePhases,
+    explorePaths,
+    findFreeTile,
+    getDistance,
+    getUnitAt,
+    heal,
+    inflict,
+    parseTileKey,
+    tileKey,
+  })
+);
