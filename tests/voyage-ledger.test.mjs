@@ -266,7 +266,7 @@ describe('the game asks the ledger', () => {
     const inBattle = [
       'showBattleHUD', 'updateBattleHUD', 'renderBattleHeader', 'renderWeatherBadge', 'renderTaleRow', 'renderFormationBar',
       'renderBonusObjectiveStatus', 'renderGoal', 'renderTurnCount', 'renderTurnTimeline', 'renderUnitCard', 'formatTaleHints',
-      'formatUnitBuildChips', 'renderBossBars', 'updateTerrainBadge', 'renderCommandDock', 'formatSkillInfo', 'updateForecast',
+      'formatUnitBuildChips', 'formatTrick', 'renderBossBars', 'updateTerrainBadge', 'renderCommandDock', 'formatSkillInfo', 'updateForecast',
       'rehearseSkill', 'formatForecast',
     ];
     const methods = listMethods(withoutComments(ui));
@@ -280,7 +280,7 @@ describe('the game asks the ledger', () => {
     const ledger = openLedger('seed=3');
     const names = new Set([...`${source}\n${ui}`.matchAll(/\bledger\.(?!js\b)(\w+)/g)].map(([, name]) => name));
     const onlyCampaign = ['seenRecruitChapters', 'getDefaultBattleParty', 'getContractRecord']; // for chapters and contracts
-    const onlyVoyage = ['run', 'change', 'settle', 'interrupt', 'takeLoot', 'addGold', 'getRestingHero'];
+    const onlyVoyage = ['run', 'change', 'settle', 'interrupt', 'takeLoot', 'addGold', 'getRestingHero', 'noteDeeds'];
     assert.ok(names.size > 15);
     for (const name of names) {
       if (!onlyVoyage.includes(name)) assert.ok(name in campaign, `the campaign has no ${name}`);

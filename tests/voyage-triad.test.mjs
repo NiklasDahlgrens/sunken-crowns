@@ -587,15 +587,25 @@ test('a guest match runs from the first card to the last without the campaign', 
   const { triad, host, results } = sitDown();
   assert.equal(triad.container, host);
   playToTheEnd(triad);
-  const { outcome, scores, rewardSummary } = triad.match;
+  const { outcome, scores, rewardSummary, captures, lastLaid } = triad.match;
   assert.equal(scores.player + scores.opponent, 10);
   assert.equal(rewardSummary, null);
   assert.equal(results.length, 0, 'the result stays on the table until the player goes');
   triad.closeMatch();
-  assert.deepEqual(results, [{ outcome, quit: false, scores }]);
+  assert.deepEqual(results, [{ outcome, quit: false, scores, captures, lastLaid }]);
+  assert.equal(Object.keys(lastLaid).length, 2);
   assert.equal(triad.match, null);
   assert.equal(triad.container, 'the hall');
   assert.equal(host.emptied, 1);
+});
+
+test('a guest match remembers which card has turned which', () => {
+  const { triad } = sitDown({ starter: 'opponent' });
+  triad.playCardAt('opponent', 0, 4);
+  assert.deepEqual(triad.match.captures, []);
+  triad.playCardAt('player', 2, 1); // the 3 below Haribon against the 2 on top of the watchman
+  assert.deepEqual(triad.match.captures, [{ owner: 'player', by: 'haribon', card: 'militia_spear' }]);
+  assert.deepEqual(triad.match.lastLaid, { opponent: 'militia_spear', player: 'haribon' });
 });
 
 test('leaving a guest match is asked for once and counts as lost', async () => {
@@ -604,7 +614,7 @@ test('leaving a guest match is asked for once and counts as lost', async () => {
   ui.answer = true;
   assert.equal(await triad.confirmLeave(), true);
   triad.closeMatch();
-  assert.deepEqual(results, [{ outcome: 'lose', quit: true, scores: null }]);
+  assert.deepEqual(results, [{ outcome: 'lose', quit: true, scores: null, captures: [], lastLaid: {} }]);
   triad.closeMatch();
   assert.equal(results.length, 1, 'and is told once');
 

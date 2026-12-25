@@ -7,6 +7,7 @@
 import { CONSUMABLES } from '../data/runes.js';
 import { addButtons, addSupply, hasKeepsake, useSupply } from './cargo.js';
 import { getCaptain } from './crew.js';
+import { noteDeed } from './effects.js';
 import { getPlace } from './results.js';
 import { resumeRun, settleBattle } from './run.js';
 import { computeTellersStats, getTellersEquip, getTellersLevel } from './tellersStats.js';
@@ -84,6 +85,11 @@ export class VoyageLedger {
 
   getDifficulty() {
     return { enemyHpMult: 1, enemyDmgMult: 1 };
+  }
+
+  /** Something worth a feat has happened in the middle of the battle. */
+  noteDeeds(deeds) {
+    this.change(deeds.reduce(noteDeed, this.run));
   }
 
   // -------------------------------------------------------------------------

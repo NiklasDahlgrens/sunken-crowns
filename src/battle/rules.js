@@ -55,6 +55,7 @@ import {
   getItemNeighbors,
   getPushPlan,
   getTaleResult,
+  isAtTable,
   isRoped,
   isWarmedByFire,
   keepsSurface,
@@ -73,6 +74,8 @@ export {
   chooseWeather,
   createTale,
   describeGoal,
+  describePhaseAhead,
+  describeTrick,
   dressFoes,
   dressMap,
   leaveTrail,
@@ -972,7 +975,7 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
 
 /** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
 export function getHpAfter(unit, amount) {
-  return Math.max(isPhaseDue(unit, 1) || unit.lastStand ? 1 : 0, unit.hp - amount);
+  return Math.max(isPhaseDue(unit, 1) || unit.lastStand || isAtTable(unit) ? 1 : 0, unit.hp - amount);
 }
 
 function heal(unit, amount, source) {
@@ -1607,7 +1610,7 @@ export function resolveValorOrder({ grid, units, activeUnit, orderId }) {
 /** Whether the unit would be in its next phase with this much HP. */
 function isPhaseDue(unit, hp) {
   const phase = unit.phases[unit.phaseIndex];
-  return !!phase && hp < phase.hpBelow * unit.stats.maxHp;
+  return !!phase && !isAtTable(unit) && hp < phase.hpBelow * unit.stats.maxHp;
 }
 
 /** Starts every phase the unit has been beaten down to: new stats, new skills and the help it calls. */

@@ -292,6 +292,7 @@ function createMatch({ rules, hand, deck, starter, random = Math.random, tileEle
     opponentHand: [...deck],
     opponentOriginalDeck: [...deck],
     lastLaid: {}, // { player, opponent }: the card that each side has laid last
+    captures: [], // { owner, by, card }: `owner` has turned `card` by laying `by`
     selectedHandIdx: 0,
     starter,
     turn: starter,
@@ -1186,8 +1187,8 @@ export class TriadController {
     const notifyHost = this.onMatchExit;
     const ended = this.leaveMatch();
     if (!ended) return;
-    const { finished, outcome, cupResult, scores } = ended;
-    if (ended.isGuest) notifyHost?.({ outcome: finished ? outcome : 'lose', quit: !finished, scores });
+    const { finished, outcome, cupResult, scores, captures, lastLaid } = ended;
+    if (ended.isGuest) notifyHost?.({ outcome: finished ? outcome : 'lose', quit: !finished, scores, captures, lastLaid });
     else if (notifyHost) notifyHost({ outcome: finished ? outcome : 'quit', cupResult });
     else this.renderHall();
   }
@@ -1241,7 +1242,8 @@ export class TriadController {
    *   player        { name, spriteKey } of whoever sits at the table for the company
    *   venue, painting         { name, place } for the bar, and the picture behind the table
    *   stakes        { win, draw, lose }: a sentence each, shown with the result
-   *   onExit        gets { outcome: 'win' | 'draw' | 'lose', quit, scores } once the table is gone. Leaving counts as lost.
+   *   onExit        gets { outcome: 'win' | 'draw' | 'lose', quit, scores, captures, lastLaid } once the table is gone. Leaving
+   *                 counts as lost. `captures` are { owner, by, card }, `lastLaid` is { player, opponent }.
    *
    * Music is the caller's. leaveMatch() clears the table without calling onExit, as for every other match.
    */
@@ -1330,6 +1332,8 @@ export class TriadController {
     m.turn = rivalOf(owner);
     hand.splice(handIdx, 1);
     m.lastLaid[owner] = cardId;
+    const turned = nextBoard.filter((cell, i) => before[i] && cell.owner !== before[i].owner);
+    m.captures.push(...turned.map((cell) => ({ owner, by: cardId, card: cell.cardId })));
     if (owner === 'player') {
       m.underway = true;
       m.selectedHandIdx = Math.min(m.selectedHandIdx, Math.max(0, hand.length - 1));

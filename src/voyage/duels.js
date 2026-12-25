@@ -1,6 +1,7 @@
 // A card table of the voyage as `startGuestMatch` of src/triadUI.js wants it.
 
 import { HERO_DEFS } from '../data/roster.js';
+import { TRIAD_CARDS } from '../data/triad.js';
 import { REGIONS } from '../data/voyage/battlefields.js';
 import { FALCONER } from '../data/voyage/bosses.js';
 import { DUEL_TIERS, VOYAGE_DUELISTS } from '../data/voyage/duelists.js';
@@ -52,6 +53,12 @@ export function setDuelTable(run, hand) {
     random: openStream(run.seed, 'duel', getStopNumber(run), 'match'),
     venue: { name: isMirror ? 'The Table with One Chair' : 'A game of cards', place: REGIONS[run.region].name },
   };
+}
+
+/** What a finished match is remembered for (src/data/voyage/feats.js). `captures` come from the table. */
+export function listDuelDeeds(captures = []) {
+  const isSparrowAndQueen = ({ owner, by, card }) => owner === 'player' && by === 'village_sparrow' && TRIAD_CARDS[card].level === 5;
+  return captures.some(isSparrowAndQueen) ? ['sparrow_queen'] : [];
 }
 
 /** The First Falconer's table in the middle of her battle. */

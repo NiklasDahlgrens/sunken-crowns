@@ -6,12 +6,14 @@
 //   party         who goes, in the order of the crew, so that the captain stands first
 //   captainAura   what the captain, his other hat and the laid cards give to every hero, or null
 //   isAnnounced   a title card is shown before it, as before a chapter: only for a boss
+//   defeatDialogue  what a boss has to say who has won. `victoryDialogue` are the last words of one who has not
 
 import { dressFoes, dressMap, mergeAuras } from '../battle/rules.js';
 import { CAPTAIN_AURAS } from '../data/skillTrees.js';
 import { FIELD_TILES } from '../data/voyage/battlefields.js';
 import { BOSSES } from '../data/voyage/bosses.js';
 import { LAID_CARDS } from '../data/voyage/laidCards.js';
+import { getBossTalk } from './bossTalk.js';
 import { getKeepsakes, hasKeepsake } from './cargo.js';
 import { openStream } from './random.js';
 import { getStopNumber } from './route.js';
@@ -70,6 +72,7 @@ function keepMap(base, map) {
 export function buildBattle(run) {
   const { stop, choices } = run;
   const boss = BOSSES[stop.boss] ?? null;
+  const talk = boss && getBossTalk(run);
   const tiles = getTiles(stop);
   const party = run.crew.filter((id) => choices.party.includes(id));
   const keepsakes = [...getKeepsakes(run)];
@@ -92,8 +95,9 @@ export function buildBattle(run) {
     heroSpawns: tiles.heroes,
     maxParty: party.length,
     enemies,
-    introDialogue: boss?.dialogue ?? [],
-    victoryDialogue: [],
+    introDialogue: talk?.intro ?? [],
+    victoryDialogue: talk?.victory ?? [],
+    defeatDialogue: talk?.defeat ?? [],
     musicTrack: boss?.music ?? 'battle',
     isAnnounced: boss !== null,
     party,

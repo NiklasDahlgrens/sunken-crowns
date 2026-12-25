@@ -44,6 +44,8 @@ import {
   SHRINE_HEAL,
   SHRINE_MP,
   describeGoal,
+  describePhaseAhead,
+  describeTrick,
   getEffectiveSkill,
   getMoveRange,
   getObjectAt,
@@ -262,7 +264,7 @@ function countUp(el) {
 }
 
 /** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
-function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }) {
+function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase, phaseName = 'Next phase' }) {
   const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
   const survives = damage && !damage.killed;
   const effects = [
@@ -274,7 +276,7 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
     heal?.mp && `+${heal.mp} MP`,
     survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
     survives && skill.delayCt && 'Turn delayed',
-    phase && '♛ Next phase',
+    phase && `♛ ${esc(phaseName)}`,
   ].filter(Boolean);
   return [
     ...outcome.tags.filter((tag) => tag.endsWith('%')).map((tag) => `<span>${esc(tag)}</span>`),
@@ -2648,6 +2650,16 @@ export class GameUI {
     return chips.length ? `<div class="uc-build-chips">${chips.join('')}</div>` : '';
   }
 
+  /** What a boss of a voyage is up to, and whether the heroes stand where it helps. The whole rule is in the tooltip. */
+  formatTrick(boss) {
+    const { units, world } = this.game;
+    const trick = world?.tale && describeTrick(units, world, boss);
+    if (!trick) return '';
+    const { name, line, rule, isAnswered } = trick;
+    const tip = tipAttrs({ title: name, kicker: 'THE TRICK', body: rule, accent: isAnswered ? '#7ef7b4' : '#ffbe54' });
+    return `<span class="bb-trick ${isAnswered ? 'answered' : ''}" ${tip}>${isAnswered ? '✓' : '♛'} ${esc(line)}</span>`;
+  }
+
   renderBossBars() {
     const bosses = this.game.units.filter((u) => u.isBoss);
     setHtml(
@@ -2664,6 +2676,7 @@ export class GameUI {
                 ${(boss.phases || []).map((p) => `<i class="bb-mark" style="left:${p.hpBelow * 100}%"></i>`).join('')}
               </span>
               <span class="status-row"></span>
+              ${this.formatTrick(boss)}
             </span>
           </button>`
         )
@@ -2680,7 +2693,7 @@ export class GameUI {
   /** Announces that a boss entered a new phase ({ name, line }). It never blocks the battle. */
   showPhaseBanner(unit, { name, line }) {
     this.elPhaseBanner.innerHTML = `
-      <img src="${this.getPortraitUrl(unit.spriteKey)}" alt="" />
+      <img src="${this.getPortraitUrl(unit.speaksAs ?? unit.spriteKey)}" alt="" />
       <div>
         <div class="pb-kicker">${esc(unit.name)}</div>
         <div class="pb-name">${esc(name)}</div>
@@ -3114,6 +3127,11 @@ export class GameUI {
       const own = Object.fromEntries(unitEvents.map((e) => [e.type, e]));
       const mainDmg = unitEvents.find((e) => e.type === 'damage' && e.source === 'skill');
       if (mainDmg) own.damage = mainDmg;
+      if (own.phase && world.tale) {
+        // A boss of a voyage has a trick, and what it does to the numbers of this blow would only confuse them.
+        own.phaseName = describePhaseAhead(world, own.phase, unitEvents);
+        if (own.heal?.source === 'take_back') delete own.heal;
+      }
       const bonusDmg = unitEvents.filter((e) => e.type === 'damage' && e.source !== 'skill');
       const critHit = critHits.find((event) => event.unit?.id === unit.id);
       const tags = listForecastTags(skill, outcome, own);

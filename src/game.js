@@ -7,6 +7,7 @@ import { VETERAN_LEVELS, getContract } from './data/contracts.js';
 import { SKILLS, getHeroRole, getHeroSkills } from './data/roster.js';
 import { CAPTAIN_AURAS } from './data/skillTrees.js';
 import { CONSUMABLES } from './data/runes.js';
+import { TRIAD_CARDS } from './data/triad.js';
 import { LAID_CARDS } from './data/voyage/laidCards.js';
 import { getSkillElement, getWeatherDef } from './data/battleWeather.js';
 import { HOURS, getPaintedHour } from './data/townHours.js';
@@ -33,7 +34,7 @@ import { openGuestPreview } from './triadUI.js';
 import { GameUI } from './ui.js';
 import { buildBattle, openBattleDice } from './voyage/battleBuilder.js';
 import { suggestDuelHand } from './voyage/cargo.js';
-import { setFalconerTable } from './voyage/duels.js';
+import { listDuelDeeds, setFalconerTable } from './voyage/duels.js';
 import { VoyageLedger } from './voyage/ledger.js';
 import { createPreviewRun } from './voyage/preview.js';
 import { beginBattle } from './voyage/run.js';
@@ -1079,6 +1080,7 @@ export class SunkenCrownsGame {
   async finishVoyageBattle(outcome) {
     const isWon = outcome === 'victory';
     const { ledger, battleSessionId } = this;
+    const { victoryDialogue, defeatDialogue } = this.encounter.def;
     this.ui.updateBattleHUD();
     ledger.settle(outcome, { units: this.units, turns: this.world.tale.heroTurns, valor: this.valor, tale: this.world.tale });
     const standing = this.units.filter((u) => u.alive && u.team === 'player');
@@ -1092,6 +1094,8 @@ export class SunkenCrownsGame {
       standing.forEach((u, i) => cheer(this.effects, u.view, 0.2 + i * 0.13));
     }
     await this.timeline.wait(TALE_PAUSE);
+    if (this.battleSessionId !== battleSessionId) return;
+    await this.playBattleBanter(isWon ? victoryDialogue : defeatDialogue, { isOver: true });
     if (this.battleSessionId === battleSessionId) this.openVoyage();
   }
 
@@ -1652,6 +1656,7 @@ export class SunkenCrownsGame {
     this.prepareArrivals(events);
     let running = [];
     let beat = 0;
+    let challenger = null;
     for (const event of events) {
       const due = (event.unit ? cast?.beats.get(event.unit) : null) ?? beat;
       if (due > beat) await this.timeline.wait((due - beat) * HIT_BEAT);
@@ -1661,6 +1666,7 @@ export class SunkenCrownsGame {
         await Promise.all(running); // a boss answers only when the blow itself is over
         running = [];
         await this.playPhase(event);
+        if (event.phase.trick === 'duel') challenger = event.unit;
       } else {
         running.push(this.playEvent(event, cast));
       }
@@ -1669,6 +1675,7 @@ export class SunkenCrownsGame {
     await Promise.all(running);
     if (events.length > 0) this.refreshDangerZone();
     if (events.length > 0 && this.world.tale) this.paintTale();
+    if (challenger) await this.playPhaseDuel(challenger); // only now is the picture where the rules are
   }
 
   /** Starts showing one event. The promise settles when its motion is over. */
@@ -1934,15 +1941,15 @@ export class SunkenCrownsGame {
     }
   }
 
-  /** Plays a short mid-battle rival clash or boss phase exchange without breaking tactical state. */
-  playBattleBanter(beats) {
-    if (!beats?.length || this.battleEnded) return Promise.resolve();
+  /** Plays a short mid-battle rival clash or boss phase exchange without breaking tactical state, or the last words after it. */
+  playBattleBanter(beats, { isOver = false } = {}) {
+    if (!beats?.length || this.battleEnded !== isOver) return Promise.resolve();
     const session = this.battleSessionId;
     const spriteKeys = [...new Set(beats.map((b) => b.spriteKey).filter(Boolean))];
     return Promise.resolve(this.spriteBank?.ensureReady?.(spriteKeys)).then(
       () =>
         new Promise((resolve) => {
-          if (this.battleSessionId !== session || this.battleEnded) {
+          if (this.battleSessionId !== session || this.battleEnded !== isOver) {
             resolve();
             return;
           }
@@ -1966,8 +1973,6 @@ export class SunkenCrownsGame {
       sfx.dramaticBoom();
       await this.effects.surge(unit.view, 0xffc53a);
       await this.timeline.wait(PHASE_PAUSE);
-      // The same blow may have ended the battle, and then nobody sits down anymore.
-      if (phase.trick === 'duel' && !rules.getBattleResult(this.units, this.world) && unit.alive) await this.playPhaseDuel(unit);
       return;
     }
     const phaseMoment = getBossPhaseMoment(unit, this.units);
@@ -1997,20 +2002,21 @@ export class SunkenCrownsGame {
   async playPhaseDuel(unit) {
     const { run } = this.ledger;
     const session = this.battleSessionId;
+    if (!unit.alive || this.battleSessionId !== session || rules.getBattleResult(this.units, this.world)) return; // nobody is left to sit down
     this.dialogueActive = true;
+    music.play('wings_free_sky', { fadeSeconds: 0.9 });
     const table = setFalconerTable(run, suggestDuelHand(run));
-    let match = null;
-    const { outcome } = await new Promise((resolve) => {
+    const { outcome, captures, lastLaid } = await new Promise((resolve) => {
       this.ui.triad.startGuestMatch({ ...table, stakes: PHASE_DUEL_STAKES, backLabel: 'Back to the battle', onExit: resolve });
-      match = this.ui.triad.match;
     });
     if (this.battleSessionId !== session) return;
     this.dialogueActive = false;
     this.storyEndedAt = performance.now();
-    music.play('wings_free_sky', { fadeSeconds: 0.9 });
-    const cardId = match.lastLaid.opponent ?? table.deck[0]; // at the hardest wind she lays it once more
-    const events = rules.settlePhaseDuel({ grid: this.world, units: this.units, unit, outcome, card: { cardId, ...LAID_CARDS[cardId] } });
-    await this.playEvents(events);
+    this.ledger.noteDeeds(listDuelDeeds(captures));
+    const cardId = lastLaid.opponent ?? table.deck[0]; // at the hardest wind she lays it once more
+    const card = { cardId, name: TRIAD_CARDS[cardId].name, ...LAID_CARDS[cardId] };
+    await this.playEvents(rules.settlePhaseDuel({ grid: this.world, units: this.units, unit, outcome, card }));
+    this.ui.updateBattleHUD();
   }
 
   /** Reinforcements rise from the water or drop out of the sky. */

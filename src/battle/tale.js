@@ -23,7 +23,8 @@
 //     buttons: 42,                      // may be changed during a battle
 //     understudy: null,                 // the game puts the hero who rests here, ready made by createHeroUnit()
 //     phaseDuel: 'draw',                // how the First Falconer's card game ends if nobody plays it; the game writes 'table',
-//                                       // then it has to call settlePhaseDuel() when the 'phase' event with trick 'duel' comes
+//                                       // then it has to call settlePhaseDuel() after the 'phase' event with trick 'duel', once
+//                                       // everything else in that list of events has been shown
 //     used: Set,                        // things that happen once: 'ace' (settleBattle asks for it), 'understudy', 'rise:tala'
 //     forecastTiles: [{ gx, gz }],      // tiles that catch fire next round
 //     nextWeather: null,                // what the wheel turns to next
@@ -42,8 +43,10 @@
 // of healing: 'warmth', 'scarves', 'take_back', 'card'. A slide is one 'knockback' event with the last tile in `to`. One new type:
 //   { type: 'weather', unit, weather, next }   the wheel has turned, or the First Falconer has laid a card
 
-import { GOALS, QUIRKS, TWISTS } from '../data/voyage/twists.js';
+import { getWeatherDef } from '../data/battleWeather.js';
 import { CAPTAIN_AURAS } from '../data/skillTrees.js';
+import { TRICKS } from '../data/voyage/bosses.js';
+import { GOALS, QUIRKS, TWISTS } from '../data/voyage/twists.js';
 
 const FOLLOW_UPS = 24; // what one attack can set off; without a limit Dominoes, Butter and Same would go on for ages
 const BOSS_SHARE_LIMIT = 40; // for wounds that are a share of somebody's health
@@ -55,6 +58,7 @@ const NEAR_TURN = 95; // as close to a turn as a gift of CT gets
 const CLOCK_STRIKES = 12;
 const TAKE_BACK_SHARE = 0.2;
 const TAKE_BACK_CT = 30;
+const WITNESSES = 2;
 const SQUARE_AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 /**
@@ -853,19 +857,27 @@ const tellsItDifferently = (unit) => unit.phases.some(({ trick }) => trick === '
 /** A phase with a `trick` has begun. */
 export function playTrick({ grid, units, unit, phase, events }) {
   const { tale } = grid;
-  if (phase.trick === 'take_back') takeBack({ grid, units, unit, witnesses: phase.witnesses || 2, events });
-  if (phase.trick === 'duel' && tale.phaseDuel !== 'table') settlePhaseDuel({ grid, units, unit, outcome: tale.phaseDuel, events });
+  if (phase.trick === 'take_back') takeBack({ grid, units, unit, witnesses: phase.witnesses || WITNESSES, events });
+  if (phase.trick === 'duel') {
+    if (tale.phaseDuel === 'table') unit.isAtTable = true;
+    else settlePhaseDuel({ grid, units, unit, outcome: tale.phaseDuel, events });
+  }
   if (phase.trick === 'wheel_for_all') unit.turnsWheelForAll = true;
-  if (phase.trick === 'lay_card' && tale.duelCard) layCard({ grid, units, card: tale.duelCard, side: 'foes', events });
+  if (phase.trick === 'lay_card' && tale.duelCard) {
+    say(events, unit, '🂠 THE CARD SHE KEPT', (tale.duelCard.name || 'A card').toUpperCase());
+    layCard({ grid, units, card: tale.duelCard, side: 'foes', events });
+  }
 }
+
+/** Until the game of cards is over nobody can fell the First Falconer, and no other phase of hers begins. */
+export const isAtTable = (unit) => unit.isAtTable === true;
 
 /**
  * Captain Reyna tells it differently: her health is what it was when her last turn began. Whoever hit her since then gets
  * the time and the MP back. Heroes right beside her are witnesses, and with enough of them she cannot.
  */
 function takeBack({ grid, units, unit, witnesses, events }) {
-  const near = listHeroes(units).filter((hero) => rules.getDistance(hero, unit) === 1);
-  if (near.length >= witnesses) {
+  if (countWitnesses(units, unit) >= witnesses) {
     say(events, unit, 'TOO MANY WITNESSES', 'IT STAYS AS IT WAS');
     return;
   }
@@ -885,6 +897,8 @@ function takeBack({ grid, units, unit, witnesses, events }) {
   unit.told = { hp: unit.hp, hits: [] };
 }
 
+const countWitnesses = (units, unit) => listHeroes(units).filter((hero) => rules.getDistance(hero, unit) === 1).length;
+
 const getNextStep = ({ steps, index }) => steps[(index + 1) % steps.length];
 
 function changeWeather(grid, unit, weather, events, next = null) {
@@ -892,11 +906,16 @@ function changeWeather(grid, unit, weather, events, next = null) {
   events.push({ type: 'weather', unit, weather, next });
 }
 
+/** The hero whom the storm would listen to now: one who stands higher than her husband. */
+function findSpeaker(grid, units, unit) {
+  const height = ({ gx, gz }) => grid.getCell(gx, gz)?.h ?? 0;
+  return listHeroes(units).find((hero) => height(hero) > height(unit)) ?? null;
+}
+
 /** Warlord Hadrik's wife: gale, rain, ash, and his skills with them. She listens to a hero who stands higher than he does. */
 function turnWheel({ grid, units, unit, isOwnTurn, events }) {
   const { tale } = grid;
-  const height = ({ gx, gz }) => grid.getCell(gx, gz)?.h ?? 0;
-  const speaker = listHeroes(units).find((hero) => height(hero) > height(unit));
+  const speaker = findSpeaker(grid, units, unit);
   if (speaker) {
     if (!isOwnTurn) return;
     unit.ct = Math.max(0, unit.ct - 20);
@@ -915,15 +934,15 @@ function turnWheel({ grid, units, unit, isOwnTurn, events }) {
 
 /**
  * The First Falconer gets up from the card table. `outcome` is that of the player: 'win', 'draw' or 'lose'; `card` is the entry of
- * LAID_CARDS, with its `cardId`, that she lays at the end at the hardest wind. Adds to `events` and returns them.
+ * LAID_CARDS, with its `cardId` and `name`, that she lays at the end at the hardest wind. Adds to `events` and returns them.
  */
 export function settlePhaseDuel({ grid, units, unit, outcome, card = null, events = [] }) {
   grid.tale.duelCard = card;
+  unit.isAtTable = false;
   if (outcome === 'win') {
     events.push(rules.damage(unit, Math.round(unit.stats.maxHp * 0.15), { tags: ['✦ A FINE HAND'], source: 'duel' }));
     mark(grid.tale, unit, events);
     unit.ct = 0;
-    rules.enterDuePhases(grid, units, unit, events);
   } else if (outcome === 'lose') {
     raiseAegis(unit, events);
     unit.stats.atk += 3;
@@ -932,6 +951,49 @@ export function settlePhaseDuel({ grid, units, unit, outcome, card = null, event
   } else {
     for (const other of units.filter((u) => u.alive)) raiseAegis(other, events);
   }
+  rules.enterDuePhases(grid, units, unit, events); // the blow before the game may have been a very heavy one
   settleFalls({ grid, units, events });
   return events;
+}
+
+/**
+ * For the interface: the trick that a boss has ready, in words, so that nobody is taken by surprise:
+ *   { kind, name, line, rule, isAnswered }
+ * `isAnswered` says that the heroes stand where they have to stand. Null for a boss without a trick left, and for everybody else.
+ */
+export function describeTrick(units, grid, unit) {
+  const ahead = unit.alive ? unit.phases.slice(unit.phaseIndex).filter(({ trick }) => TRICKS[trick]) : [];
+  const kind = unit.turnsWheelForAll ? 'wheel_for_all' : unit.alive && unit.trick ? unit.trick : ahead[0]?.trick;
+  if (!TRICKS[kind]) return null;
+  const { needsHero, words } = readTrick({ grid, units, unit, kind, phase: ahead[0] });
+  const fill = (text) => fillWords(text, words);
+  const { name, line, answered, rule } = TRICKS[kind];
+  const later = ahead.filter((phase) => phase.trick !== kind).map(({ trick, hpBelow }) => fillWords(TRICKS[trick].ahead ?? '', { share: hpBelow * 100 }));
+  return { kind, name, line: fill(needsHero ? line : answered), rule: [fill(rule), ...later].filter(Boolean).join(' '), isAnswered: !needsHero };
+}
+
+const fillWords = (text, words) => text.replace(/\{(\w+)\}/g, (whole, key) => words[key] ?? whole);
+
+/** How a trick stands at the moment: whether a hero is still missing from where it would be answered, and the words for its texts. */
+function readTrick({ grid, units, unit, kind, phase }) {
+  const share = Math.round((phase?.hpBelow ?? 0) * 100);
+  if (kind === 'take_back') {
+    const [near, needed] = [countWitnesses(units, unit), phase.witnesses || WITNESSES];
+    return { needsHero: near < needed, words: { share, near, needed } };
+  }
+  if (kind === 'weather_wheel' || kind === 'wheel_for_all') {
+    const speaker = findSpeaker(grid, units, unit);
+    return { needsHero: !speaker, words: { hero: speaker?.name.split(' ')[0], weather: getWeatherDef(grid.tale.nextWeather).name } };
+  }
+  const { name: card = 'a card', line: cardLine = '' } = grid.tale.duelCard ?? {};
+  return { needsHero: true, words: { share, card, cardLine } };
+}
+
+/** What a blow would set off, in a few words for its forecast. `events` are those of the rehearsed blow. */
+export function describePhaseAhead(grid, { unit, phase }, events) {
+  const { forecast, forecastAnswered } = TRICKS[phase.trick] ?? {};
+  if (!forecast) return phase.name;
+  if (phase.trick !== 'take_back') return fillWords(forecast, { card: grid.tale.duelCard?.name ?? 'her card' });
+  const back = events.filter((event) => event.source === 'take_back' && event.unit === unit).reduce((sum, { amount }) => sum + amount, 0);
+  return back > 0 ? `${forecast}: +${back}` : forecastAnswered;
 }

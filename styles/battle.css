@@ -434,6 +434,18 @@
   height: 10px;
 }
 
+/* What a boss of a voyage is up to. Green while the heroes stand where it helps. */
+.bb-trick {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffd58a;
+}
+
+.bb-trick.answered {
+  color: #8df0bb;
+}
+
 /* Where the next phase begins */
 .bb-mark {
   position: absolute;
