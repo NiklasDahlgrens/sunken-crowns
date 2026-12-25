@@ -391,6 +391,7 @@ const ONE_BED = {
         spot_vespera_npc: { x: 72.4, y: 78, facing: 'right' },
         tf_lyra: { x: 68.4, y: 78.4, facing: 'right' },
         spot_signe_rampart: { x: 61, y: 86, facing: 'right' },
+        sb_tam: { x: 31, y: 76, facing: 'left' }, // with his bread at the forge, whatever else he is up to
       },
       scene: [
         say('marta', 'surprised', 'Tala! There was a letter! That’s my umbrella, in the corner there, she’s drawn my umbrella!'),
