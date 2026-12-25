@@ -1,14 +1,19 @@
 import { WORLD_SHOPS } from '../data/worldData.js';
 import { CityWalkEngine, Figure, Trail } from '../cityWalkEngine.js';
-import { findPath, groundDistance, nearestGround } from '../data/cityLayouts.js';
+import { findPath, groundDistance, isWalkable, nearestDoorstep, nearestGround } from '../data/cityLayouts.js';
 import { getRig } from '../data/figureRigs.js';
+import { atHour } from '../data/routines.js';
 import { CAST } from '../data/spriteCast.js';
 import { TOWN_SCENES } from '../data/townScenes.js';
 import { prefersReducedMotion } from '../settings.js';
 import { sfx } from '../sfx.js';
+import { Passage, findWay, getDelay, goAlong } from './comings.js';
 import { DepthOrder } from './depthOrder.js';
 import { FigureModel, Puppet, getPeopleFactor } from './figureModel.js';
 import { Glimpse } from './glimpse.js';
+import { getHoursBetween, getHoursOf, getLight, gradePicture } from './hourLight.js';
+import { lampAt } from './lamplight.js';
+import { LampRound, isRound } from './lampRound.js';
 import { loadCut } from './layers.js';
 import { UP, groundPoint, toPainting } from './perspective.js';
 import { TownAir } from './townAir.js';
@@ -20,14 +25,19 @@ import { TownStage } from './townStage.js';
 // A living town. Walking, paths, companions, chats and errands are those of CityWalkEngine; this class shows them in
 // depth, with figures that really walk, and directs the camera for conversations and doors.
 
-const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
+export const PEOPLE_SIZE = 5.4; // the height of a figure's picture, in units of space
 const PACE = { walk: 14.5, click: 16, sprint: 22.5 };
+const CHEST = 2.6; // units above the ground: where lamps are measured for people
 const LABEL_REACH = 13; // names appear from this close
 const DOOR_REACH = 20;
 const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
+const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
+const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
+const RUN = 12; // percent per second, of children who are called in
+const REGULAR = 6; // and of quest givers on the way to another place
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
 const GOLD = [1, 0.85, 0.45];
@@ -87,12 +97,15 @@ export class TownEngine extends CityWalkEngine {
     this.scripted = null; // { kind: 'talk' | 'door', target, ... } while the camera has something to show
     this.camera = new TownCamera(this.plan.camera);
     this.depth = new DepthOrder(this.plan.things);
+    this.passages = []; // whoever is on the way in or out because the hour changed, see comings.js
+    this.moving = []; // quest givers and card players on the way to where they stand at this hour
+    this.lampRound = null; // the lamplighter's evening, see lampRound.js
     canvas.classList.add('living-town');
     return null;
   }
 
   get life() {
-    this.townLife ??= new TownLife(this.plan.life, this.layout, this.plan.people);
+    this.townLife ??= new TownLife(this.plan.life, this.layout, this.plan.people, () => this.getStanding());
     return this.townLife;
   }
 
@@ -117,8 +130,23 @@ export class TownEngine extends CityWalkEngine {
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
     camera.view = fitView(Math.max(1, width), Math.max(1, height));
     this.moveCamera(1);
-    overlay.showPainting(this.layout.image, frameOf(camera.shot, camera.view));
+    this.coverStage(frameOf(camera.shot, camera.view));
     overlay.setSilent(camera.isWide);
+  }
+
+  /** Until everybody stands on the stage its painting hides it, in the light of the hour. */
+  coverStage(frame) {
+    const { overlay, layout, city, plan, hour } = this;
+    if (hour === getHoursOf(city.id).painted) {
+      overlay.showPainting(layout.image, frame);
+      return;
+    }
+    overlay.showPainting(null, frame);
+    const painting = new Image(); // the layers do not need the whole painting, so nobody has loaded it yet
+    painting.src = layout.image;
+    painting.decode().then(() => {
+      if (!this.isComplete) overlay.showPainting(gradePicture(painting, getLight(city.id, plan.evening, hour), COVER_WIDTH), frame);
+    }, () => {});
   }
 
   destroy() {
@@ -170,11 +198,18 @@ export class TownEngine extends CityWalkEngine {
 
   refresh() {
     for (const person of this.people) person.spriteKey = this.plan.life?.dress?.[person.id] ?? person.data.spriteKey;
+    for (const { figure } of this.moving) figure.kind = 'npc';
     super.refresh();
     this.pace = PACE;
-    this.actors.push(...this.life.figures);
+    this.placeRegulars();
+    this.actors.push(...this.life.figures, ...this.passages.map(({ figure }) => figure));
     this.secrets = this.targets.filter((t) => t.kind === 'secret');
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
+    this.dropPuppets();
+  }
+
+  /** Forgets the puppets of everybody who is not here any more. */
+  dropPuppets() {
     for (const [figure, puppet] of this.puppets) {
       if (this.actors.includes(figure)) continue;
       puppet.dispose();
@@ -183,11 +218,169 @@ export class TownEngine extends CityWalkEngine {
   }
 
   // =========================================================================
+  // THE HOUR
+  // =========================================================================
+  /** The light wanders over the whole town while people go home, come out, or walk to where they are at that hour. */
+  changeHour(hour) {
+    const before = this.hour;
+    const isWatched = Boolean(before && this.stage) && !prefersReducedMotion();
+    this.isHourWatched = isWatched;
+    if (isWatched) this.sendPeople(hour);
+    else {
+      super.changeHour(hour);
+      this.life.gather(hour);
+      this.passages = [];
+    }
+    this.stage?.daylight.turnTo(hour, isWatched ? HOUR_SECONDS : 0);
+    if (isWatched) this.camera.watch(getHoursBetween(before, hour).length * HOUR_SECONDS + 2);
+    if (this.stage) this.startLampRound(isWatched);
+  }
+
+  /** Everybody goes where they are at an hour, on foot. Whoever is on the way in or out just then may turn back. */
+  sendPeople(hour) {
+    const { layout, life } = this;
+    const onTheWay = this.passages.filter(({ isLeaving, way }) => isLeaving || way).map(({ figure }) => figure);
+    const seen = [...this.people, ...life.figures, ...onTheWay];
+    const around = new Map(seen.map((figure) => [figure.id, figure]));
+    const wereOut = this.people;
+    super.changeHour(hour);
+    const newcomers = [];
+    this.people = this.people.map((person, i) => {
+      const figure = around.get(person.id);
+      if (wereOut.includes(person)) return person;
+      if (figure) return Object.assign(figure, { data: person.data, stop: -1, path: [], waitLeft: getDelay(i) });
+      newcomers.push(person);
+      return null;
+    }).filter(Boolean);
+    newcomers.push(...life.gather(hour, around));
+
+    const areOut = [...this.people, ...life.figures];
+    for (const figure of areOut) figure.isInFront = undefined; // of somebody who turned back in a doorway
+    const leavers = seen.filter((figure) => !areOut.includes(figure));
+    const ways = this.getWays();
+    const pass = (figure, i, isLeaving) => {
+      const { home, route, x, y } = figure.data ?? figure.plan;
+      const [first] = route ?? [[x, y]];
+      const place = isLeaving ? figure : Array.isArray(first) ? { x: first[0], y: first[1] } : first;
+      const pace = figure.order === undefined ? undefined : RUN;
+      return new Passage(figure, () => findWay(layout, ways, home, place, this.getStanding()), { isLeaving, delay: getDelay(i), pace, people: this.plan.people });
+    };
+    this.passages = [...leavers.map((figure, i) => pass(figure, i, true)), ...newcomers.map((figure, i) => pass(figure, i, false))];
+    const { bye, figure } = leavers.map((leaver) => ({ bye: (leaver.data ?? leaver.plan).bye, figure: leaver })).find((leaver) => leaver.bye) ?? {};
+    figure?.say(bye);
+  }
+
+  /** Where people come from and go to. A place that does not say it has at least its doors, or the spot where Tala arrives. */
+  getWays() {
+    if (this.life.ways) return this.life.ways;
+    const { layout, city } = this;
+    const doors = city.spots.filter(({ kind }) => kind === 'shop' || kind === 'inn' || kind === 'exit').map(({ id, x, y }) => {
+      const step = nearestDoorstep(layout, x, y);
+      return [id, [[step.x, step.y], [x, y]]];
+    });
+    const { x, y } = layout.spawn;
+    return doors.length > 0 ? Object.fromEntries(doors) : { spawn: [[x, y], [x, y]] };
+  }
+
+  /** Those who come and go do so; the others are fully there again. */
+  movePeople(dt) {
+    for (const figure of [...this.people, ...this.life.figures]) {
+      if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt * 2);
+    }
+    // Nobody sets off before their picture has been cut out, or they would turn up in the middle of the way.
+    const through = this.passages.filter((passage) => this.puppets.has(passage.figure) && passage.update(dt));
+    if (through.length === 0) return;
+    this.passages = this.passages.filter((passage) => !through.includes(passage));
+    for (const { figure, isLeaving } of through) {
+      figure.isInFront = undefined;
+      if (isLeaving) this.actors = this.actors.filter((actor) => actor !== figure);
+      else if (figure.kind !== 'person') this.life.welcome(figure);
+      else {
+        Object.assign(figure, { stop: -1, waitLeft: 0.01 });
+        this.people.push(figure);
+        this.targets.push(figure);
+      }
+    }
+    this.dropPuppets();
+  }
+
+  /** Quest givers and card players are there at every hour, but some of them somewhere else: `regulars` of the scene. */
+  placeRegulars() {
+    const { hour, layout } = this;
+    const { regulars = {} } = this.plan.life ?? {};
+    for (const target of this.targets) {
+      const change = regulars[target.id]?.hours[hour] ?? {};
+      if (!regulars[target.id] || target.settledAt === hour) continue;
+      const isWalking = target.settledAt && this.isHourWatched;
+      const { x, y, facing = 'left' } = { ...target.data, ...change };
+      const isInFront = (change.x === undefined ? target.data.isInFront : undefined) ?? !isWalkable(layout, x, y);
+      Object.assign(target, { settledAt: hour, greeting: change.greeting, door: nearestDoorstep(layout, x, y), isInFront });
+      this.moving = this.moving.filter(({ figure }) => figure !== target); // the hour may change again on the way
+      if (isWalking && groundDistance(target.x, target.y, x, y) > 0.5) {
+        target.path = [...findPath(layout, target, { x, y }, this.getStanding()), { x, y }];
+        this.moving.push({ figure: target, facing });
+      } else {
+        Object.assign(target, { x, y });
+        target.look(facing);
+      }
+    }
+  }
+
+  /** The way of those who are walking to another place. Whoever is spoken to stops for as long as it takes. */
+  moveRegulars(dt) {
+    for (const { figure, facing } of this.moving) {
+      const isAsked = this.scripted?.target === figure || this.walk?.target === figure;
+      // The walking itself is done here: to CityWalkEngine they are people who stand where they are.
+      figure.kind = isAsked ? 'npc' : 'walker';
+      if (isAsked || goAlong(figure, dt, REGULAR, this.plan.people)) continue;
+      figure.kind = 'npc';
+      figure.look(facing);
+      this.moving = this.moving.filter((other) => other.figure !== figure);
+    }
+  }
+
+  /** In the evening somebody walks from lamp to lamp. Who comes to town by then finds the first of them burning. */
+  startLampRound(isWatched) {
+    const { memory, stage, city, hour } = this;
+    const { travelCount } = this.game.campaign.world;
+    const everybody = [...this.people, ...this.life.figures, ...this.passages.filter((p) => !p.isLeaving).map(({ figure }) => figure)];
+    const lighter = hour === 'evening' ? everybody.find((figure) => isRound((figure.data ?? figure.plan).route)) : null;
+    // How far the round is, for whoever only goes into a shop. Whoever waits for the next evening in there finds it new.
+    if (!memory.lamps || hour !== 'evening') memory.lamps = {};
+    if (!lighter) {
+      this.lampRound?.finish();
+      return;
+    }
+    const { route } = lighter.data ?? lighter.plan;
+    const before = memory.lamps[city.id];
+    const headStart = before?.journey === travelCount ? before.done : LampRound.getHeadStart(route);
+    const done = isWatched ? null : prefersReducedMotion() ? route.length : headStart;
+    this.lampRound = new LampRound(lighter, route, this.plan.windows, (lamp, share) => stage.kindle(lamp, share), done);
+    memory.lamps[city.id] = { journey: travelCount, done };
+    if (!done) return;
+    const stop = this.lampRound.stops[done - 1];
+    Object.assign(lighter, nearestGround(this.layout, stop.x, stop.y), { stop: done - 1, path: [], waitLeft: 1.4, stayLeft: 1.4 });
+  }
+
+  updateLampRound(dt) {
+    const { lampRound, memory, city } = this;
+    if (!lampRound) return;
+    lampRound.update(dt);
+    if (lampRound.isOver) this.lampRound = null;
+    else if (memory.lamps[city.id]) memory.lamps[city.id].done = lampRound.done;
+  }
+
+  showHour() {
+    // The stage does it: see daylight.js.
+  }
+
+  // =========================================================================
   // STAGE
   // =========================================================================
   resize() {
+    if (this.isDestroyed || !this.canvas.parentElement) return;
     const { clientWidth: width, clientHeight: height } = this.canvas.parentElement;
-    if (this.isDestroyed || width < 10 || height < 10) return;
+    if (width < 10 || height < 10) return;
     if (!this.cut) return;
     if (!this.stage) this.openStage();
     if (!this.stage) return;
@@ -204,7 +397,7 @@ export class TownEngine extends CityWalkEngine {
 
   openStage() {
     try {
-      this.stage = new TownStage(this.canvas, this.cut, this.plan);
+      this.stage = new TownStage(this.canvas, this.cut, this.plan, this.city.id, this.hour);
     } catch (err) {
       console.warn('TownStage WebGL init failed, falling back to 2D:', err);
       this.stage = null;
@@ -212,8 +405,9 @@ export class TownEngine extends CityWalkEngine {
       return;
     }
     this.stage.shot = this.camera.shot;
-    this.air = new TownAir(this.stage);
+    this.air = new TownAir(this.stage, this.cut.sky, this.city.id);
     this.life.settle(this.stage);
+    this.startLampRound(false);
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
     this.rippleRings = this.ripples.map(() => this.stage.createRing());
     this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal: this.listeners.signal });
@@ -338,7 +532,7 @@ export class TownEngine extends CityWalkEngine {
 
   interact(target) {
     if (this.scripted) return;
-    if (target.kind === 'npc') this.converse(target);
+    if (target.kind === 'npc' || target.kind === 'walker') this.converse(target);
     else if (
       target.kind === 'beacon' &&
       (target.data.kind === 'shop' || target.data.kind === 'inn' || target.data.kind === 'exit') &&
@@ -382,7 +576,8 @@ export class TownEngine extends CityWalkEngine {
     this.hush();
     sfx.select();
     const { name, role, spriteKey } = target.data;
-    const lines = splitLine(target.data.getDialogue(campaign)).map((line) => ({
+    const words = [target.greeting, ...splitLine(target.data.getDialogue(campaign))].filter(Boolean);
+    const lines = words.map((line) => ({
       speaker: name, title: role, spriteKey, line, mood: getMood(line),
     }));
     if (lines.length === 0) {
@@ -559,7 +754,10 @@ export class TownEngine extends CityWalkEngine {
     this.updateChat();
     // Whoever stands still for a while gets to see the whole town, so nobody starts to talk just then.
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
-    this.life.update(dt, this.player, this.companions, this.air, isQuiet);
+    this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
+    this.movePeople(dt);
+    this.moveRegulars(dt);
+    this.updateLampRound(dt);
     this.air.glints = this.secrets;
     this.air.update(dt);
     this.player.shownAs = Math.min(1, (this.player.shownAs ?? 1) + (this.scripted ? 0 : dt * 2.4));
@@ -618,11 +816,19 @@ export class TownEngine extends CityWalkEngine {
     puppet.follow(figure, dt, this.sizeOf(figure));
     const { uGlow } = puppet.uniforms;
     uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
+    this.lightUp(puppet);
     puppet.body.renderOrder = this.depth.of(figure.x, figure.y, figure.isInFront);
     if (figure === this.player) {
       const covered = this.depth.coverAt(figure.x, figure.y, Math.max(0, figure.y - 12)) > 0;
       this.glimpse.follow(covered);
     }
+  }
+
+  /** The lamps that somebody passes shine on them. */
+  lightUp({ body: { position }, uniforms }) {
+    if (this.stage.daylight.now.lamplight === 0) return;
+    const [r, g, b] = lampAt(this.stage.lamps, [position.x, CHEST, position.z + 1], (this.lampSum ??= [0, 0, 0]));
+    uniforms.uLamp.value.set(Math.min(r, 1), Math.min(g, 1), Math.min(b, 1));
   }
 
   /** The height of a figure's picture in units of space. */
@@ -787,7 +993,7 @@ export class TownEngine extends CityWalkEngine {
   getPromptFor({ kind, data, locked }) {
     if (locked) return 'Locked';
     if (kind === 'secret') return 'Look closer';
-    if (kind === 'person' || kind === 'npc') return 'Talk';
+    if (kind === 'person' || kind === 'npc' || kind === 'walker') return 'Talk';
     return { shop: 'Enter', inn: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine' }[data.kind] || 'Join';
   }
 }

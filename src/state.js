@@ -31,6 +31,7 @@ import {
 import { ITEMS, getUpgradedItemStats, getUpgradeCost, scoreItemForHero } from './data/items.js';
 import { CHAPTERS, getNextStoryChapter } from './data/chapters.js';
 import { CONTRACTS, VETERAN_REWARD_MULT, getContract } from './data/contracts.js';
+import { HOURS, getNextHour, getPaintedHour } from './data/townHours.js';
 import {
   TRIAD_CARDS,
   STARTER_TRIAD_CARDS,
@@ -198,6 +199,7 @@ function createFreshWorldState() {
     cardsModded: 0,
     activeEventId: 'evt_aerie_festival',
     travelCount: 0,
+    hour: getPaintedHour('banaue_aerie'), // the time of day, see passTime()
     contracts: {}, // contractId -> { clears, veteranClears, bestTurns }
     contractParty: [], // heroes picked for the last contract
     battleParty: [], // preferred active squad for story chapters & bounties
@@ -524,6 +526,7 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
     cardsModded: asCount(saved.cardsModded),
     activeEventId: isIdIn(WORLD_EVENTS)(saved.activeEventId) ? saved.activeEventId : fresh.activeEventId,
     travelCount: asCount(saved.travelCount),
+    hour: HOURS.includes(saved.hour) ? saved.hour : getPaintedHour(currentCityId),
     contracts: repairContracts(saved.contracts),
     contractParty: knownOnly(saved.contractParty, (id) => unlockedHeroes.includes(id)),
     battleParty: knownOnly(saved.battleParty, (id) => unlockedHeroes.includes(id)),
@@ -964,14 +967,26 @@ export class CampaignState {
   travelToCity(cityId) {
     if (!this.isCityUnlocked(cityId)) return false;
     this.world.visitedCities ??= ['banaue_aerie'];
-    if (!this.world.visitedCities.includes(cityId)) this.world.visitedCities.push(cityId);
+    const isFirstVisit = !this.world.visitedCities.includes(cityId);
+    if (isFirstVisit) this.world.visitedCities.push(cityId);
     if (this.world.currentCityId === cityId) return true;
+    // The first sight of a town is the one its painter chose; whoever comes back finds it later in the day.
+    this.world.hour = isFirstVisit ? getPaintedHour(cityId) : getNextHour(this.world.hour);
     this.world.currentCityId = cityId;
     this.world.travelCount += 1;
     const isEventHere = this.getEventBonus(cityId) !== null; // then it stays on for whoever flew in for it
     if (this.world.travelCount % 2 === 0 && !isEventHere) this.rotateWorldEvent();
     this.commit();
     return true;
+  }
+
+  /**
+   * Time moves with what Tala does and never on its own: a flight to another town, a battle won in the field and a short
+   * rest take one hour of the four, and at an inn the player chooses. Nothing in the game can be missed by it.
+   */
+  passTime(until = getNextHour(this.world.hour)) {
+    this.world.hour = until;
+    this.save();
   }
 
   recruitHero(heroId) {
@@ -1879,15 +1894,19 @@ export class CampaignState {
     return [...new Set(preferred)].filter((id) => this.unlockedHeroes.includes(id)).slice(0, cap);
   }
 
-  /** Rests the whole company at the current city's Hearth, Inn, or Campfire, restoring 100% HP and MP. */
-  restAtCity(cityId = this.world.currentCityId, { free = false } = {}) {
+  /**
+   * Rests the whole company at the current city's Hearth, Inn, or Campfire, restoring 100% HP and MP. With `until`, one
+   * of HOURS, they stay that long; then a company that is not tired may stay as well, and pays nothing for its seats.
+   */
+  restAtCity(cityId = this.world.currentCityId, { free = false, until = null } = {}) {
     const inn = CITY_INNS[cityId] || { name: 'Campfire', cost: 0 };
-    const cost = free ? 0 : inn.cost;
-    if (!free && !this.needsRest()) return { ok: false, reason: 'Already at full HP and MP.' };
+    const isTired = this.needsRest();
+    const cost = free || !isTired ? 0 : inn.cost;
+    if (!free && !until && !isTired) return { ok: false, reason: 'Already at full HP and MP.' };
     if (this.gold < cost) return { ok: false, reason: `Need ${cost} G to rest at ${inn.name} (Banaue Hearth is free!).` };
     this.gold -= cost;
     this.world.heroVitals = {};
-    this.save();
+    this.passTime(until ?? undefined);
     return { ok: true, innName: inn.name, cost };
   }
 

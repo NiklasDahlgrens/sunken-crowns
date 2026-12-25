@@ -837,14 +837,31 @@ export const BANAUE_AERIE = {
   title: { top: 4 }, // above the roofs
   life: {
     workers: [
-      { id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith_gardo', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50] },
+      {
+        id: 'gardo', name: 'Smith Gardo', spriteKey: 'smith_gardo', x: 52.5, y: 52.2, facing: 'left', job: 'hammer', anvil: [50.9, 50],
+        hours: {
+          morning: { x: 56.2, y: 56.4, job: 'rest', lines: ['First the coffee. Then the iron.', 'The anvil is cold, the cup is not. That is the right order.'] },
+          night: { job: 'rest', lines: ['The iron sleeps. I only watch the fire.', 'Come in, come in. A good blade does not mind the hour.'] },
+        },
+      },
       {
         id: 'mina', name: 'Mina', spriteKey: 'mina', x: 38.4, y: 37.4, facing: 'left', job: 'wave',
+        hours: {
+          morning: { call: 'You are my first today! That means luck, for one of us.' },
+          night: { call: 'Still awake, Tala? So are my cards!' },
+        },
         call: 'Fresh cards, Tala! Come in!',
       },
-      { // carries the bucket from the well to the stairs
-        id: 'nila', name: 'Nila', spriteKey: 'banaue_nila', x: 21.4, y: 49.6, job: 'rest', scale: 0.94, pause: 7, pace: 4.5,
-        route: [[21.4, 49.6], [30.4, 45.7]],
+      { // carries the bucket from the well to the stairs; at night, when nobody needs water, she looks at the stars
+        id: 'nila', name: 'Nila', spriteKey: 'banaue_nila', x: 18.4, y: 50.6, job: 'rest', scale: 0.94, pause: 7, pace: 4.5,
+        hours: {
+          evening: null,
+          night: {
+            x: 15.6, y: 51.6, facing: 'right', route: undefined, load: undefined, job: 'study',
+            lines: ['That one is the Carabao. My grandmother says that it pulls the morning.', 'If I carry water all day, I may carry one star home at night.'],
+          },
+        },
+        route: [[18.4, 50.6], [30.4, 45.7]],
         lines: ['Forty steps, one full bucket, and not a drop on my shoes. Yet.', 'The well hums along when the big bell rings.'],
         load: {
           shape: [[18.92, 46.9], [19.4, 46.7], [19.8, 47], [19.83, 47.5], [19.8, 48.4], [19.46, 48.75], [18.92, 48.7]],
@@ -854,6 +871,10 @@ export const BANAUE_AERIE = {
       {
         id: 'dalisay', name: 'Dalisay', spriteKey: 'banaue_dalisay', x: 28.2, y: 32.6, facing: 'left', job: 'rest',
         scale: 0.95,
+        hours: {
+          evening: { x: 27.4, y: 32.8, lines: ['Isko! Luz! The rice is ready!', 'I count to three. Two and a half… two and three quarters…', 'Lola Sabel has cooked for twelve. We are five.'] },
+          night: null,
+        },
         lines: ['Bayani went down to the square with his Triad deck again. Someone ought to beat him before supper.', 'They are all below us. That is what a mountain is for.'],
       },
     ],
@@ -861,6 +882,26 @@ export const BANAUE_AERIE = {
       spriteKeys: ['child_boy', 'child_girl'],
       route: [[40, 73], [52, 69], [56, 63], [51, 60.5], [45.5, 63], [44, 68], [36, 74], [30, 80], [34, 78]],
       shouts: ['Catch me!', 'No fair, you run too fast!', 'Look, it’s Tala and Haribon!', 'You’re it!'],
+      hours: {
+        evening: { // up on the stairs, where they can be called in
+          route: [[30, 45.2], [30.4, 41], [31.4, 37.8], [27, 37.5], [23, 37.8], [27, 38.2], [31.2, 38.4], [30.8, 42]],
+          shouts: ['Five more minutes!', 'We are not even tired!', 'It’s still light! Nearly!', 'I smell rice! You’re it!'],
+        },
+        night: null,
+      },
+    },
+    ways: {
+      house: [[26.2, 31.9], [26.2, 30.9]],
+      loft: [[15.6, 31.9], [15.6, 31]],
+      mina: [[37, 36.9], [37, 35.9]],
+      smithy: [[54, 52.8], [54, 51.6]],
+      road: [[2.5, 94], [-5, 95.5]],
+      meadow: [[2, 51], [-4, 50.8]],
+    },
+    regulars: {
+      spot_kaelen: { hours: { night: { greeting: 'You too? I have counted every goat in the valley. Twice.' } } },
+      spot_tomas: { hours: { morning: { x: 65.6, y: 76.8, facing: 'right', greeting: 'Shh. At this hour they bite, as long as nobody tells them.' } } },
+      spot_bayani_terrace: { hours: { evening: { greeting: 'One more game before the rice gets cold!' } } },
     },
     flocks: [
       { x: 30, y: 84, count: 5, spread: 3.4 },

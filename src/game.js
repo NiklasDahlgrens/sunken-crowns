@@ -7,6 +7,7 @@ import { getContract } from './data/contracts.js';
 import { SKILLS, getHeroSkills } from './data/roster.js';
 import { CONSUMABLES, VALOR_ORDERS } from './data/runes.js';
 import { getSkillElement, getWeatherDef } from './data/battleWeather.js';
+import { HOURS, getPaintedHour } from './data/townHours.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -326,6 +327,7 @@ export class SunkenCrownsGame {
     }
     camp.syncDiscoveredItems();
     if (preview.city) camp.world.currentCityId = preview.city;
+    camp.world.hour = HOURS.includes(params.get('hour')) ? params.get('hour') : getPaintedHour(camp.world.currentCityId);
     if (preview.open) preview.open(this, params);
     else this.openCamp();
     return true;
@@ -877,7 +879,7 @@ export class SunkenCrownsGame {
   }
 
   async finishDefeat() {
-    this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true });
+    this.campaign.restAtCity(this.campaign.world.currentCityId, { free: true, until: 'morning' });
     sfx.defeat();
     const defeatLine = voice.pickCompanyReaction(this.campaign.unlockedHeroes, 'defeat', 'tala');
     if (defeatLine) this.ui.showVoiceBark(defeatLine, { mood: 'surprised', durationMs: 3600 });

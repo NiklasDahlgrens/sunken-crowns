@@ -20,7 +20,9 @@ import {
   nearestGround,
   stepOnGround,
 } from './data/cityLayouts.js';
+import { whoIsOut } from './data/routines.js';
 import { COMPANION_BANTER, TOWNSFOLK, getTownsfolkLines } from './data/townsfolk.js';
+import { getHoursOf, getLight, gradePicture } from './town/hourLight.js';
 import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
 
@@ -111,6 +113,20 @@ function scaleSprite(image, size) {
   if (size > source.width) source = resizeImage(source, source.width * Math.ceil(size / source.width), false);
   while (source.width > size * 2) source = resizeImage(source, Math.ceil(source.width / 2), true);
   return resizeImage(source, size, true);
+}
+
+/** A sprite in coloured light; without a `color` it stays as it is. */
+function tint(sprite, color) {
+  if (!color) return sprite;
+  const canvas = createCanvas(sprite.width, sprite.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(sprite, 0, 0);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = `rgb(${color.map((v) => Math.round(Math.min(1, v) * 255))})`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'destination-in'; // the empty parts of the picture stay empty
+  ctx.drawImage(sprite, 0, 0);
+  return canvas;
 }
 
 const paintedAreas = new WeakMap(); // sprite image -> what getPaintedArea() found
@@ -466,6 +482,13 @@ class Ambience {
           }
         : null;
     this.sky = layout.sky;
+    this.setLight(null);
+  }
+
+  /** Lamps outshine the dark, and birds sleep at night. `light` is null at the hour of the painting. */
+  setLight(light) {
+    this.lampStrength = light ? 1 + light.lamplight * 1.2 : 1;
+    this.hasBirds = !light || light.birds > 0;
   }
 
   update(dt) {
@@ -499,8 +522,8 @@ class Ambience {
       const pace = this.time * light.speed;
       const beat = this.calm ? 1 : Math.sin(pace + i * 1.7) * 0.7 + Math.sin(pace * 2.3 + i) * 0.3;
       const strength = 1 - light.flicker + beat * light.flicker;
-      const radius = light.r * unitX * strength;
-      ctx.globalAlpha = clamp(strength, 0, 1);
+      const radius = light.r * unitX * strength * this.lampStrength;
+      ctx.globalAlpha = clamp(strength * this.lampStrength, 0, 1);
       ctx.drawImage(light.shape, light.x * unitX - radius, light.y * unitY - radius, radius * 2, radius * 2);
     }
     for (const emitter of this.back) emitter.draw(ctx, unitX, unitY);
@@ -516,6 +539,7 @@ class Ambience {
   }
 
   drawFlights(ctx, unitX, unitY) {
+    if (!this.hasBirds) return;
     if (this.eagle && this.eagle.wait <= 0) {
       const beat = Math.max(0, Math.sin(this.time * 0.9)) * Math.sin(this.time * 9);
       const y = this.eagle.y + Math.sin(this.time * 1.1) * 3.2;
@@ -815,12 +839,14 @@ export class Figure {
 
 /** Someone from townsfolk.js who strolls along a route and stops to chat. */
 class Townsperson extends Figure {
-  constructor(person, layout) {
+  /** `getStanding()` returns the people to walk around. */
+  constructor(person, layout, getStanding) {
     const start = nearestGround(layout, person.route[0].x, person.route[0].y);
     super(person.spriteKey, start.x, start.y, { id: person.id, name: person.name, scale: person.scale ?? 0.88 });
     this.kind = 'person';
     this.data = person;
     this.layout = layout;
+    this.getStanding = getStanding;
     this.stop = 0;
     this.path = [];
     this.moveSpeed = 0;
@@ -858,7 +884,7 @@ class Townsperson extends Figure {
       return;
     }
     this.stop = (this.stop + 1) % route.length;
-    this.path = findPath(this.layout, this, route[this.stop]);
+    this.path = findPath(this.layout, this, route[this.stop], this.getStanding());
   }
 
   stroll(dt) {
@@ -1091,7 +1117,8 @@ export class CityWalkEngine {
     this.player.ring = '#5ef0e0';
     this.trail = Trail.leadingTo(this.layout, this.player, place.facing, { indoor: Boolean(city.isInterior) });
     this.companions = [];
-    this.people = (TOWNSFOLK[city.id] || []).map((person) => new Townsperson(person, this.layout));
+    this.people = []; // the townsfolk who are out at this hour
+    this.hour = null; // one of HOURS, see changeHour()
     this.targets = [];
     this.actors = [];
 
@@ -1214,6 +1241,7 @@ export class CityWalkEngine {
   // =========================================================================
   refresh() {
     const camp = this.game.campaign;
+    if (camp.world.hour !== this.hour) this.changeHour(camp.world.hour);
     const known = new Map(this.targets.map((t) => [t.id, t]));
     const spots = this.city.spots
       .filter((spot) => !spot.isHiddenUntil || spot.isHiddenUntil(camp))
@@ -1235,10 +1263,36 @@ export class CityWalkEngine {
     this.targets = [...spots, ...secrets, ...this.people];
     this.near = null;
     this.hovered = null;
+    if (this.walk?.target && !this.targets.includes(this.walk.target)) this.walk = null; // they have gone home
     this.gatherCompanions();
     this.actors = [this.player, ...this.companions, ...this.targets];
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     this.arrangeSigns();
+  }
+
+  /** It got later: other people are out, and another light lies on the town. */
+  changeHour(hour) {
+    this.hour = hour;
+    const known = new Map(this.people.map((person) => [person.id, person]));
+    this.people = whoIsOut(TOWNSFOLK[this.city.id], hour).map((person) => {
+      const figure = known.get(person.id);
+      if (figure?.data.route !== person.route) return new Townsperson(person, this.layout, () => this.getStanding());
+      return Object.assign(figure, { data: person }); // goes on as before
+    });
+    this.showHour();
+  }
+
+  /** Everybody who stands somewhere just now, Tala and her companions as well. */
+  getStanding() {
+    return this.actors.filter((actor) => actor.spriteKey && !actor.moving);
+  }
+
+  /** The light of the hour on the painting and on everybody. */
+  showHour() {
+    this.light = getHoursOf(this.city.id).painted === this.hour ? null : getLight(this.city.id, {}, this.hour);
+    this.ambience.setLight(this.light);
+    this.figureImages.clear();
+    if (this.backdrop) this.backdrop = this.paintBackdrop();
   }
 
   createSpotTarget(spot) {
@@ -1312,7 +1366,8 @@ export class CityWalkEngine {
     const canvas = createCanvas(this.unitX * 100 * this.ratio, this.unitY * 100 * this.ratio);
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(this.painting, 0, 0, canvas.width, canvas.height);
+    const painting = this.light ? gradePicture(this.painting, this.light, this.painting.naturalWidth) : this.painting;
+    ctx.drawImage(painting, 0, 0, canvas.width, canvas.height);
     return canvas;
   }
 
@@ -1945,7 +2000,7 @@ export class CityWalkEngine {
   /** The copy of a sprite that fits a size on the stage. Sizes come in steps, so walking creates only a few. */
   getSpriteCopy(sprite, size) {
     const step = Math.ceil((size * this.ratio) / SPRITE_SIZE_STEP);
-    return (sprite.sizes[step] ??= scaleSprite(sprite.image, step * SPRITE_SIZE_STEP));
+    return (sprite.sizes[step] ??= tint(scaleSprite(sprite.image, step * SPRITE_SIZE_STEP), this.light?.faceLit));
   }
 
   getFigureSize(figure) {

@@ -768,11 +768,13 @@ label.set-row {
 #screen-camp.mode-city #camp-body {
   padding: 0;
   overflow: hidden;
+  scrollbar-gutter: auto; /* nothing scrolls here, so no strip is kept free for a scrollbar */
 }
 
 #screen-camp.mode-map #camp-body {
   padding: 10px 12px;
   overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 @media (max-width: 1120px) {
@@ -812,6 +814,13 @@ label.set-row {
   visibility: visible;
   transform: translateY(0);
   transition: opacity 0.2s ease, transform 0.22s ease;
+}
+
+/* On a phone the toast is as wide as the screen: the remark stands above its two lines. */
+@media (max-width: 700px) {
+  #voice-bark-pill {
+    bottom: 92px;
+  }
 }
 
 #battle-hud.show ~ #voice-bark-pill {

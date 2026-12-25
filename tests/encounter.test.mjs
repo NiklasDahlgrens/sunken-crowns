@@ -286,6 +286,16 @@ describe('a victory', () => {
     battle.heroKoCount = 1;
     assert.equal(settleVictory(campaign, battle).bonusObjective, null);
   });
+
+  test('time goes on after a battle, but not between the waves of the arena', () => {
+    for (const [kind, isLater] of [['chapter', true], ['arena', false]]) {
+      const battle = startBattle();
+      Object.assign(battle.encounter, { kind, wave: 1 });
+      const { hour } = campaign.world;
+      settleVictory(campaign, battle);
+      assert.equal(campaign.world.hour !== hour, isLater, kind);
+    }
+  });
 });
 
 describe('arena waves', () => {

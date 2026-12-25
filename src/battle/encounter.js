@@ -235,6 +235,7 @@ function payVictory(campaign, battle) {
   const { def, kind, veteran, wave } = encounter;
   const deployed = units.filter((u) => u.heroId);
   campaign.recordBattleVitals(deployed);
+  if (kind !== 'arena') campaign.passTime(); // ten waves in the arena are one long afternoon
 
   const spGrants = {};
   for (const u of deployed) {
