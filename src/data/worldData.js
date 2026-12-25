@@ -1578,7 +1578,7 @@ export const WORLD_CITIES = [
         isHiddenUntil: (camp) => camp.isContractCleared('ctr_lion_oath'),
         getDialogue: (camp) => {
           if (!camp.triad.beatenChallengers.includes('aldric_table')) {
-            return '“Forgive me if I do not rise, my lady. I have only just learned to sit. The old court played by candlelight. Will you indulge me?”';
+            return '“I have tried sitting down, my lady. It can be done. Standing is simply what I know. The old court played by candlelight. Will you indulge me?”';
           }
           if (!camp.completedChapters.includes(7)) {
             return '“You play as you fight, with an open hand. If you ever go down that stair, tell her that her knight kept the gate.”';
