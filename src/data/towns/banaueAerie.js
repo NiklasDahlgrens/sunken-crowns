@@ -1,8 +1,8 @@
 // Banaue Aerie: a farming village on terraces above the clouds. The fields are explained in ../townScenes.js.
 
-const EXACT = 0; // ropes, rails and beams have an ink line all around: drawn along its outer side, nothing is left to search
-
 import { HOME_AT_NIGHT } from '../routines.js';
+
+const EXACT = 0; // ropes, rails and beams have an ink line all around: drawn along its outer side, nothing is left to search
 
 export const BANAUE_AERIE = {
   ground: [

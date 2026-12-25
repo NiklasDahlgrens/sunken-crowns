@@ -19,7 +19,7 @@ const FIRST_SIGHT = 2.6; // seconds until the camera leaves the wide view of an 
 const JUMP = 5; // whoever is suddenly this far away did not walk there
 
 // How fast the camera settles, see dampSpring: it arrives after about 5 / pace seconds.
-const PACE = { follow: 5, land: 2.1, wake: 4.4, rest: 0.62 };
+const PACE = { follow: 5, land: 2.1, wake: 4.4, watch: 1.5, rest: 0.62 };
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const blend = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -83,8 +83,8 @@ export class TownCamera {
   }
 
   /** Steps back to show the whole town for some seconds: something goes on that is larger than Tala. */
-  watch(seconds) {
-    Object.assign(this, { mode: 'rest', pace: PACE.rest, clock: 0, idle: 0, restsFor: seconds });
+  watch(seconds, pace = PACE.watch) {
+    Object.assign(this, { mode: 'rest', pace, clock: 0, idle: 0, restsFor: seconds });
   }
 
   /** The player did something: whatever wide view there is ends at once. */
@@ -128,7 +128,7 @@ export class TownCamera {
     } else {
       this.idle = isIdle ? this.idle + dt : 0;
       if (this.idle < REST_AFTER || !isQuiet || isCalm) return;
-      this.watch(Infinity);
+      this.watch(Infinity, PACE.rest);
     }
   }
 

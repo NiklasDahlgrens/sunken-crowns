@@ -1,6 +1,8 @@
 // Stormwall Bastion: a wind-turbine fortress on the eastern edge, snug and proud while the storm stays outside. The
 // fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 // Half the width of a turned stone baluster, from its head (0) down to its foot (1): on the stairs, and the stout ones
 // in front, whose feet stand below the picture.
 const SLENDER = [
@@ -29,8 +31,6 @@ const TURNS = 2.4; // per minute
 
 // A thing that is cut away and never drawn: the painted original of something that now moves by itself.
 const TAKEN_AWAY = { repeat: 0, shadow: false };
-
-import { HOME_AT_NIGHT } from '../routines.js';
 
 export const STORMWALL_BASTION = {
   ground: [

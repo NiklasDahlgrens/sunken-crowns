@@ -1,6 +1,8 @@
 // Watchtower Outpost: a garrison on both sides of a canyon, under a floating crystal. The fields are explained in
 // ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 const WIDE_TO_HIGH = 16 / 9; // one percent across is this many percent down
 
 /** The outline of a rope along `line`, `thick` percent wide. */
@@ -20,8 +22,6 @@ const FALL = [
   [51.2, 55], [51.7, 58], [51.8, 62], [52.2, 70], [52.8, 80], [52.7, 88], [52, 93], [46, 93], [45, 88], [44.6, 80],
   [44.2, 70], [43.6, 62], [43, 58],
 ];
-
-import { HOME_AT_NIGHT } from '../routines.js';
 
 export const WATCHTOWER_OUTPOST = {
   ground: [

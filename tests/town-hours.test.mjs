@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { CITY_LAYOUTS, findPath, nearestGround } from '../src/data/cityLayouts.js';
 import { SHOP_INTERIORS } from '../src/data/interiors.js';
-import { atHour, getHoursOut, whoIsOut } from '../src/data/routines.js';
+import { atHour, whoIsOut } from '../src/data/routines.js';
 import { HOURS, LIGHT_FROM, TOWN_HOURS, getHourLook, getNextHour, getPaintedHour } from '../src/data/townHours.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK, getAllTownsfolk } from '../src/data/townsfolk.js';
@@ -19,6 +19,7 @@ const { CampaignState } = await import('../src/state.js');
 
 const SCENES = Object.entries(TOWN_SCENES);
 const numbersOf = (light) => Object.values(light).flat();
+const getHoursOut = (person) => HOURS.filter((hour) => atHour(person, hour));
 const brightness = ([r, g, b]) => r * 0.299 + g * 0.587 + b * 0.114;
 
 describe('the clock', () => {

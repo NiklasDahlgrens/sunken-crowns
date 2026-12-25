@@ -1,5 +1,6 @@
 // Port Solis: a harbour town at sunset, where the sea runs out into clouds. The fields are explained in ../townScenes.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
 import { asList } from '../../town/sheet.js';
 
 const WIDTH = 16 / 9; // of the painting, compared to its height
@@ -63,8 +64,6 @@ const FAR_SHIP = { angle: 0.01, at: [81.6, 52.4] };
 const CRATE = [[65.05, 78.5], [66.3, 76.9], [68.25, 77.5], [68.25, 80.4], [67.1, 82.1], [65.05, 81.7]];
 
 const EMPORIUM_GLASS = [1, 0.7, 0.5];
-
-import { HOME_AT_NIGHT } from '../routines.js';
 
 export const PORT_SOLIS = {
   title: { top: 5 }, // above the dome

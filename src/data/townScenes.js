@@ -43,7 +43,7 @@
 //             of the light on the ground below it, 5 .. 9; pale ground wants less. More in town/townGlow.js
 //   air,      what floats, burns, drips and twinkles: { wind, dust, fires, steam, spray, glitter, petals, motes, fog,
 //             sparkles, stars, lightning, birds }. Every field is explained at the top of town/townAir.js
-//   evening,  the light of the hour. `sun` and `shade` light the figures, `shadow` (colour, strength) and `cast` (right,
+//   evening,  the light of the painted hour; the other three come from townHours.js. `sun` and `shade` light the figures, `shadow` (colour, strength) and `cast` (right,
 //             toward the viewer) are the shadows on the ground, `haze` and `mist` colour the distance and the clouds;
 //             `from`, `warm`, `cool`, `rich`, `spot`, `beams`, `bloom`, `vignette`, `grain` and `blur` belong to the
 //             finished picture, see town/lens.js. Only `sun`, `shade`, `shadow` and `cast` have to be there
@@ -54,7 +54,8 @@
 //   title,    { name, line, top, x } the lettering on arrival, instead of the city's name and subtitle in worldData.js;
 //             `top` is how far down the stage it stands, in percent (11), and `x` where its middle is (50): it reads best
 //             above sky, beside whatever towers there
-//   life,     what goes on besides the townsfolk, all optional: workers, children, birds. See town/townLife.js
+//   life,     what goes on besides the townsfolk, all optional: workers, children, birds. See town/townLife.js, and
+//             routines.js for who is where at which hour
 // }
 
 import { BANAUE_AERIE } from './towns/banaueAerie.js';

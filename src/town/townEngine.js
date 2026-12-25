@@ -31,7 +31,7 @@ const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
-const HOUR_SECONDS = 2.6; // for one hour of the day to turn into the next
+const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
 const FADE = 1.6; // seconds in which somebody comes or goes with the hour
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
@@ -206,7 +206,7 @@ export class TownEngine extends CityWalkEngine {
     for (const figure of areOut) if (!wereOut.includes(figure)) figure.shownAs = 0;
     const isCalm = prefersReducedMotion();
     this.stage?.daylight.turnTo(hour, isCalm ? 0 : HOUR_SECONDS);
-    if (!isCalm) this.camera.watch(getHoursBetween(before, hour).length * HOUR_SECONDS + 1.5);
+    if (!isCalm) this.camera.watch(getHoursBetween(before, hour).length * HOUR_SECONDS + 2);
   }
 
   showHour() {
