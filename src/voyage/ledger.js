@@ -123,6 +123,14 @@ export class VoyageLedger {
     return gained;
   }
 
+  /** Gold that a blow has knocked out of somebody's pocket. Returns what to call it. */
+  pocketGold(amount) {
+    const buttons = this.addGold(amount);
+    if (buttons === 0) return `+${amount} coins`;
+    this.save();
+    return `+${buttons} ${buttons === 1 ? 'BUTTON' : 'BUTTONS'}`;
+  }
+
   /** What was in a chest, in a few words each. Of a treasure of the campaign only buttons and things for the pouch are left. */
   takeLoot({ gold = 0, consumable = null }) {
     const buttons = this.addGold(gold);

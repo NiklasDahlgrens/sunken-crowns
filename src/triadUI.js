@@ -13,6 +13,7 @@ import {
   TRIAD_TOURNAMENTS,
   chooseTriadAIMove,
   computeTriadScores,
+  countCardsToTide,
   doesLowerWin,
   evaluateTriadPlacement,
   formatRank,
@@ -25,6 +26,7 @@ import {
   getShownRanks,
   getSuddenDeathHands,
   getTableRules,
+  getTightestCap,
   getTournamentRound,
   getTriadContacts,
   getTriadThread,
@@ -236,8 +238,8 @@ const rankSum = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum 
 const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - TRIAD_CARDS[a].level;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-function buildStars(difficulty) {
-  const n = Math.max(0, Math.min(4, Math.round(Number(difficulty) || 0)));
+function buildStars(rating) {
+  const n = Math.max(0, Math.min(4, Math.round(Number(rating) || 0)));
   const stars = `${'★'.repeat(n)}<s>${'★'.repeat(4 - n)}</s>`;
   return `<span class="triad-stars" role="img" aria-label="${plural(n, 'star')} of 4">${stars}</span>`;
 }
@@ -390,7 +392,7 @@ export class TriadController {
     this.lastRenderedHallTab = null;
     this.deckSlot = null; // hand slot that waits for a card from the album
     this.albumFilter = 'all'; // 'all' | 'wind' | 'fire' | 'light' | 'earth' | 'water' | 'low' | 'ace_slayer'
-    this.targetTable = null; // optional { label, maxStars, returnModal } when adjusting a hand for a capped table
+    this.targetTable = null; // optional { label, maxStars, cityId, returnModal } when adjusting a hand for a capped table
     this.inspectedCard = null;
     this.modHeroId = 'tala';
 
@@ -516,7 +518,13 @@ export class TriadController {
   // =========================================================================
   // VIEW 1: TRIAD HALL (DECK & ALBUM · MASTERY & RIVALS · CARD-MOD FORGE)
   // =========================================================================
+  /** A hand is built for a table in this town. After a journey nobody can be sent back to it. */
+  forgetDistantTable() {
+    if (this.targetTable && this.targetTable.cityId !== this.camp.world.currentCityId) this.targetTable = null;
+  }
+
   renderHall() {
+    this.forgetDistantTable();
     const { wins, draws, losses, ownedCards } = this.camp.triad;
     const { uniqueCount } = this.camp.getTriadMasteryBonuses();
     const spares = Object.values(ownedCards).reduce((sum, count) => sum + Math.max(0, count - 1), 0);
@@ -647,11 +655,11 @@ export class TriadController {
   }
 
   describeDeckEligibility(stars) {
-    if (stars <= 8) return 'Qualifies for all Commoner (★8+), Tactician & Open tables';
-    if (stars <= 10) return 'Qualifies for ★10+ Commoner, Tactician & Open tables';
-    if (stars <= 12) return 'Qualifies for ★12+ Tactician, Port Solis Cup & Open tables';
-    if (stars <= 16) return 'Qualifies for ★15–16 Elite & Open tables';
-    return 'Open Format tables only (swap in Lv.1–2 cards for Star-Capped tables)';
+    const cap = getTightestCap(stars);
+    if (!cap) return 'Open Format tables only (swap in Lv.1–2 cards for Star-Capped tables)';
+    if (cap <= 10) return `Qualifies for ★${cap}+ Commoner, Tactician & Open tables`;
+    if (cap <= 12) return `Qualifies for ★${cap}+ Tactician, Port Solis Cup & Open tables`;
+    return `Qualifies for ★${cap}+ Elite & Open tables`;
   }
 
   buildDeckBuilderHTML() {
@@ -951,7 +959,7 @@ export class TriadController {
       const place = this.camp.isCityUnlocked(ch.cityId) ? `Someone in ${cityName(ch.cityId)}` : 'Undiscovered Region';
       return `
         <div class="opp-ledger-row locked">
-          <span>🔒 ??? (${esc(place)})</span>${buildStars(ch.difficulty)}
+          <span>🔒 ??? (${esc(place)})</span>${buildStars(ch.rating)}
         </div>
       `;
     }
@@ -969,7 +977,7 @@ export class TriadController {
       <div class="opp-ledger-row ${beaten ? 'beaten' : ''}">
         <img src="${this.getPortrait(ch.spriteKey)}" alt="" />
         <div class="olr-main">
-          <strong>${esc(ch.name)} ${buildStars(ch.difficulty)}</strong>
+          <strong>${esc(ch.name)} ${buildStars(ch.rating)}</strong>
           <span>${esc(ch.title)} · ${esc(cityName(ch.cityId))}</span>
           <div class="olr-rules">${this.buildCapChipHTML(ch.maxStars)}${this.buildRuleChipsHTML(ch.rules)}</div>
           <div class="chip-row">${hand.join('')}</div>
@@ -1205,7 +1213,7 @@ export class TriadController {
   startMatch(challengerId, { cityId = null, cup = null } = {}) {
     this.cleanup();
     const challenger = TRIAD_CHALLENGERS.find((c) => c.id === challengerId) || TRIAD_CHALLENGERS[0];
-    const { rules, rulesLabel, deck, difficulty, maxStars = null } = cup
+    const { rules, rulesLabel, deck, difficulty, rating, maxStars = null } = cup
       ? getTournamentRound(cup.tournament, cup.round)
       : challenger;
 
@@ -1218,6 +1226,7 @@ export class TriadController {
       rules,
       rulesLabel,
       difficulty,
+      rating,
       hand: this.camp.triad.deck,
       deck,
       starter: drawStarter(),
@@ -1280,6 +1289,7 @@ export class TriadController {
       challenger,
       rules,
       difficulty,
+      rating: difficulty, // no table of the hall, where the two were measured one by one
       hand,
       deck,
       random,
@@ -1491,7 +1501,7 @@ export class TriadController {
   }
 
   buildSideHTML(side) {
-    const { challenger, difficulty, player = { name: 'Tala', spriteKey: 'tala' } } = this.match;
+    const { challenger, rating, player = { name: 'Tala', spriteKey: 'tala' } } = this.match;
     const seat =
       side === 'player'
         ? { hand: 'Your hand', face: player.spriteKey, name: player.name, line: 'Pick a card, then a cell', turn: 'Your turn' }
@@ -1499,7 +1509,7 @@ export class TriadController {
             hand: `${challenger.name}’s hand`,
             face: challenger.spriteKey,
             name: challenger.name,
-            line: `${buildStars(difficulty)} ${esc(challenger.title)}`.trim(),
+            line: `${buildStars(rating)} ${esc(challenger.title)}`.trim(),
             turn: 'Thinking<i>.</i><i>.</i><i>.</i>',
           };
     const aside =
@@ -1574,8 +1584,8 @@ export class TriadController {
   updateFoot() {
     const m = this.match;
     if (m.rules.tide) {
-      const laid = m.board.filter(Boolean).length;
-      const change = laid < 6 ? `It turns after ${plural(3 - (laid % 3), 'more card')}.` : 'It stays until the end.';
+      const cards = countCardsToTide(m.board);
+      const change = cards > 0 ? `It turns after ${plural(cards, 'more card')}.` : 'It stays until the end.';
       const name = isLowTide(m.board) ? 'Low tide' : 'High tide';
       const winner = doesLowerWin(m.board, m.rules) ? 'lower' : 'higher';
       this.els.foot.innerHTML = `<p><b>${name}: the ${winner} number wins.</b> ${change}</p>`;

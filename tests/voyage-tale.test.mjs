@@ -1199,8 +1199,10 @@ describe('the three bosses', () => {
       const battle = stage(units);
       const [blow, ...rest] = use(battle, ...units);
       assert.ok(blow.amount > 200, 'far more than a fifth');
+      assert.ok(blow.stopped, 'the next phase holds the rest of it off');
       assert.equal(bySource(rest, 'take_back')[0].amount, 59);
-      assert.ok(reyna.hp < 295 - 59);
+      assert.equal(reyna.hp, blow.hp + 59);
+      assert.ok(reyna.hp < 295, 'so she is not as well as before');
     });
 
     test('two witnesses settle it, one does not', () => {
@@ -1332,6 +1334,59 @@ describe('the three bosses', () => {
       assert.equal(lay('elowen_card').falconer.captainAura.turnHpRegen, 4);
       assert.equal(ofType(lay(null).events, 'phase').length, 1, 'no card, no harm');
       for (const cardId of Object.keys(LAID_CARDS)) lay(cardId);
+    });
+  });
+
+  describe('the rule of all bosses: a blow stops where the next phase begins, and then it is his turn', () => {
+    const sit = (outcome, phases = BOSSES.falconer.guise.phases) => {
+      const falconer = createBoss('falconer', 4, 4, { phases });
+      const battle = stage([hero('tala', 4, 5, { stats: { atk: 400 } }), falconer]);
+      battle.grid.tale.phaseDuel = outcome;
+      falconer.ct = -20;
+      return { ...battle, falconer, events: use(battle, ...battle.units) };
+    };
+    const LATER = [BOSSES.falconer.guise.phases[0], { hpBelow: 0.2, trick: 'lay_card', name: 'x' }];
+
+    test('the First Falconer sits down at half her health, and after a draw or a loss she is next', () => {
+      const { events, falconer } = sit('table');
+      assert.deepEqual([events[0].stopped, events[0].hp, falconer.hp], [true, 224, 224]);
+      for (const outcome of ['draw', 'lose']) {
+        const { units, falconer: boss } = sit(outcome);
+        assert.equal(advanceClock(units), boss, outcome);
+      }
+    });
+
+    test('whoever wins the game takes that turn from her, even when it brings on her last phase', () => {
+      const won = sit('win');
+      assert.deepEqual([won.falconer.actsNext, won.falconer.ct], [false, -20]);
+      const { grid, units, falconer } = sit('table', LATER);
+      falconer.hp = 100;
+      settlePhaseDuel({ grid, units, unit: falconer, outcome: 'win' });
+      assert.deepEqual([falconer.hp, falconer.phaseIndex, falconer.actsNext], [89, 2, false]);
+    });
+
+    test('at the table she can be hurt but not beaten, and nothing else begins', () => {
+      const battle = sit('table', LATER);
+      const [blow] = use(battle, ...battle.units);
+      assert.deepEqual([blow.stopped, battle.falconer.hp, battle.falconer.phaseIndex], [false, 1, 1]);
+    });
+
+    test('friends who strike along leave a boss alone who has reached his next phase', () => {
+      const helpers = (phases) => {
+        const hadrik = createBoss('hadrik', 4, 4, { phases });
+        const units = [hero('tala', 4, 5, { stats: { atk: 60 } }), hero('astrid', 3, 5), hero('vaan', 5, 5), hadrik];
+        hadrik.hp = 198; // half of it is 195
+        return ofType(use(stage(units, { keepsakes: ['everybodys_elbow'] }), units[0], hadrik), 'assist').length;
+      };
+      assert.deepEqual([helpers([]), helpers([{ hpBelow: 0.5, name: 'x' }])], [2, 0]);
+    });
+
+    test('the storm does not give Hadrik back the time he has used up', () => {
+      const hadrik = createBoss('hadrik', 1, 0);
+      const { grid, units } = stage([hero('astrid', 1, 2), hadrik], { map: sketchMap('1 1 1', '1 1 1', '1 2 1'), wheel: BOSSES.hadrik.wheel });
+      hadrik.ct = -60;
+      startTurn(grid, hadrik, units);
+      assert.equal(hadrik.ct, -60);
     });
   });
 });

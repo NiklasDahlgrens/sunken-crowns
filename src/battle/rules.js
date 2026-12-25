@@ -172,7 +172,7 @@ export function collectChestAt(grid, unit) {
 
 /** Applies step-entry tile surface hazard (burning scorch) when a unit enters or is pushed onto a tile. */
 export function applyStepSurface(grid, unit, units = [unit], events = null) {
-  if (!unit?.alive || unit.effects?.burnImmune) return null;
+  if (!unit?.alive || unit.effects?.burnImmune || isPhaseDue(unit, unit.hp)) return null;
   const surface = grid?.surfaces?.get(tileKey(unit.gx, unit.gz));
   if (surface?.kind !== 'burning') return null;
   if (grid.tale && isWarmedByFire(grid, unit)) {
@@ -263,6 +263,7 @@ function createUnit(fields) {
     ct: 0, // identical start for both teams: only Speed decides who acts first
     alive: true,
     onTurn: false, // from startTurn() until the clock moves on
+    actsNext: false, // a boss who has just entered a phase goes before everybody else
     moved: false,
     acted: false,
     tilesMovedThisTurn: 0,
@@ -274,18 +275,19 @@ function createUnit(fields) {
   };
 }
 
+/** The stats of a hero who fights under the captain with this aura. */
+export function addCaptainBonus(stats, captainAura) {
+  const total = { ...stats };
+  for (const [stat, bonus] of Object.entries(captainAura?.statBonus || {})) if (stat in total) total[stat] += bonus;
+  return total;
+}
+
 export function createHeroUnit(
   heroId,
   { level, stats, gx, gz, hp = null, mp = null, bonds = null, loadout = null, captainAura = null }
 ) {
   const def = HERO_DEFS[heroId];
   const branch = loadout?.branch || 0;
-  const effectiveStats = { ...stats };
-  if (captainAura?.statBonus) {
-    for (const [stat, val] of Object.entries(captainAura.statBonus)) {
-      if (stat in effectiveStats) effectiveStats[stat] += val;
-    }
-  }
   const unit = createUnit({
     id: heroId,
     heroId,
@@ -298,7 +300,7 @@ export function createHeroUnit(
     gx,
     gz,
     dir: { x: 0, z: -1 }, // facing north toward the enemies
-    stats: effectiveStats,
+    stats: addCaptainBonus(stats, captainAura),
     basicSkill: def.basicSkill,
     skills: loadout?.skills?.length ? [...loadout.skills] : getHeroSkills(heroId, level, { branch }),
     skillRanks: loadout?.skillRanks ? { ...loadout.skillRanks } : {},
@@ -353,6 +355,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
   if (difficulty?.enemyHpMult && difficulty.enemyHpMult !== 1) {
     stats.maxHp = Math.max(20, Math.round(stats.maxHp * difficulty.enemyHpMult));
   }
+  stats.spd += difficulty?.enemySpdBonus || 0;
   const fields = {
     id: `enemy_${index}_${spawn.archetype}`,
     heroId: null,
@@ -374,7 +377,7 @@ export function createEnemyUnit(spawn, index, extraLevels = 0, difficulty = null
     isBoss: !!arch.isBoss,
     hold: spawn.hold || 0,
     phases: arch.phases || [],
-    extraLevels, // units it summons get them too
+    extraLevels, // units it summons get both of these too
     difficulty,
   };
   return createUnit(spawn.guise ? putOnGuise(fields, spawn.guise) : fields);
@@ -398,9 +401,10 @@ export function getBattleResult(units, grid = null) {
   return null;
 }
 
-export function faceToward(unit, gx, gz) {
-  const dx = gx - unit.gx;
-  const dz = gz - unit.gz;
+/** Turns the unit to look from the tile it stands on, or from another one, toward (gx, gz). */
+export function faceToward(unit, gx, gz, from = unit) {
+  const dx = gx - from.gx;
+  const dz = gz - from.gz;
   if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) unit.dir = { x: Math.sign(dx), z: 0 };
   else if (dz !== 0) unit.dir = { x: 0, z: Math.sign(dz) };
 }
@@ -409,6 +413,7 @@ export function faceToward(unit, gx, gz) {
 // CT turn order
 // ---------------------------------------------------------------------------
 export function compareTurnReady(a, b) {
+  if (!a.actsNext !== !b.actsNext) return a.actsNext ? -1 : 1;
   if (b.ct !== a.ct) return b.ct - a.ct;
   if (b.stats.spd !== a.stats.spd) return b.stats.spd - a.stats.spd;
   if (a.team !== b.team) return a.team === 'player' ? -1 : 1;
@@ -420,9 +425,11 @@ export function advanceClock(units) {
   units.forEach(endTurn);
   const alive = units.filter((u) => u.alive && u.stats.spd > 0);
   if (alive.length === 0) return null;
-  while (!alive.some((u) => u.ct >= TURN_CT)) alive.forEach((u) => (u.ct += u.stats.spd));
-  const next = alive.filter((u) => u.ct >= TURN_CT).sort(compareTurnReady)[0];
-  next.ct -= TURN_CT;
+  const isReady = (u) => u.actsNext || u.ct >= TURN_CT;
+  while (!alive.some(isReady)) alive.forEach((u) => (u.ct += u.stats.spd));
+  const next = alive.filter(isReady).sort(compareTurnReady)[0];
+  next.ct -= TURN_CT; // below zero for a boss who goes early: he has to wait the longer afterwards
+  next.actsNext = false;
   return next;
 }
 
@@ -438,7 +445,7 @@ export function forecastTurnOrder(units, activeUnit, count = 8) {
   const order = activeUnit?.alive ? [activeUnit] : [];
   const clones = units
     .filter((u) => u.alive)
-    .map((u) => ({ id: u.id, team: u.team, ct: u.ct, stats: u.stats, alive: true, unit: u }));
+    .map((u) => ({ id: u.id, team: u.team, ct: u.ct, actsNext: u.actsNext, stats: u.stats, alive: true, unit: u }));
   while (order.length < count) {
     const next = advanceClock(clones);
     if (!next) break;
@@ -894,6 +901,10 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
     raw *= 1 + attacker.effects.bossSlayer;
     tags.push(`★ BOSS SLAYER +${Math.round(attacker.effects.bossSlayer * 100)}%`);
   }
+  if (target.statuses.chill > 0 && attacker.effects?.chillSlayer) {
+    raw *= 1 + attacker.effects.chillSlayer;
+    tags.push(`🔥 EMBER RUNE +${Math.round(attacker.effects.chillSlayer * 100)}%`);
+  }
   if ((target.statuses.marked > 0 || target.statuses.burn > 0) && attacker.effects?.statusSlayer) {
     raw *= 1 + attacker.effects.statusSlayer;
   }
@@ -973,9 +984,13 @@ export function computeCombatOutcome(grid, units, attacker, skill, target, { isS
   return grid.tale ? adjustOutcome({ grid, units, attacker }, outcome) : outcome;
 }
 
-/** HP the unit has left after a blow of `amount`. The one that starts a boss phase never fells the boss. */
+/**
+ * HP the unit has left after a blow of `amount`. A blow stops where the next phase of a boss begins, however hard it
+ * is, so no phase is skipped and nobody falls before the last one.
+ */
 export function getHpAfter(unit, amount) {
-  return Math.max(isPhaseDue(unit, 1) || unit.lastStand || isAtTable(unit) ? 1 : 0, unit.hp - amount);
+  const least = Math.max(getPhaseLine(unit), unit.lastStand || isAtTable(unit) ? 1 : 0);
+  return Math.max(Math.min(least, unit.hp), unit.hp - amount);
 }
 
 function heal(unit, amount, source) {
@@ -984,12 +999,14 @@ function heal(unit, amount, source) {
   return { type: 'heal', unit, amount: unit.hp - before, hp: unit.hp, source };
 }
 
-function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}) {
+function damage(unit, amount, { crit = false, tags = [], source = 'skill', keepsake = null } = {}) {
+  const line = getPhaseLine(unit);
+  const stopped = line > 0 && unit.hp - amount < line; // the next phase of a boss holds the rest of the blow off
   const isHatHit = unit.lastStand && amount >= unit.hp;
   unit.hp = getHpAfter(unit, amount);
   unit.alive = unit.hp > 0;
   unit.hold = 0;
-  const event = { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, source };
+  const event = { type: 'damage', unit, amount, hp: unit.hp, crit, tags, killed: !unit.alive, stopped, source, ...(keepsake && { keepsake }) };
   if (!isHatHit) return event;
   unit.lastStand = false;
   return { ...event, tags: ['✦ ONLY THE HAT', ...tags], keepsake: 'hat_on_a_stick' };
@@ -998,6 +1015,21 @@ function damage(unit, amount, { crit = false, tags = [], source = 'skill' } = {}
 function inflict(unit, status) {
   unit.statuses[status] = STATUS_TURNS;
   return { type: 'status', unit, status, turns: STATUS_TURNS };
+}
+
+/** Puts a turn off. Whoever is below zero, because a turn of his came early, does not get anything back by it. */
+function delay(unit, ct) {
+  unit.ct = Math.max(Math.min(0, unit.ct), unit.ct - ct);
+}
+
+/**
+ * What a push or a blast does on top of the blow behind it. A boss whom the blow has brought to his next phase, which
+ * begins when the attack is over, does not feel it any more.
+ */
+function hurtOnTop(grid, units, unit, amount, details, events) {
+  if (isPhaseDue(unit, unit.hp)) return;
+  events.push(damage(unit, amount, details));
+  enterDuePhases(grid, units, unit, events);
 }
 
 /** Detonates an Explosive Aether Keg in a 3×3 square, scorching units, igniting tiles, and chaining into nearby kegs. */
@@ -1033,9 +1065,8 @@ export function detonateKeg({ grid, units, keg, events, visited = new Set(), sur
       if (warmth) events.push(warmth);
       continue;
     }
-    events.push(damage(victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }));
+    hurtOnTop(grid, units, victim, blastDmg, { source: 'keg', tags: ['💥 AETHER BLAST'] }, events);
     if (victim.alive) events.push(inflict(victim, 'burn'));
-    enterDuePhases(grid, units, victim, events);
   }
   for (const other of chainKegs) {
     detonateKeg({ grid, units, keg: other, events, visited, surfaceChanges });
@@ -1099,12 +1130,8 @@ function pushOneTile({ grid, units, events, kegVisited, surfaceChanges }, target
   if (bumped) {
     const targetCrush = limit(target, Math.max(10, Math.round(target.stats.maxHp * 0.14)));
     const bumpedCrush = limit(bumped, Math.max(10, Math.round(bumped.stats.maxHp * 0.14)));
-    events.push(damage(target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
-    enterDuePhases(grid, units, target, events);
-    if (bumped.alive) {
-      events.push(damage(bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }));
-      enterDuePhases(grid, units, bumped, events);
-    }
+    hurtOnTop(grid, units, target, targetCrush, { source: 'crush', tags: ['💥 COLLISION'] }, events);
+    if (bumped.alive) hurtOnTop(grid, units, bumped, bumpedCrush, { source: 'crush', tags: ['💥 COLLISION'] }, events);
     return { hasMoved: false, bumped };
   }
 
@@ -1112,8 +1139,7 @@ function pushOneTile({ grid, units, events, kegVisited, surfaceChanges }, target
   const isHighLedge = !!toCell && !!fromCell && toCell.h > fromCell.h + 1;
   if (!grid.isWalkable(to.gx, to.gz) || isHighLedge) {
     const wallCrush = limit(target, Math.max(10, Math.round(target.stats.maxHp * 0.14)));
-    events.push(damage(target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }));
-    enterDuePhases(grid, units, target, events);
+    hurtOnTop(grid, units, target, wallCrush, { source: 'crush', tags: ['💥 WALL CRUSH'] }, events);
     return { hasMoved: false };
   }
 
@@ -1123,8 +1149,7 @@ function pushOneTile({ grid, units, events, kegVisited, surfaceChanges }, target
   const drop = (fromCell?.h ?? 0) - (toCell?.h ?? 0) + extraDrop;
   if (drop >= 2) {
     const fallDmg = limit(target, Math.max(12, Math.round(target.stats.maxHp * 0.12 * (drop - 1))));
-    events.push(damage(target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }));
-    enterDuePhases(grid, units, target, events);
+    hurtOnTop(grid, units, target, fallDmg, { source: 'fall', tags: ['⬇ CLIFF DROP'] }, events);
   }
   if (target.alive) {
     applyStepSurface(grid, target, units, events);
@@ -1300,7 +1325,7 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
     }
     const totalDelay = (skill.delayCt || 0) + (!skill.aoe ? attacker.effects?.bonusDelayCt || 0 : 0);
     const ctBefore = target.ct;
-    if (totalDelay > 0) target.ct = Math.max(0, target.ct - totalDelay);
+    if (totalDelay > 0) delay(target, totalDelay);
     if (grid.tale) afterHit({ grid, units, attacker, target, skill, hit, before, ctBefore, events });
 
     if (crit && hasPassive(attacker, 'corsair_gambit')) {
@@ -1365,12 +1390,12 @@ function strikeFoes({ grid, units, attacker, skill, rng, kegVisited = new Set(),
       events.push({ type: 'bond', unit: ally, a: attacker.heroId, b: ally.heroId, amount: 1 });
     }
     const primary = hits[0]?.target;
-    if (!skill.aoe && primary?.alive) {
+    if (!skill.aoe && primary?.alive && !isPhaseDue(primary, primary.hp)) {
       const chainAlly = adjacentAllies.find((ally) => attacker.bonds?.[ally.heroId] === 'A');
       let helpers = chainAlly ? [{ ally: chainAlly, share: 1 }] : [];
       if (grid.tale) helpers = getHelpers(grid, adjacentAllies, chainAlly);
       for (const { ally, share } of helpers) {
-        if (!primary.alive) break;
+        if (!primary.alive || isPhaseDue(primary, primary.hp)) break;
         const assistDmg = Math.max(6, Math.round((ally.stats.atk * 0.45 + ally.stats.mag * 0.15) * share));
         const assistHit = damage(primary, assistDmg, { tags: ['♥ CHAIN ASSIST'], source: 'assist' });
         events.push({ ...assistHit, type: 'assist', ally });
@@ -1423,7 +1448,7 @@ export function getValorGainFromEvents(attacker, events) {
     }
   }
   if (gain === 0 && supported) gain = 8;
-  const mult = attacker.captainAura?.valorMult || 1;
+  const mult = (attacker.captainAura?.valorMult || 1) * (1 + (attacker.effects?.valorBonus || 0));
   return Math.round(gain * mult);
 }
 
@@ -1613,13 +1638,24 @@ function isPhaseDue(unit, hp) {
   return !!phase && !isAtTable(unit) && hp < phase.hpBelow * unit.stats.maxHp;
 }
 
-/** Starts every phase the unit has been beaten down to: new stats, new skills and the help it calls. */
+/** The HP a blow leaves a unit whose next phase it reaches, 0 when there is none to come. */
+function getPhaseLine(unit) {
+  const phase = isAtTable(unit) ? null : unit.phases[unit.phaseIndex];
+  return phase ? Math.max(0, Math.ceil(phase.hpBelow * unit.stats.maxHp) - 1) : 0;
+}
+
+/**
+ * Starts the phase the unit has been beaten down to: new stats, new skills, the help it calls, and the next turn. That
+ * turn is not a gift, it only comes early. Who enters a phase in the middle of his own turn, by a burn or a
+ * counter-strike, has to be content with that one.
+ */
 function enterDuePhases(grid, units, unit, events) {
   while (unit.alive && isPhaseDue(unit, unit.hp)) {
     const phase = unit.phases[unit.phaseIndex];
     unit.phaseIndex += 1;
     for (const [stat, gain] of Object.entries(phase.stats || {})) unit.stats[stat] += gain;
     if (phase.skills) unit.skills = [...phase.skills];
+    if (!unit.onTurn) unit.actsNext = true;
     events.push({ type: 'phase', unit, phase });
     if (phase.trick) playTrick({ grid, units, unit, phase, events });
     for (const spawn of phase.summon || []) {
@@ -1652,12 +1688,14 @@ lendRules(
     createEnemyUnit,
     createGrid,
     damage,
+    delay,
     enterDuePhases,
     explorePaths,
     findFreeTile,
     getDistance,
     getUnitAt,
     heal,
+    hurtOnTop,
     inflict,
     parseTileKey,
     tileKey,

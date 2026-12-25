@@ -1,331 +1,247 @@
-Siege of the Stormwall, seed 108, tala 148/148, kaelen 148/148, lucian 177/177, vaan 154/154, corvus 124/124, enemy_0_archon_valerius 323/323, enemy_1_storm_forge_captain 193/193, enemy_2_storm_forge_captain 193/193, enemy_3_imperial_sapper 171/171, enemy_4_aether_valkyrie 181/181, enemy_5_sky_alchemist 163/163, enemy_6_tempest_harpy 159/159
+Siege of the Stormwall, seed 108, tala 148/148, kaelen 148/148, lucian 177/177, vaan 154/154, corvus 124/124, enemy_0_archon_valerius 312/312, enemy_1_storm_forge_captain 182/182, enemy_2_storm_forge_captain 182/182, enemy_3_imperial_sapper 160/160, enemy_4_aether_valkyrie 170/170, enemy_5_sky_alchemist 152/152, enemy_6_tempest_harpy 148/148
 1 corvus at 7,8 hp 124 mp 100 valor 0
-  ? facb6ae1
+  ? de442166
   walks 7,8 8,8 8,7 8,6
   uses valerius_judgment on 8,3
-  damage enemy_2_storm_forge_captain amount=16 hp=177 source=skill tags=▼ LOW GROUND -15%|⚡ CHAIN ARC|KNOCKBACK
+  damage enemy_2_storm_forge_captain amount=17 hp=165 source=skill tags=▼ LOW GROUND -15%|⚡ CHAIN ARC|KNOCKBACK
   bond lucian a=corvus amount=1 b=lucian
   knockback enemy_2_storm_forge_captain from=8,3 to=8,2
   mp corvus amount=2 source=basic
-  exp 12
-  = e185ebab
+  exp 8
+  = aa5b0728
 2 vaan at 4,7 hp 154 mp 62 valor 8
-  ? 394c6f91
+  ? 22ef4eef
   walks 4,7 3,7 2,7 2,6 2,5 2,4
   uses heavenfall_lance on 5,3
-  damage enemy_1_storm_forge_captain amount=140 crit hp=53 source=skill tags=✦ SKY-PIRATE +12% CRIT|✦ FLANK +15%|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
+  damage enemy_1_storm_forge_captain amount=140 crit hp=42 source=skill tags=✦ SKY-PIRATE +12% CRIT|✦ FLANK +15%|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
   steal enemy_1_storm_forge_captain amount=8
   knockback enemy_1_storm_forge_captain from=5,3 to=6,2
-  exp 12
-  = 0d2e106e
+  exp 8
+  = 68200755
 3 kaelen at 5,7 hp 148 mp 56 valor 22
-  ? 2805289c
+  ? 909000dc
   walks 5,7 6,7 6,6
   uses heavenfall_lance on 6,2
   damage enemy_1_storm_forge_captain amount=97 hp=0 killed source=skill tags=♥ BOND A · CHAIN ASSIST|KNOCKBACK
   bond tala a=kaelen amount=1 b=tala
-  exp 25
-  = 1a067f17
+  exp 18
+  = c8fbecb4
 4 tala at 6,7 hp 148 mp 58 valor 36
-  ? bbbab7bc
+  ? 694e364a
   walks 6,7 6,6 6,5 6,4 6,3 6,2
   uses basic_melee on 6,1
-  damage enemy_0_archon_valerius amount=45 hp=278 source=skill tags=✦ HIGHLAND GALE +15%
-  exp 15
-  = 9633edc2
+  damage enemy_0_archon_valerius amount=46 hp=266 source=skill tags=✦ HIGHLAND GALE +15%
+  exp 12
+  = d8751472
 5 lucian at 8,7 hp 177 mp 58 valor 44
-  ? f9b3c02b
+  ? 55018ba9
   walks 8,7 7,7 7,6 7,5 7,4
   uses concussion_shot on 8,2
-  damage enemy_2_storm_forge_captain amount=55 hp=122 source=skill tags=▼ LOW GROUND -15%|✦ MOMENTUM +20%|KNOCKBACK|DRAINS LIFE
+  damage enemy_2_storm_forge_captain amount=56 hp=109 source=skill tags=▼ LOW GROUND -15%|✦ MOMENTUM +20%|KNOCKBACK|DRAINS LIFE
   knockback enemy_2_storm_forge_captain from=8,2 to=9,1
-  exp 12
-  = fc078cae
-6 enemy_4_aether_valkyrie at 11,1 hp 181 mp 57 valor 52
-  ? 1a948592
-  walks 11,1 10,1 9,1 8,1 8,2
-  uses sky_dive_foe on 6,2
-  damage tala amount=75 hp=73 source=skill tags=✦ MOMENTUM +20%|✦ FLANK +15%
-  = 0f30654f
-7 enemy_6_tempest_harpy at 1,2 hp 159 mp 51 valor 52
-  ? 6268cbcf
-  walks 1,2 2,2 3,2
-  uses gale_shriek on 6,2
-  damage tala amount=60 hp=13 source=skill tags=✦ HIGHLAND GALE +15%|🍃 GALE +15%|✦ FLANK +15%|INFLICTS CHILL
-  status tala status=chill turns=2
-  = b6677229
-8 enemy_0_archon_valerius at 6,1 hp 278 mp 88 valor 52
-  ? 7ef898d7
+  exp 8
+  = cfe16ba6
+6 enemy_4_aether_valkyrie at 11,1 hp 170 mp 54 valor 52
+  ? e8bab714
+  waits +24 CT +0 MP
+  = 7a3afb55
+7 enemy_6_tempest_harpy at 1,2 hp 148 mp 48 valor 52
+  ? 7edfa218
+  uses gale_shriek on 2,4
+  damage vaan amount=99 crit hp=55 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|🍃 GALE +15%|✦ BACKSTAB +30%|INFLICTS CHILL
+  status vaan status=chill turns=2
+  = 0dce6af9
+8 enemy_0_archon_valerius at 6,1 hp 266 mp 85 valor 52
+  ? 99c5209e
   walks 6,1 7,1 7,2 7,3
   uses valerius_judgment on 7,6
-  damage corvus amount=81 hp=43 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
+  damage corvus amount=77 hp=47 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
   mp corvus amount=6 source=ward
-  damage kaelen amount=112 crit hp=36 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
+  damage kaelen amount=76 hp=72 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
   passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
   knockback corvus from=8,6 to=9,7
   knockback kaelen from=6,6 to=5,7
-  = 2bdddc5f
-9 enemy_5_sky_alchemist at 8,1 hp 163 mp 63 valor 52
-  ? 76556209
+  = a5d5138c
+9 enemy_5_sky_alchemist at 8,1 hp 152 mp 60 valor 52
+  ? 6dd8fd09
   walks 8,1 8,0
   uses alchemical_bomb on 7,2
-  damage tala amount=39 hp=0 killed source=skill tags=🔥 THERMAL SHATTER +20%|INFLICTS BURN
+  damage tala amount=42 crit hp=106 source=skill tags=INFLICTS BURN
+  status tala status=burn turns=2
   ground 7,2 burning 3, 8,2 burning 3, 6,2 burning 3, 7,3 burning 3, 7,1 burning 3
-  = bdb74856
-10 enemy_2_storm_forge_captain at 9,1 hp 122 mp 53 valor 52
-  ? 7bd9a2ef
-  walks 9,1 8,1
-  waits +12 CT +0 MP
-  = 5175f0c1
-11 enemy_3_imperial_sapper at 2,1 hp 171 mp 51 valor 52
-  ? ca7e87a6
-  walks 2,1 1,1 1,2
+  = 859f0ea7
+10 enemy_2_storm_forge_captain at 9,1 hp 109 mp 50 valor 52
+  ? 2c7bfb2c
+  walks 9,1 8,1 7,1 6,1
+  uses lions_guard on 6,2
+  buff enemy_2_storm_forge_captain status=aegis
+  damage tala amount=40 hp=66 source=skill
+  reaction enemy_2_storm_forge_captain actor=tala amount=23 hp=86 reactionId=counter_strike source=reaction tags=⚔ COUNTER
+  = 9e49708d
+11 enemy_3_imperial_sapper at 2,1 hp 160 mp 48 valor 52
+  ? 3c2d5d9f
+  walks 2,1 1,1 1,2 1,3
   uses concussion_shot on 2,4
-  damage vaan amount=59 hp=95 source=skill tags=▲ HIGH GROUND +20%|✦ BACKSTAB +30%|KNOCKBACK
-  damage vaan amount=22 hp=73 source=crush tags=💥 WALL CRUSH
-  = 47cb7002
-12 vaan at 2,4 hp 73 mp 42 valor 52
+  damage vaan amount=46 hp=9 source=skill tags=✦ BACKSTAB +30%|KNOCKBACK
+  reaction enemy_3_imperial_sapper actor=vaan amount=33 hp=127 reactionId=wild_draw source=reaction tags=🃏 TRUMP COUNTER
+  status enemy_3_imperial_sapper status=marked turns=2
+  damage vaan amount=22 hp=0 killed source=crush tags=💥 WALL CRUSH
+  = 528ec08a
+12 kaelen at 5,7 hp 72 mp 36 valor 52
   order second_wind
-  passive vaan tag=⚡ SECOND WIND text=EXTRA TURN · +9 MP
-  ? 0225e0f2
-  walks 2,4 2,3 2,2
-  uses shield_bash on 3,2
-  buff vaan status=aegis
-  damage enemy_6_tempest_harpy amount=103 hp=56 source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|✦ BACKSTAB +30%|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
-  steal enemy_6_tempest_harpy amount=8
-  keg gx=4 gz=2 id=keg_2
-  damage enemy_6_tempest_harpy amount=41 hp=15 source=keg tags=💥 AETHER BLAST
-  status enemy_6_tempest_harpy status=burn turns=2
-  ground 3,1 burning 3, 4,1 burning 3, 5,1 burning 3, 3,2 burning 3, 4,2 burning 3, 5,2 burning 3, 3,3 burning 3, 5,3 burning 3
-  exp 12
-  = e733dab4
-13 vaan at 2,2 hp 73 mp 52 valor 20
-  ? 8605bc4a
-  uses heavenfall_lance on 3,2
-  damage enemy_6_tempest_harpy amount=211 crit hp=0 killed source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|✦ BACKSTAB +30%|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
-  steal enemy_6_tempest_harpy amount=18
-  exp 25
-  = 156e595e
-14 kaelen at 5,7 hp 36 mp 36 valor 40
-  pouch healing_draught
-  heal kaelen amount=48 hp=84 source=item
-  = 214863ba
-15 corvus at 9,7 hp 43 mp 92 valor 40
-  pouch healing_draught
-  heal corvus amount=48 hp=91 source=item
-  = a72321e1
-16 lucian at 7,4 hp 177 mp 42 valor 40
-  ? 1c6f55f1
-  walks 7,4 6,4 6,3 6,2
-  damage lucian amount=8 hp=169 source=surface tags=🔥 SCORCHED
-  uses valerius_judgment on 8,1
-  damage enemy_2_storm_forge_captain amount=90 hp=32 source=skill tags=✦ MOMENTUM +20%|⚡ CHAIN ARC|KNOCKBACK|DRAINS LIFE
-  damage enemy_4_aether_valkyrie amount=98 crit hp=83 source=skill tags=✦ MOMENTUM +20%|⚡ CHAIN ARC|KNOCKBACK|DRAINS LIFE
-  damage enemy_5_sky_alchemist amount=72 hp=91 source=skill tags=✦ MOMENTUM +20%|⚡ CHAIN ARC|KNOCKBACK|DRAINS LIFE
-  damage enemy_5_sky_alchemist amount=23 hp=68 source=crush tags=💥 WALL CRUSH
-  knockback enemy_2_storm_forge_captain from=8,1 to=9,0
-  knockback enemy_4_aether_valkyrie from=8,2 to=9,2
-  heal lucian amount=8 hp=177 source=drain
-  exp 36
-  = 00025ece
-17 enemy_4_aether_valkyrie at 9,2 hp 83 mp 45 valor 70
-  ? 20132dd5
-  walks 9,2 8,2 7,2 7,1 6,1
-  uses sky_dive_foe on 6,2
-  damage lucian amount=71 hp=106 source=skill tags=✦ MOMENTUM +20%|✦ FLANK +15%
-  reaction enemy_4_aether_valkyrie actor=lucian amount=39 hp=44 reactionId=counter_strike source=reaction tags=⚔ COUNTER
-  = 33c52334
-18 enemy_0_archon_valerius at 7,3 hp 278 mp 72 valor 70
-  damage enemy_0_archon_valerius amount=8 hp=270 source=surface tags=🔥 SCORCHED
-  ? b0df2d6d
-  walks 7,3 6,3 5,3 5,2
-  damage enemy_0_archon_valerius amount=8 hp=262 source=surface tags=🔥 SCORCHED
-  uses thunder_thrust on 6,2
-  damage lucian amount=82 hp=24 source=skill tags=✦ HIGHLAND GALE +15%|✦ BACKSTAB +30%
-  reaction enemy_0_archon_valerius actor=lucian amount=40 hp=222 reactionId=counter_strike source=reaction tags=⚔ COUNTER
-  = d8a50cbb
-19 enemy_5_sky_alchemist at 8,0 hp 68 mp 51 valor 70
-  ? 08fd7f0e
-  uses alchemical_bomb on 7,2
-  damage lucian amount=32 hp=0 killed source=skill tags=INFLICTS BURN
-  ground 7,2 burning 3, 8,2 burning 3, 6,2 burning 3, 7,3 burning 3, 7,1 burning 3
-  = 52810965
-20 enemy_2_storm_forge_captain at 9,0 hp 32 mp 53 valor 70
-  ? d3c7b309
-  walks 9,0 8,0 8,1
-  waits +12 CT +0 MP
-  = 6b7987ee
-21 vaan at 2,2 hp 73 mp 42 valor 70
-  order formation_rally
-  heal kaelen amount=32 buff=aegis cleansed hp=116 source=valor
-  heal vaan amount=32 buff=aegis cleansed hp=105 source=valor
-  heal corvus amount=32 buff=aegis cleansed hp=123 source=valor
-  ? 0f4373db
-  walks 2,2 2,1
-  uses valerius_judgment on 5,1
-  damage enemy_4_aether_valkyrie amount=71 hp=0 killed source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
-  steal enemy_4_aether_valkyrie amount=18
-  damage enemy_0_archon_valerius amount=68 hp=154 source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|⚡ CHAIN ARC|KNOCKBACK|DELAY TURN
-  steal enemy_0_archon_valerius amount=8
-  knockback enemy_0_archon_valerius from=5,2 to=6,3
+  passive kaelen tag=⚡ SECOND WIND text=EXTRA TURN · +9 MP
+  ? 23adcbac
+  walks 5,7 4,7 3,7 2,7
+  uses heavenfall_lance on 1,3
+  damage enemy_3_imperial_sapper amount=145 hp=0 killed source=skill tags=🔥 VENGEANCE +15%|✦ FLANK +15%|MARKED +25%|KNOCKBACK
+  exp 18
+  = 1575c239
+13 kaelen at 2,7 hp 72 mp 36 valor 26
+  ? a15fcf33
+  walks 2,7 2,6 2,5 2,4 3,4
+  uses heavenfall_lance on 7,3
+  damage enemy_0_archon_valerius amount=139 crit hp=187 source=skill stopped tags=✦ FLANK +15%|KNOCKBACK
+  passive kaelen tag=✦ CORSAIR GAMBIT text=+8 MP · +20 CT
+  knockback enemy_0_archon_valerius from=7,3 to=8,2
   phase enemy_0_archon_valerius phase=Turbine Overdrive
   summon enemy_12_aether_valkyrie
-  exp 40
-  = 143abc46
-22 kaelen at 5,7 hp 116 mp 47 valor 32
-  ? 2e4e6f3a
-  walks 5,7 6,7 6,6 6,5 6,4
-  uses shield_bash on 6,3
-  buff kaelen status=aegis
-  damage enemy_0_archon_valerius amount=62 hp=92 source=skill tags=▼ LOW GROUND -15%|🔥 VENGEANCE +15%|✦ FLANK +15%|KNOCKBACK|DELAY TURN
-  knockback enemy_0_archon_valerius from=6,3 to=6,2
-  damage enemy_0_archon_valerius amount=8 hp=84 source=surface tags=🔥 SCORCHED
-  phase enemy_0_archon_valerius phase=Unbroken Stormwall
-  summon enemy_13_storm_forge_captain
-  exp 15
-  = ca56999b
-23 enemy_3_imperial_sapper at 1,2 hp 171 mp 35 valor 40
-  ? 82ca0acd
-  walks 1,2 1,1
-  uses concussion_shot on 2,1
-  damage vaan amount=52 crit hp=53 source=skill tags=✦ BACKSTAB +30%|AEGIS -25%|KNOCKBACK
-  reaction enemy_3_imperial_sapper actor=vaan amount=33 hp=138 reactionId=wild_draw source=reaction tags=🃏 TRUMP COUNTER
-  status enemy_3_imperial_sapper status=marked turns=2
-  knockback vaan from=2,1 to=3,1
-  damage vaan amount=8 hp=45 source=surface tags=🔥 SCORCHED
-  = 4afce7bf
-24 corvus at 9,7 hp 123 mp 100 valor 40
-  ? 10c77a56
-  walks 9,7 9,6
-  uses basic_staff on 9,4
+  exp 12
+  = 9d1f01e5
+14 enemy_0_archon_valerius at 8,2 hp 187 mp 69 valor 40
+  damage enemy_0_archon_valerius amount=8 hp=179 source=surface tags=🔥 SCORCHED
+  ? 00c031a3
+  walks 8,2 7,2 7,3 6,3
+  uses valerius_judgment on 4,4
+  damage kaelen amount=115 crit hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
+  keg gx=4 gz=4 id=keg_0
+  ground 3,3 burning 3, 5,3 burning 3, 3,4 burning 3, 4,4 burning 3, 5,4 burning 3
+  = dba0a50c
+15 tala at 6,2 hp 66 mp 58 valor 40
+  damage tala amount=10 hp=56 source=burn
+  damage tala amount=8 hp=48 source=surface tags=🔥 SCORCHED
+  pouch healing_draught
+  heal tala amount=48 hp=96 source=item
+  = 9fcf8c13
+16 enemy_4_aether_valkyrie at 11,1 hp 170 mp 54 valor 40
+  ? f6f2eae0
+  waits +24 CT +0 MP
+  = 0d1b1c0a
+17 corvus at 9,7 hp 47 mp 92 valor 40
+  order second_wind
+  passive corvus tag=⚡ SECOND WIND text=EXTRA TURN · +0 MP
+  pouch healing_draught
+  heal corvus amount=48 hp=95 source=item
+  = bbf3bd21
+  the ground changes
+18 corvus at 9,7 hp 95 mp 100 valor 0
+  ? 9e491863
+  walks 9,7 8,7 7,7 6,7
+  uses heavenfall_lance on 6,3
+  damage enemy_0_archon_valerius amount=33 hp=146 source=skill tags=✦ FLANK +15%|KNOCKBACK
+  damage enemy_0_archon_valerius amount=44 hp=102 source=crush tags=💥 COLLISION
+  damage tala amount=21 hp=75 source=crush tags=💥 COLLISION
+  mp corvus amount=2 source=basic
+  exp 12
+  = 9f102253
+19 lucian at 7,4 hp 177 mp 42 valor 8
+  ? 47ffc564
+  walks 7,4 6,4 5,4 5,3 5,2
+  uses basic_lance on 3,2
+  damage enemy_12_aether_valkyrie amount=90 hp=80 source=skill tags=▲ HIGH GROUND +30%|✦ MOMENTUM +20%|✦ FLANK +15%|DRAINS LIFE
+  bond tala a=lucian amount=1 b=tala
+  mp lucian amount=4 source=basic
+  exp 8
+  = e5724fc3
+20 enemy_6_tempest_harpy at 1,2 hp 148 mp 38 valor 16
+  ? c7d9a9eb
+  walks 1,2 2,2 3,2 3,1 4,1
+  uses gale_shriek on 6,2
+  damage tala amount=48 hp=27 source=skill tags=✦ HIGHLAND GALE +15%|🍃 GALE +15%|INFLICTS CHILL
+  status tala status=chill turns=2
+  = 72f3aa7b
+21 enemy_5_sky_alchemist at 8,0 hp 152 mp 48 valor 16
+  ? 7205fd10
+  walks 8,0 8,1
+  uses alchemical_bomb on 6,2
+  damage tala amount=47 hp=0 killed source=skill tags=🔥 THERMAL SHATTER +20%|INFLICTS BURN
+  damage lucian amount=30 hp=147 source=skill tags=INFLICTS BURN
+  status lucian status=burn turns=2
+  ground 6,2 burning 3, 7,2 burning 3, 5,2 burning 3, 6,3 burning 3, 6,1 burning 3
+  = 892d50ed
+22 enemy_2_storm_forge_captain at 6,1 hp 86 mp 40 valor 16
+  damage enemy_2_storm_forge_captain amount=8 hp=78 source=surface tags=🔥 SCORCHED
+  ? 01e6266b
+  walks 6,1 6,2
+  damage enemy_2_storm_forge_captain amount=8 hp=70 source=surface tags=🔥 SCORCHED
+  uses oath_cleave on 5,2
+  heal enemy_2_storm_forge_captain amount=14 hp=84 source=splash
+  heal enemy_0_archon_valerius amount=14 hp=116 source=splash
+  damage lucian amount=59 hp=88 source=skill tags=✦ BACKSTAB +30%
+  reaction enemy_2_storm_forge_captain actor=lucian amount=29 hp=55 reactionId=counter_strike source=reaction tags=⚔ COUNTER
+  = 79250bdb
+23 enemy_4_aether_valkyrie at 11,1 hp 170 mp 54 valor 16
+  ? f3297c34
+  waits +24 CT +0 MP
+  = 7d2552b6
+24 enemy_12_aether_valkyrie at 3,2 hp 80 mp 54 valor 16
+  ? a26c4858
+  walks 3,2 3,1 4,1 5,1 6,1
+  damage enemy_12_aether_valkyrie amount=8 hp=72 source=surface tags=🔥 SCORCHED
+  uses sky_dive_foe on 5,2
+  damage lucian amount=75 hp=13 source=skill tags=✦ MOMENTUM +20%|✦ BACKSTAB +30%
+  = ba70fcfc
+25 corvus at 6,7 hp 95 mp 82 valor 16
+  ? 026ec01b
+  walks 6,7 7,7 8,7 9,7
+  uses concussion_shot on 9,4
   keg gx=9 gz=4 id=keg_1
   ground 8,3 burning 3, 10,3 burning 3, 8,4 burning 3, 9,4 burning 3, 10,4 burning 3
   exp 0
-  = d853ea98
-  the ground changes
-25 vaan at 3,1 hp 45 mp 37 valor 40
-  pouch gale_draught
-  heal vaan amount=30 buff=aegis hp=75 source=item
-  passive vaan tag=🍃 GALE-STEP TONIC text=+25 CT
-  = 21040ad5
-26 enemy_0_archon_valerius at 6,2 hp 84 mp 64 valor 40
-  damage enemy_0_archon_valerius amount=8 hp=76 source=surface tags=🔥 SCORCHED
-  ? 64c721c4
-  walks 6,2 5,2 5,1
-  uses valerius_judgment on 3,1
-  damage vaan amount=75 hp=0 killed source=skill tags=✦ HIGHLAND GALE +15%|AEGIS -25%|⚡ CHAIN ARC|KNOCKBACK
-  = 5cfd7011
-27 kaelen at 6,4 hp 116 mp 46 valor 40
-  order second_wind
-  passive kaelen tag=⚡ SECOND WIND text=EXTRA TURN · +0 MP
-  pouch phoenix_feather
-  revive tala hp=81 mp=58
-  = 665165fb
-  the ground changes
-28 kaelen at 6,4 hp 116 mp 56 valor 0
-  ? 03ba0bb7
-  walks 6,4 6,3 6,2 6,1 6,0
-  uses heavenfall_lance on 3,2
-  damage enemy_12_aether_valkyrie amount=206 crit hp=0 killed source=skill tags=▲ HIGH GROUND +30%|✦ BACKSTAB +30%|KNOCKBACK
-  passive kaelen tag=✦ CORSAIR GAMBIT text=+8 MP · +20 CT
-  exp 25
-  = 590c21d9
-29 enemy_2_storm_forge_captain at 8,1 hp 32 mp 53 valor 20
-  heal enemy_2_storm_forge_captain amount=8 hp=40 source=shrine
-  ? a673ff45
-  walks 8,1 7,1 7,0
-  uses oath_cleave on 6,0
-  heal enemy_2_storm_forge_captain amount=14 hp=54 source=splash
-  heal enemy_5_sky_alchemist amount=14 hp=82 source=splash
-  damage kaelen amount=70 hp=46 source=skill tags=✦ BACKSTAB +30%
-  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
-  = 74817225
-30 enemy_5_sky_alchemist at 8,0 hp 82 mp 41 valor 20
-  ? f2c8238a
-  walks 8,0 8,1
-  uses alchemical_bomb on 6,1
-  damage tala amount=24 hp=57 source=skill tags=AEGIS -25%|INFLICTS BURN
-  status tala status=burn turns=2
-  damage kaelen amount=33 hp=13 source=skill tags=INFLICTS BURN
-  status kaelen status=burn turns=2
-  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
-  ground 6,1 burning 3, 7,1 burning 3, 5,1 burning 3, 6,2 burning 3, 6,0 burning 3
-  = 31a45fec
-31 enemy_3_imperial_sapper at 1,1 hp 138 mp 21 valor 20
-  ? 34affd6c
-  walks 1,1 2,1 3,1 3,0
-  uses concussion_shot on 6,0
-  damage kaelen amount=39 hp=0 killed source=skill tags=KNOCKBACK
-  = 82cb5da0
-32 enemy_13_storm_forge_captain at 10,2 hp 193 mp 53 valor 20
-  ? 3f79e596
-  walks 10,2 9,2 8,2 7,2
-  uses lions_guard on 6,2
-  buff enemy_13_storm_forge_captain status=aegis
-  damage tala amount=52 crit hp=5 source=skill tags=✦ FLANK +15%|AEGIS -25%
-  reaction enemy_13_storm_forge_captain actor=tala amount=23 hp=170 reactionId=counter_strike source=reaction tags=⚔ COUNTER
-  = 9350a7e1
-33 corvus at 9,6 hp 123 mp 100 valor 20
-  ? 266fb716
-  walks 9,6 8,6 7,6
-  uses heavenfall_lance on 7,2
-  damage enemy_13_storm_forge_captain amount=25 hp=145 source=skill tags=✦ FLANK +15%|AEGIS -25%|KNOCKBACK
-  knockback enemy_13_storm_forge_captain from=7,2 to=7,1
-  damage enemy_13_storm_forge_captain amount=8 hp=137 source=surface tags=🔥 SCORCHED
-  mp corvus amount=2 source=basic
-  exp 12
-  = 6b9b0007
-34 tala at 6,2 hp 5 mp 58 valor 28
-  damage tala amount=10 hp=0 killed source=burn
-  = b17fb48e
-35 enemy_0_archon_valerius at 5,1 hp 76 mp 50 valor 28
-  heal enemy_0_archon_valerius amount=8 hp=84 mp=4 source=shrine
-  damage enemy_0_archon_valerius amount=8 hp=76 source=surface tags=🔥 SCORCHED
-  ? a56e4c26
-  walks 5,1 6,1 6,2 6,3
-  uses valerius_judgment on 6,6
-  damage corvus amount=94 hp=29 source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|⚡ CHAIN ARC|KNOCKBACK
-  mp corvus amount=6 source=ward
-  knockback corvus from=7,6 to=8,7
-  = 9dcf862f
-  the ground changes
-36 enemy_5_sky_alchemist at 8,1 hp 82 mp 31 valor 28
-  heal enemy_5_sky_alchemist amount=8 hp=90 mp=4 source=shrine
-  ? 1663c9bb
-  uses vesper_mend on 7,0
-  heal enemy_2_storm_forge_captain amount=46 hp=100 source=skill
-  = 9125b170
-37 enemy_2_storm_forge_captain at 7,0 hp 100 mp 39 valor 28
-  ? 0e4fc350
-  walks 7,0 8,0 8,1 8,2
-  waits +12 CT +4 MP
-  = 18b8e2a3
-38 enemy_3_imperial_sapper at 3,0 hp 138 mp 7 valor 28
-  ? 8bb93372
-  walks 3,0 4,0 5,0 5,1
-  damage enemy_3_imperial_sapper amount=8 hp=130 source=surface tags=🔥 SCORCHED
-  waits +12 CT +4 MP
-  = 9b322330
-39 enemy_13_storm_forge_captain at 7,1 hp 137 mp 43 valor 28
-  damage enemy_13_storm_forge_captain amount=8 hp=129 source=surface tags=🔥 SCORCHED
-  ? b1084884
-  walks 7,1 7,2 7,3 7,4
-  waits +12 CT +4 MP
-  = 786b0a98
-40 corvus at 8,7 hp 29 mp 88 valor 28
-  ? f75be0f4
-  walks 8,7 7,7
-  uses concussion_shot on 7,4
-  damage enemy_13_storm_forge_captain amount=8 hp=121 source=skill tags=AEGIS -25%|KNOCKBACK
-  knockback enemy_13_storm_forge_captain from=7,4 to=7,3
-  mp corvus amount=2 source=basic
-  exp 12
-  = 11c1e5fe
-41 enemy_0_archon_valerius at 6,3 hp 76 mp 40 valor 36
-  ? d14a0f14
+  = 8c65da4c
+26 enemy_6_tempest_harpy at 4,1 hp 148 mp 30 valor 16
+  ? 6ee039b5
+  walks 4,1 3,1 2,1
+  uses gale_shriek on 4,2
+  keg gx=4 gz=2 id=keg_2
+  damage lucian amount=46 hp=0 killed source=keg tags=💥 AETHER BLAST
+  ground 3,1 burning 3, 4,1 burning 3, 5,1 burning 3, 3,2 burning 3, 4,2 burning 3, 5,2 burning 3, 3,3 burning 3, 5,3 burning 3
+  = 14eff493
+27 enemy_0_archon_valerius at 6,3 hp 116 mp 55 valor 16
+  damage enemy_0_archon_valerius amount=8 hp=108 source=surface tags=🔥 SCORCHED
+  ? 625a83cb
   walks 6,3 7,3 7,4 7,5
-  uses basic_lance on 7,7
-  damage corvus amount=83 crit hp=0 killed source=skill
-  mp enemy_0_archon_valerius amount=4 source=basic
-  = c7a153e6
+  uses valerius_judgment on 8,7
+  damage corvus amount=60 hp=35 source=skill tags=⚡ CHAIN ARC|KNOCKBACK
+  mp corvus amount=6 source=ward
+  knockback corvus from=9,7 to=10,8
+  = 6892b086
+28 enemy_4_aether_valkyrie at 11,1 hp 170 mp 54 valor 16
+  ? a13736c3
+  waits +24 CT +0 MP
+  = b734341f
+29 enemy_5_sky_alchemist at 8,1 hp 152 mp 38 valor 16
+  mp enemy_5_sky_alchemist amount=4 source=shrine
+  ? 0578c61f
+  uses vesper_mend on 6,2
+  heal enemy_2_storm_forge_captain amount=44 hp=99 source=skill
+  = 89470b83
+30 enemy_2_storm_forge_captain at 6,2 hp 99 mp 28 valor 16
+  damage enemy_2_storm_forge_captain amount=8 hp=91 source=surface tags=🔥 SCORCHED
+  ? eec0a41f
+  walks 6,2 7,2 7,3 7,4
+  waits +12 CT +4 MP
+  = 71078ff5
+31 enemy_12_aether_valkyrie at 6,1 hp 72 mp 42 valor 16
+  damage enemy_12_aether_valkyrie amount=8 hp=64 source=surface tags=🔥 SCORCHED
+  ? 7a8df7c3
+  walks 6,1 6,2 6,3 6,4 6,5
+  waits +12 CT +4 MP
+  = c306090e
+  the ground changes
+32 enemy_0_archon_valerius at 7,5 hp 108 mp 41 valor 16
+  ? f13a1ae0
+  walks 7,5 7,6 8,6 9,6
+  uses stormbreak on 9,8
+  damage corvus amount=97 crit hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ HIGHLAND GALE +15%|KNOCKBACK
+  = 0a7f4537
 defeat

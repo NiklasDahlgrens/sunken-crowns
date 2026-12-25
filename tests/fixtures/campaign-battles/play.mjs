@@ -1,5 +1,5 @@
-// Campaign battles with fixed dice, written down line by line. The recordings beside this file were made before the
-// voyage touched the rules; tests/voyage-campaign-unchanged.test.mjs plays the same battles again and compares.
+// Campaign battles with fixed dice, written down line by line. The recordings beside this file were made by a tree without
+// the voyage, once its balance was settled; tests/voyage-campaign-unchanged.test.mjs plays the same battles again and compares.
 //
 // Enemies are led by the real planner. The heroes are led by a simple player who rotates through everything the rules
 // offer (arts, orders, the pouch, chests, kegs) rather than playing well, so that every branch is walked. The turn

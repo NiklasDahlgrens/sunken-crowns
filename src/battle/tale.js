@@ -62,7 +62,7 @@ const WITNESSES = 2;
 const SQUARE_AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 /**
- * What tale.js needs of rules.js: { damage, heal, inflict, enterDuePhases, getUnitAt, getDistance, findFreeTile,
+ * What tale.js needs of rules.js: { damage, hurtOnTop, heal, inflict, delay, enterDuePhases, getUnitAt, getDistance, findFreeTile,
  * createEnemyUnit, createGrid, explorePaths, tileKey, parseTileKey, STATUS_TURNS, TURN_CT }. rules.js hands it over when it
  * loads, because the two modules cannot import each other.
  */
@@ -686,8 +686,7 @@ function shareWound({ grid, units, target, hit, before, events }) {
   for (const foe of equals) {
     if (!spendFollowUp(grid)) break;
     strike.same.add(target.id).add(foe.id);
-    events.push({ ...rules.damage(foe, limitShare(foe, hit.amount), { tags: ['SAME!'], source: 'same' }), keepsake: 'rule_of_same' });
-    rules.enterDuePhases(grid, units, foe, events);
+    rules.hurtOnTop(grid, units, foe, limitShare(foe, hit.amount), { tags: ['SAME!'], source: 'same', keepsake: 'rule_of_same' }, events);
   }
   tally.mostSame = Math.max(tally.mostSame, strike.same.size);
 }
@@ -744,7 +743,7 @@ export function settleFalls({ grid, units, events }) {
       if (unit.alive) {
         tale.fallen.delete(unit.id);
         if (givesUp(tale, unit)) {
-          events.push({ ...rules.damage(unit, unit.hp, { tags: ['GIVES UP'], source: 'surrender' }), keepsake: 'white_handkerchief' });
+          events.push(rules.damage(unit, unit.hp, { tags: ['GIVES UP'], source: 'surrender', keepsake: 'white_handkerchief' }));
         }
       }
       if (unit.alive || tale.fallen.has(unit.id)) continue;
@@ -810,8 +809,7 @@ function explode({ grid, units, unit, events }) {
     const foe = rules.getUnitAt(units, gx, gz);
     if (foe?.team !== 'enemy' || !spendFollowUp(grid)) continue;
     const amount = limitShare(foe, Math.max(18, Math.round(foe.stats.maxHp * 0.26)));
-    events.push({ ...rules.damage(foe, amount, { tags: ['💥 WHAT AN EXIT'], source: 'exit' }), keepsake: 'dramatic_exit' });
-    rules.enterDuePhases(grid, units, foe, events);
+    rules.hurtOnTop(grid, units, foe, amount, { tags: ['💥 WHAT AN EXIT'], source: 'exit', keepsake: 'dramatic_exit' }, events);
   }
 }
 
@@ -929,7 +927,7 @@ function turnWheel({ grid, units, unit, isOwnTurn, events }) {
   const speaker = findSpeaker(grid, units, unit);
   if (speaker) {
     if (!isOwnTurn) return;
-    unit.ct = Math.max(0, unit.ct - 20);
+    rules.delay(unit, 20);
     say(events, unit, `THE STORM LISTENS TO ${speaker.name.split(' ')[0].toUpperCase()}`, '-20 CT');
     return;
   }
@@ -953,7 +951,7 @@ export function settlePhaseDuel({ grid, units, unit, outcome, card = null, event
   if (outcome === 'win') {
     events.push(rules.damage(unit, Math.round(unit.stats.maxHp * 0.15), { tags: ['✦ A FINE HAND'], source: 'duel' }));
     mark(grid.tale, unit, events);
-    unit.ct = 0;
+    unit.ct = Math.min(0, unit.ct);
   } else if (outcome === 'lose') {
     raiseAegis(unit, events);
     unit.stats.atk += 3;
@@ -963,6 +961,7 @@ export function settlePhaseDuel({ grid, units, unit, outcome, card = null, event
     for (const other of units.filter((u) => u.alive)) raiseAegis(other, events);
   }
   rules.enterDuePhases(grid, units, unit, events); // the blow before the game may have been a very heavy one
+  if (outcome === 'win') unit.actsNext = false; // whoever loses the game loses the turn that a new phase gives
   settleFalls({ grid, units, events });
   return events;
 }

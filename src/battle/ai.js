@@ -173,7 +173,7 @@ function surveyScene(grid, units, unit, foes) {
         getMoveRange(ally, grid) +
         Math.max(0, ...getNextTurnSkills(ally, grid).map((s) => getWeatherAdjustedMaxRange(grid, s)));
       if (dist <= maxReach) {
-        const readiness = 0.55 + Math.min(1, ally.ct / TURN_CT) * 0.45;
+        const readiness = 0.55 + Math.max(0, Math.min(1, ally.ct / TURN_CT)) * 0.45;
         pressure += (ally.stats.atk + ally.stats.mag) * 0.3 * readiness;
       }
     }
@@ -519,7 +519,7 @@ function rateHit(scene, ghost, cast, skill, target, { amount, critChance }) {
   if (skill.inflict === 'chill') {
     lasting += (STATUS_TURNS - statuses.chill) * Math.min(CHILL_SLOW, stats.mov - 1) * 1.5;
   }
-  if (skill.delayCt) lasting += (Math.min(ct, skill.delayCt) / TURN_CT) * nextTurn;
+  if (skill.delayCt) lasting += (Math.max(0, Math.min(ct, skill.delayCt)) / TURN_CT) * nextTurn;
   if (skill.knockback) lasting += rateKnockback(scene, ghost, cast, target);
 
   // Gently prioritize high-leverage healers when damage is otherwise comparable.

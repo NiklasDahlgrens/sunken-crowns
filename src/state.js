@@ -92,15 +92,19 @@ export const CITY_INNS = {
   stormwall_bastion: { name: 'Stormwall Hearth', cost: 25 },
 };
 
+/**
+ * What the player chooses in the settings. `opening` holds the foes' strength until Chapter I is won, and in New Game+,
+ * where they gain levels instead.
+ */
 export const DIFFICULTY_MODES = Object.freeze({
   story: {
     id: 'story',
     name: 'Story',
-    enemyDmgMult: 0.8,
-    enemyHpMult: 0.88,
+    enemyDmgMult: 0.55,
+    enemyHpMult: 0.6,
     expMult: 1.25,
     goldMult: 1.1,
-    blurb: 'Relaxed story pace (−20% foe damage, +25% EXP)',
+    blurb: 'For the story: foes have 40% less HP and deal 45% less damage (+25% EXP)',
   },
   tactical: {
     id: 'tactical',
@@ -114,11 +118,13 @@ export const DIFFICULTY_MODES = Object.freeze({
   veteran: {
     id: 'veteran',
     name: 'Veteran',
-    enemyDmgMult: 1.18,
-    enemyHpMult: 1.2,
+    enemyDmgMult: 1.5,
+    enemyHpMult: 2.2,
+    enemySpdBonus: 4,
+    opening: { enemyDmgMult: 1.18, enemyHpMult: 1.2, enemySpdBonus: 0 },
     expMult: 1.1,
     goldMult: 1.35,
-    blurb: 'Fierce foes (+20% HP, +18% DMG, +35% Gold)',
+    blurb: 'For a well-prepared company: from Chapter II on, foes have 120% more HP, deal 50% more damage and are faster (+35% Gold). In Chapter I, and in New Game+, where foes gain levels, the difference is small.',
   },
 });
 
@@ -173,6 +179,7 @@ function createFreshTriadState() {
     activeDeckSlot: 0,
     deckSlots: TRIAD_DECK_SLOT_NAMES.map((name) => ({ name, cards: [...DEFAULT_TRIAD_DECK] })),
     beatenChallengers: [],
+    playedChallengers: [], // everybody the player has played a match with, however it ended
     wins: 0,
     losses: 0,
     draws: 0,
@@ -381,6 +388,20 @@ function repairLightDeck(deck, ownedCards) {
   return kept.map((cardId) => cardId ?? takeLightest());
 }
 
+/**
+ * A hand after one copy of a card was refined. If it held that copy, the strongest spare card that weighs no more takes
+ * the seat, so that a hand built for a Star Cap still fits it. Last copies are never refined: a light card is always left.
+ */
+function replaceRefinedCard(hand, cardId, ownedCards) {
+  const countHeld = (id) => hand.filter((other) => other === id).length;
+  if (countHeld(cardId) <= ownedCards[cardId]) return hand;
+  const [substitute] = Object.keys(ownedCards)
+    .filter((id) => ownedCards[id] > countHeld(id) && TRIAD_CARDS[id].level <= TRIAD_CARDS[cardId].level)
+    .sort((a, b) => cardStrength(b) - cardStrength(a));
+  const seat = hand.lastIndexOf(cardId);
+  return hand.map((id, i) => (i === seat ? substitute : id));
+}
+
 function getMasteryTiers(ownedCards) {
   const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
   return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
@@ -419,6 +440,7 @@ function repairTriad(raw) {
       cards: idx === activeDeckSlot ? [...repairedDeck] : repairLightDeck(DEFAULT_TRIAD_DECK, ownedCards),
     };
   });
+  const beatenChallengers = knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS));
   // Keep deck and active slot strictly synced (legacy saves without deckSlots preserve saved.deck verbatim).
   const deck = [...repairedDeck];
   deckSlots[activeDeckSlot].cards = [...deck];
@@ -427,7 +449,9 @@ function repairTriad(raw) {
     deck,
     activeDeckSlot,
     deckSlots,
-    beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
+    beatenChallengers,
+    // Older saves only know who was beaten.
+    playedChallengers: knownOnly([...asList(saved.playedChallengers), ...beatenChallengers], isIdIn(TRIAD_CHALLENGERS)),
     wins: asCount(saved.wins),
     losses: asCount(saved.losses),
     draws: asCount(saved.draws),
@@ -1605,6 +1629,13 @@ export class CampaignState {
     return this.unlockedHeroes.includes(pref) ? pref : 'tala';
   }
 
+  /** Gold that a blow has knocked out of somebody's pocket. Returns what to call it. */
+  pocketGold(amount) {
+    this.gold += amount;
+    this.save();
+    return `+${amount} G`;
+  }
+
   recordDefeatedEnemy(archetypeId) {
     if (!has(ENEMY_ARCHETYPES, archetypeId)) return;
     this.world.defeatedEnemies ??= {};
@@ -1749,6 +1780,7 @@ export class CampaignState {
     const keepGold = this.gold;
     const keepTriad = structuredClone(this.triad);
     keepTriad.beatenChallengers = []; // let challengers pay fresh first-win prizes & advance NG+ quests
+    keepTriad.playedChallengers = [];
     const keepBonds = { ...(this.world.bonds || {}) };
     const keepViewed = [...(this.world.viewedBondScenes || [])];
     const keepFeats = [...(this.world.achievements || [])];
@@ -2312,6 +2344,7 @@ export class CampaignState {
       rewards = this.getMatchRewards(ch, outcome, firstWin, cityId || ch.cityId);
     }
     if (firstWin) this.triad.beatenChallengers.push(ch.id);
+    if (ch && !this.triad.playedChallengers.includes(ch.id)) this.triad.playedChallengers.push(ch.id);
     const { goldEarned, repEarned, shardsEarned, lootItems } = this.grantRewards(rewards);
     noteDuelPlayed(this, challengerId, outcome);
     this.commit();
@@ -2435,17 +2468,15 @@ export class CampaignState {
       this.heroes[removedHero].junctionCard = null;
       this.pushNote(`🔮 Removed ${TRIAD_CARDS[cardId].name} Junction from ${HERO_DEFS[removedHero].name} (copy refined).`);
     }
-    const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
-    const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
-    this.triad.deck = deck;
-    if (Array.isArray(this.triad.deckSlots)) {
-      this.triad.deckSlots.forEach((slot, idx) => {
-        slot.cards = idx === this.triad.activeDeckSlot ? [...deck] : repairDeck(slot.cards, this.triad.ownedCards);
-      });
-    }
-    if (substitute) {
+    this.triad.deckSlots.forEach((slot, idx) => {
+      const cards = replaceRefinedCard(slot.cards, cardId, this.triad.ownedCards);
+      const substitute = cards.find((id, seat) => id !== slot.cards[seat]);
+      slot.cards = cards;
+      if (!substitute) return;
       const [refined, next] = [TRIAD_CARDS[cardId].name, TRIAD_CARDS[substitute].name];
-      this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your deck.`);
-    }
+      const hand = idx === this.triad.activeDeckSlot ? 'deck' : slot.name;
+      this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your ${hand}.`);
+    });
+    this.triad.deck = [...this.triad.deckSlots[this.triad.activeDeckSlot].cards];
   }
 }

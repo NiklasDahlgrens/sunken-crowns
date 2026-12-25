@@ -1,5 +1,5 @@
-// The voyage hooks into the battle rules, the campaign must not notice. Battles of nine chapters were written down
-// before the first hook existed; here they are played again and have to give the same lines, event by event.
+// The voyage hooks into the battle rules, the campaign must not notice. Battles of ten chapters were written down with
+// rules that have none of its hooks; here they are played again and have to give the same lines, event by event.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

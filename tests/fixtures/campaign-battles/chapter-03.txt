@@ -156,87 +156,115 @@ Citadel of the Sun-Crowned, seed 103, astrid 210/210, corvus 119/119, elowen 130
   uses sovereign_bastion on 7,3
   heal astrid amount=8 hp=210 source=splash
   buff astrid status=aegis
-  damage enemy_5_prince_alaric amount=77 hp=56 source=skill tags=✦ BACKSTAB +30%
+  damage enemy_5_prince_alaric amount=77 hp=121 source=skill stopped tags=✦ BACKSTAB +30%
   phase enemy_5_prince_alaric phase=Sun-Crowned Awakening
   summon enemy_11_crimson_lancer
   exp 17
-  = d250e19f
-19 corvus at 5,8 hp 119 mp 62 valor 40
-  ? 8ae875b7
-  walks 5,8 6,8 7,8 7,7
-  uses crimson_flare on 7,4
-  damage enemy_5_prince_alaric amount=92 crit hp=0 killed source=skill tags=INFLICTS BURN
+  = d7661166
+19 enemy_5_prince_alaric at 7,3 hp 121 mp 40 valor 40
+  ? dd8435ac
+  walks 7,3 6,3 6,2 5,2
+  damage enemy_5_prince_alaric amount=8 hp=113 source=surface tags=🔥 SCORCHED
+  uses radiant_sunder on 5,3
+  damage astrid amount=81 crit hp=129 source=skill tags=▲ HIGH GROUND +20%|✦ FLANK +15%|AEGIS -25%|KNOCKBACK
+  = 29104a89
+20 corvus at 5,8 hp 119 mp 62 valor 40
+  ? cd5a8c7a
+  walks 5,8 5,7 5,6 5,5
+  uses crimson_flare on 5,2
+  damage enemy_5_prince_alaric amount=87 hp=26 source=skill tags=INFLICTS BURN
+  status enemy_5_prince_alaric status=burn turns=2
   mp corvus amount=2 source=basic
-  ground 7,4 burning 3, 8,4 burning 3, 6,4 burning 3, 7,3 burning 3
-  exp 37
-  = 9a72b486
+  ground 5,2 burning 3, 6,2 burning 3, 4,2 burning 3, 5,3 burning 3, 5,1 burning 3
+  exp 17
+  = bf75618f
   the ground changes
-20 dorian at 3,7 hp 130 mp 48 valor 60
-  ? 531edd70
-  walks 3,7 2,7
-  uses triad_fan on 2,5
-  keg gx=2 gz=5 id=keg_0
-  ground 1,4 burning 3, 2,4 burning 3, 3,4 burning 3, 1,5 burning 3, 2,5 burning 3, 1,6 burning 3, 2,6 burning 3, 3,6 burning 3
-  exp 0
-  = 98a2f5ed
-21 enemy_4_synod_acolyte at 8,1 hp 122 mp 48 valor 60
-  ? c60b2ffc
-  walks 8,1 7,1 6,1 6,2
-  uses basic_staff on 5,3
-  damage astrid amount=14 hp=196 source=skill tags=AEGIS -25%
-  mp enemy_4_synod_acolyte amount=2 source=basic
-  = ded20872
-22 elowen at 2,9 hp 130 mp 70 valor 60
-  order second_wind
-  passive elowen tag=⚡ SECOND WIND text=EXTRA TURN · +5 MP
-  ? bdae4e4a
-  walks 2,9 3,9 4,9 4,8
-  waits +0 CT +0 MP
-  = 101ae584
-  the ground changes
-23 elowen at 4,8 hp 130 mp 78 valor 20
-  ? 07843a55
-  walks 4,8 5,8 5,7
-  uses sanctuary_cure on 5,4
-  heal astrid amount=14 hp=210 mp=6 source=skill
-  bond astrid a=elowen amount=2 b=astrid
-  exp 16
-  = 8ec458e2
-24 dorian at 2,7 hp 130 mp 38 valor 28
-  ? eb7dab22
-  walks 2,7 3,7 4,7 4,6 4,5
+21 dorian at 3,7 hp 130 mp 48 valor 48
+  ? f3d48b47
+  walks 3,7 4,7 4,6 4,5
   uses trump_seal on 4,1
   damage enemy_11_crimson_lancer amount=61 hp=62 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
   status enemy_11_crimson_lancer status=marked turns=2
+  bond corvus a=dorian amount=1 b=corvus
   exp 15
-  = 1a53a6dd
-25 astrid at 5,3 hp 210 mp 23 valor 42
-  ? 69b0b186
-  walks 5,3 5,2 5,1
-  uses sovereign_bastion on 4,1
-  buff astrid status=aegis
-  damage enemy_11_crimson_lancer amount=90 hp=0 killed source=skill tags=✦ FLANK +15%|MARKED +25%
+  = 40216c71
+22 enemy_4_synod_acolyte at 8,1 hp 122 mp 48 valor 62
+  ? 80b19691
+  walks 8,1 7,1
+  uses vesper_mend on 5,2
+  heal enemy_5_prince_alaric amount=37 hp=63 mp=6 source=skill
+  = 63acf878
+23 elowen at 2,9 hp 130 mp 70 valor 62
+  ? e1916628
+  walks 2,9 2,8 2,7
+  uses basic_staff on 2,5
+  keg gx=2 gz=5 id=keg_0
+  ground 1,4 burning 3, 2,4 burning 3, 3,4 burning 3, 1,5 burning 3, 2,5 burning 3, 1,6 burning 3, 2,6 burning 3, 3,6 burning 3
+  exp 0
+  = 57c1011a
+  the ground changes
+24 dorian at 4,5 hp 130 mp 36 valor 62
+  ? 3cff1e65
+  walks 4,5 4,4 4,3
+  uses triad_fan on 4,1
+  damage enemy_11_crimson_lancer amount=83 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|MARKED +25%|DRAINS LIFE
+  bond astrid a=dorian amount=1 b=astrid
   exp 32
-  = 6ab3632c
-26 corvus at 7,7 hp 119 mp 46 valor 56
-  ? d39f3117
-  walks 7,7 6,7 6,6
-  uses eclipse_nova on 6,2
+  = 5f9db077
+25 astrid at 5,3 hp 129 mp 17 valor 82
+  heal astrid amount=3 hp=132 source=regen
+  damage astrid amount=8 hp=124 source=surface tags=🔥 SCORCHED
+  order formation_rally
+  heal astrid amount=32 buff=aegis cleansed hp=156 source=valor
+  heal corvus amount=0 buff=aegis cleansed hp=119 source=valor
+  heal elowen amount=0 buff=aegis cleansed hp=130 source=valor
+  heal dorian amount=0 buff=aegis cleansed hp=130 source=valor
+  ? 64bc4349
+  walks 5,3 6,3 6,2 6,1
+  uses sovereign_bastion on 5,2
+  heal astrid amount=22 hp=178 source=splash
+  buff astrid status=aegis
+  damage enemy_5_prince_alaric amount=92 hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ BACKSTAB +30%
+  exp 37
+  = 8a9db270
+26 corvus at 5,5 hp 119 mp 46 valor 36
+  mp corvus amount=4 source=shrine
+  ? 02855aff
+  walks 5,5 6,5 6,4
+  uses eclipse_nova on 7,1
   damage enemy_4_synod_acolyte amount=99 hp=23 source=skill tags=INFLICTS BURN|DELAY TURN
   status enemy_4_synod_acolyte status=burn turns=2
   mp corvus amount=2 source=basic
-  ground 6,2 burning 3, 7,2 burning 3, 5,2 burning 3, 6,3 burning 3, 6,1 burning 3
+  ground 7,1 burning 3, 8,1 burning 3, 6,1 burning 3, 7,2 burning 3, 7,0 burning 3
   exp 12
-  = e9a6cb34
-  the ground changes
-27 elowen at 5,7 hp 130 mp 68 valor 64
+  = 59901a12
+27 elowen at 2,7 hp 130 mp 73 valor 44
   order second_wind
-  passive elowen tag=⚡ SECOND WIND text=EXTRA TURN · +7 MP
-  ? fa7f1d4f
-  walks 5,7 6,7 6,6 6,5
-  uses hallowed_ray on 6,2
-  damage enemy_4_synod_acolyte amount=66 hp=0 killed source=skill tags=♥ BOND C +5%
-  bond corvus a=elowen amount=1 b=corvus
+  passive elowen tag=⚡ SECOND WIND text=EXTRA TURN · +2 MP
+  ? e1ebe615
+  walks 2,7 1,7 0,7 0,6
+  waits +0 CT +0 MP
+  = 67e04095
+  the ground changes
+28 elowen at 0,6 hp 130 mp 78 valor 4
+  ? 9d300889
+  walks 0,6 1,6 1,5 1,4
+  damage elowen amount=8 hp=122 source=surface tags=🔥 SCORCHED
+  waits +12 CT +0 MP
+  = ed28ca06
+29 enemy_4_synod_acolyte at 7,1 hp 23 mp 40 valor 4
+  damage enemy_4_synod_acolyte amount=10 hp=13 source=burn
+  damage enemy_4_synod_acolyte amount=8 hp=5 source=surface tags=🔥 SCORCHED
+  ? 6be59956
+  walks 7,1 8,1 9,1 9,2
+  uses vesper_mend on 9,2
+  heal enemy_4_synod_acolyte amount=37 hp=42 mp=6 source=skill
+  = 96bd95b5
+30 dorian at 4,3 hp 130 mp 26 valor 4
+  ? 3f273ba7
+  walks 4,3 5,3 6,3 7,3
+  uses royal_flush on 9,2
+  damage enemy_4_synod_acolyte amount=112 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
   exp 25
-  = dde7706b
+  = 325999cc
 victory

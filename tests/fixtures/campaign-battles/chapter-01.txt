@@ -57,44 +57,38 @@ Bridge of the Sunken Anchor, seed 101, tala 87/87, kaelen 89/89, astrid 144/144,
   ? 2824a0ff
   walks 6,4 5,4 5,3 5,2 5,1
   uses red_spiral on 4,1
-  damage enemy_3_imperial_captain amount=61 hp=46 source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|INFLICTS BURN
+  damage enemy_3_imperial_captain amount=61 hp=53 source=skill stopped tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|INFLICTS BURN
   steal enemy_3_imperial_captain amount=8
   status enemy_3_imperial_captain status=burn turns=2
   bond astrid a=vaan amount=1 b=astrid
   phase enemy_3_imperial_captain phase=Iron Shield Wall
   ground 4,1 burning 3, 5,1 burning 3, 3,1 burning 3, 4,2 burning 3, 4,0 burning 3
   exp 15
-  = 845ec7bb
-8 vaan at 5,1 hp 93 mp 7 valor 26
+  = ac7f2475
+8 enemy_3_imperial_captain at 4,1 hp 53 mp 13 valor 26
+  damage enemy_3_imperial_captain amount=10 hp=43 source=burn
+  damage enemy_3_imperial_captain amount=8 hp=35 source=surface tags=🔥 SCORCHED
+  ? f722db9d
+  walks 4,1 3,1 3,2
+  uses oath_cleave on 4,2
+  heal enemy_3_imperial_captain amount=14 hp=49 source=splash
+  damage kaelen amount=63 crit hp=0 killed source=skill tags=🛡 ROSE BULWARK -15%|✦ BACKSTAB +30%
+  = cba62a53
+9 vaan at 5,1 hp 93 mp 7 valor 26
   damage vaan amount=8 hp=85 source=surface tags=🔥 SCORCHED
-  pouch aether_phial
-  mp vaan amount=22 source=item
-  passive vaan tag=💠 AETHER PHIAL text=+15 CT
-  = ca0d2200
-9 kaelen at 4,2 hp 22 mp 29 valor 26
-  damage kaelen amount=8 hp=14 source=surface tags=🔥 SCORCHED
-  pouch healing_draught
-  heal kaelen amount=48 hp=62 source=item
-  = 65800b7e
+  pouch phoenix_feather
+  revive kaelen hp=49 mp=29
+  = 9cba4eb1
 10 tala at 4,3 hp 87 mp 19 valor 26
-  ? 6717225c
-  walks 4,3 5,3 5,2 6,2 6,1
+  ? 49d0fa86
+  walks 4,3 4,2 4,1 3,1
   damage tala amount=8 hp=79 source=surface tags=🔥 SCORCHED
-  uses gale_kampilan on 6,0
+  uses gale_kampilan on 3,2
   buff tala status=aegis
-  damage enemy_2_imperial_archer amount=74 crit hp=0 killed source=skill tags=✦ HIGHLAND GALE +15%|✦ FLANK +15%
-  bond vaan a=tala amount=1 b=vaan
-  exp 25
-  = 252613ba
-  the ground changes
-11 vaan at 5,1 hp 85 mp 31 valor 46
-  damage vaan amount=8 hp=77 source=surface tags=🔥 SCORCHED
-  ? 90e2a876
-  walks 5,1 5,0 4,0
-  damage vaan amount=8 hp=69 source=surface tags=🔥 SCORCHED
-  uses basic_melee on 4,1
-  damage enemy_3_imperial_captain amount=70 crit hp=0 killed source=skill tags=▲ HIGH GROUND +30%|✦ SKY-PIRATE +12% CRIT|✦ BACKSTAB +30%
-  steal enemy_3_imperial_captain amount=18
+  damage enemy_3_imperial_captain amount=84 crit hp=0 killed source=skill tags=▲ HIGH GROUND +30%|✦ HIGHLAND GALE +15%|✦ FLANK +15%
   exp 32
-  = 4a9b52da
+  = d0fe8de4
+11 enemy_2_imperial_archer at 6,0 hp 1 mp 16 valor 46
+  damage enemy_2_imperial_archer amount=10 hp=0 killed source=burn
+  = 62fa4dab
 victory

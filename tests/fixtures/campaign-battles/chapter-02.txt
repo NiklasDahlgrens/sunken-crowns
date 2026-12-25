@@ -102,24 +102,24 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   ? 598bfa3f
   walks 6,2 7,2 8,2 8,3 9,3
   uses sky_jump on 9,0
-  damage enemy_5_watchtower_warden amount=101 hp=75 source=skill tags=✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
-  heal lucian amount=20 hp=86 source=drain
+  damage enemy_5_watchtower_warden amount=101 hp=87 source=skill stopped tags=✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
+  heal lucian amount=18 hp=84 source=drain
   phase enemy_5_watchtower_warden phase=Anchor Surge
   exp 17
-  = 75f6f4ab
-16 enemy_5_watchtower_warden at 9,0 hp 75 mp 42 valor 52
+  = 32e4282c
+16 enemy_5_watchtower_warden at 9,0 hp 87 mp 42 valor 52
   ? 10ae20c9
   walks 9,0 10,0 10,1 10,2
   uses radiant_sunder on 9,3
-  damage lucian amount=64 hp=22 source=skill tags=▲ HIGH GROUND +20%|KNOCKBACK
+  damage lucian amount=64 hp=20 source=skill tags=▲ HIGH GROUND +20%|KNOCKBACK
   knockback lucian from=9,3 to=8,4
-  damage lucian amount=8 hp=14 source=surface tags=🔥 SCORCHED
-  = 82071907
+  damage lucian amount=8 hp=12 source=surface tags=🔥 SCORCHED
+  = 3ce886a2
 17 enemy_2_imperial_archer at 9,1 hp 91 mp 25 valor 52
   ? e786b25e
   uses basic_bow on 8,4
   damage lucian amount=26 hp=0 killed source=skill tags=▲ HIGH GROUND +20%
-  = 67aed635
+  = 77c99824
 18 elowen at 3,6 hp 98 mp 60 valor 52
   ? e05008f1
   walks 3,6 4,6
@@ -127,13 +127,13 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   heal tala amount=70 cleansed hp=101 mp=6 source=skill
   bond tala a=elowen amount=2 b=tala
   exp 16
-  = 4960b19f
+  = 424edd46
 19 enemy_3_imperial_mage at 9,2 hp 93 mp 29 valor 60
   ? 58e3d743
   uses imperial_flare on 6,2
   damage astrid amount=22 hp=134 source=skill tags=🌧 RAIN -15%
   ground 6,2 burning 1, 7,2 burning 1, 5,2 burning 1, 6,3 burning 1
-  = af94040f
+  = 305b8fd6
 20 astrid at 5,2 hp 134 mp 35 valor 60
   heal astrid amount=3 hp=137 source=regen
   damage astrid amount=8 hp=129 source=surface tags=🔥 SCORCHED
@@ -142,21 +142,21 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   uses basic_melee on 9,2
   damage enemy_3_imperial_mage amount=35 hp=58 source=skill
   exp 15
-  = 304bd750
+  = 628f1071
   the ground changes
 21 enemy_4_synod_acolyte at 10,1 hp 96 mp 45 valor 68
   heal enemy_4_synod_acolyte amount=8 hp=104 mp=2 source=shrine
   ? ca081821
   uses vesper_mend on 9,2
   heal enemy_3_imperial_mage amount=35 hp=93 mp=6 source=skill
-  = 516d0c4e
+  = e916d02f
 22 kaelen at 2,5 hp 58 mp 11 valor 68
   order second_wind
   passive kaelen tag=⚡ SECOND WIND text=EXTRA TURN · +12 MP
   ? 1d297f48
   walks 2,5 3,5 4,5 5,5 6,5
   waits +0 CT +4 MP
-  = a827a1a8
+  = e2abc595
   the ground changes
 23 kaelen at 6,5 hp 58 mp 29 valor 28
   ? 8ab93a1b
@@ -165,25 +165,25 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   uses trigger_draw on 9,2
   damage enemy_3_imperial_mage amount=60 hp=33 source=skill tags=✦ FLANK +15%
   exp 15
-  = c8c0c6ce
+  = 156fda23
 24 tala at 7,5 hp 101 mp 35 valor 36
   damage tala amount=8 hp=93 source=surface tags=🔥 SCORCHED
   pouch phoenix_feather
   revive lucian hp=68 mp=11
-  = 1742543c
-25 enemy_5_watchtower_warden at 10,2 hp 75 mp 28 valor 36
+  = cebf8325
+25 enemy_5_watchtower_warden at 10,2 hp 87 mp 28 valor 36
   ? 2f193f55
   walks 10,2 9,2 9,3
   uses radiant_sunder on 9,4
   damage kaelen amount=57 hp=0 killed source=skill tags=KNOCKBACK
-  = d6cfa349
+  = 6dc97554
 26 enemy_2_imperial_archer at 9,1 hp 91 mp 25 valor 36
   ? de2311bd
   walks 9,1 9,2 9,3 9,4
   damage enemy_2_imperial_archer amount=8 hp=83 source=surface tags=🔥 SCORCHED
   uses basic_bow on 7,5
   damage tala amount=31 hp=62 source=skill tags=▲ HIGH GROUND +20%
-  = 0c6b93cf
+  = 4946db20
 27 elowen at 4,6 hp 98 mp 50 valor 36
   ? f728dc4e
   walks 4,6 4,5 5,5
@@ -193,24 +193,24 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   heal tala amount=39 hp=101 source=skill
   bond tala a=elowen amount=2 b=tala
   exp 16
-  = a8f1b0f6
+  = 7782c501
 28 enemy_4_synod_acolyte at 10,1 hp 104 mp 39 valor 44
   heal enemy_4_synod_acolyte amount=7 hp=111 mp=4 source=shrine
   ? 254884d8
   walks 10,1 11,1 12,1 12,2
   uses vesper_mend on 9,2
   heal enemy_3_imperial_mage amount=35 hp=68 mp=6 source=skill
-  = 6ae0bfd7
+  = a87f495c
 29 lucian at 8,4 hp 123 mp 17 valor 44
   damage lucian amount=8 hp=115 source=surface tags=🔥 SCORCHED
   ? cd9b93b4
   walks 8,4 8,3 8,2 8,1 9,1
   uses basic_lance on 9,3
-  damage enemy_5_watchtower_warden amount=67 hp=8 source=skill tags=▲ HIGH GROUND +20%|✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ BACKSTAB +30%|DRAINS LIFE
+  damage enemy_5_watchtower_warden amount=67 hp=20 source=skill tags=▲ HIGH GROUND +20%|✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ BACKSTAB +30%|DRAINS LIFE
   heal lucian amount=8 hp=123 source=drain
   mp lucian amount=4 source=basic
   exp 17
-  = a85a6b81
+  = 3b7b85f7
 30 enemy_3_imperial_mage at 9,2 hp 68 mp 29 valor 52
   ? 253ba80b
   walks 9,2 10,2 10,1
@@ -219,7 +219,7 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   damage lucian amount=19 hp=104 source=skill tags=🌧 RAIN -15%
   reaction enemy_3_imperial_mage actor=lucian amount=31 hp=37 reactionId=counter_strike source=reaction tags=⚔ COUNTER
   ground 9,2 burning 1, 10,2 burning 1, 8,2 burning 1, 9,3 burning 1, 9,1 burning 1
-  = 8e84c7e3
+  = 65cab0dd
 31 astrid at 8,2 hp 110 mp 35 valor 52
   heal astrid amount=3 hp=113 source=regen
   damage astrid amount=8 hp=105 source=surface tags=🔥 SCORCHED
@@ -229,7 +229,7 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   uses basic_melee on 10,1
   damage enemy_3_imperial_mage amount=41 hp=0 killed source=skill tags=✦ FLANK +15%
   exp 32
-  = f30cb723
+  = 6d319d03
   the ground changes
 32 tala at 7,5 hp 101 mp 37 valor 66
   order second_wind
@@ -239,15 +239,15 @@ The Weeping Watchtower, seed 102, kaelen 103/103, tala 101/101, astrid 164/164, 
   uses basic_melee on 9,4
   damage enemy_2_imperial_archer amount=47 hp=36 source=skill tags=✦ HIGHLAND GALE +15%|✦ BACKSTAB +30%
   exp 15
-  = 22e13f48
+  = 6976fa48
 33 tala at 10,4 hp 101 mp 37 valor 34
   ? 72820583
   walks 10,4 11,4 12,4
   uses haribon_dive on 9,4
   damage enemy_2_imperial_archer amount=119 crit hp=0 killed source=skill tags=▲ HIGH GROUND +38%|✦ HIGHLAND GALE +15%|✦ BACKSTAB +30%|INFLICTS MARK
   exp 32
-  = a73d5a72
-34 enemy_5_watchtower_warden at 9,3 hp 8 mp 16 valor 54
+  = 8ecf38d2
+34 enemy_5_watchtower_warden at 9,3 hp 20 mp 16 valor 54
   ? 0646105e
   walks 9,3 9,4 10,4 11,4
   uses radiant_sunder on 12,4

@@ -174,6 +174,15 @@ describe('places', () => {
     assert.ok(isOpen(stair, camp));
   });
 
+  test('a level on the map is the one the battle recommends', () => {
+    const labeled = SPOTS.filter((spot) => spot.chapterId && /Lv\./.test(spot.role));
+    assert.ok(labeled.length > 5);
+    for (const { chapterId, role } of labeled) {
+      const { recommendedLevel } = CHAPTERS.find((chapter) => chapter.id === chapterId);
+      assert.ok(role.endsWith(` · Lv.${recommendedLevel}`), `${role}, recommended ${recommendedLevel}`);
+    }
+  });
+
   test('whatever can be locked says what opens it', () => {
     for (const spot of SPOTS) {
       if (spot.isUnlocked) assert.ok(spot.lockText, spot.id);

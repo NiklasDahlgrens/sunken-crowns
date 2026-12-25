@@ -2,10 +2,10 @@
 // a `mind` leads the heroes (see voyagePlayer.mjs).
 
 import { planEnemyTurn } from '../../src/battle/ai.js';
+import { createEncounterUnits, createPartyHero, finishWalk, gainValor, tickRound } from '../../src/battle/encounter.js';
 import {
-  advanceClock, applyStepSurface, applyWaitBonus, collectChestAt, createEnemyUnit, createGrid, createHeroUnit, createTale, faceToward,
-  getBattleResult, getValorGainFromEvents, getValorOrder, leaveTrail, openBattle, resolveConsumable, resolveSkill, resolveValorOrder,
-  settlePhaseDuel, startTurn, tickSurfaces, turnRound,
+  advanceClock, applyWaitBonus, createGrid, createTale, faceToward, getBattleResult, getValorGainFromEvents, getValorOrder, leaveTrail,
+  openBattle, resolveConsumable, resolveSkill, resolveValorOrder, settlePhaseDuel, startTurn, turnRound,
 } from '../../src/battle/rules.js';
 import { LAID_CARDS } from '../../src/data/voyage/laidCards.js';
 import { buildBattle, openBattleDice } from '../../src/voyage/battleBuilder.js';
@@ -15,40 +15,22 @@ export function openVoyageBattle(ledger) {
   const def = buildBattle(ledger.run);
   const rng = openBattleDice(ledger.run);
   const { captainAura } = def;
-  const createHero = (id, tile) =>
-    createHeroUnit(id, {
-      level: ledger.heroes[id].level, stats: ledger.getHeroComputedStats(id).total, ...tile, ...pickVitals(ledger, id, captainAura),
-      bonds: ledger.getHeroBondsMap(id), loadout: ledger.getHeroBattleLoadout(id), captainAura,
-    });
   const grid = createGrid(def.map);
-  const units = [
-    ...def.party.map((id, i) => createHero(id, def.heroSpawns[i])),
-    ...def.enemies.map((spawn, i) => createEnemyUnit(spawn, i, 0, ledger.getDifficulty())),
-  ];
+  const { units, valor: startValor } = createEncounterUnits(ledger, { def, party: def.party });
   grid.tale = createTale(def.tale);
   grid.tale.phaseDuel = 'table';
   const restingId = ledger.getRestingHero();
-  if (restingId) grid.tale.understudy = createHero(restingId, { gx: -1, gz: -1 });
-  const { valor } = openBattle({ grid, units, random: rng, valor: captainAura?.startValor || 0 });
+  if (restingId) grid.tale.understudy = createPartyHero(ledger, restingId, { gx: -1, gz: -1, captainAura });
+  const { valor } = openBattle({ grid, units, random: rng, valor: startValor });
   return { def, grid, units, rng, valor };
-}
-
-function pickVitals(ledger, id, captainAura) {
-  const { hp, mp } = ledger.getHeroVitals(id, captainAura);
-  return { hp, mp };
 }
 
 /** Walks the way of a plan, with everything that lies on it. */
 function walk({ ledger, grid, units }, unit, path, events) {
-  unit.walkedPath = path;
   if (path.length < 2) return;
-  const { gx, gz } = path.at(-1);
-  faceToward(unit, gx, gz);
-  Object.assign(unit, { gx, gz, moved: true, tilesMovedThisTurn: path.length - 1 });
-  const chest = collectChestAt(grid, unit);
+  const { chest, scorch } = finishWalk(grid, units, unit, path);
   if (chest) ledger.takeLoot(chest.loot);
-  const step = applyStepSurface(grid, unit, units);
-  if (step) events.push(step, ...(step.phaseEvents || []));
+  if (scorch) events.push(scorch, ...(scorch.phaseEvents || []));
 }
 
 /** Valor that is spent before a hero moves. */
@@ -77,7 +59,7 @@ function playVoyageTurn(battle, unit, { duelOutcome, mind }) {
     } else if (unit.alive && plan.skill && !isOver()) {
       faceToward(unit, plan.tx, plan.tz);
       const struck = resolveSkill({ grid, units, attacker: unit, skill: plan.skill, gx: plan.tx, gz: plan.tz, rng }).events;
-      battle.valor = Math.min(100, battle.valor + getValorGainFromEvents(unit, struck));
+      gainValor(battle, getValorGainFromEvents(unit, struck));
       events.push(...struck);
     } else if (unit.alive) {
       events.push(...applyWaitBonus(unit, { grid, units }).events);
@@ -107,18 +89,17 @@ export function playVoyageBattle(ledger, { winner = null, maxTurns = 500, duelOu
   const battle = { ...openVoyageBattle(ledger), ledger };
   const { grid, units, rng } = battle;
   const weak = { heroes: 'enemy', foes: 'player' }[winner];
-  const acted = new Set();
+  const roundActors = new Set();
   for (let turns = 0; !getBattleResult(units, grid); turns++) {
     if (turns > maxTurns) throw new Error(`No end after ${maxTurns} turns: ${JSON.stringify(ledger.run.stop)}`);
     const unit = advanceClock(units);
     const events = [];
-    if (acted.has(unit.id)) {
-      acted.clear();
-      tickSurfaces(grid, units);
+    const isNewRound = roundActors.has(unit.id);
+    tickRound(grid, units, unit, roundActors);
+    if (isNewRound) {
       events.push(...turnRound({ grid, units, random: rng }).events);
       if (getBattleResult(units, grid)) break; // holding out may be all that was asked
     }
-    acted.add(unit.id);
     for (const other of units.filter(({ alive, team }) => alive && team === weak)) other.hp = 1;
     events.push(...playVoyageTurn(battle, unit, { duelOutcome, mind }));
     onTurn?.({ grid, units, unit, events });

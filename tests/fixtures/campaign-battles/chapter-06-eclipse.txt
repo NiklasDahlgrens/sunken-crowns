@@ -233,19 +233,29 @@ Trial of the First Falconer, seed 106, corvus 124/124, elowen 138/138, tala 148/
   walks 5,3 5,2 6,2 6,1 6,0
   damage lucian amount=8 hp=161 source=surface tags=🔥 SCORCHED
   uses basic_lance on 7,0
-  damage enemy_5_sky_sovereign_boss amount=97 hp=115 source=skill tags=▲ HIGH GROUND +20%|✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
-  heal lucian amount=16 hp=177 source=drain
+  damage enemy_5_sky_sovereign_boss amount=97 hp=150 source=skill stopped tags=▲ HIGH GROUND +20%|✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
+  heal lucian amount=12 hp=173 source=drain
   phase enemy_5_sky_sovereign_boss phase=Wings of the Morning Star
   exp 12
-  = 6abb5bd0
+  = 44d3cbcb
+28 enemy_5_sky_sovereign_boss at 7,0 hp 150 mp 57 valor 19
+  damage enemy_5_sky_sovereign_boss amount=10 hp=140 source=burn
+  damage enemy_5_sky_sovereign_boss amount=8 hp=132 source=surface tags=🔥 SCORCHED
+  ? adb1c2d3
+  walks 7,0 7,1 8,1
+  uses haribon_dive on 8,6
+  damage corvus amount=105 hp=11 source=skill tags=▲ HIGH GROUND +20%|✦ FLANK +15%|INFLICTS MARK
+  status corvus status=marked turns=2
+  mp corvus amount=6 source=ward
+  = 4d2fd274
   the ground changes
-28 lucian at 6,0 hp 177 mp 58 valor 19
-  damage lucian amount=8 hp=169 source=surface tags=🔥 SCORCHED
-  ? e3d9c83c
-  walks 6,0 6,1 5,1 4,1 4,0
-  uses sky_jump on 7,0
-  damage enemy_5_sky_sovereign_boss amount=204 hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ MOMENTUM +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
-  heal lucian amount=8 hp=177 source=drain
+29 lucian at 6,0 hp 173 mp 58 valor 19
+  damage lucian amount=8 hp=165 source=surface tags=🔥 SCORCHED
+  ? 02e452f3
+  walks 6,0 6,1
+  uses dragon_sweep on 7,1
+  damage enemy_5_sky_sovereign_boss amount=161 crit hp=0 killed source=skill tags=▲ HIGH GROUND +20%|★ BOSS SLAYER +10%|✦ FLANK +15%|DRAINS LIFE
+  heal lucian amount=12 hp=177 source=drain
   exp 25
-  = a5fe754a
+  = f6cbf2e4
 victory

@@ -1,565 +1,357 @@
-The Drowned Crown, seed 107, elowen 144/144, tala 155/155, kaelen 155/155, dorian 144/144, astrid 240/240, enemy_0_queen_ysolde 297/297, enemy_1_drowned_guard 186/186, enemy_2_drowned_guard 186/186, enemy_3_mist_arcanist 146/146, enemy_4_mist_arcanist 146/146, enemy_5_tide_sorceress 154/154, enemy_6_tide_sorceress 154/154
+The Drowned Crown, seed 107, elowen 144/144, tala 155/155, kaelen 155/155, dorian 144/144, astrid 240/240, enemy_0_queen_ysolde 286/286, enemy_1_drowned_guard 175/175, enemy_2_drowned_guard 175/175, enemy_3_mist_arcanist 135/135, enemy_4_mist_arcanist 135/135, enemy_5_tide_sorceress 143/143, enemy_6_tide_sorceress 143/143
 1 dorian at 6,8 hp 144 mp 84 valor 0
-  ? c2d1442e
+  ? f119b2c5
   uses trump_seal on 6,4
-  damage enemy_2_drowned_guard amount=72 hp=114 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
+  damage enemy_2_drowned_guard amount=73 hp=102 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
   status enemy_2_drowned_guard status=marked turns=2
   bond tala a=dorian amount=1 b=tala
   bond kaelen a=dorian amount=1 b=kaelen
-  exp 5
-  = 8c450124
+  exp 3
+  = 0236e1ef
 2 kaelen at 7,8 hp 155 mp 59 valor 14
-  ? 8edbe6e4
+  ? b8c9c740
   walks 7,8 6,8 6,7 6,6 6,5
   uses broadside_barrage on 6,4
-  damage enemy_2_drowned_guard amount=134 crit hp=0 killed source=skill tags=MARKED +25%
+  damage enemy_2_drowned_guard amount=136 crit hp=0 killed source=skill tags=MARKED +25%
   passive kaelen tag=✦ CORSAIR GAMBIT text=+8 MP · +20 CT
-  damage enemy_1_drowned_guard amount=59 hp=127 source=skill
+  damage enemy_1_drowned_guard amount=59 hp=116 source=skill
   keg gx=7 gz=4 id=keg_1
   damage kaelen amount=40 hp=115 source=keg tags=💥 AETHER BLAST
   status kaelen status=burn turns=2
   ground 6,3 burning 3, 7,3 burning 3, 6,4 burning 3, 7,4 burning 3, 6,5 burning 3, 8,5 burning 3
-  exp 16
-  = bf629c4e
+  exp 9
+  = 74ba33f8
 3 tala at 5,8 hp 155 mp 61 valor 42
-  ? f96ef017
+  ? 9e63b715
   walks 5,8 6,8 6,7 6,6 6,5 6,4
   damage tala amount=8 hp=147 source=surface tags=🔥 SCORCHED
   uses basic_melee on 5,4
-  damage enemy_1_drowned_guard amount=58 hp=69 source=skill tags=♥ BOND A · CHAIN ASSIST|✦ FLANK +15%
+  damage enemy_1_drowned_guard amount=59 hp=57 source=skill tags=♥ BOND A · CHAIN ASSIST|✦ FLANK +15%
   bond kaelen a=tala amount=1 b=kaelen
-  assist enemy_1_drowned_guard ally=kaelen amount=24 hp=45 source=assist tags=♥ CHAIN ASSIST
-  exp 5
-  = fc25a9be
-4 enemy_0_queen_ysolde at 5,1 hp 297 mp 117 valor 56
-  ? 9adbfb73
+  assist enemy_1_drowned_guard ally=kaelen amount=24 hp=33 source=assist tags=♥ CHAIN ASSIST
+  exp 3
+  = e693312d
+4 enemy_0_queen_ysolde at 5,1 hp 286 mp 114 valor 56
+  ? a220df73
   walks 5,1 6,1
   uses tidal_surge on 6,4
-  damage tala amount=47 hp=100 source=skill
-  damage kaelen amount=36 hp=79 source=skill
+  damage tala amount=44 hp=103 source=skill
+  damage kaelen amount=34 hp=81 source=skill
   passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
   ground 6,4 wet 3, 7,4 wet 3, 5,4 wet 3, 6,5 wet 3, 6,3 wet 3
-  = 51f66b30
-5 enemy_5_tide_sorceress at 3,2 hp 154 mp 64 valor 56
-  ? 60216265
+  = 9e3c9fe3
+5 enemy_5_tide_sorceress at 3,2 hp 143 mp 61 valor 56
+  ? 271dd248
   walks 3,2 4,2 5,2
   uses tidal_surge on 6,4
-  damage tala amount=39 hp=61 source=skill
-  damage kaelen amount=30 hp=49 source=skill
+  damage tala amount=36 hp=67 source=skill
+  damage kaelen amount=28 hp=53 source=skill
   passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
   ground 6,4 wet 3, 7,4 wet 3, 5,4 wet 3, 6,5 wet 3, 6,3 wet 3
-  = 5c9ddaf8
-6 enemy_6_tide_sorceress at 8,2 hp 154 mp 64 valor 56
-  ? 533b6fd0
+  = 26f0a0e3
+6 enemy_6_tide_sorceress at 8,2 hp 143 mp 61 valor 56
+  ? 70a1ce0f
   walks 8,2 7,2
   uses tidal_surge on 6,4
-  damage tala amount=39 hp=22 source=skill
-  damage kaelen amount=42 crit hp=7 source=skill
+  damage tala amount=36 hp=31 source=skill
+  damage kaelen amount=39 crit hp=14 source=skill
   passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
   ground 6,4 wet 3, 7,4 wet 3, 5,4 wet 3, 6,5 wet 3, 6,3 wet 3
-  = b773e5b3
-7 enemy_3_mist_arcanist at 1,3 hp 146 mp 56 valor 56
-  ? f65324d0
+  = 989f4682
+7 enemy_3_mist_arcanist at 1,3 hp 135 mp 53 valor 56
+  ? 034ec003
   walks 1,3 1,4 1,5 2,5
   uses mist_shackle on 6,5
-  damage kaelen amount=39 hp=0 killed source=skill tags=❄ DEEP FREEZE +15%|INFLICTS CHILL
+  damage kaelen amount=36 hp=0 killed source=skill tags=❄ DEEP FREEZE +15%|INFLICTS CHILL
   ground 6,5 frozen 3
-  = abb79924
-8 enemy_4_mist_arcanist at 10,3 hp 146 mp 56 valor 56
-  ? 63f4b514
+  = 4f91f759
+8 enemy_4_mist_arcanist at 10,3 hp 135 mp 53 valor 56
+  ? 0962e42f
   walks 10,3 10,2 9,2 8,2
   uses mist_shackle on 6,4
-  damage tala amount=34 hp=0 killed source=skill tags=INFLICTS CHILL
+  damage tala amount=31 hp=0 killed source=skill tags=INFLICTS CHILL
   ground 6,4 frozen 3
-  = cac48ba0
-9 enemy_1_drowned_guard at 5,4 hp 45 mp 42 valor 56
-  ? dbe953d0
-  walks 5,4 6,4
-  waits +12 CT +0 MP
-  = 15b7a09d
-10 elowen at 4,9 hp 144 mp 94 valor 56
-  ? d55e88ce
-  walks 4,9 3,9 3,8 3,7
-  uses hallowed_ray on 2,5
-  damage enemy_3_mist_arcanist amount=75 hp=71 source=skill
-  exp 5
-  = 57eaeb89
-11 astrid at 3,9 hp 240 mp 59 valor 64
-  ? e9f3a1f1
+  = 8bb45815
+9 elowen at 4,9 hp 144 mp 94 valor 56
+  ? df0205fe
+  walks 4,9 5,9 5,8 5,7
+  uses hallowed_ray on 5,4
+  damage enemy_1_drowned_guard amount=77 hp=0 killed source=skill
+  exp 6
+  = 237caecb
+10 astrid at 3,9 hp 240 mp 59 valor 70
+  ? 31791fc8
   walks 3,9 3,8 3,7 2,7
   uses sovereign_bastion on 2,5
   buff astrid status=aegis
-  damage enemy_3_mist_arcanist amount=126 crit hp=0 killed source=skill tags=✦ FLANK +15%
-  bond elowen a=astrid amount=1 b=elowen
-  exp 11
-  = ec7ff4b1
-12 dorian at 6,8 hp 144 mp 70 valor 84
-  order second_wind
-  passive dorian tag=⚡ SECOND WIND text=EXTRA TURN · +10 MP
-  ? 006fecb3
-  walks 6,8 6,7 6,6
-  uses triad_fan on 6,4
-  damage enemy_1_drowned_guard amount=109 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  exp 11
-  = 500ed6de
-13 dorian at 6,6 hp 144 mp 72 valor 70
-  order formation_rally
-  heal elowen amount=0 buff=aegis cleansed hp=144 source=valor
-  heal dorian amount=0 buff=aegis cleansed hp=144 source=valor
-  heal astrid amount=0 buff=aegis cleansed hp=240 source=valor
-  pouch phoenix_feather
-  revive tala hp=85 mp=61
-  = b570a9b7
-14 enemy_0_queen_ysolde at 6,1 hp 297 mp 105 valor 10
-  ? d924dbda
-  uses sunken_bell on 6,4
-  damage tala amount=53 crit hp=32 source=skill tags=AEGIS -25%|INFLICTS CHILL
-  status tala status=chill turns=2
-  ground 6,4 frozen 3
-  = dc9ee63d
-15 enemy_5_tide_sorceress at 5,2 hp 154 mp 52 valor 10
-  ? c93b1bf7
-  uses tidal_surge on 6,4
-  damage tala amount=29 hp=3 source=skill tags=AEGIS -25%
-  ground 6,4 wet 3, 7,4 wet 3, 5,4 wet 3, 6,5 wet 3, 6,3 wet 3
-  = 19cc0c63
-16 enemy_6_tide_sorceress at 7,2 hp 154 mp 52 valor 10
-  ? 083fff77
-  walks 7,2 6,2 6,3
-  uses tidal_surge on 6,5
-  damage dorian amount=16 hp=128 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  damage tala amount=22 hp=0 killed source=skill tags=AEGIS -25%
-  ground 6,5 wet 3, 5,5 wet 3, 6,6 wet 3, 6,4 wet 3
-  = 1fb3441d
-17 enemy_4_mist_arcanist at 8,2 hp 146 mp 46 valor 10
-  ? c978f6a5
-  walks 8,2 7,2 7,3 7,4
-  uses mist_shackle on 6,6
-  damage dorian amount=20 hp=108 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL
-  status dorian status=chill turns=2
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,6 frozen 3
-  = d973e656
-18 elowen at 3,7 hp 144 mp 82 valor 10
-  ? 4cc35dfe
-  uses astral_revival on 5,6
-  heal dorian amount=36 cleansed hp=144 mp=6 source=skill
-  bond dorian a=elowen amount=2 b=dorian
-  exp 16
-  = 6249714d
-  the ground changes
-19 dorian at 6,6 hp 144 mp 82 valor 18
-  ? 99b892ea
-  uses basic_card on 6,3
-  damage enemy_6_tide_sorceress amount=54 hp=100 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  exp 5
-  = 620f3e70
-20 astrid at 2,7 hp 240 mp 41 valor 32
-  ? 22b5b465
-  walks 2,7 3,7 3,8 4,8
-  waits +12 CT +4 MP
-  = 983f4cfb
-21 enemy_0_queen_ysolde at 6,1 hp 297 mp 97 valor 32
-  ? dd4bf3f0
-  walks 6,1 6,2
-  uses sunken_bell on 6,6
-  damage dorian amount=32 hp=112 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL
-  status dorian status=chill turns=2
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,6 frozen 3
-  = edee40b6
-22 enemy_5_tide_sorceress at 5,2 hp 154 mp 42 valor 32
-  ? f04dff86
-  walks 5,2 6,2 6,3 6,4
-  uses tidal_surge on 6,6
-  damage dorian amount=20 hp=92 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,6 wet 3, 5,6 wet 3, 6,7 wet 3, 6,5 wet 3
-  = cb0fbe61
-23 enemy_6_tide_sorceress at 6,3 hp 100 mp 42 valor 32
-  ? 34e01aa8
-  uses deep_siphon on 6,6
-  damage dorian amount=18 hp=74 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_6_tide_sorceress amount=9 hp=109 source=drain
-  = ffbcb244
-24 dorian at 6,6 hp 74 mp 84 valor 32
-  heal dorian amount=4 hp=78 source=regen
-  ? c2ac1dcd
-  walks 6,6 6,5
-  uses triad_fan on 6,3
-  damage enemy_5_tide_sorceress amount=106 crit hp=48 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  damage enemy_6_tide_sorceress amount=106 crit hp=3 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  heal dorian amount=21 hp=99 source=drain
-  exp 10
-  = ff73b0e5
-25 enemy_4_mist_arcanist at 7,4 hp 146 mp 38 valor 72
-  ? 86721340
-  walks 7,4 7,3 7,2
-  uses mist_shackle on 6,5
-  damage dorian amount=27 hp=72 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|INFLICTS CHILL
-  status dorian status=chill turns=2
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,5 frozen 3
-  = f1fdb8b6
-26 elowen at 3,7 hp 144 mp 72 valor 72
-  ? 8297d701
-  uses astral_revival on 5,5
-  heal dorian amount=72 buff=aegis cleansed hp=144 mp=6 source=skill
-  bond dorian a=elowen amount=2 b=dorian
-  exp 16
-  = f17384d1
-27 astrid at 4,8 hp 240 mp 49 valor 80
-  order second_wind
-  passive astrid tag=⚡ SECOND WIND text=EXTRA TURN · +6 MP
-  ? 5aa537fb
-  walks 4,8 3,8 3,7 2,7
-  waits +0 CT +0 MP
-  = 47d94dae
-  the ground changes
-28 astrid at 2,7 hp 240 mp 59 valor 40
-  ? 85c837ef
-  walks 2,7 3,7 3,8 4,8
-  waits +12 CT +0 MP
-  = d14e4974
-29 dorian at 6,5 hp 144 mp 78 valor 40
-  ? a6ea5752
-  uses trump_seal on 7,2
-  damage enemy_4_mist_arcanist amount=70 hp=76 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
-  status enemy_4_mist_arcanist status=marked turns=2
-  exp 5
-  = cba5f073
-30 enemy_0_queen_ysolde at 6,2 hp 297 mp 89 valor 54
-  ? 7a5e2ece
-  walks 6,2 6,1
-  uses sunken_bell on 6,5
-  damage dorian amount=32 hp=112 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL
-  status dorian status=chill turns=2
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,5 frozen 3
-  = 74f87528
-31 enemy_5_tide_sorceress at 6,4 hp 48 mp 32 valor 54
-  ? c0cf5525
-  walks 6,4 7,4
-  uses deep_siphon on 6,5
-  damage dorian amount=18 hp=94 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_5_tide_sorceress amount=9 hp=57 source=drain
-  = 4903d20b
-32 enemy_6_tide_sorceress at 6,3 hp 3 mp 34 valor 54
-  ? c5696103
-  uses deep_siphon on 6,5
-  damage dorian amount=18 hp=76 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_6_tide_sorceress amount=9 hp=12 source=drain
-  = b613f60c
-  the ground changes
-33 dorian at 6,5 hp 76 mp 68 valor 54
-  heal dorian amount=4 hp=80 source=regen
-  ? 9fd73cbf
-  uses trump_seal on 7,2
-  damage enemy_4_mist_arcanist amount=87 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|MARKED +25%|INFLICTS MARK|DELAY TURN|DRAINS LIFE
-  heal dorian amount=8 hp=88 source=drain
-  exp 11
-  = 45c3b89d
-34 elowen at 3,7 hp 144 mp 62 valor 74
-  ? 5717c807
-  uses astral_revival on 5,5
-  heal dorian amount=56 buff=aegis cleansed hp=144 mp=6 source=skill
-  bond dorian a=elowen amount=2 b=dorian
-  exp 16
-  = e267eea8
-35 astrid at 4,8 hp 240 mp 59 valor 82
-  ? 90efd388
-  walks 4,8 5,8 6,8 7,8
-  waits +12 CT +0 MP
-  = 5b26bcf4
-36 enemy_0_queen_ysolde at 6,1 hp 297 mp 81 valor 82
-  ? 9a5535e1
-  uses sunken_bell on 6,5
-  damage dorian amount=32 hp=112 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL
-  status dorian status=chill turns=2
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,5 frozen 3
-  = f3b5db29
-37 enemy_5_tide_sorceress at 7,4 hp 57 mp 24 valor 82
-  ? 4df3d505
-  uses deep_siphon on 6,5
-  damage dorian amount=18 hp=94 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_5_tide_sorceress amount=9 hp=66 source=drain
-  = 5ad1d790
-38 enemy_6_tide_sorceress at 6,3 hp 12 mp 26 valor 82
-  ? ab26f27d
-  uses deep_siphon on 6,5
-  damage dorian amount=25 crit hp=69 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_6_tide_sorceress amount=13 hp=25 source=drain
-  = 07daae06
-39 dorian at 6,5 hp 69 mp 64 valor 82
-  heal dorian amount=4 hp=73 source=regen
-  ? 2f920b70
-  uses basic_card on 6,3
-  damage enemy_6_tide_sorceress amount=54 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  heal dorian amount=3 hp=76 source=drain
+  damage enemy_3_mist_arcanist amount=127 crit hp=8 source=skill tags=✦ FLANK +15%
+  exp 3
+  = d899e86b
+11 dorian at 6,8 hp 144 mp 70 valor 84
+  ? efd54c76
+  walks 6,8 5,8 4,8 3,8 3,7
+  uses basic_card on 2,5
+  damage enemy_3_mist_arcanist amount=76 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
+  bond astrid a=dorian amount=1 b=astrid
   mp dorian amount=4 source=basic
-  exp 11
-  = 742df9f7
-40 dorian at 6,5 hp 76 mp 72 valor 100
-  heal dorian amount=4 hp=80 source=regen
+  exp 6
+  = 13e4173b
+12 enemy_0_queen_ysolde at 6,1 hp 286 mp 102 valor 100
+  ? 797c81fa
+  walks 6,1 5,1 5,2 5,3
+  uses sunken_bell on 5,7
+  damage elowen amount=41 crit hp=103 source=skill tags=❄ DEEP FREEZE +15%|🔮 ARCANE WARD -20%|INFLICTS CHILL
+  status elowen status=chill turns=2
+  mp elowen amount=6 source=ward
+  ground 5,7 frozen 3
+  = a9ffc239
+13 enemy_5_tide_sorceress at 5,2 hp 143 mp 49 valor 100
+  ? 31eaf48e
+  walks 5,2 6,2 6,3 6,4
+  uses tidal_surge on 6,7
+  damage elowen amount=12 hp=91 source=skill tags=🔮 ARCANE WARD -20%
+  mp elowen amount=6 source=ward
+  ground 6,7 wet 3, 5,7 wet 3, 6,8 wet 3, 6,6 wet 3
+  = f35fb790
+14 enemy_6_tide_sorceress at 7,2 hp 143 mp 49 valor 100
+  ? 9e67f796
+  walks 7,2 6,2 5,2 5,1
+  waits +12 CT +4 MP
+  = 9f9f5b26
+15 enemy_4_mist_arcanist at 8,2 hp 135 mp 43 valor 100
+  ? d37743ff
+  walks 8,2 7,2 6,2
+  waits +12 CT +4 MP
+  = f35b9c4f
+16 dorian at 3,7 hp 144 mp 78 valor 100
   order sovereign_union
-  heal elowen amount=0 hp=144 source=valor
-  heal dorian amount=35 hp=115 source=valor
+  heal elowen amount=35 hp=126 source=valor
+  heal dorian amount=0 hp=144 source=valor
   heal astrid amount=0 hp=240 source=valor
-  damage enemy_0_queen_ysolde amount=74 crit hp=223 source=valor tags=☀ SOVEREIGN UNION
-  damage enemy_5_tide_sorceress amount=74 crit hp=0 killed source=valor tags=☀ SOVEREIGN UNION
-  ? cfbadc94
-  walks 6,5 6,4 6,3
-  uses triad_fan on 6,1
-  damage enemy_0_queen_ysolde amount=74 hp=149 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  heal dorian amount=7 hp=122 source=drain
+  damage enemy_0_queen_ysolde amount=74 crit hp=212 source=valor tags=☀ SOVEREIGN UNION
+  damage enemy_4_mist_arcanist amount=74 crit hp=61 source=valor tags=☀ SOVEREIGN UNION
+  damage enemy_5_tide_sorceress amount=74 crit hp=69 source=valor tags=☀ SOVEREIGN UNION
+  damage enemy_6_tide_sorceress amount=74 crit hp=69 source=valor tags=☀ SOVEREIGN UNION
+  ? 3b2b7ed9
+  walks 3,7 3,8 4,8 5,8 6,8
+  uses trump_seal on 6,4
+  damage enemy_5_tide_sorceress amount=99 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
+  exp 6
+  = 579411a6
+17 elowen at 5,7 hp 126 mp 94 valor 26
+  heal elowen amount=4 hp=130 source=regen
+  ? b741fecf
+  walks 5,7 5,6
+  uses hallowed_ray on 5,3
+  damage enemy_0_queen_ysolde amount=73 hp=185 source=skill stopped
   phase enemy_0_queen_ysolde phase=The Tide Remembers
   summon enemy_12_drowned_guard
   summon enemy_13_drowned_guard
-  exp 8
-  = 87cb6c7b
-41 enemy_0_queen_ysolde at 6,1 hp 149 mp 73 valor 14
-  ? 912cc7d8
-  walks 6,1 7,1
-  uses deep_siphon on 6,3
-  damage dorian amount=46 crit hp=76 source=skill tags=🍃 WIND-STEP -10%|DRAINS LIFE
+  exp 5
+  = 57304bee
+18 enemy_0_queen_ysolde at 5,3 hp 185 mp 94 valor 34
+  ? 13f6fe91
+  walks 5,3 6,3 6,4 6,5
+  uses deep_siphon on 6,8
+  damage dorian amount=31 hp=113 source=skill tags=🍃 WIND-STEP -10%|DRAINS LIFE
   passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_0_queen_ysolde amount=23 hp=172 source=drain
-  = 3c3d8b58
-42 astrid at 7,8 hp 240 mp 59 valor 14
-  ? 713b944f
-  walks 7,8 8,8 8,7
-  uses sovereign_bastion on 8,5
+  heal enemy_0_queen_ysolde amount=16 hp=201 source=drain
+  = d1e8fd51
+19 astrid at 2,7 hp 240 mp 41 valor 34
+  ? 83dbb341
+  walks 2,7 3,7
+  uses sovereign_bastion on 3,5
   buff astrid status=aegis
-  damage enemy_13_drowned_guard amount=75 hp=111 source=skill
-  exp 5
-  = a8bc83b5
-43 elowen at 3,7 hp 144 mp 52 valor 22
-  ? 64d968b3
-  uses basic_staff on 3,5
-  damage enemy_12_drowned_guard amount=67 crit hp=119 source=skill
-  mp elowen amount=4 source=basic
-  exp 5
-  = 7f4f61f7
-  the ground changes
-44 dorian at 6,3 hp 76 mp 64 valor 36
-  heal dorian amount=4 hp=80 source=regen
-  ? 752a6d5a
-  walks 6,3 6,4 6,5
-  uses triad_fan on 8,5
-  damage enemy_13_drowned_guard amount=109 crit hp=2 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
-  heal dorian amount=11 hp=91 source=drain
-  exp 5
-  = 80be50e6
-45 enemy_0_queen_ysolde at 7,1 hp 172 mp 65 valor 56
-  ? 5153d02f
-  walks 7,1 6,1
-  uses sunken_bell on 6,5
-  damage dorian amount=46 hp=45 source=skill tags=❄ DEEP FREEZE +15%|🍃 WIND-STEP -10%|INFLICTS CHILL
+  damage enemy_12_drowned_guard amount=76 hp=99 source=skill
+  exp 3
+  = dd9036d2
+20 enemy_6_tide_sorceress at 5,1 hp 69 mp 55 valor 42
+  ? 714d4b62
+  walks 5,1 5,2 5,3
+  uses deep_siphon on 5,6
+  damage elowen amount=13 hp=117 source=skill tags=🔮 ARCANE WARD -20%|DRAINS LIFE
+  mp elowen amount=6 source=ward
+  heal enemy_6_tide_sorceress amount=7 hp=76 source=drain
+  = 6fba7e2e
+21 enemy_4_mist_arcanist at 6,2 hp 61 mp 49 valor 42
+  ? 7190b9f6
+  walks 6,2 6,3 6,4
+  uses mist_shackle on 6,8
+  damage dorian amount=21 hp=92 source=skill tags=🍃 WIND-STEP -10%|INFLICTS CHILL
   status dorian status=chill turns=2
   passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,5 frozen 3
-  = 51927e9f
-46 enemy_12_drowned_guard at 3,5 hp 119 mp 42 valor 56
-  ? cacc3cfc
-  walks 3,5 2,5 1,5 0,5
-  waits +12 CT +0 MP
-  = dd1f7133
-47 enemy_13_drowned_guard at 8,5 hp 2 mp 42 valor 56
-  ? 7930d818
-  walks 8,5 9,5 10,5 11,5
-  waits +12 CT +0 MP
-  = f47e24f6
-48 elowen at 3,7 hp 144 mp 61 valor 56
-  ? 93b6ffa6
-  walks 3,7 3,8 4,8 5,8
-  uses sanctuary_cure on 5,5
-  heal dorian amount=99 cleansed hp=144 mp=6 source=skill
-  bond dorian a=elowen amount=2 b=dorian
-  exp 16
-  = c6e91869
-49 astrid at 8,7 hp 240 mp 41 valor 64
-  order formation_rally
-  heal elowen amount=0 buff=aegis cleansed hp=144 source=valor
-  heal dorian amount=0 buff=aegis cleansed hp=144 source=valor
-  heal astrid amount=0 buff=aegis cleansed hp=240 source=valor
-  ? d87ba646
-  walks 8,7 9,7 10,7 11,7
-  uses sovereign_bastion on 11,5
-  buff astrid status=aegis
-  damage enemy_13_drowned_guard amount=74 hp=0 killed source=skill tags=▼ LOW GROUND -15%|✦ FLANK +15%
-  exp 11
-  = b221e4db
-50 dorian at 6,5 hp 144 mp 62 valor 18
-  ? 66322624
-  walks 6,5 6,4
-  uses royal_flush on 6,1
-  damage enemy_0_queen_ysolde amount=96 hp=76 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
-  status enemy_0_queen_ysolde status=marked turns=2
-  phase enemy_0_queen_ysolde phase=Grief Without a Shore
-  summon enemy_14_tide_sorceress
-  exp 8
-  = 053b7ef5
-51 enemy_0_queen_ysolde at 6,1 hp 76 mp 57 valor 32
-  ? 6ab0be99
-  uses last_embrace on 6,4
-  damage dorian amount=34 hp=110 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|DRAINS LIFE
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  heal enemy_0_queen_ysolde amount=20 hp=96 source=drain
-  = d266093e
-52 dorian at 6,4 hp 110 mp 46 valor 32
-  heal dorian amount=4 hp=114 source=regen
-  ? 5b8bd019
-  walks 6,4 6,3
-  uses triad_fan on 6,1
-  damage enemy_0_queen_ysolde amount=129 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|MARKED +25%|DRAINS LIFE
-  heal dorian amount=10 hp=124 source=drain
-  exp 18
-  = b712a5be
-53 enemy_12_drowned_guard at 0,5 hp 119 mp 42 valor 58
-  ? a3384003
-  walks 0,5 0,6
-  waits +12 CT +0 MP
-  = 2788e48b
-54 elowen at 5,8 hp 144 mp 56 valor 58
-  ? 2c00a33c
-  walks 5,8 6,8
-  uses astral_revival on 6,4
-  heal dorian amount=20 buff=aegis hp=144 mp=6 source=skill
-  bond dorian a=elowen amount=2 b=dorian
-  exp 16
-  = 783e6386
-55 astrid at 11,7 hp 240 mp 27 valor 66
-  ? 2ce24014
-  walks 11,7 10,7 9,7 8,7
-  waits +12 CT +4 MP
-  = c6e0b6c5
-56 enemy_14_tide_sorceress at 5,4 hp 154 mp 64 valor 66
-  ? 71a4e718
-  walks 5,4 5,3 5,2 5,1
-  uses tidal_surge on 6,3
-  damage dorian amount=20 hp=124 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%
-  passive dorian tag=🍃 WIND-STEP text=+15 CT
-  ground 6,3 wet 3, 7,3 wet 3, 5,3 wet 3, 6,4 wet 3, 6,2 wet 3
-  = 6de5dbdf
+  ground 6,8 frozen 3
+  = 96c234da
   the ground changes
-57 dorian at 6,3 hp 124 mp 44 valor 66
-  heal dorian amount=4 hp=128 source=regen
-  order formation_rally
-  heal elowen amount=0 buff=aegis cleansed hp=144 source=valor
-  heal dorian amount=16 buff=aegis cleansed hp=144 source=valor
-  heal astrid amount=0 buff=aegis cleansed hp=240 source=valor
-  ? a316fd11
-  uses trump_seal on 5,1
-  damage enemy_14_tide_sorceress amount=70 hp=84 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DELAY TURN|DRAINS LIFE
-  status enemy_14_tide_sorceress status=marked turns=2
-  exp 5
-  = 18234fc7
-58 enemy_12_drowned_guard at 0,6 hp 119 mp 42 valor 20
-  ? 8af198b7
-  walks 0,6 0,7
-  waits +12 CT +0 MP
-  = 90458d6e
-59 elowen at 6,8 hp 144 mp 46 valor 20
-  ? 5d393698
-  walks 6,8 5,8 5,7 5,6
-  uses hallowed_ray on 4,4
-  keg gx=4 gz=4 id=keg_0
-  ground 4,3 burning 3, 5,3 burning 3, 4,4 burning 3, 5,4 burning 3, 3,5 burning 3, 5,5 burning 3
-  exp 0
-  = bd2040ba
-60 astrid at 8,7 hp 240 mp 35 valor 20
-  ? 10321595
-  walks 8,7 9,7 10,7 11,7
-  waits +12 CT +4 MP
-  = cadc79c6
-61 dorian at 6,3 hp 144 mp 34 valor 20
-  ? 7d548f62
-  uses trump_seal on 5,1
-  damage enemy_14_tide_sorceress amount=87 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|MARKED +25%|INFLICTS MARK|DELAY TURN|DRAINS LIFE
-  exp 11
-  = 8ef04a89
-62 enemy_12_drowned_guard at 0,7 hp 119 mp 42 valor 40
-  ? 226a7d23
-  walks 0,7 1,7
-  waits +12 CT +0 MP
-  = 21ea8e3d
-  the ground changes
-63 dorian at 6,3 hp 144 mp 24 valor 40
-  ? cb4f80af
-  walks 6,3 7,3 7,2 8,2 9,2
-  waits +12 CT +4 MP
-  = 08640677
-64 astrid at 11,7 hp 240 mp 43 valor 40
-  ? 08f4c8ee
-  walks 11,7 10,7 9,7 8,7
-  waits +12 CT +4 MP
-  = 3024e9ce
-65 elowen at 5,6 hp 144 mp 39 valor 40
-  ? e765a3dd
-  walks 5,6 5,7
-  waits +12 CT +4 MP
-  = 6a14760f
-  the ground changes
-66 dorian at 9,2 hp 144 mp 32 valor 40
-  ? 3006c552
-  walks 9,2 10,2 11,2 11,3
-  chest dorian chest=chest_1 loot={"gold":125,"shards":1,"consumable":"phoenix_feather"}
-  waits +12 CT +4 MP
-  = 1a3b9cd5
-67 enemy_12_drowned_guard at 1,7 hp 119 mp 42 valor 40
-  ? 96e3feb4
-  walks 1,7 2,7 3,7 3,8
-  waits +12 CT +0 MP
-  = e272f28e
-68 elowen at 5,7 hp 144 mp 48 valor 40
-  ? 3da2a503
-  uses hallowed_ray on 3,8
-  damage enemy_12_drowned_guard amount=77 hp=42 source=skill
-  exp 5
-  = ba7a41ed
-69 astrid at 8,7 hp 240 mp 51 valor 48
-  ? d812f786
-  walks 8,7 8,8 7,8 6,8
-  waits +12 CT +4 MP
-  = 4af2f2ba
-70 dorian at 11,3 hp 144 mp 40 valor 48
-  ? 36fc185d
-  walks 11,3 11,4 11,5 10,5 9,5
-  waits +12 CT +4 MP
-  = a5c4fec6
-71 enemy_12_drowned_guard at 3,8 hp 42 mp 42 valor 48
-  heal enemy_12_drowned_guard amount=8 hp=50 source=shrine
-  ? e9ca0ceb
-  walks 3,8 4,8 5,8
-  uses undertow on 5,7
-  damage elowen amount=44 hp=100 source=skill tags=✦ FLANK +15%|DELAY TURN
-  mp elowen amount=6 source=ward
-  ground 5,7 wet 3
-  = 545a39bc
-72 dorian at 9,5 hp 144 mp 48 valor 48
+22 dorian at 6,8 hp 92 mp 68 valor 42
+  heal dorian amount=4 hp=96 source=regen
   order second_wind
   passive dorian tag=⚡ SECOND WIND text=EXTRA TURN · +12 MP
-  ? 6e97a78d
-  walks 9,5 8,5
-  waits +0 CT +4 MP
-  = 74079e6d
-73 dorian at 8,5 hp 144 mp 68 valor 8
-  ? 6a44993d
-  waits +24 CT +8 MP
-  = 7355c415
-74 astrid at 6,8 hp 240 mp 59 valor 8
-  ? e7d7627e
-  walks 6,8 6,9
-  uses sovereign_bastion on 5,8
-  buff astrid status=aegis
-  damage enemy_12_drowned_guard amount=98 hp=0 killed source=skill tags=✦ BACKSTAB +30%
+  ? 3527f010
+  walks 6,8 6,7
+  uses royal_flush on 6,4
+  damage enemy_4_mist_arcanist amount=139 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
+  damage enemy_0_queen_ysolde amount=104 crit hp=97 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
+  status enemy_0_queen_ysolde status=marked turns=2
+  heal dorian amount=17 hp=113 source=drain
   exp 11
-  = fc97acbe
+  = a288d160
+  the ground changes
+23 dorian at 6,7 hp 113 mp 64 valor 48
+  heal dorian amount=4 hp=117 source=regen
+  ? 674e031d
+  uses basic_card on 6,5
+  damage enemy_0_queen_ysolde amount=91 crit hp=85 source=skill stopped tags=🃏 WILD SHUFFLE +15% CRIT|MARKED +25%|DRAINS LIFE
+  heal dorian amount=1 hp=118 source=drain
+  mp dorian amount=4 source=basic
+  phase enemy_0_queen_ysolde phase=Grief Without a Shore
+  summon enemy_14_tide_sorceress
+  exp 5
+  = 6177e825
+24 enemy_0_queen_ysolde at 6,5 hp 85 mp 86 valor 68
+  ? 666d5371
+  walks 6,5 6,4 6,3 6,2
+  uses maelstrom on 6,6
+  damage elowen amount=27 hp=90 source=skill tags=🔮 ARCANE WARD -20%
+  mp elowen amount=6 source=ward
+  damage dorian amount=35 hp=83 source=skill tags=🍃 WIND-STEP -10%
+  passive dorian tag=🍃 WIND-STEP text=+15 CT
+  ground 6,6 wet 3, 5,6 wet 3, 6,7 wet 3, 6,5 wet 3
+  = ce35ed37
+25 elowen at 5,6 hp 90 mp 94 valor 68
+  heal elowen amount=4 hp=94 source=regen
+  order formation_rally
+  heal elowen amount=32 buff=aegis cleansed hp=126 source=valor
+  heal dorian amount=32 buff=aegis cleansed hp=115 source=valor
+  heal astrid amount=0 buff=aegis cleansed hp=240 source=valor
+  pouch phoenix_feather
+  revive kaelen hp=85 mp=49
+  = f3391270
+  the ground changes
+26 dorian at 6,7 hp 115 mp 72 valor 8
+  heal dorian amount=4 hp=119 source=regen
+  ? 09402d93
+  walks 6,7 5,7
+  uses royal_flush on 5,4
+  damage enemy_14_tide_sorceress amount=99 hp=44 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
+  status enemy_14_tide_sorceress status=marked turns=2
+  damage enemy_6_tide_sorceress amount=105 crit hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
+  bond elowen a=dorian amount=1 b=elowen
+  heal dorian amount=18 hp=137 source=drain
+  keg gx=4 gz=4 id=keg_0
+  damage enemy_14_tide_sorceress amount=37 hp=7 source=keg tags=💥 AETHER BLAST
+  status enemy_14_tide_sorceress status=burn turns=2
+  damage enemy_12_drowned_guard amount=46 hp=53 source=keg tags=💥 AETHER BLAST
+  status enemy_12_drowned_guard status=burn turns=2
+  ground 4,3 burning 3, 5,3 burning 3, 4,4 burning 3, 5,4 burning 3, 3,5 burning 3, 5,5 burning 3
+  exp 9
+  = 7a54d3e7
+27 astrid at 3,7 hp 240 mp 27 valor 48
+  order second_wind
+  passive astrid tag=⚡ SECOND WIND text=EXTRA TURN · +12 MP
+  ? 7d4cd863
+  uses sovereign_bastion on 3,5
+  buff astrid status=aegis
+  damage enemy_12_drowned_guard amount=76 hp=0 killed source=skill
+  exp 6
+  = d983fd0e
+28 astrid at 3,7 hp 240 mp 25 valor 22
+  ? df5a8cc0
+  walks 3,7 3,8 4,8 5,8
+  waits +12 CT +4 MP
+  = e4d5a556
+29 enemy_13_drowned_guard at 8,5 hp 175 mp 39 valor 22
+  ? 83541f5c
+  walks 8,5 9,5 10,5 11,5
+  waits +12 CT +0 MP
+  = a0cfcd93
+30 enemy_14_tide_sorceress at 5,4 hp 7 mp 61 valor 22
+  damage enemy_14_tide_sorceress amount=10 hp=0 killed source=burn
+  = 295b5578
+31 kaelen at 6,5 hp 85 mp 49 valor 22
+  heal kaelen amount=4 hp=89 source=regen
+  ? b707d6d8
+  walks 6,5 5,5 5,4 5,3 5,2
+  uses basic_melee on 6,2
+  damage enemy_0_queen_ysolde amount=68 hp=17 source=skill tags=🔥 VENGEANCE +15%|✦ FLANK +15%
+  mp kaelen amount=4 source=basic
+  exp 5
+  = c1f4379a
+32 dorian at 5,7 hp 137 mp 56 valor 30
+  heal dorian amount=4 hp=141 source=regen
+  ? 312c85d1
+  walks 5,7 6,7 6,6 6,5 6,4
+  uses triad_fan on 6,2
+  damage enemy_0_queen_ysolde amount=75 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
+  heal dorian amount=2 hp=143 source=drain
+  exp 11
+  = d66c7561
+33 elowen at 5,6 hp 126 mp 94 valor 50
+  heal elowen amount=4 hp=130 source=regen
+  ? 19f840ab
+  walks 5,6 5,5 5,4
+  damage elowen amount=8 hp=122 source=surface tags=🔥 SCORCHED
+  uses astral_revival on 5,3
+  heal elowen amount=22 buff=aegis hp=144 mp=6 source=skill
+  heal kaelen amount=66 buff=aegis hp=155 mp=2 source=skill
+  bond kaelen a=elowen amount=2 b=kaelen
+  exp 16
+  = 80ac9df4
+  the ground changes
+34 astrid at 5,8 hp 240 mp 33 valor 58
+  ? 3dcad77c
+  walks 5,8 6,8 7,8 8,8
+  waits +12 CT +4 MP
+  = bd1c6451
+35 enemy_13_drowned_guard at 11,5 hp 175 mp 39 valor 58
+  ? 87c54711
+  walks 11,5 11,6 11,7
+  waits +12 CT +0 MP
+  = 379f7dbd
+36 kaelen at 5,2 hp 155 mp 59 valor 58
+  ? f282bea9
+  walks 5,2 4,2 3,2 2,2 1,2
+  waits +12 CT +0 MP
+  = caea5c54
+37 dorian at 6,4 hp 143 mp 48 valor 58
+  heal dorian amount=1 hp=144 source=regen
+  order second_wind
+  passive dorian tag=⚡ SECOND WIND text=EXTRA TURN · +12 MP
+  ? 12b8ad40
+  walks 6,4 6,5 6,6 6,7
+  waits +0 CT +4 MP
+  = c819528f
+  the ground changes
+38 dorian at 6,7 hp 144 mp 68 valor 18
+  ? 95a6f3bc
+  walks 6,7 6,8 7,8 8,8 8,7
+  uses royal_flush on 11,7
+  damage enemy_13_drowned_guard amount=141 crit hp=34 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|INFLICTS MARK|DRAINS LIFE
+  status enemy_13_drowned_guard status=marked turns=2
+  bond astrid a=dorian amount=1 b=astrid
+  exp 3
+  = 095e7bfb
+39 elowen at 5,4 hp 144 mp 85 valor 38
+  ? 29d41dd2
+  walks 5,4 4,4 4,3
+  waits +12 CT +4 MP
+  = d7632ee1
+40 enemy_13_drowned_guard at 11,7 hp 34 mp 39 valor 38
+  ? d0fa04d0
+  walks 11,7 10,7 9,7
+  uses undertow on 8,7
+  damage dorian amount=24 hp=120 source=skill tags=🛡 ROSE BULWARK -15%|🍃 WIND-STEP -10%|DELAY TURN
+  passive dorian tag=🍃 WIND-STEP text=+15 CT
+  ground 8,7 wet 3
+  = 0f27257d
+41 astrid at 8,8 hp 240 mp 41 valor 38
+  mp astrid amount=4 source=shrine
+  ? ec9bb0ee
+  uses sovereign_bastion on 9,7
+  heal dorian amount=22 hp=142 source=splash
+  buff astrid status=aegis
+  damage enemy_13_drowned_guard amount=95 hp=0 killed source=skill tags=MARKED +25%
+  bond dorian a=astrid amount=1 b=dorian
+  exp 6
+  = 1a7ec7de
 victory

@@ -51,7 +51,8 @@ const SIXES = card(6, 6, 6, 6);
 // NOTHING CHANGES WITHOUT THE NEW RULES
 // =========================================================================
 
-// The rules as they were in the commit before voyages came to the card table. Do not mend or tidy them.
+// The rules as they were in the commit before voyages came to the card table, with the shorter low tide that all tables have got
+// since. Do not mend or tidy them.
 const before = (() => {
   function getActiveRules(rules) {
     return Object.values(TRIAD_RULES).filter(({ id }) => (id === 'combo' ? rules.same || rules.plus : rules[id]));
@@ -90,7 +91,7 @@ const before = (() => {
   function isLowTide(board) {
     let laid = 0;
     for (const cell of board) if (cell) laid++;
-    return Math.floor(laid / 3) % 2 === 1;
+    return laid >= 3 && laid < 5;
   }
 
   function beats(attack, defend, fallenAce, lowTide) {
@@ -527,8 +528,8 @@ test('every rule of the tale is explained the way it works at this table', () =>
   assert.deepEqual(ids({ threads: { player: { [FIVES]: [0, 0, 0, 0] } } }), ['capture'], 'no thread, no word about it');
 
   const text = (rules, id) => getTableRules(rules).find((rule) => rule.id === id).text;
-  assert.match(text({ tide: true }, 'tide'), /At low tide the lower number wins/);
-  assert.match(text({ tide: true, lowWins: true }, 'tide'), /At low tide the higher number wins/);
+  assert.match(text({ tide: true }, 'tide'), /the water falls, and for the next two the lower number wins/);
+  assert.match(text({ tide: true, lowWins: true }, 'tide'), /the water falls, and for the next two the higher number wins/);
   assert.match(text({ nailed: 'player' }, 'nailed'), /you lay/);
   assert.match(text({ nailed: 'opponent' }, 'nailed'), /your rival lays/);
 

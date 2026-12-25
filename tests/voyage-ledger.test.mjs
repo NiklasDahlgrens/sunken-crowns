@@ -10,6 +10,7 @@ import { answerAsk, playStep } from './helpers/voyage.mjs';
 
 const storage = installStorage();
 const { CampaignState } = await import('../src/state.js');
+const { bookEvent } = await import('../src/battle/encounter.js');
 const { suggestDuelHand } = await import('../src/voyage/cargo.js');
 const { MOST_BUTTONS_FOUND, VoyageLedger } = await import('../src/voyage/ledger.js');
 const { createPreviewRun } = await import('../src/voyage/preview.js');
@@ -172,6 +173,13 @@ describe('what a battle brings and takes', () => {
     assert.equal(ledger.addGold(100), 0);
   });
 
+  test('gold out of somebody’s pocket is called what it is worth here', () => {
+    const ledger = openLedger('seed=3&buttons=0');
+    const book = (amount) => bookEvent(ledger, {}, { type: 'steal', amount });
+    assert.deepEqual([book(6), book(6), book(20)], ['+6 coins', '+1 BUTTON', '+2 BUTTONS']);
+    assert.equal(ledger.run.buttons, 3);
+  });
+
   test('a chest gives buttons and things for the pouch, and nothing of the campaign', () => {
     const ledger = openLedger('seed=3&buttons=0');
     const had = ledger.run.supplies.gale_draught ?? 0;
@@ -239,6 +247,7 @@ describe('how it ends', () => {
 describe('the game asks the ledger', () => {
   const source = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const encounter = readFileSync(new URL('../src/battle/encounter.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   /** { name: body } of the methods of the class, which all stand two spaces in. */
   const listMethods = (text) => {
     const starts = [...text.matchAll(/^ {2}(?:async |get |set )?(\w+)\([^\n]*\{$/gm)];
@@ -248,17 +257,18 @@ describe('the game asks the ledger', () => {
 
   test('only what no voyage battle can reach still says this.campaign', () => {
     const mentions = Object.entries(listMethods(withoutComments(source))).filter(([, body]) => /this\.campaign\b/.test(body)).map(([name]) => name);
-    // Starting something, the two ends of a battle of the campaign, and three places behind a look at `isVoyage`.
+    // Starting something, the two ends of a battle of the campaign, and two places behind a look at `isVoyage`.
     const allowed = [
       'constructor', 'ledger', 'openPreview', 'startNewCampaign', 'continueCampaign', 'startChapter', 'startContract', 'startArenaWave',
-      'startVoyageBattle', 'takeCampaignLoot', 'finishVictory', 'finishDefeat', 'pocketGold', 'grantExp',
+      'startVoyageBattle', 'grantBattleChestLoot', 'finishVictory', 'finishDefeat', 'grantExp',
     ];
     assert.deepEqual(mentions.filter((name) => !allowed.includes(name)), [], 'not on the list');
     assert.deepEqual(allowed.filter((name) => !mentions.includes(name)), [], 'on the list for nothing');
     const methods = listMethods(source);
     assert.match(methods.grantExp, /^[^\n]*\n {4}if \(this\.isVoyage\) return;/);
-    assert.match(methods.pocketGold, /if \(!this\.isVoyage\) \{/);
-    assert.match(methods.grantBattleChestLoot, /this\.isVoyage \? this\.ledger\.takeLoot\(loot\) : this\.takeCampaignLoot\(loot\)/);
+    assert.match(methods.grantBattleChestLoot, /this\.isVoyage \? this\.ledger\.takeLoot\(loot\) : grantChestLoot\(this\.campaign, loot\)/);
+    assert.match(methods.spawnUnits, /createEncounterUnits\(this\.ledger, encounter\)/);
+    assert.match(methods.playEvent, /bookEvent\(this\.ledger, this, event, /);
     assert.match(methods.checkBattleOutcome, /if \(this\.isVoyage\) this\.finishVoyageBattle\(result\);\n {4}else if/);
   });
 
@@ -267,7 +277,7 @@ describe('the game asks the ledger', () => {
       'showBattleHUD', 'updateBattleHUD', 'renderBattleHeader', 'renderWeatherBadge', 'renderTaleRow', 'renderFormationBar',
       'renderBonusObjectiveStatus', 'renderGoal', 'renderTurnCount', 'renderTurnTimeline', 'renderUnitCard', 'formatTaleHints',
       'formatUnitBuildChips', 'formatTrick', 'renderBossBars', 'updateTerrainBadge', 'renderCommandDock', 'formatSkillInfo', 'updateForecast',
-      'rehearseSkill', 'formatForecast',
+      'formatSkillHint', 'rehearseSkill', 'formatForecast',
     ];
     const methods = listMethods(withoutComments(ui));
     for (const name of inBattle) {
@@ -278,9 +288,9 @@ describe('the game asks the ledger', () => {
 
   test('every name that is asked for exists on both sides', () => {
     const ledger = openLedger('seed=3');
-    const names = new Set([...`${source}\n${ui}`.matchAll(/\bledger\.(?!js\b)(\w+)/g)].map(([, name]) => name));
+    const names = new Set([...`${source}\n${ui}\n${encounter}`.matchAll(/\bledger\.(?!js\b)(\w+)/g)].map(([, name]) => name));
     const onlyCampaign = ['seenRecruitChapters', 'getDefaultBattleParty', 'getContractRecord']; // for chapters and contracts
-    const onlyVoyage = ['run', 'change', 'settle', 'interrupt', 'takeLoot', 'addGold', 'getRestingHero', 'noteDeeds'];
+    const onlyVoyage = ['run', 'change', 'settle', 'interrupt', 'takeLoot', 'getRestingHero', 'noteDeeds'];
     assert.ok(names.size > 15);
     for (const name of names) {
       if (!onlyVoyage.includes(name)) assert.ok(name in campaign, `the campaign has no ${name}`);
