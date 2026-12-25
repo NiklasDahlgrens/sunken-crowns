@@ -90,6 +90,12 @@ export function getWait({ step, journey, result }, campaign) {
   return journeys > 0 || hours ? { journeys, hours } : null;
 }
 
+/** What Tala has to do now. As soon as she has made the journeys that a step asks for, nobody tells her to travel any more. */
+export function getObjective({ step, journey }, campaign) {
+  const isBack = campaign.world.travelCount - journey >= (step.afterJourneys ?? Infinity);
+  return (isBack && step.onReturn) || step.objective;
+}
+
 /** True when there is something to see or to hear at the place of the step, now or at another hour. */
 const hasScene = ({ step, told }) => Boolean(step.at) && (!told || Boolean(step.needs?.duel));
 
@@ -136,6 +142,7 @@ export function finishScene(campaign, storyId, stepId, option = null) {
   return campaign.batch(() => {
     const record = keepRecord(campaign, progress);
     if (isChoiceDue) record.chosen.push(option);
+    if (progress.step.endsAt) campaign.passTime(progress.step.endsAt);
     const outcome = progress.step.needs && !progress.result ? waitForNeeds(record, progress.step) : openNextStep(campaign, story);
     campaign.commit();
     return outcome;

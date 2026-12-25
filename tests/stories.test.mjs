@@ -127,7 +127,7 @@ test('every story has the fields of the format and no others', () => {
     for (const echo of story.echoes ?? []) allow(echo, ['who', 'banter', 'sceneId', 'when', 'text'], `${story.id} echoes`);
   }
   eachStep((step, story, label) => {
-    allow(step, ['id', 'objective', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'carries', 'scene'], label);
+    allow(step, ['id', 'objective', 'onReturn', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'carries', 'scene'], label);
     assert.ok(!step.endsAt || (HOURS.includes(step.endsAt) && step.scene), `${label}: ends at ${step.endsAt}`);
     allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours'], `${label} waiting`);
     for (const id of Object.keys(step.arrives ?? {})) {
@@ -135,6 +135,7 @@ test('every story has the fields of the format and no others', () => {
       assert.ok(step.scene.some((beat) => beat.spriteKey === spriteKey), `${label}: ${id} comes up when he says something, and he never does`);
     }
     assert.ok(step.objective?.length > 10, `${label} has an objective`);
+    assert.equal(Boolean(step.onReturn), Boolean(step.afterJourneys), `${label}: what to do after the journeys`);
     assert.ok(step.scene || step.needs, `${label} has something to do`);
     assert.ok(!step.scene || step.at, `${label} has a place`);
     for (const hour of step.hours ?? []) assert.ok(HOURS.includes(hour), `${label}: ${hour}`);

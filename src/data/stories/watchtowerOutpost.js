@@ -345,6 +345,7 @@ const EMPTY_COTS = {
       at: { person: 'tf_maud' },
       hours: ['night'],
       waiting: { who: 'maud', text: 'Tonight. Bring something to lie on. And whisper.' },
+      endsAt: 'morning', // Tala is the twelfth
       people: {
         tf_maud: { x: 83.6, y: 80.8, facing: 'right' },
         wt_osk: { x: 87.8, y: 81.2, facing: 'left' },
@@ -368,6 +369,7 @@ const EMPTY_COTS = {
       id: 'no_vacancies',
       when: 'guests',
       objective: 'Travel somewhere and come back. See how Ilse is getting on with her guests.',
+      onReturn: 'See how Ilse is getting on with her guests.',
       at: { person: 'tf_ilse' },
       afterJourneys: 1,
       hours: ['evening'],
@@ -394,10 +396,11 @@ const EMPTY_COTS = {
       id: 'eleventh_way',
       when: 'sleep',
       objective: 'Travel somewhere and come back. Ilse is awake again, and not where you would expect her.',
+      onReturn: 'Ilse is awake again, and not where you would expect her.',
       at: { person: 'tf_ilse' },
       afterJourneys: 1,
       hours: ['day'],
-      waiting: { who: 'maud', text: 'Still asleep! Two days now. We take turns at breathing.', people: { tf_ilse: null } },
+      waiting: { who: 'maud', text: 'Still asleep! We take turns at breathing.', people: { tf_ilse: null } },
       people: {
         tf_ilse: { x: 27.6, y: 57, facing: 'left' },
         tf_teo: { x: 23.2, y: 55, facing: 'right' },

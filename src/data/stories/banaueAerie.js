@@ -207,6 +207,7 @@ const ONE_GOAT = {
 
 const WHEN_THE_CLOTH_IS_DONE = {
   objective: 'Travel somewhere and come back. In the evening, the cloth will be done.',
+  onReturn: 'In the evening, the cloth will be done.',
   at: { person: 'dalisay' },
   afterJourneys: 1,
   hours: ['evening'],

@@ -43,7 +43,7 @@ import { TOWN_SCENES } from './data/townScenes.js';
 import { sfx } from './sfx.js';
 import { music } from './music.js';
 import { StoryUI } from './storyUI.js';
-import { getCityOf, getFinishedStories, getOpenStories, getStepScene, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
+import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesIn, getStoriesOnStreet, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
@@ -531,7 +531,7 @@ export class WorldExplorerUI {
     const mainQuest = camp.world.activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
     const tale = this.findTaleHere(camp, city.id);
     const goalText = tale
-      ? tale.step.objective
+      ? getObjective(tale, camp)
       : mainQuest
         ? `${mainQuest.title}: ${mainQuest.objectiveText}`
         : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
@@ -971,7 +971,7 @@ export class WorldExplorerUI {
       <p class="md-desc">${esc(city.description)}</p>
       ${evt.cityId === city.id ? `<p class="event-note"><b>✦ ${esc(evt.title)}</b>${esc(evt.desc)}</p>` : ''}
       ${getStoriesIn(city.id, camp)
-        .map(({ story, step, isBegun }) => `<p class="event-note"><b>📖 ${esc(story.title)}</b>${esc(isBegun ? step.objective : story.hook)}</p>`)
+        .map((tale) => `<p class="event-note"><b>📖 ${esc(tale.story.title)}</b>${esc(tale.isBegun ? getObjective(tale, camp) : tale.story.hook)}</p>`)
         .join('')}
       <div class="md-stats">
         <div><span>Regional Rules</span><b>${esc(city.regionRules)}</b></div>
@@ -2762,7 +2762,7 @@ export class WorldExplorerUI {
     return `
       <div class="quest-row active story">
         <div class="qr-top"><span class="badge badge-story">📖 STORY</span><strong>${esc(story.title)}</strong></div>
-        ${isBegun ? `<div class="qr-obj">▸ <b>${esc(step.objective)}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
+        ${isBegun ? `<div class="qr-obj">▸ <b>${esc(getObjective(progress, camp))}</b></div>` : `<p class="story-hook">${esc(story.hook)}</p>`}
         <div class="story-facts">${facts.map((fact) => `<span>${fact}</span>`).join('')}</div>
       </div>
     `;
