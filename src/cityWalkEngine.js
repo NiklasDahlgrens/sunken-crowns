@@ -1604,6 +1604,33 @@ export class CityWalkEngine {
     return this.targets.find(({ id }) => id === target.id) ?? target;
   }
 
+  /** A line of a scene begins. */
+  playBeat({ spriteKey, goes = {} }) {
+    if (!this.storyCast) return;
+    this.listenTo(spriteKey);
+    for (const [id, place] of Object.entries(goes)) {
+      const figure = this.targets.find((target) => target instanceof Figure && target.id === id);
+      if (figure) this.send(figure, place);
+    }
+  }
+
+  /** Somebody goes to another place in the middle of a scene. */
+  send(figure, place) {
+    if (!figure.comeTo || place.feet !== undefined) return; // nobody climbs in a flat city
+    (this.sent ??= new Set()).add(figure);
+    figure.attends = true;
+    figure.comeTo(place);
+  }
+
+  /** The scene is over: whoever was sent somewhere goes where he belongs now. */
+  callBack() {
+    const { sent } = this;
+    if (!sent) return false;
+    this.sent = null;
+    for (const figure of sent) Object.assign(figure, { attends: false, placeKey: null });
+    return true;
+  }
+
   /** Somebody of the scene begins to speak, to whoever spoke before him. */
   listenTo(spriteKey) {
     const speaker = spriteKey === 'tala' ? this.player : this.storyCast.get(spriteKey);
@@ -1644,7 +1671,7 @@ export class CityWalkEngine {
     this.comingUp = null;
     this.storyCast = null;
     this.playedStory = null;
-    if (this.hasRearranged) this.refresh(); // back to where the other story wants them
+    if (this.callBack() || this.hasRearranged) this.refresh(); // back to work, or to where the other story wants them
     this.hasRearranged = false;
   }
 

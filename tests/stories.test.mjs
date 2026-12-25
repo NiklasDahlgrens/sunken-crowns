@@ -127,7 +127,8 @@ test('every story has the fields of the format and no others', () => {
     for (const echo of story.echoes ?? []) allow(echo, ['who', 'banter', 'sceneId', 'when', 'text'], `${story.id} echoes`);
   }
   eachStep((step, story, label) => {
-    allow(step, ['id', 'objective', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'carries', 'scene'], label);
+    allow(step, ['id', 'objective', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'carries', 'scene'], label);
+    assert.ok(!step.endsAt || (HOURS.includes(step.endsAt) && step.scene), `${label}: ends at ${step.endsAt}`);
     allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours'], `${label} waiting`);
     for (const id of Object.keys(step.arrives ?? {})) {
       const { spriteKey } = CAST[step.people?.[id]?.cast] ?? getResidents(getSceneId(story, step)).get(id) ?? {};
@@ -210,6 +211,7 @@ test('every person, room, contract, table, item and card of a story exists', () 
     if (needs?.duel) assert.ok(TRIAD_CHALLENGERS.some(({ id }) => id === needs.duel), label);
     checkPeople(step.people, sceneId, label);
     checkPeople(step.waiting?.people, sceneId, `${label} waiting`);
+    for (const { goes } of step.scene ?? []) checkPeople(goes, sceneId, `${label} in the middle`);
     for (const [elsewhere, people] of Object.entries(step.elsewhere ?? {})) {
       assert.ok(SCENE_IDS.includes(elsewhere) && elsewhere !== sceneId, `${label}: ${elsewhere}`);
       checkPeople(people, elsewhere, `${label} elsewhere`);
@@ -278,6 +280,14 @@ test('everybody stands on the ground, within reach of Tala and not inside somebo
     checkPeople(step.people, sceneId, label);
     checkPeople(step.waiting?.people, sceneId, `${label} waiting`);
     checkPeople({ ...step.people, ...step.arrives }, sceneId, `${label} later`);
+    const later = { ...step.people, ...step.arrives };
+    for (const { goes } of step.scene ?? []) {
+      if (!goes) continue;
+      for (const [id, { feet, y }] of Object.entries(goes)) {
+        if (feet !== undefined && !(feet < y)) problems.push(`${label}: ${id} would climb into the ground`);
+      }
+      checkPeople(Object.assign(later, goes), sceneId, `${label} in the middle`);
+    }
     for (const [elsewhere, people] of Object.entries(step.elsewhere ?? {})) checkPeople(people, elsewhere, `${label} elsewhere`);
     if (!step.at || step.at.person) return;
     const near = nearestGround(CITY_LAYOUTS[sceneId], step.at.x, step.at.y);

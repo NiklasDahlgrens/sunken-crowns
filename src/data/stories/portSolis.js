@@ -4,7 +4,7 @@
 // paints it; the lines carry it, and no loose glow may hang over the pier in its place.
 
 import { cleared } from '../conditions.js';
-import { choose, on, say } from './cast.js';
+import { choose, meanwhile, on, say } from './cast.js';
 
 // The stall where the two of them haggle, a step farther apart than usual so that Tala finds room between them, and the end of
 // the pier, where the lamp burns in the evening.
@@ -21,6 +21,9 @@ const BENNO_BESIDE_HER = { x: 86.9, y: 78.8, facing: 'left' };
 const BENNO_ON_THE_STEPS = { x: 68.8, y: 73, facing: 'right' };
 const BRAM_AT_HIS_POST = { x: 63, y: 68.4, facing: 'right' }; // his round leads him behind the crates of the pier as well
 const TEO_AT_THE_SHIP = { x: 78.6, y: 69.8, facing: 'left' }; // he usually sets his crates down where the lamp burns
+const VEX_ASIDE = { x: 75.8, y: 72.8, facing: 'left' }; // his usual place is in the middle of everything that happens on the pier
+const ROOM_ON_THE_PIER = { spot_vex: { x: 70, y: 89.6, facing: 'right' }, tf_nila: { x: 73, y: 85.2, facing: 'right' } };
+const BRAM_ON_THE_STAIRS = { x: 69, y: 74.8, facing: 'left' };
 
 const THE_PIER = {
   objective: 'Catalina’s ship sails this evening. Go to the end of the pier.',
@@ -76,7 +79,8 @@ const NINE_COINS = {
       at: { person: 'solis_trader' },
       hours: ['evening'],
       waiting: { who: 'benno', text: 'Not while she’s here. Come by when the lamps are lit.' },
-      people: { solis_trader: AT_THE_STALL.solis_trader, solis_buyer: null },
+      // Dorian usually stands between the two of them, and this is not for his ears.
+      people: { solis_trader: AT_THE_STALL.solis_trader, solis_buyer: null, spot_dorian_1: { x: 20.6, y: 63.6, facing: 'left' } },
       scene: [
         say('benno', 'neutral', 'We’re closed. …Ah. You’ve been reading.'),
         say('tala', 'thoughtful', 'Sixty coins, Benno.'),
@@ -170,7 +174,7 @@ const NINE_COINS = {
         say('benno', 'fierce', 'The hook is historical!'),
         say('marisol', 'happy', 'Six, or I’ll tell the whole market that you once said eight and a half.'),
         say('benno', 'thoughtful', '…Six. You’re ruining me.'),
-        say('marisol', 'happy', 'Six! Did you hear that? Grandmother! Six!'),
+        meanwhile({ solis_buyer: { x: 14.4, y: 74 } }, say('marisol', 'happy', 'Six! Did you hear that? Grandmother! Six!')),
         say('benno', 'thoughtful', 'Look at her walk, Falconer. Estrella walked just like that. As if the ground owed her something.'),
       ],
     },
@@ -181,8 +185,9 @@ const NINE_COINS = {
       people: {
         solis_buyer: MARISOL_ON_THE_PIER,
         solis_trader: BENNO_BESIDE_HER,
-        tf_bram: { x: 84.2, y: 82.2, facing: 'left' },
+        tf_bram: { x: 84.9, y: 82.8, facing: 'left' },
         solis_porter: TEO_AT_THE_SHIP,
+        ...ROOM_ON_THE_PIER,
       },
       scene: [
         say('marisol', 'happy', 'There she goes. She’s waving with both arms. She’ll be overboard before Aurelia, that girl.'),
@@ -203,6 +208,7 @@ const NINE_COINS = {
         solis_trader: BENNO_ON_THE_STEPS,
         tf_bram: { x: 86.9, y: 78.8, facing: 'left' },
         solis_porter: TEO_AT_THE_SHIP,
+        ...ROOM_ON_THE_PIER,
       },
       scene: [
         say('marisol', 'happy', 'There she goes. She’s waving with both arms. She’ll be overboard before Aurelia, that girl.'),
@@ -274,6 +280,7 @@ const THE_LOWER_PIER = {
     solis_porter: { x: 71.6, y: 87, facing: 'right' },
     tf_nila: { x: 69.6, y: 89.4, facing: 'right' },
     solis_smith: { x: 67.6, y: 91.8, facing: 'right' },
+    spot_vex: VEX_ASIDE,
   },
 };
 
@@ -304,8 +311,8 @@ const FEATHERS = {
       id: 'teo',
       objective: 'Ask Teo the porter what is in the crates.',
       at: { person: 'solis_porter' },
-      // Bram's round would lead him right past the two while Teo tells what Bram must not hear.
-      people: { solis_porter: TEO_AT_THE_SHIP, tf_bram: BRAM_AT_HIS_POST },
+      // Bram's round would lead him right past the two while Teo tells what Bram must not hear, and Nila's in front of Tala.
+      people: { solis_porter: TEO_AT_THE_SHIP, tf_bram: BRAM_AT_HIS_POST, tf_nila: { x: 70.6, y: 87, facing: 'right' } },
       scene: [
         say('teo_p', 'neutral', 'Feathers.'),
         say('tala', 'neutral', 'They rattle, Teo.'),
@@ -347,13 +354,13 @@ const FEATHERS = {
       id: 'canvas',
       objective: 'Look under the canvas at the end of the lower pier.',
       at: { x: 70.4, y: 89.6, look: 'Look under the canvas' },
-      people: { tf_nila: { x: 68.6, y: 92.6, facing: 'right' }, tf_bram: { x: 69, y: 74.8, facing: 'left' } },
+      people: { tf_nila: { x: 68.6, y: 92.6, facing: 'right' }, tf_bram: BRAM_AT_HIS_POST, solis_porter: TEO_AT_THE_SHIP },
       scene: [
         say('tala', 'surprised', 'A rowboat… No. She’s old on the outside, and new on the inside. And no two of her cleats match.'),
         say('tala', 'thoughtful', 'There’s a name scratched into every piece, very small. Merrow. Second Heron. Patience. Patience, again.'),
         say('tala', 'neutral', 'But nothing on the stern. Somebody has written there in chalk: “NAME???”'),
         say('nila_s', 'happy', 'Careful, the paint is wet! Isn’t she lovely? She floats and everything. We were all rather surprised.'),
-        say('nila_s', 'surprised', 'Oh, no. Up there, on the stairs. The hat! He has followed the crates, the clever old thing.'),
+        meanwhile({ tf_bram: BRAM_ON_THE_STAIRS }, say('nila_s', 'surprised', 'Oh, no. Up there, on the stairs. The hat! He has followed the crates, the clever old thing.')),
         say('nila_s', 'fierce', 'Quick, Falconer, you’re the only one he believes. What do we tell him?'),
         choose({ goose: 'Send him after the Goose', told: 'Tell him the truth' }),
         ...on('goose', [
@@ -371,7 +378,7 @@ const FEATHERS = {
       when: 'goose',
       objective: 'Make your report to Bram. Leave nothing in.',
       at: { person: 'tf_bram' },
-      people: { tf_bram: { x: 69, y: 74.8, facing: 'left' } },
+      people: { tf_bram: BRAM_ON_THE_STAIRS, solis_porter: TEO_AT_THE_SHIP, tf_nila: { x: 70.6, y: 87, facing: 'right' }, spot_vex: { x: 82.4, y: 80.6, facing: 'right' } },
       scene: [
         say('tala', 'neutral', 'You were right, Bram. It’s a ring. And at the head of it there’s a master criminal. They only call him the Goose.'),
         say('bram_h', 'surprised', 'The Goose! …I knew it. I had “duck” written down.'),
@@ -385,7 +392,7 @@ const FEATHERS = {
       when: 'told',
       objective: 'Tell Bram the truth. Stand between him and the canvas.',
       at: { person: 'tf_bram' },
-      people: { tf_bram: { x: 69, y: 74.8, facing: 'left' } },
+      people: { tf_bram: BRAM_ON_THE_STAIRS, solis_porter: TEO_AT_THE_SHIP, tf_nila: { x: 70.6, y: 87, facing: 'right' }, spot_vex: { x: 82.4, y: 80.6, facing: 'right' } },
       scene: [
         say('tala', 'thoughtful', 'Bram, there isn’t any ring. It’s for you.'),
         say('bram_h', 'neutral', 'What is for me?'),

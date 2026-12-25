@@ -3,7 +3,7 @@ import { prefersReducedMotion } from '../settings.js';
 import { createCanvas, fillHoles, rasterize } from './fill.js';
 import { enlargeFigure } from './figurePaint.js';
 import { LAND, PAINTED } from './layers.js';
-import { groundPoint, heightAlong } from './perspective.js';
+import { UP, groundPoint, heightAlong } from './perspective.js';
 
 // Turns one painted figure into a paper puppet: legs, body, a free arm and whatever the other hand holds lie on one
 // sheet, and a shader steps, swings and sways them. Nothing is repainted. Where a part covered another one, the
@@ -608,6 +608,14 @@ export class Puppet {
     u.uSize.value = size;
     body.position.set(x, y, z);
     shadow.position.copy(body.position);
+  }
+
+  /** Higher up than the ground, by so many units: on a branch or a roof. A shadow would fall somewhere else. */
+  raise(height) {
+    this.shadow.visible = height === 0;
+    if (height === 0) return;
+    this.body.position.y += UP[1] * height;
+    this.body.position.z += UP[2] * height;
   }
 
   dispose() {

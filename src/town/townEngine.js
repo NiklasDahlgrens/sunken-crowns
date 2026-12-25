@@ -41,6 +41,7 @@ const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4]
 const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
 const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
+const HIDDEN = 0.5; // whoever is covered by more than that comes out of his gate to talk
 const FADE = 1.6; // seconds in which somebody comes or goes with the hour
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
@@ -304,7 +305,7 @@ export class TownEngine extends CityWalkEngine {
       figure.animate(dt, 0, 0);
     }
     for (const figure of this.listFigures()) {
-      if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
+      if (figure.shownAs < 1 && !figure.climb) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
     }
     for (const companion of this.companions) {
       const step = this.scripted?.absent?.has(companion) ? -dt : dt;
@@ -553,16 +554,28 @@ export class TownEngine extends CityWalkEngine {
   beginStory(mark, askedFor, spriteKeys) {
     const target = super.beginStory(mark, askedFor, spriteKeys);
     sfx.select();
+    this.callOut(target);
     this.scripted = this.stageStory(target);
     return target;
   }
 
+  /** What standingRoom.js has to know about this painting. */
+  get sight() {
+    return { layout: this.layout, headOf: (place) => this.headOf(place), getCover: (place) => this.getCover(place) };
+  }
+
+  /** Whoever strolls through a gate or behind a wall just now comes out, so that one can see who is speaking. */
+  callOut(target) {
+    if (!target.comeTo || target.isInFront) return;
+    const goal = this.getGoal(target);
+    if (this.getCover(goal) > HIDDEN) target.comeTo(findPlaceNear(goal, [], [], this.sight));
+  }
+
   /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
   stageStory(target) {
-    const { layout, player } = this;
+    const { layout, player, sight } = this;
     const cast = [...this.storyCast.values()].filter((figure) => !this.companions.includes(figure));
     const isPlace = !(target instanceof Figure);
-    const sight = { layout, headOf: (place) => this.headOf(place), getCover: (place) => this.getCover(place) };
     const goals = cast.map((figure) => this.getGoal(figure));
     const bystanders = this.listFigures().filter((figure) => !cast.includes(figure) && !figure.moving).map((figure) => this.getGoal(figure));
     const wanted = isPlace ? player : target.data?.talkSpot; // somebody behind a counter is talked to in front of it
@@ -600,6 +613,43 @@ export class TownEngine extends CityWalkEngine {
     if (this.storyVoice.speaker === speaker && this.gesture) return;
     if (speaker) Object.assign(speaker, AT_EASE);
     this.gesture = { left: GESTURE };
+  }
+
+  /**
+   * Up into a tree. Nobody has painted a ladder or a bucket on a rope, so he fades away where he stands and comes up again
+   * behind the leaves; the view makes room for him.
+   */
+  send(figure, place) {
+    if (place.feet === undefined) return super.send(figure, place);
+    const { x, y, feet } = place;
+    const tall = y - this.headOf(place); // of a grown-up of Tala's size, in percent of the painting
+    figure.climb = { to: { x, y }, height: (y - feet) / tall, from: { x: figure.x, y: figure.y } };
+    (this.climbers ??= new Set()).add(figure);
+    this.scripted?.points?.push({ x, y, top: feet - tall });
+    this.reframeStory();
+    return undefined;
+  }
+
+  updateClimbers(dt) {
+    for (const figure of this.climbers ?? []) {
+      const { to, height } = figure.climb;
+      const { aloft = 0, shownAs = 1 } = figure;
+      if (aloft > 0) {
+        const jerks = 0.6 + 0.4 * Math.sin(performance.now() / 200); // a goat does not pull evenly
+        figure.aloft = Math.min(height, aloft + (height - aloft + 0.12) * jerks * 1.9 * dt);
+        figure.shownAs = Math.min(1, shownAs + dt * 2.4);
+      } else if (shownAs > 0) {
+        figure.shownAs = Math.max(0, shownAs - dt * 2.4);
+      } else {
+        Object.assign(figure, to, { aloft: height * 0.5 });
+      }
+    }
+  }
+
+  callBack() {
+    for (const figure of this.climbers ?? []) Object.assign(figure, figure.climb.from, { climb: null, aloft: 0, shownAs: 0 });
+    this.climbers = null;
+    return super.callBack();
   }
 
   /** Before the text is open nobody knows how much of the town it hides. */
@@ -711,7 +761,7 @@ export class TownEngine extends CityWalkEngine {
     const bottom = isTextAbove ? 0.97 : isBelow ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
     const [left, right] = [Math.min(...points.map(({ x }) => x)), Math.max(...points.map(({ x }) => x))];
     const feet = Math.max(...points.map(({ y }) => y));
-    const tall = feet - Math.min(...points.map((point) => this.headOf(point)));
+    const tall = feet - Math.min(...points.map((point) => point.top ?? this.headOf(point)));
     const wide = right - left + 12;
     const zoom = Math.min(((bottom - top) * 0.62 * view.high * 100) / tall, (0.8 * view.wide * 100) / wide);
     const near = clamp(zoom, ...TALK_ZOOM);
@@ -856,6 +906,7 @@ export class TownEngine extends CityWalkEngine {
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
     this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
     this.updateStory(dt);
+    this.updateClimbers(dt);
     this.fadePeople(dt);
     this.air.glints = this.sights;
     this.air.update(dt);
@@ -913,6 +964,7 @@ export class TownEngine extends CityWalkEngine {
     const puppet = this.getPuppet(figure);
     if (!puppet) return;
     puppet.follow(figure, dt, this.sizeOf(figure));
+    puppet.raise((figure.aloft ?? 0) * this.sizeOf(figure));
     const { uGlow } = puppet.uniforms;
     uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
     this.lightUp(puppet);

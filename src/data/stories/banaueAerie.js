@@ -5,7 +5,7 @@
 // never joked about and is never “magic.”
 
 import { both, cleared, contractDone, hasFound } from '../conditions.js';
-import { choose, on, say } from './cast.js';
+import { choose, meanwhile, on, say } from './cast.js';
 
 const ONE_GOAT = {
   id: 'st_one_goat',
@@ -91,7 +91,8 @@ const ONE_GOAT = {
       id: 'knees',
       objective: 'Tell Amihan what you have found out.',
       at: { x: 72.5, y: 69.5, look: 'The machine' },
-      people: { tf_amihan: { x: 69, y: 72, facing: 'right' }, tf_bantay: { x: 64.5, y: 70.5, facing: 'right' } },
+      people: { tf_amihan: { x: 69, y: 72, facing: 'right' }, tf_bantay: { x: 60.6, y: 57.4, facing: 'right' } },
+      arrives: { tf_bantay: { x: 64.5, y: 70.5 } }, // the arm of the law comes down from his bridge
       scene: [
         say('bantay', 'fierce', 'In the name of the Bridge Watch! Let go of that goat!'),
         say('amihan', 'neutral', 'Nobody is holding the goat.'),
@@ -139,7 +140,7 @@ const ONE_GOAT = {
         say('berto', 'happy', 'Thunder has had her cake. She is ready when you are.'),
         say('bantay', 'fierce', 'Hands inside the bucket! Knees inside the bucket! Nobody wave!'),
         say('tomas', 'thoughtful', 'Seventy-one years old, and hoisted by a goat. …Well. Tell her to go gently.'),
-        say('berto', 'neutral', 'Walk on, Thunder. Like after a big lunch.'),
+        meanwhile({ spot_tomas: { x: 90, y: 49.4, feet: 36 } }, say('berto', 'neutral', 'Walk on, Thunder. Like after a big lunch.')),
         say('amihan', 'surprised', 'He’s up! Grandpa! Can you see them?'),
         say('tomas', 'thoughtful', 'One.'),
         say('tomas', 'thoughtful', '…Two.'),
@@ -185,7 +186,7 @@ const ONE_GOAT = {
     },
   ],
   rewards: { gold: 70, rep: 35, shards: 1, item: 'hawk_feather_charm' },
-  keepsake: 'A hawk feather. “One fell on Grandpa. He says that it’s for you.”',
+  keepsake: 'A haribon feather. “One fell on Grandpa. He says that it’s for you.”',
   changes: [
     // His card table and his quests go along with him.
     { when: 'lift', hours: ['morning'], people: { spot_tomas: { x: 89.4, y: 51, facing: 'left' } } },
@@ -368,7 +369,7 @@ const CROOKED_STRIPE = {
         say('bayani', 'surprised', 'You knew?!'),
         say('dalisay', 'thoughtful', 'I’ve been waiting for you to notice. I put it into two hundred cloths, Bayani. There’s one on your bed.'),
         say('bayani', 'thoughtful', 'I thought that it was a goat.'),
-        say('nila_b', 'happy', 'I’ll just go and… there’s water. I have to look at the water.'),
+        meanwhile({ nila: { x: 27.4, y: 45.2 } }, say('nila_b', 'happy', 'I’ll just go and… there’s water. I have to look at the water.')),
         say('dalisay', 'happy', 'Tomorrow, Nila, and without the bucket. I’ll teach you straight. For crooked, you need a reason.'),
       ],
     },
