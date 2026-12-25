@@ -130,7 +130,7 @@ export const AETHER_RUNES = Object.freeze({
     cost: { gold: 165, shards: 2 },
     weaponStats: { atk: 3, mag: 3 },
     armorStats: { spd: 2, res: 3 },
-    weaponPerk: 'Single-target attacks arc 25% lightning damage to 1 adjacent foe!',
+    weaponPerk: 'Single-target attacks arc 30% lightning damage to 1 adjacent foe!',
     armorPerk: '+2 SPD & +3 RES against storm and arcane barrages.',
     weaponEffect: { chainLightning: true },
     armorEffect: {},
