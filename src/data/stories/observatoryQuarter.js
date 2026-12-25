@@ -394,8 +394,8 @@ const DENTED_MOON = {
       hours: ['evening', 'night'],
       people: {
         spot_ansel_salon: ANSEL_ON_THE_LANDING,
-        odile: { x: 84.2, y: 90.4, facing: 'left' },
-        bertram: { x: 79.8, y: 92.4, facing: 'right' },
+        odile: { x: 84.2, y: 90.4, facing: 'left', job: 'chat', with: 'bertram', leads: true },
+        bertram: { x: 79.8, y: 92.4, facing: 'right', job: 'chat', with: 'odile' },
         mirabel: MIRABEL_WITH_THE_DOVES,
         tf_celestine: { route: [{ x: 71, y: 75, wait: 4 }, { x: 77, y: 83.6, wait: 2 }] },
       },

@@ -234,16 +234,16 @@ const NINE_COINS = {
       when: 'told',
       hours: ['evening'],
       people: {
-        solis_buyer: { ...MARISOL_ON_THE_PIER, job: 'chat', lines: ['For whoever is late.'] },
-        solis_trader: { ...BENNO_BESIDE_HER, job: 'chat', lines: ['It burns well.'] },
+        solis_buyer: { ...MARISOL_ON_THE_PIER, job: 'chat', with: 'solis_trader', leads: true, lines: ['For whoever is late.'] },
+        solis_trader: { ...BENNO_BESIDE_HER, job: 'chat', with: 'solis_buyer', lines: ['It burns well.'] },
       },
     },
     {
       when: 'kept',
       hours: ['evening'],
       people: {
-        solis_buyer: { ...MARISOL_ON_THE_PIER, job: 'rest', with: null, lines: ['For whoever is late.', 'The crate is extra.'] },
-        solis_trader: { ...BENNO_ON_THE_STEPS, job: 'rest', with: null, lines: ['Estrella walked just like that. As if the ground owed her something.'] },
+        solis_buyer: { ...MARISOL_ON_THE_PIER, lines: ['For whoever is late.', 'The crate is extra.'] },
+        solis_trader: { ...BENNO_ON_THE_STEPS, lines: ['Estrella walked just like that. As if the ground owed her something.'] },
       },
     },
     { hours: ['evening'], people: { solis_porter: { route: [[70.6, 82.6], [78.6, 69.8]] } } },
@@ -446,12 +446,13 @@ const FEATHERS = {
     { flocks: [{ x: 68.4, y: 94, count: 3, spread: 1.6, kind: 'gull' }] },
     { when: 'goose', shouts: ['I’m the Goose! Catch me!', 'The Goose was here!'] },
   ],
+  // The last line belongs to Astrid where she stands: she is at home in this city, so she never walks through it with Tala.
   echoes: [
     { who: 'tf_bram', text: 'I’ve been out past the last post. You can see the whole harbor from there. It’s rather well kept.' },
     { who: 'tf_pell', when: 'goose', text: 'The Goose struck again last night! Two pies and a ladder. Don’t tell Bram that it was me.' },
     { who: 'tf_wick', when: 'goose', text: 'Somebody has chalked a goose on every one of my lamps. All forty. They’re quite good, too.' },
     { who: 'int_rosa_keeper', when: 'told', text: '“He still does the surprised face for me, dear, if I ask him nicely. It gets worse every time.”' },
-    { banter: 'astrid', sceneId: 'port_solis', text: 'He showed me his plan for storming the pier. It is twenty-five years old, and better than most of ours.' },
+    { who: 'spot_astrid_solis', sceneId: 'port_solis', text: 'He showed me his plan for storming the pier. It is twenty-five years old, and better than most of ours.' },
   ],
 };
 
