@@ -2,6 +2,7 @@
 // trick works by itself is in voyage-tale.test.mjs; here the whole battles are played, at the first, a middle and the hardest wind.
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
 
 import { HERO_DEFS } from '../src/data/roster.js';
@@ -274,6 +275,16 @@ describe('the whole battles', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('on the screen', () => {
+  test('the HUD does not wear the class of the voyage screens, or their dark paper would cover the battlefield', async () => {
+    const [ui, screens, sheet] = await Promise.all(['src/ui.js', 'src/voyageUI.js', 'styles/battle.css'].map((path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8').catch(() => '')));
+    const worn = ui.match(/elHud\.classList\.toggle\('([\w-]+)', Boolean\(tale\)\)/)?.[1];
+    assert.ok(worn, 'the HUD of a voyage battle can be told from the others');
+    assert.ok(sheet.includes(`#battle-hud.${worn} `), 'and the style sheet uses it');
+    assert.notEqual(worn, screens.match(/root\.className = '([\w-]+)'/)?.[1] ?? 'voyage');
+  });
+});
+
 describe('duelists', () => {
   test('everybody at a table has a face, a name and something to say', () => {
     assert.equal(new Set(VOYAGE_DUELISTS.map(({ id }) => id)).size, VOYAGE_DUELISTS.length);

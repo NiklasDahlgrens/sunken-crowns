@@ -1080,14 +1080,15 @@ export class SunkenCrownsGame {
   async finishVoyageBattle(outcome) {
     const isWon = outcome === 'victory';
     const { ledger, battleSessionId } = this;
-    const { victoryDialogue, defeatDialogue } = this.encounter.def;
+    const { def, party } = this.encounter;
+    const lastWords = isWon ? def.victoryDialogue : def.defeatDialogue;
     this.ui.updateBattleHUD();
     ledger.settle(outcome, { units: this.units, turns: this.world.tale.heroTurns, valor: this.valor, tale: this.world.tale });
     const standing = this.units.filter((u) => u.alive && u.team === 'player');
     if (isWon) sfx.victory();
     else sfx.defeat();
     const speakers = standing.map((u) => u.heroId).filter(Boolean);
-    const line = voice.pickCompanyReaction(speakers.length ? speakers : ledger.unlockedHeroes, outcome);
+    const line = lastWords?.length ? null : voice.pickCompanyReaction(speakers.length ? speakers : party, outcome); // a boss is not interrupted
     if (line) this.ui.showVoiceBark(line, { mood: isWon ? 'happy' : 'surprised', durationMs: 3600 });
     if (isWon) {
       this.setOrbit(VICTORY_ORBIT);
@@ -1095,7 +1096,7 @@ export class SunkenCrownsGame {
     }
     await this.timeline.wait(TALE_PAUSE);
     if (this.battleSessionId !== battleSessionId) return;
-    await this.playBattleBanter(isWon ? victoryDialogue : defeatDialogue, { isOver: true });
+    await this.playBattleBanter(lastWords, { isOver: true });
     if (this.battleSessionId === battleSessionId) this.openVoyage();
   }
 
@@ -2002,7 +2003,7 @@ export class SunkenCrownsGame {
   async playPhaseDuel(unit) {
     const { run } = this.ledger;
     const session = this.battleSessionId;
-    if (!unit.alive || this.battleSessionId !== session || rules.getBattleResult(this.units, this.world)) return; // nobody is left to sit down
+    if (!unit.alive || rules.getBattleResult(this.units, this.world)) return; // nobody is left to sit down
     this.dialogueActive = true;
     music.play('wings_free_sky', { fadeSeconds: 0.9 });
     const table = setFalconerTable(run, suggestDuelHand(run));

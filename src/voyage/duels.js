@@ -75,5 +75,6 @@ export function setFalconerTable(run, hand) {
     difficulty: duel.stars,
     random: openStream(run.seed, 'duel', getStopNumber(run), 'falconer', run.attempt),
     venue: { name: 'One Hand of Cards', place: REGIONS[run.region].name },
+    painting: REGIONS[run.region].painting, // she plays where she stands, not in somebody's card room
   };
 }
