@@ -193,6 +193,7 @@ export class TownEngine extends CityWalkEngine {
       if (groundDistance(this.player.x, this.player.y, start.x, start.y) < 3) this.trail = this.scripted.trail;
     }
     if (this.scripted?.kind === 'talk') this.scripted.target.attends = false;
+    this.moveText(false);
     this.scripted = null;
   }
 
@@ -616,7 +617,20 @@ export class TownEngine extends CityWalkEngine {
 
   /** Before the text is open nobody knows how much of the town it hides. */
   reframeStory() {
-    if (this.scripted?.points) this.scripted.shot = this.getGroupShot(this.scripted.points);
+    const { scripted } = this;
+    if (!scripted?.points) return;
+    scripted.isTextAbove ??= this.isBehindText(scripted.points);
+    this.moveText(scripted.isTextAbove);
+    scripted.shot = this.getGroupShot(scripted.points, scripted.isTextAbove);
+  }
+
+  /** At the lower edge of a painting the view can't go further down to show people above the text, so the text goes up. */
+  isBehindText(points) {
+    const { view } = this.stage;
+    const shot = this.getGroupShot(points);
+    const frame = frameOf(shot, view);
+    const feet = 0.5 + (shot.y - frame.y) / (frame.high * 100); // where they really are, as a share of the stage's height
+    return shot.covered === 0 && feet > shot.line + 0.05;
   }
 
   /** Whoever begins to speak leans forward and nods. Tala's own hands stay at the sword: behind them her picture has no paint. */
@@ -662,7 +676,7 @@ export class TownEngine extends CityWalkEngine {
     const { x, y } = target;
     if (target.data?.talkSpot) return nearestGround(layout, target.data.talkSpot.x, target.data.talkSpot.y);
     const ownSide = player.x < x ? -1 : 1;
-    const others = this.actors.filter((actor) => actor.kind === 'npc' || actor.kind === 'person');
+    const others = this.actors.filter((actor) => actor !== target && ['npc', 'person', 'worker'].includes(actor.kind) && !actor.moving);
     let best = null;
     let lowest = Infinity;
     for (const side of [ownSide, -ownSide]) {
@@ -670,9 +684,9 @@ export class TownEngine extends CityWalkEngine {
         const spot = nearestGround(layout, x + side * TALK_DISTANCE * away, y + down);
         const across = (spot.x - x) * side;
         if (across < TALK_DISTANCE * 0.62) continue;
-        const crowd = others.filter((actor) => groundDistance(actor.x, actor.y, spot.x, spot.y) < 3.4).length;
+        const crowd = others.reduce((sum, { x: ax, y: ay }) => sum + clamp(1 - groundDistance(ax, ay, spot.x, spot.y) / 4.8, 0, 1), 0);
         const hidden = company.filter((other) => this.isHiding(spot, other)).length;
-        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(groundDistance(x, y, spot.x, spot.y) - TALK_DISTANCE) + crowd * 6 + hidden * 12 + (side === ownSide ? 0 : 5)
+        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(groundDistance(x, y, spot.x, spot.y) - TALK_DISTANCE) + crowd * 14 + hidden * 12 + (side === ownSide ? 0 : 5)
           + this.getCover(spot) * 12;
         if (cost < lowest) [best, lowest] = [spot, cost];
       }
@@ -703,12 +717,13 @@ export class TownEngine extends CityWalkEngine {
   }
 
   /** Everybody who talks, as large as fits between the header and the text of the conversation; `points` are where they stand. */
-  getGroupShot(points) {
+  getGroupShot(points, isTextAbove = false) {
     const { view } = this.stage;
     const stage = this.canvas.getBoundingClientRect();
     const text = this.game.ui.elDialogue.getBoundingClientRect();
-    const top = 0.1;
-    const bottom = text.height > 0 ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
+    const top = isTextAbove ? clamp((text.bottom - stage.top) / stage.height, 0.1, 0.6) : 0.1;
+    const isBelow = text.height > 0 && !isTextAbove;
+    const bottom = isTextAbove ? 0.97 : isBelow ? clamp((text.top - stage.top) / stage.height, 0.3, 0.9) : 0.75;
     const [left, right] = [Math.min(...points.map(({ x }) => x)), Math.max(...points.map(({ x }) => x))];
     const feet = Math.max(...points.map(({ y }) => y));
     const tall = feet - Math.min(...points.map((point) => this.headOf(point)));
@@ -717,7 +732,7 @@ export class TownEngine extends CityWalkEngine {
     const near = clamp(zoom, ...TALK_ZOOM);
     const share = (tall / 100 / view.high) * near; // of the stage's height
     const line = Math.min(bottom - 0.03, (top + bottom) / 2 + share / 2);
-    const covered = text.width > stage.width * 0.85 ? 1 - bottom : 0; // on a phone the text hides the whole lower part
+    const covered = isBelow && text.width > stage.width * 0.85 ? 1 - bottom : 0; // on a phone the text hides the whole lower part
     return { x: (left + right) / 2, y: feet, zoom: near, line, covered, pace: 3.1 };
   }
 

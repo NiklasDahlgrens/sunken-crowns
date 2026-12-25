@@ -249,7 +249,7 @@ const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
 
 const listAreaSecrets = (city) => getCityAreas(city.id).flatMap((area) => area.secrets ?? []);
 const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets, ...listAreaSecrets(city)];
-const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
+export const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
 const KEY_ITEMS = Object.values(WORLD_SHOPS).flatMap((shop) => shop.specialKeyItem || []);
 const isTownsperson = isIdIn(getAllTownsfolk());
 

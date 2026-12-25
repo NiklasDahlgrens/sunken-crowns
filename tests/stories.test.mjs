@@ -24,7 +24,7 @@ import { WORLD_CITIES } from '../src/data/worldData.js';
 import {
   decorate, findStoryWay, finishScene, getBanterEchoes, getCityOf, getEchoes, getFinishedStories, getGuests, getMissing, getOpenStories,
   getProgress, getStaging, getStoriesIn, getStoriesOnStreet, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
-  openStoryAt, placePerson, repairEchoes, repairStories,
+  findStepPlace, openStoryAt, placePerson, repairEchoes, repairStories,
 } from '../src/storyProgress.js';
 
 installStorage();
@@ -574,4 +574,18 @@ test('a save keeps an open story, and a new cycle starts them all anew', () => {
   assert.deepEqual(again.world.storyEchoes, ['st_one_goat:tf_bantay:any']);
   again.startNewGamePlus();
   assert.deepEqual([again.world.stories, again.world.storyEchoes], [{}, []]);
+});
+
+test('a preview opens at every step, beside whoever or whatever goes on with the story', () => {
+  for (const story of STORIES) {
+    for (const step of story.steps.filter(({ at }) => at)) {
+      const camp = createVeteran();
+      const opened = openStoryAt(camp, story.id, step.id, step.when ? [step.when] : []);
+      const where = `${story.id}, ${step.id}`;
+      assert.equal(opened.step, step, where);
+      const { x, y } = findStepPlace(story, step) ?? {};
+      if (!step.at.roomId) assert.ok(x > 0 && x < 100 && y > 0 && y < 100, `${where}: Tala has a place to start from`);
+    }
+  }
+  assert.equal(openStoryAt(createVeteran(), 'st_unknown', 'x'), null);
 });

@@ -50,6 +50,7 @@ const LOOK_AHEAD_MAX_Y = 3.8;
 const REACH = 11;
 const TALK_REACH = 8;
 const HURRY = 10; // percent per second, of somebody whom a story calls to another place
+const TEXT_LINE = 73; // percent of the painting; whoever stands lower is behind the text of a conversation
 const STORY_REACH = 34; // whoever has a part in a scene stands at most this far from its middle
 const PATH_END = 2.4; // this close to its end, a path is taken
 const PATH_LEFT = 7; // and from here on it can be taken by whoever arrived along it
@@ -1531,7 +1532,15 @@ export class CityWalkEngine {
 
   /** The text over the city has changed its size. */
   reframeStory() {
-    // A flat city has only one view.
+    // A flat city has only one view: if a scene is played down where the text is, the text makes way.
+    if (!this.storyCast) return;
+    const heights = [this.player, ...this.storyCast.values()].map(({ y }) => y);
+    this.moveText(Math.max(...heights) > TEXT_LINE && Math.min(...heights) > 100 - TEXT_LINE + 20);
+  }
+
+  /** The text of a conversation is at the lower edge of the window, or at the upper one. */
+  moveText(isAbove) {
+    this.game.ui.elDialogue.classList.toggle('above', isAbove);
   }
 
   updateStory() {
@@ -1545,6 +1554,7 @@ export class CityWalkEngine {
 
   endStory() {
     for (const figure of this.storyCast?.values() ?? []) figure.attends = false;
+    this.moveText(false);
     this.storyCast = null;
     this.playedStory = null;
   }

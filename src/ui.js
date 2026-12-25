@@ -2101,6 +2101,7 @@ export class GameUI {
       return;
     }
     this.elHud.classList.add('cutscene-mode');
+    this.elDialogue.classList.remove('above'); // unless the town asks for it
     this.elDialogue.classList.add('show');
     this.renderDialogueBeat();
   }

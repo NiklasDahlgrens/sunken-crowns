@@ -231,3 +231,16 @@
     display: none;
   }
 }
+
+#dlg-counter {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* People at the lower edge of a painting are seen below the text. On a phone the painting moves up instead. */
+@media (min-width: 561px) {
+  #story-dialogue.above {
+    top: 96px;
+    bottom: auto;
+  }
+}
