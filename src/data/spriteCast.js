@@ -119,6 +119,7 @@ export const PAINTED_PORTRAITS = {
   lola_sabel: { art: 'portrait_lola_sabel.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
   amihan: { art: 'portrait_amihan.jpg', left: 0.1, top: 0.04, right: 0.9, bottom: 0.84 },
   ...TOWNSPEOPLE_PORTRAITS,
+  warlord_hadrik: TOWNSPEOPLE_PORTRAITS.hadrik,
 };
 
 // =========================================================================
@@ -341,6 +342,11 @@ export const CAST = {
     dyes: [dye([48, 170], { 28: 0x1a0a1b, 52: 0x451a40, 82: 0x7c3670, 112: 0xb669a1, 145: 0xe6b6d5 })],
   },
   storm_halberdier: {
+    figure: 'halberdier',
+    dyes: [dye([310, 15], { 22: 0x0a111f, 50: 0x203757, 85: 0x426a96, 125: 0x8ab0d3, 165: 0xdbeaf8 })],
+  },
+  // In town Hadrik holds a cup of tea (`hadrik`). To battle he wears the helmet and lance of his men, but keeps his face.
+  warlord_hadrik: {
     figure: 'halberdier',
     dyes: [dye([310, 15], { 22: 0x0a111f, 50: 0x203757, 85: 0x426a96, 125: 0x8ab0d3, 165: 0xdbeaf8 })],
   },

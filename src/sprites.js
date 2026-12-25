@@ -379,6 +379,7 @@ const PORTRAIT_THEME_BY_KEY = {
   tempest_harpy: 'highland',
   sky_alchemist: 'alchemy',
   storm_halberdier: 'storm',
+  warlord_hadrik: 'storm',
   aether_valkyrie: 'storm',
   chrono_monk: 'triad',
   anchor_golem: 'sea',
