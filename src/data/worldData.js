@@ -1693,7 +1693,7 @@ export const WORLD_CITIES = [
         kind: 'battle',
         chapterId: 9,
         name: 'First Sky-Vault',
-        role: 'Chapter VI · Lv.10',
+        role: 'Chapter VI · Lv.8',
         x: 41,
         y: 74,
         isUnlocked: (camp) => camp.completedChapters.includes(8),

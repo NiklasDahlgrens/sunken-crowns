@@ -9,13 +9,13 @@ Battles won out of 100. Each number comes from 24 simulated campaigns (48 for th
 | player | | I | II | III | IV | V | VI | VII |
 |---|---|---|---|---|---|---|---|---|
 | Follows the story only, plays with care | before | 100 | 100 | 100 | 99 | **74** | 100 | 97 |
-| | after | 100 | 100 | 100 | 100 | **97** | 99 | 100 |
+| | after | 100 | 100 | 100 | 100 | **97** | 100 | 100 |
 | Follows the story only, just attacks | before | 100 | 99 | 100 | **80** | **38** | 91 | 98 |
-| | after | 99 | 90 | 100 | **57** | **61** | 82 | 92 |
+| | after | 99 | 90 | 100 | **57** | **61** | 94 | 100 |
 | Beginner, mostly basic attacks, *Story* mode | before | 96 | 91 | 98 | **51** | **49** | **59** | **57** |
-| | after | 100 | 99 | 99 | **98** | **97** | **93** | **90** |
-| Beginner, mostly basic attacks, *Tactical* mode | before | 66 | 65 | 78 | 12 | 13 | **28** | **17** |
-| | after | 59 | 58 | 71 | 15 | 20 | **7** | **3** |
+| | after | 100 | 99 | 99 | **98** | **97** | **98** | **98** |
+| Beginner, mostly basic attacks, *Tactical* mode | before | 66 | 65 | 78 | 12 | 13 | 28 | 17 |
+| | after | 59 | 58 | 71 | 15 | 20 | 28 | 17 |
 
 A company that also takes side fights, forges and collects cards wins every chapter, before and after. For it, other things changed:
 
@@ -24,14 +24,14 @@ A company that also takes side fights, forges and collects cards wins every chap
 | Boss falls before he has done anything, of 100 | before | 17 | 61 | 91 | 60 | 97 | 81 | 99 |
 | | after | 5 | 16 | 30 | 0 | 0 | 0 | 0 |
 | *Veteran* mode: rounds until it is won | before | 3.1 | 2.9 | 2.3 | 3.3 | 2.1 | 2.2 | 2.1 |
-| | after | 3.2 | 4.4 | 4.0 | 4.6 | 4.1 | 3.6 | 3.7 |
+| | after | 3.2 | 4.4 | 4.0 | 4.6 | 4.1 | 3.2 | 3.1 |
 
-Not everything got easier. Whoever only attacks loses Chapter IV more often, and a beginner in Tactical mode loses VI and VII nearly always: bosses now reach their later phases with a turn in hand.
+Not everything got easier. Bosses now reach their later phases with a turn in hand, so whoever only attacks loses Chapter IV more often. In Tactical mode a beginner still loses most battles from Chapter IV on, about as often as before.
 
 ## What was changed
 
 - **Bosses.** A blow stops where the next phase of a boss begins, and the boss acts next. A hero who gives a company-wide Valor order and then strikes still gets two blows in before that.
-- **Chapter V** needs Chapter IV, its foes are one level lower, and three of them hold their post until somebody comes near. **Chapter IV:** foes one level lower.
+- **Chapter V** needs Chapter IV, its foes are one level lower, and three of them hold their post until somebody comes near. **Chapter IV:** foes one level lower. **Chapters VI and VII:** two levels lower; without that the new boss rule left a beginner 7 and 3 wins of 100.
 - **Story mode:** foes have 40% less HP and deal 45% less damage (it was 12% and 20%). A lost battle now says that this mode exists.
 - **Veteran mode,** from Chapter II on: 120% more HP, 50% more damage, +4 speed (it was 20%, 18% and none).
 - **The Watchtower,** and with it Chapter II, opens after a card match against Astrid or Dorian, won or lost. The starter deck beats Astrid in 1 to 3 matches of 100.
