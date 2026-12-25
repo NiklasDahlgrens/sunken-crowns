@@ -6,7 +6,7 @@
 //
 // Options, as name=value:
 //   seed=1            another seed plays other games; the same seed gives the same report
-//   games=4           battles (triad: 80 matches) per line of the table; "deep" plays ten times as many
+//   games=4           battles (triad: 40 matches) per line of the table; "deep" plays ten times as many
 //   journeys=3        campaigns per traveler (triad and economy: 4) that the companies, decks and purses are taken from
 //   from=story,normal travelers: novice, story, normal, thorough (see journey.mjs)
 //   workers=5         threads, five at most
@@ -36,10 +36,10 @@ import { PLAYERS } from './strategies.mjs';
 const DEEP = 10;
 const DEFAULTS = {
   battles: { games: 4, journeys: 3, from: 'story,normal' },
-  triad: { games: 80, journeys: 4, from: 'normal' },
+  triad: { games: 40, journeys: 4, from: 'normal' },
   economy: { games: 0, journeys: 4, from: 'novice,story,normal,thorough' },
 };
-const CARD_HANDS = 10000;
+const CARD_HANDS = 3000;
 
 function readOptions([report, ...words]) {
   if (!Object.hasOwn(DEFAULTS, report)) throw new Error('Say what to play: battles, triad or economy (see the top of tools/playtest/run.mjs)');
