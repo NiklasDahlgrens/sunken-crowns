@@ -41,6 +41,7 @@ import {
   TRIAD_CHALLENGERS,
   BOOSTER_PACKS,
   TRIAD_TOURNAMENTS,
+  isDeckLegalForCap,
   isUniqueTriadCard,
   rollBoosterPack,
 } from './data/triad.js';
@@ -156,10 +157,14 @@ function createFreshHeroProgress(heroId) {
   };
 }
 
+const TRIAD_DECK_SLOT_NAMES = ['Main Hand', 'Commoner Hand', 'Tactician Hand'];
+
 function createFreshTriadState() {
   return {
     ownedCards: Object.fromEntries(STARTER_TRIAD_CARDS.map((id) => [id, 1])),
     deck: [...DEFAULT_TRIAD_DECK],
+    activeDeckSlot: 0,
+    deckSlots: TRIAD_DECK_SLOT_NAMES.map((name) => ({ name, cards: [...DEFAULT_TRIAD_DECK] })),
     beatenChallengers: [],
     wins: 0,
     losses: 0,
@@ -356,6 +361,22 @@ function repairDeck(deck, ownedCards) {
   return kept.map((cardId) => cardId ?? takeStrongest());
 }
 
+/** Keeps every deck card the player still owns and fills the gaps with the lightest spare cards (for secondary slots). */
+function repairLightDeck(deck, ownedCards) {
+  const spare = { ...ownedCards };
+  const take = (cardId) => {
+    if (!has(spare, cardId) || spare[cardId] < 1) return null;
+    spare[cardId] -= 1;
+    return cardId;
+  };
+  const takeLightest = () => {
+    const free = Object.keys(spare).filter((id) => spare[id] > 0);
+    return take(free.sort((a, b) => TRIAD_CARDS[a].level - TRIAD_CARDS[b].level || cardStrength(a) - cardStrength(b))[0]);
+  };
+  const kept = Array.from({ length: DECK_SIZE }, (_, i) => take(asList(deck)[i]));
+  return kept.map((cardId) => cardId ?? takeLightest());
+}
+
 function getMasteryTiers(ownedCards) {
   const uniqueCount = Object.values(ownedCards).filter((count) => count > 0).length;
   return { uniqueCount, unlockedTiers: DECK_MASTERY_TIERS.filter((tier) => uniqueCount >= tier.needed) };
@@ -377,9 +398,31 @@ function repairTriad(raw) {
       .filter(([stat, amount]) => has(emptyStats(), stat) && amount > 0);
     if (stats.length > 0) heroStatBonuses[heroId] = Object.fromEntries(stats);
   }
+  const repairedDeck = repairDeck(Array.isArray(saved.deck) ? saved.deck : DEFAULT_TRIAD_DECK, ownedCards);
+  const rawSlots = Array.isArray(saved.deckSlots) ? saved.deckSlots : null;
+  const activeDeckSlot =
+    Number.isInteger(saved.activeDeckSlot) && saved.activeDeckSlot >= 0 && saved.activeDeckSlot < TRIAD_DECK_SLOT_NAMES.length
+      ? saved.activeDeckSlot
+      : 0;
+  const deckSlots = TRIAD_DECK_SLOT_NAMES.map((defaultName, idx) => {
+    const entry = rawSlots && isRecord(rawSlots[idx]) ? rawSlots[idx] : null;
+    const name = typeof entry?.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 24) : defaultName;
+    if (entry && Array.isArray(entry.cards)) {
+      return { name, cards: repairDeck(entry.cards, ownedCards) };
+    }
+    return {
+      name,
+      cards: idx === activeDeckSlot ? [...repairedDeck] : repairLightDeck(DEFAULT_TRIAD_DECK, ownedCards),
+    };
+  });
+  // Keep deck and active slot strictly synced (legacy saves without deckSlots preserve saved.deck verbatim).
+  const deck = [...repairedDeck];
+  deckSlots[activeDeckSlot].cards = [...deck];
   return {
     ownedCards,
-    deck: repairDeck(saved.deck, ownedCards),
+    deck,
+    activeDeckSlot,
+    deckSlots,
     beatenChallengers: knownOnly(saved.beatenChallengers, isIdIn(TRIAD_CHALLENGERS)),
     wins: asCount(saved.wins),
     losses: asCount(saved.losses),
@@ -522,6 +565,17 @@ function repairCampaign(save) {
     ...unlockedHeroes.flatMap((id) => Object.values(heroes[id].equip).filter(Boolean)),
     ...inventory,
   ];
+  const triad = repairTriad(save.triad);
+  // Enforce card ownership cap across hero Card Junction slots (e.g. after manual edits or Card-Mod).
+  const junctionUsed = {};
+  for (const hid of HERO_ORDER) {
+    const cid = heroes[hid].junctionCard;
+    if (!cid) continue;
+    const owned = triad.ownedCards[cid] || 0;
+    const used = junctionUsed[cid] || 0;
+    if (used >= owned) heroes[hid].junctionCard = null;
+    else junctionUsed[cid] = used + 1;
+  }
   return {
     gold: asCount(save.gold, START_GOLD),
     unlockedHeroes,
@@ -530,7 +584,7 @@ function repairCampaign(save) {
     currentChapterId: isIdIn(CHAPTERS)(save.currentChapterId) ? save.currentChapterId : 1,
     heroes,
     inventory,
-    triad: repairTriad(save.triad),
+    triad,
     world: repairWorld(save.world, unlockedHeroes, ownedNow),
   };
 }
@@ -613,7 +667,28 @@ export class CampaignState {
   constructor() {
     this.autosaveFailed = false;
     this.activeSlot = readActiveSlot() ?? 1;
+    this.batchDepth = 0;
+    this.batchDirty = false;
+    this.batchNeedsCommit = false;
     this.reset(false);
+  }
+
+  /** Groups multiple state updates so progression checks & localStorage writes run once at the end. */
+  batch(fn) {
+    this.batchDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0) {
+        const needsCommit = this.batchNeedsCommit;
+        const dirty = this.batchDirty;
+        this.batchNeedsCommit = false;
+        this.batchDirty = false;
+        if (needsCommit) this.commit();
+        else if (dirty) this.save();
+      }
+    }
   }
 
   // =========================================================================
@@ -647,6 +722,10 @@ export class CampaignState {
   /** Without a slot this is an autosave, which preview sessions skip. Naming a slot saves and moves play there. */
   save(slot = null) {
     if (slot === null && !this.persist) return false;
+    if (slot === null && this.batchDepth > 0) {
+      this.batchDirty = true;
+      return true;
+    }
     const target = slot ?? this.activeSlot;
     if (!this.writeSlot(target)) {
       if (slot === null) this.reportFailedAutosave();
@@ -747,6 +826,10 @@ export class CampaignState {
 
   /** Settles quests and feats after a change, then autosaves. */
   commit() {
+    if (this.batchDepth > 0) {
+      this.batchNeedsCommit = true;
+      return;
+    }
     this.evaluateProgressionEvents();
     this.save();
   }
@@ -1632,6 +1715,7 @@ export class CampaignState {
     if (!this.canStartNewGamePlus()) return false;
     const keepGold = this.gold;
     const keepTriad = structuredClone(this.triad);
+    keepTriad.beatenChallengers = []; // let challengers pay fresh first-win prizes & advance NG+ quests
     const keepBonds = { ...(this.world.bonds || {}) };
     const keepViewed = [...(this.world.viewedBondScenes || [])];
     const keepFeats = [...(this.world.achievements || [])];
@@ -1839,9 +1923,10 @@ export class CampaignState {
     if (!ch) return null;
     const firstClear = !this.completedChapters.includes(chapterId);
     if (firstClear) this.completedChapters.push(chapterId);
-    const paid = this.grantRewards(
-      firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.3), shards: 0, rep: 12 }
-    );
+    const goldMult = this.getDifficulty().goldMult;
+    const rawRewards = firstClear ? ch.rewards : { gold: Math.round(ch.rewards.gold * 0.3), shards: 0, rep: 12 };
+    const scaledRewards = { ...rawRewards, gold: Math.round((rawRewards.gold || 0) * goldMult) };
+    const paid = this.grantRewards(scaledRewards);
     const nextChapter = getNextStoryChapter(chapterId);
     if (nextChapter) this.currentChapterId = nextChapter.id;
     this.rotateWorldEvent();
@@ -1887,9 +1972,10 @@ export class CampaignState {
       : contract.repeatRewards;
     const mult = veteran ? VETERAN_REWARD_MULT : 1;
     const eventMult = this.getEventBonus(contract.cityId) === 'contract_boost' ? CONTRACT_EVENT_MULT : 1;
+    const diffGoldMult = this.getDifficulty().goldMult;
     return {
       firstClear,
-      gold: Math.round(gold * mult * eventMult),
+      gold: Math.round(gold * mult * eventMult * diffGoldMult),
       shards: Math.round(shards * mult),
       rep: Math.round(rep * mult),
       items: veteran ? [] : items,
@@ -2123,6 +2209,21 @@ export class CampaignState {
     const copiesUsed = (id) => cardIds.filter((other) => other === id).length;
     if (!cardIds.every((id) => has(TRIAD_CARDS, id) && this.triad.ownedCards[id] >= copiesUsed(id))) return false;
     this.triad.deck = [...cardIds];
+    if (Array.isArray(this.triad.deckSlots) && this.triad.deckSlots[this.triad.activeDeckSlot]) {
+      this.triad.deckSlots[this.triad.activeDeckSlot].cards = [...cardIds];
+    }
+    this.save();
+    return true;
+  }
+
+  /** Switches between the 3 manually-built deck loadout slots without altering the cards inside them. */
+  selectTriadDeckSlot(slotIdx) {
+    const slots = this.triad.deckSlots;
+    if (!Array.isArray(slots) || !Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= slots.length) return false;
+    const repaired = repairDeck(slots[slotIdx].cards, this.triad.ownedCards);
+    slots[slotIdx].cards = repaired;
+    this.triad.activeDeckSlot = slotIdx;
+    this.triad.deck = [...repaired];
     this.save();
     return true;
   }
@@ -2175,8 +2276,13 @@ export class CampaignState {
     const t = TRIAD_TOURNAMENTS.find((x) => x.id === tournamentId);
     if (!t || (t.isUnlocked && !t.isUnlocked(this))) return { ok: false, reason: 'locked' };
     const run = this.getTournamentRun();
-    if (run) return run.tournament.id === t.id ? { ok: true } : { ok: false, reason: 'busy' };
+    if (run) {
+      if (run.tournament.id !== t.id) return { ok: false, reason: 'busy' };
+      if (!isDeckLegalForCap(this.triad.deck, t.maxStars)) return { ok: false, reason: 'star_cap', maxStars: t.maxStars };
+      return { ok: true };
+    }
     if (this.world.reputation < t.minRep) return { ok: false, reason: 'rep' };
+    if (!isDeckLegalForCap(this.triad.deck, t.maxStars)) return { ok: false, reason: 'star_cap', maxStars: t.maxStars };
     if (this.gold < t.entryFee) return { ok: false, reason: 'gold' };
     this.gold -= t.entryFee;
     this.world.tournamentRun = { id: t.id, round: 0 };
@@ -2246,13 +2352,25 @@ export class CampaignState {
     return Math.max(0, Math.floor(ELIXIR_DOSES - taken / amount));
   }
 
-  /** Uses up one spare copy. If the deck was playing it, the strongest spare card takes the seat. */
+  /** Uses up one spare copy. If the deck or hero Card Junctions held more copies than remain, adjusts cleanly. */
   consumeDuplicate(cardId) {
     this.triad.ownedCards[cardId] -= 1;
     this.world.cardsModded += 1;
+    const remaining = this.triad.ownedCards[cardId] || 0;
+    const holders = HERO_ORDER.filter((hid) => this.heroes[hid]?.junctionCard === cardId);
+    while (holders.length > remaining) {
+      const removedHero = holders.pop();
+      this.heroes[removedHero].junctionCard = null;
+      this.pushNote(`🔮 Removed ${TRIAD_CARDS[cardId].name} Junction from ${HERO_DEFS[removedHero].name} (copy refined).`);
+    }
     const deck = repairDeck(this.triad.deck, this.triad.ownedCards);
     const substitute = deck.find((id, seat) => id !== this.triad.deck[seat]);
     this.triad.deck = deck;
+    if (Array.isArray(this.triad.deckSlots)) {
+      this.triad.deckSlots.forEach((slot, idx) => {
+        slot.cards = idx === this.triad.activeDeckSlot ? [...deck] : repairDeck(slot.cards, this.triad.ownedCards);
+      });
+    }
     if (substitute) {
       const [refined, next] = [TRIAD_CARDS[cardId].name, TRIAD_CARDS[substitute].name];
       this.pushNote(`🃏 ${next} takes the place of the refined ${refined} in your deck.`);

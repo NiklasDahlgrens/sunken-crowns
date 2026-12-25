@@ -87,28 +87,33 @@ function startLoad(spriteKey) {
   }
   const image = new Image();
   image.decoding = 'async';
-  const loadPromise = new Promise((resolve) => {
-    const finish = () => {
-      if (typeof image.decode === 'function') image.decode().then(() => resolve(true), () => resolve(image.naturalWidth > 0));
-      else resolve(image.naturalWidth > 0);
-    };
-    image.onload = finish;
-    image.onerror = () => resolve(false);
-    image.src = url;
-    if (image.complete && image.naturalWidth > 0) finish();
-  });
-  entry = { image, ready: loadPromise, blobUrl: null };
+  entry = { image, ready: null, blobUrl: null };
+  const decodeImage = (src) =>
+    new Promise((resolve) => {
+      const finish = () => {
+        if (typeof image.decode === 'function') image.decode().then(() => resolve(true), () => resolve(image.naturalWidth > 0));
+        else resolve(image.naturalWidth > 0);
+      };
+      image.onload = finish;
+      image.onerror = () => resolve(false);
+      image.src = src;
+      if (image.complete && image.naturalWidth > 0) finish();
+    });
+  // Fetch once as a Blob URL so repeated cut-ins never re-fetch or blink under strict cache headers.
+  entry.ready =
+    typeof fetch === 'function' && typeof URL?.createObjectURL === 'function'
+      ? fetch(url)
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => {
+            if (blob) {
+              entry.blobUrl = URL.createObjectURL(blob);
+              return decodeImage(entry.blobUrl);
+            }
+            return decodeImage(url);
+          })
+          .catch(() => decodeImage(url))
+      : decodeImage(url);
   loaded.set(spriteKey, entry);
-
-  // Also cache as an in-memory blob URL so repeated cut-ins never re-fetch or blink under strict cache headers.
-  if (typeof fetch === 'function' && typeof URL?.createObjectURL === 'function') {
-    fetch(url)
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (blob) entry.blobUrl = URL.createObjectURL(blob);
-      })
-      .catch(() => {});
-  }
   return entry;
 }
 

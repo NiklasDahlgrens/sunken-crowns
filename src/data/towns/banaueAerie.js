@@ -858,16 +858,10 @@ export const BANAUE_AERIE = {
           width: 24, at: [54, 63],
         },
       },
-      { // two old friends in front of the inn, with the doves between them
-        id: 'bayani', name: 'Bayani', spriteKey: 'banaue_bayani', x: 22.4, y: 32.8, job: 'chat', with: 'dalisay',
-        hours: HOME_AT_NIGHT,
-        lines: ['My corn comes up to my knee already.', 'Ask the tailor! It is a perfectly good knee.', 'Look, not one cloud on our side of the valley.'],
-      },
       {
-        id: 'dalisay', name: 'Dalisay', spriteKey: 'banaue_dalisay', x: 28.2, y: 32.6, facing: 'left', job: 'chat',
-        hours: HOME_AT_NIGHT,
-        with: 'bayani', scale: 0.95,
-        lines: ['You have small knees, Bayani.', 'The tailor sent me to ask you.', 'They are all below us. That is what a mountain is for.'],
+        id: 'dalisay', name: 'Dalisay', spriteKey: 'banaue_dalisay', x: 28.2, y: 32.6, facing: 'left', job: 'rest',
+        scale: 0.95, hours: HOME_AT_NIGHT,
+        lines: ['Bayani went down to the square with his Triad deck again. Someone ought to beat him before supper.', 'They are all below us. That is what a mountain is for.'],
       },
     ],
     children: {

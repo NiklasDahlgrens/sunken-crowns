@@ -68,6 +68,12 @@ export class DioramaWorld {
       })),
     ];
 
+    this.cachedCells = Array.from({ length: this.d }, (_, gz) =>
+      Array.from({ length: this.w }, (_, gx) => {
+        const cell = mapDef.cells[gz]?.[gx];
+        return cell && cell.t !== 'void' ? { gx, gz, ...cell } : null;
+      })
+    );
     this.terrain = new Terrain(this);
     this.solids = this.terrain.createSolids();
     this.movers = [];
@@ -123,9 +129,7 @@ export class DioramaWorld {
 
   getCell(gx, gz) {
     if (gx < 0 || gx >= this.w || gz < 0 || gz >= this.d) return null;
-    const cell = this.mapDef.cells[gz]?.[gx];
-    if (!cell || cell.t === 'void') return null;
-    return { gx, gz, ...cell };
+    return this.cachedCells[gz][gx];
   }
 
   isWalkable(gx, gz) {

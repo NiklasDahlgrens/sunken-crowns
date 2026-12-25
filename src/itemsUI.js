@@ -127,6 +127,7 @@ export class ItemsScreenController {
     this.targetHeroId = 'tala';
     this.satchelFilter = 'all';
     this.compendiumFilter = 'all';
+    this.lastRenderedTab = null;
     this.host = null;
   }
 
@@ -141,6 +142,8 @@ export class ItemsScreenController {
   }
 
   render(host) {
+    const prevScroll = this.lastRenderedTab === this.tab ? host.scrollTop : 0;
+    this.lastRenderedTab = this.tab;
     this.host = host;
     const camp = this.game.campaign;
     this.ensureValidHero(camp);
@@ -210,6 +213,7 @@ export class ItemsScreenController {
 
     host.querySelector('#items-screen-root')?.addEventListener('click', (e) => this.handleClick(e));
     host.querySelector('#items-screen-root')?.addEventListener('change', (e) => this.handleChange(e));
+    host.scrollTop = prevScroll;
   }
 
   // =========================================================================

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CITY_LAYOUTS } from '../data/cityLayouts.js';
 import { prefersReducedMotion } from '../settings.js';
 import { Daylight } from './daylight.js';
+import { disposeEnhanceKit } from './enhance.js';
 import { isIndoors } from './hourLight.js';
 import { findLamps } from './lamplight.js';
 import { buildLayers } from './layers.js';
@@ -206,7 +207,7 @@ export class TownStage {
   // =========================================================================
   // ONE FRAME
   // =========================================================================
-  render(dt, frameTime) {
+  render(dt, frameTime, { skipSpeedWatch = false } = {}) {
     this.light.uTime.value += dt;
     this.daylight.update(dt);
     this.aim();
@@ -218,24 +219,39 @@ export class TownStage {
       indoors: this.indoors,
       isFast: this.speed.step === 0,
     });
-    this.watchSpeed(frameTime);
+    if (!skipSpeedWatch) this.watchSpeed(frameTime);
   }
 
-  /** Steps the resolution down when this machine needs longer than a frame for most of a second and a half. */
+  /** Steps resolution down when genuinely slow, and steps back up when frames stay comfortably fast. */
   watchSpeed(frameTime) {
     const { speed } = this;
     if (!(frameTime > 0) || frameTime > 200) return;
     speed.frames += 1;
     speed.time += frameTime;
     if (speed.time < 1500) return;
-    const isSlow = speed.time / speed.frames > SLOW_FRAME;
+    const avg = speed.time / speed.frames;
     speed.frames = 0;
     speed.time = 0;
-    speed.slow = isSlow ? (speed.slow ?? 0) + 1 : 0;
-    if (speed.slow < 2 || speed.step >= STEPS.length - 1) return;
-    speed.slow = 0;
-    speed.step += 1;
-    this.resize(this.width, this.height);
+    if (avg > SLOW_FRAME + 3) {
+      speed.slow = (speed.slow ?? 0) + 1;
+      speed.fast = 0;
+      if (speed.slow >= 2 && speed.step < STEPS.length - 1) {
+        speed.slow = 0;
+        speed.step += 1;
+        this.resize(this.width, this.height);
+      }
+    } else if (avg < 18 && speed.step > 0) {
+      speed.fast = (speed.fast ?? 0) + 1;
+      speed.slow = 0;
+      if (speed.fast >= 3) {
+        speed.fast = 0;
+        speed.step -= 1;
+        this.resize(this.width, this.height);
+      }
+    } else {
+      speed.slow = 0;
+      speed.fast = 0;
+    }
   }
 
   dispose() {
@@ -243,6 +259,7 @@ export class TownStage {
     this.ringShape?.dispose();
     this.particles.dispose();
     this.lens.dispose();
+    disposeEnhanceKit(this.renderer);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

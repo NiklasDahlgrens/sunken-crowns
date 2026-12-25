@@ -907,12 +907,6 @@ export const PORT_SOLIS = {
         lines: ['Hinges for the harbour. Everything here squeaks.', 'Mind the sparks. They fly further than you think.'],
       },
       {
-        id: 'solis_seller', name: 'Nando', spriteKey: 'nando', x: 45.4, y: 73.6, job: 'wave',
-        hours: HOME_AT_NIGHT,
-        call: 'Fresh from the ship! Pears, limes, and a cabbage with a past!',
-        lines: ['Squeeze the limes, not the seller.', 'The evening price is the best price. For me.'],
-      },
-      {
         id: 'solis_porter', name: 'Teo', spriteKey: 'solis_porter', job: 'rest', route: [[69.6, 84.6], [86.2, 79.6]], pause: 5, pace: 5,
         hours: HOME_AT_NIGHT,
         load: { shape: CRATE, width: 30, at: [52, 66] },

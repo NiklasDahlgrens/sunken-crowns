@@ -494,6 +494,33 @@ describe('cards', () => {
     assert.equal(camp.setTriadDeck(['haribon', ...camp.triad.deck.slice(1)]), true);
   });
 
+  test('three manual deck loadouts save independently and Star-Capped cups enforce their cap', () => {
+    for (const id of ['haribon', 'astrid_card', 'lucian_card', 'corvus_card', 'prince_alaric_card']) {
+      camp.gainCard(id);
+    }
+    const heavy = ['prince_alaric_card', 'corvus_card', 'lucian_card', 'astrid_card', 'haribon']; // 5+4+4+3+2 = 18★
+    assert.equal(camp.setTriadDeck(heavy), true);
+    assert.equal(camp.selectTriadDeckSlot(1), true);
+    assert.deepEqual(camp.triad.deck, ['village_sparrow', 'militia_spear', 'terrace_hound', 'wood_buckler', 'lantern_moth']);
+
+    camp.gold = 400;
+    camp.world.reputation = 120;
+    assert.equal(camp.selectTriadDeckSlot(0), true);
+    const blocked = camp.enterTournament('solis_open');
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, 'star_cap');
+    assert.equal(blocked.maxStars, 12);
+
+    assert.equal(camp.selectTriadDeckSlot(1), true);
+    assert.equal(camp.enterTournament('solis_open').ok, true);
+
+    const reloaded = new CampaignState();
+    assert.equal(reloaded.load(1), true);
+    assert.equal(reloaded.triad.activeDeckSlot, 1);
+    assert.deepEqual(reloaded.triad.deckSlots[0].cards, heavy);
+    assert.deepEqual(reloaded.triad.deckSlots[1].cards, camp.triad.deck);
+  });
+
   test('the forge is locked at first and never takes the last copy', () => {
     camp.gainCard('haribon');
     camp.gainCard('haribon');

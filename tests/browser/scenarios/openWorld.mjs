@@ -114,12 +114,34 @@ export default {
           .map((s) => s.id);
       });
       for (const id of spots) {
-        await page.eval((spotId) => {
+        const enteredInterior = await page.eval((spotId) => {
           const { campaign, ui } = window.__tactics;
           ui.worldUI.handleSpotInteraction(campaign.getCurrentCity().spots.find((s) => s.id === spotId));
+          return ui.worldUI.activeInteriorId || null;
         }, id);
-        await page.waitFor(`${worldModal}?.innerText.trim().length > 20`);
-        await closeWorldModal(page);
+        if (enteredInterior) {
+          await page.waitFor(
+            `window.__tactics.ui.worldUI.activeInteriorId === '${enteredInterior}' && !!window.__tactics.ui.worldUI.walkEngine?.player`
+          );
+          const hasKeeper = await page.eval(() => {
+            const { ui } = window.__tactics;
+            const scene = ui.worldUI.getActiveSceneCity();
+            const spot = scene?.spots?.find((s) => s.opensShopId || s.opensInnCityId);
+            if (spot) ui.worldUI.handleSpotInteraction(spot);
+            return Boolean(spot);
+          });
+          if (hasKeeper) {
+            await page.waitFor(`${worldModal}?.innerText.trim().length > 20`);
+            await closeWorldModal(page);
+          }
+          await page.eval(() => window.__tactics.ui.worldUI.exitInterior());
+          await page.waitFor(
+            `!window.__tactics.ui.worldUI.activeInteriorId && !!window.__tactics.ui.worldUI.walkEngine?.player`
+          );
+        } else {
+          await page.waitFor(`${worldModal}?.innerText.trim().length > 20`);
+          await closeWorldModal(page);
+        }
       }
       for (const button of ['#btn-open-quests', '#btn-open-feats', '#btn-open-saves']) {
         await page.click(button);

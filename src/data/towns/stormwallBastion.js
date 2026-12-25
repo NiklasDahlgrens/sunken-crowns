@@ -701,11 +701,6 @@ export const STORMWALL_BASTION = {
         lines: ['Hear that? The steel sings back.', 'Thunder keeps the beat. I only follow.'],
       },
       {
-        id: 'sb_signe', name: 'Valkyrie Signe', spriteKey: 'signe', x: 38.2, y: 73.6, facing: 'right', job: 'guard',
-        call: 'Halt! Oh, it is you. Carry on, falconer!',
-        lines: ['Let it storm. This wall has seen worse.', 'The blades turn, so all is well.'],
-      },
-      {
         id: 'sb_holt', name: 'Wallguard Holt', spriteKey: 'holt', x: 61.8, y: 73.6, facing: 'left', job: 'guard',
         call: 'Welcome in out of the wind!',
         lines: ['Quiet watch. Loud sky.', 'Four hours more, then soup at the inn.'],

@@ -13,7 +13,7 @@ import battle from './scenarios/battle.mjs';
 import openWorld from './scenarios/openWorld.mjs';
 import triad from './scenarios/triad.mjs';
 
-const PARALLEL = 3;
+const PARALLEL = Number(process.env.SMOKE_PARALLEL) || 2;
 const SCENARIOS = { ...openWorld, ...triad, ...battle };
 
 async function run(browser, name, shotsDir) {

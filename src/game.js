@@ -238,6 +238,7 @@ export class SunkenCrownsGame {
     this.hoveredTile = null;
     this.forecastKey = '';
     this.heldKeys = new Set(); // camera pan keys currently down
+    this.pendingPanKeys = new Set(); // ensures brief camera pan taps aren’t dropped between slow frames
     this.storyEndedAt = 0; // on the clock of performance.now()
     this.elapsed = 0;
     this.lastFrameAt = 0;
@@ -266,10 +267,21 @@ export class SunkenCrownsGame {
     const params = new URLSearchParams(window.location.search);
     if (!this.openPreview(params.get('preview'), params)) {
       this.ui.showTitle();
-      music.play('title');
     }
+    this.stage.setOccluded(this.is3DViewportOccluded());
+    if (!this.stage.occluded) this.stage.render();
+    this.lastFrameAt = performance.now();
     this.ui.setBootProgress(1);
     requestAnimationFrame((now) => this.animate(now));
+  }
+
+  /** True when the 3D battle canvas is completely hidden behind an opaque overlay (Camp, Prologue, Cutscene, Credits). */
+  is3DViewportOccluded() {
+    return (
+      this.screen === 'camp' ||
+      this.screen === 'prologue' ||
+      Boolean(this.ui?.cutscene?.isFullscreenActive)
+    );
   }
 
   openPreview(route, params) {
@@ -366,25 +378,37 @@ export class SunkenCrownsGame {
     this.unitsGroup.visible = false; // the camp and the title look at an empty battlefield
     this.screen = 'camp';
     this.stage.rig.reset();
-    this.stage.needsRender = true;
+    this.stage.setOccluded(true);
     this.ui.showCamp(initialMode);
   }
 
   /** Stops everything that is still running in a battle: turns, tweens, effects and pending UI callbacks. */
   leaveBattle() {
     this.battleSessionId++;
+    this.battleEnded = true;
     this.timeline.cancelAll();
     this.effects.clear();
     this.overlays.clear();
     this.targetOverlays.clear();
+    this.cursorOverlays.clear();
     this.setDangerZone(false);
+    this.units.forEach((u) => u.view?.dispose?.());
+    this.units = [];
+    this.activeUnit = null;
+    this.inspectedUnit = null;
+    this.hoveredTile = null;
+    this.hoverStateKey = '';
     this.heldKeys.clear();
+    this.pendingPanKeys.clear();
     this.pointer = null;
     this.busy = false;
     this.formationMode = false;
     this.formationSelectedHero = null;
     this.roundActors.clear();
+    this.ui.pouchOpen = false;
     this.ui.cutscene.cancel();
+    this.introPending = false;
+    this.introSkipRequested = false;
     this.dialogueActive = false;
     this.ui.hideForecast();
     this.ui.tooltips?.hide();
@@ -427,9 +451,33 @@ export class SunkenCrownsGame {
     const template = arenaMaps[(safeWave - 1) % arenaMaps.length];
     const pool = ARENA_ROSTERS[(safeWave - 1) % ARENA_ROSTERS.length];
     const baseLevel = 4 + Math.floor(safeWave * 1.3);
+    const usedSpawnKeys = new Set((template.heroSpawns || []).map((s) => `${s.gx},${s.gz}`));
+    const isCellOpen = (gx, gz) => {
+      const cell = template.map.cells[gz]?.[gx];
+      return Boolean(cell && cell.t !== 'void' && cell.t !== 'water' && !cell.blocked && !usedSpawnKeys.has(`${gx},${gz}`));
+    };
+    const pickFreeSlot = (base) => {
+      if (isCellOpen(base.gx, base.gz)) {
+        usedSpawnKeys.add(`${base.gx},${base.gz}`);
+        return { gx: base.gx, gz: base.gz };
+      }
+      for (let r = 1; r <= 6; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) + Math.abs(dz) !== r) continue;
+            if (isCellOpen(base.gx + dx, base.gz + dz)) {
+              usedSpawnKeys.add(`${base.gx + dx},${base.gz + dz}`);
+              return { gx: base.gx + dx, gz: base.gz + dz };
+            }
+          }
+        }
+      }
+      return { gx: base.gx, gz: base.gz };
+    };
     const enemies = pool.map((archetype, i) => {
-      const slot = template.enemies[i % template.enemies.length];
-      return { archetype, gx: slot.gx, gz: slot.gz, level: baseLevel + (i === 0 && safeWave % 3 === 0 ? 1 : 0) };
+      const baseSlot = template.enemies[i % template.enemies.length];
+      const pos = pickFreeSlot(baseSlot);
+      return { archetype, gx: pos.gx, gz: pos.gz, level: baseLevel + (i === 0 && safeWave % 3 === 0 ? 1 : 0) };
     });
     const def = {
       id: `arena_wave_${safeWave}`,
@@ -483,18 +531,27 @@ export class SunkenCrownsGame {
     this.spawnUnits(encounter);
     this.syncWeatherWind();
     this.unitsGroup.visible = true;
+    this.stage.setOccluded(false);
     this.stage.warmUp();
     this.ui.showBattleHUD(def);
     const boss = this.units.find((u) => u.isBoss);
     const battleTrack = def.musicTrack || (boss ? 'boss' : 'battle');
-    music.play(battleTrack);
+    const pendingIntroCutscene =
+      isAnnounced &&
+      CHAPTER_CUTSCENES[def.id] &&
+      !this.campaign.completedChapters.includes(def.id) &&
+      !this.campaign.world.seenCutscenes.includes(CHAPTER_CUTSCENES[def.id]);
+    if (!pendingIntroCutscene) music.play(battleTrack);
     this.stage.rig.establish((boss || this.units.at(-1)).view.group.position);
 
     const ifCurrent = (fn) => () => {
       if (this.battleSessionId === session) fn();
     };
     const startGameplay = ifCurrent(() => {
+      this.introPending = false;
+      this.introSkipRequested = false;
       this.dialogueActive = false;
+      this.ui.elHud.classList.remove('cutscene-mode');
       this.storyEndedAt = performance.now();
       const playerCount = this.units.filter((u) => u.team === 'player' && u.alive).length;
       if (playerCount > 1) this.enterFormationMode();
@@ -537,9 +594,23 @@ export class SunkenCrownsGame {
       ].filter(Boolean)),
     ];
     const beginIntro = ifCurrent(() => {
+      this.introPending = false;
+      if (this.introSkipRequested) {
+        this.introSkipRequested = false;
+        music.play(battleTrack);
+        startGameplay();
+        return;
+      }
       if (isAnnounced) this.ui.cutscene.playChapterTitleCard(def).then(tellStory);
       else tellStory();
     });
+    const hasIntro = Boolean(isAnnounced || def.introDialogue?.length || recruits.length > 0);
+    if (hasIntro) {
+      this.introPending = true;
+      this.introSkipRequested = false;
+      this.dialogueActive = true;
+      this.ui.elHud.classList.add('cutscene-mode');
+    }
     if (this.spriteBank?.ensureReady) this.spriteBank.ensureReady(neededSprites).then(beginIntro);
     else beginIntro();
   }
@@ -824,6 +895,12 @@ export class SunkenCrownsGame {
     const plan = planEnemyTurn({ grid: this.world, units: this.units, unit: enemy });
     if (plan?.path?.length > 1) {
       await this.moveUnitAlongPath(enemy, plan.path);
+      if (this.checkBattleOutcome()) return;
+      if (!enemy.alive) {
+        await this.timeline.wait(0.24);
+        this.advanceTurn();
+        return;
+      }
       await this.timeline.wait(0.14);
     }
     if (plan?.skill) {
@@ -835,7 +912,7 @@ export class SunkenCrownsGame {
       }
     }
     if (this.battleEnded) return;
-    if (plan?.face) rules.faceToward(enemy, plan.face.gx, plan.face.gz);
+    if (enemy.alive && plan?.face) rules.faceToward(enemy, plan.face.gx, plan.face.gz);
     await this.timeline.wait(0.12);
     this.advanceTurn();
   }
@@ -862,28 +939,54 @@ export class SunkenCrownsGame {
   async finishVictory() {
     const { def, kind, veteran } = this.encounter;
     const deployedHeroes = this.units.filter((u) => u.heroId);
-    this.campaign.recordBattleVitals(deployedHeroes);
-    if (kind !== 'arena') this.campaign.passTime(); // ten waves in the arena are one long afternoon
-    // Award Skill Points (SP) to every deployed hero + evaluate MVP & Bonus Objective!
+    const runRewards = () => {
+      this.campaign.recordBattleVitals(deployedHeroes);
+      if (kind !== 'arena') this.campaign.passTime(); // ten waves in the arena are one long afternoon
+      // Award Skill Points (SP) to every deployed hero + evaluate MVP & Bonus Objective!
+      for (const u of deployedHeroes) {
+        const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
+        const earnedSp = 20 + st.kills * 10 + (u.alive ? 5 : 0);
+        this.campaign.grantSp(u.heroId, earnedSp);
+        spGrants[u.heroId] = earnedSp;
+      }
+      for (const u of deployedHeroes) {
+        const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
+        const score = st.damage + st.healing * 1.15 + st.kills * 35;
+        if (score > bestScore) {
+          bestScore = score;
+          mvp = { heroId: u.heroId, name: u.name, ...st, bonusSp: 25, bonusExp: 25 };
+        }
+      }
+      if (mvp) this.campaign.recordBattleMvp(mvp.heroId);
+
+      if (bonusCleared) {
+        this.campaign.grantRewards({ gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, rep: 15 });
+        for (const u of deployedHeroes) this.campaign.grantSp(u.heroId, bonusTarget.sp || 25);
+        bonusObjective = { label: bonusTarget.label, gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, sp: bonusTarget.sp || 25 };
+      }
+
+      reserveUpdates = this.campaign.grantReserveExp(
+        deployedHeroes.map((u) => u.heroId),
+        reserveExp
+      );
+      baseReward =
+        kind === 'arena'
+          ? { ...this.campaign.recordArenaWave(this.encounter.wave), arenaWave: this.encounter.wave }
+          : kind === 'contract'
+            ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
+            : this.campaign.completeChapter(def.id);
+      if (captainAura?.goldMult && baseReward?.goldEarned > 0) {
+        const extraGold = Math.round(baseReward.goldEarned * (captainAura.goldMult - 1));
+        if (extraGold > 0) {
+          this.campaign.gold += extraGold;
+          baseReward.goldEarned += extraGold;
+          this.campaign.save();
+        }
+      }
+    };
     const spGrants = {};
-    for (const u of deployedHeroes) {
-      const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
-      const earnedSp = 20 + st.kills * 10 + (u.alive ? 5 : 0);
-      this.campaign.grantSp(u.heroId, earnedSp);
-      spGrants[u.heroId] = earnedSp;
-    }
     let mvp = null;
     let bestScore = -1;
-    for (const u of deployedHeroes) {
-      const st = this.battleStats[u.heroId] || { damage: 0, healing: 0, kills: 0 };
-      const score = st.damage + st.healing * 1.15 + st.kills * 35;
-      if (score > bestScore) {
-        bestScore = score;
-        mvp = { heroId: u.heroId, name: u.name, ...st, bonusSp: 25, bonusExp: 25 };
-      }
-    }
-    if (mvp) this.campaign.recordBattleMvp(mvp.heroId);
-
     const bonusTarget = def.bonusObjective || {
       label: this.heroKoCount === 0 ? 'Unbroken Line (Zero Hero KOs)' : 'Swift Command (≤ 14 Hero Turns)',
       check: () => this.heroKoCount === 0,
@@ -895,32 +998,12 @@ export class SunkenCrownsGame {
       ? bonusTarget.check({ turns: this.playerTurns, koCount: this.heroKoCount, valorUsed: this.valorUsedCount })
       : this.heroKoCount === 0;
     let bonusObjective = null;
-    if (bonusCleared) {
-      this.campaign.grantRewards({ gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, rep: 15 });
-      for (const u of deployedHeroes) this.campaign.grantSp(u.heroId, bonusTarget.sp || 25);
-      bonusObjective = { label: bonusTarget.label, gold: bonusTarget.gold || 65, shards: bonusTarget.shards || 1, sp: bonusTarget.sp || 25 };
-    }
-
     const captainAura = CAPTAIN_AURAS[this.squadCaptainId];
     const reserveExp = Math.max(12, Math.round((this.battleExpTotal / Math.max(1, deployedHeroes.length)) * 0.5));
-    const reserveUpdates = this.campaign.grantReserveExp(
-      deployedHeroes.map((u) => u.heroId),
-      reserveExp
-    );
-    const baseReward =
-      kind === 'arena'
-        ? { ...this.campaign.recordArenaWave(this.encounter.wave), arenaWave: this.encounter.wave }
-        : kind === 'contract'
-          ? this.campaign.completeContract(def.id, { turns: this.playerTurns, veteran })
-          : this.campaign.completeChapter(def.id);
-    if (captainAura?.goldMult && baseReward?.goldEarned > 0) {
-      const extraGold = Math.round(baseReward.goldEarned * (captainAura.goldMult - 1));
-      if (extraGold > 0) {
-        this.campaign.gold += extraGold;
-        baseReward.goldEarned += extraGold;
-        this.campaign.save();
-      }
-    }
+    let reserveUpdates = [];
+    let baseReward = null;
+    if (typeof this.campaign.batch === 'function') this.campaign.batch(runRewards);
+    else runRewards();
     const rewardInfo = {
       ...baseReward,
       reserveUpdates,
@@ -957,7 +1040,7 @@ export class SunkenCrownsGame {
         }
         await this.ui.cutscene.playCutscene('finale_sovereign_dawn', { keepMusicOnExit: true });
         if (this.battleSessionId !== session) return;
-        await this.ui.cutscene.playEndingSequence(this.campaign);
+        await this.ui.cutscene.playEndingSequence(this.campaign, { exitTrack: 'wings_free_sky' });
         showFinalModal();
       } else {
         showFinalModal();
@@ -1006,6 +1089,7 @@ export class SunkenCrownsGame {
       this.selectedSkillId = null;
       this.selectedConsumableId = null;
     }
+    if (mode !== 'item') this.ui.pouchOpen = false;
     this.commandMode = mode;
     this.inspectedUnit = u;
     this.reachableMap = u.moved ? new Map() : rules.computeReachable(this.world, this.units, u);
@@ -1056,6 +1140,7 @@ export class SunkenCrownsGame {
     if (!item || !this.campaign.useConsumable(consumableId)) return;
     this.busy = true;
     this.moveSnapshot = null;
+    this.ui.pouchOpen = false;
     this.overlays.clear();
     this.ui.hideForecast();
     rules.faceToward(actor, gx, gz);
@@ -1097,6 +1182,7 @@ export class SunkenCrownsGame {
       this.effects.bark(u, 'focus', { mood: 'thoughtful', cooldownMs: 3500 });
     }
     this.moveSnapshot = null;
+    this.ui.pouchOpen = false;
     this.overlays.clear();
     this.ui.hideForecast();
     this.advanceTurn();
@@ -1265,6 +1351,7 @@ export class SunkenCrownsGame {
   }
 
   async executeSkill(attacker, skill, gx, gz) {
+    const session = this.battleSessionId;
     this.busy = true;
     this.moveSnapshot = null; // acting commits the move
     this.overlays.clear();
@@ -1283,7 +1370,7 @@ export class SunkenCrownsGame {
       if (clash) {
         this.triggeredRivalries.add(clash.id);
         await this.playBattleBanter(clash.beats);
-        if (this.battleEnded) return;
+        if (this.battleEnded || this.battleSessionId !== session) return;
       }
     }
 
@@ -1298,6 +1385,7 @@ export class SunkenCrownsGame {
     if (cutInMoment) {
       this.stage.rig.dramaPush(cutInMoment.kind === 'boss_kill' ? 0.12 : 0.085);
       await this.playCutIn(attacker, skill, cutInMoment);
+      if (this.battleEnded || this.battleSessionId !== session) return;
     } else if (skill.mpCost > 0) {
       // Routine Combat Arts stay snappy & readable on-field with floating title + studio voice cry (no full-screen pause).
       this.effects.say(attacker.view, skill.name, {
@@ -1344,7 +1432,7 @@ export class SunkenCrownsGame {
     if (rules.getBattleResult(this.units)) await this.timeline.wait(FALL_PAUSE / 2);
     if (this.checkBattleOutcome()) return;
     if (attacker.team !== 'player') return; // runEnemyTurn() carries on
-    if (attacker.moved) {
+    if (attacker.moved || !attacker.alive) {
       await this.timeline.wait(0.08);
       this.advanceTurn();
     } else {
@@ -1354,9 +1442,12 @@ export class SunkenCrownsGame {
   }
 
   async playCutIn(attacker, skill, moment = null) {
+    const session = this.battleSessionId;
     await ensureCutInReady(attacker.spriteKey);
+    if (this.battleEnded || this.battleSessionId !== session) return;
     const cutIn = this.ui.showCutIn(attacker, skill, moment);
-    for (let shown = 0; shown < CUTIN_TIME && !cutIn.skipped; shown += 0.05) await this.timeline.wait(0.05);
+    await Promise.race([this.timeline.wait(CUTIN_TIME), cutIn.skipPromise]);
+    if (this.battleSessionId !== session) return;
     this.ui.hideCutIn();
   }
 
@@ -1432,11 +1523,14 @@ export class SunkenCrownsGame {
       case 'heal':
         return this.playHeal(event, cast);
       case 'mp':
-        effects.say(view, `+${event.amount} MP`, {
-          tag: event.source === 'shrine' ? 'SHRINE' : 'MOMENTUM',
-          kind: 'buff',
-          color: '#78d8ff',
-        });
+        if (event.amount > 0) {
+          const mpTag = { shrine: 'SHRINE', item: 'POUCH', ward: 'ARCANE WARD' }[event.source] || 'MOMENTUM';
+          effects.say(view, `+${event.amount} MP`, {
+            tag: mpTag,
+            kind: 'buff',
+            color: '#78d8ff',
+          });
+        }
         break;
       case 'buff':
         sfx.guard();
@@ -1562,6 +1656,7 @@ export class SunkenCrownsGame {
     if (killed && unit.team === 'enemy' && unit.archetype) {
       this.campaign.recordDefeatedEnemy(unit.archetype);
     }
+    if (killed && unit.heroId) this.heroKoCount += 1;
     this.showHp(unit, hp);
     sfx.crit();
     if (killed) sfx.knockOut();
@@ -1585,6 +1680,7 @@ export class SunkenCrownsGame {
     if (killed && unit.team === 'enemy' && unit.archetype) {
       this.campaign.recordDefeatedEnemy(unit.archetype);
     }
+    if (killed && unit.heroId) this.heroKoCount += 1;
     this.showHp(unit, hp);
     sfx.impact(killed);
     if (killed) sfx.knockOut();
@@ -1612,12 +1708,20 @@ export class SunkenCrownsGame {
   }
 
   /** A heal may also ward, cleanse or restore MP, and an amount of 0 means that it only did that. */
-  playHeal({ unit, amount, hp, source, buff, mp, cleansed }, cast = null) {
+  playHeal({ unit, amount, hp, source, buff, mp, ct, cleansed }, cast = null) {
     if (cast?.attacker?.heroId && amount > 0 && this.battleStats[cast.attacker.heroId]) {
       this.battleStats[cast.attacker.heroId].healing += amount;
     }
     const { effects } = this;
-    const extra = mp ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP` : cleansed ? 'CLEANSED' : buff ? 'AEGIS WARD' : 'SANCTUARY';
+    const extra = mp
+      ? `${source === 'shrine' ? 'SHRINE' : 'LANTERN'} +${mp} MP`
+      : ct
+        ? `+${ct} CT`
+        : cleansed
+          ? 'CLEANSED'
+          : buff
+            ? 'AEGIS WARD'
+            : 'SANCTUARY';
     const tag = { shrine: mp ? `SHRINE +${mp} MP` : 'SHRINE', splash: 'ROSE OATH', drain: 'DRAINED', regen: 'REGEN', item: 'POUCH', valor: 'VALOR' }[source] || extra;
     this.showHp(unit, hp);
     effects.mend(unit.view);
@@ -1659,13 +1763,13 @@ export class SunkenCrownsGame {
     this.ui.showPhaseBanner(unit, phase);
     if (unit.spriteKey) sfx.speak(unit.spriteKey, 'fierce');
     const phaseMoment = getBossPhaseMoment(unit, this.units);
+    if (phaseMoment) sfx.dramaticBoom();
     if (phaseMoment?.escalateTrack && music.current !== phaseMoment.escalateTrack) {
-      sfx.dramaticBoom();
       music.play(phaseMoment.escalateTrack, { fadeSeconds: 0.9 });
     }
     // Boss phase shift dynamically stirs clear skies into Highland Gale or Astral Eclipse!
     if (this.world.weather === 'clear') {
-      const nextWeather = ['highland', 'storm', 'harbor'].includes(this.world.mapDef.theme) ? 'gale' : 'eclipse';
+      const nextWeather = ['highland', 'canyon', 'harbor'].includes(this.world.mapDef.theme) ? 'gale' : 'eclipse';
       this.world.setWeather(nextWeather);
       this.syncWeatherWind();
       this.ui.renderWeatherBadge();
@@ -1730,10 +1834,13 @@ export class SunkenCrownsGame {
   // =========================================================================
   /** The tile the pointer means: the ground under it, or the tile of the character whose body covers it. */
   pickTile(clientX, clientY) {
-    const rect = this.stage.renderer.domElement.getBoundingClientRect();
+    const rect = this.stage.getRect();
+    if (!rect.width || !rect.height) return null;
     const x = ((clientX - rect.left) / rect.width) * 2 - 1;
     const y = 1 - ((clientY - rect.top) / rect.height) * 2;
-    this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.stage.rig.camera);
+    this._pickNdc ??= new THREE.Vector2();
+    this._pickNdc.set(x, y);
+    this.raycaster.setFromCamera(this._pickNdc, this.stage.rig.camera);
     const allowWater =
       Boolean(this.activeUnit) &&
       this.commandMode === 'skill' &&
@@ -1833,16 +1940,27 @@ export class SunkenCrownsGame {
     }
     const u = this.getCommandableUnit();
     if (!u) return;
+    if (this.ui.pouchOpen && this.commandMode !== 'item') {
+      this.ui.pouchOpen = false;
+      this.ui.updateBattleHUD();
+      return;
+    }
     if (this.moveSnapshot && !u.acted) this.undoMove();
     else if ((this.commandMode === 'skill' || this.commandMode === 'item') && !u.moved) this.setCommandMode('move');
+    else if (this.commandMode === 'item' && u.moved) this.setCommandMode('skill', u.basicSkill);
   }
 
   /**
-   * Follows the pointer. Runs every frame, because turning the camera, a hotkey or a moving unit changes what lies
-   * under a pointer that rests.
+   * Follows the pointer. Only re-raycasts when pointer, camera, mode, or busy state changes so resting pointers cost 0.
    */
   updateHover() {
-    const canHover = this.pointer && this.screen === 'battle' && !this.dialogueActive;
+    const canHover = Boolean(this.pointer && this.screen === 'battle' && !this.dialogueActive && !this.battleEnded);
+    const { rig } = this.stage;
+    const stateKey = canHover
+      ? `${this.pointer.x},${this.pointer.y}|${Math.round(rig.yaw * 1000)},${Math.round(rig.zoom * 1000)},${Math.round((rig.focus?.x || 0) * 100)},${Math.round((rig.focus?.z || 0) * 100)}|${this.commandMode},${this.selectedSkillId},${this.busy ? 1 : 0}`
+      : 'off';
+    if (stateKey === this.hoverStateKey && !this.busy) return;
+    this.hoverStateKey = stateKey;
     const tile = canHover ? this.pickTile(this.pointer.x, this.pointer.y) : null;
     if (tile?.gx !== this.hoveredTile?.gx || tile?.gz !== this.hoveredTile?.gz) {
       this.hoveredTile = tile;
@@ -1851,7 +1969,10 @@ export class SunkenCrownsGame {
         this.cursorOverlays.add(this.world, tile.gx, tile.gz, this.textures.cursorTile, { opacity: 1, lift: 0.045 });
         this.ui.updateTerrainBadge(tile);
       }
-      if (this.commandMode === 'skill') this.renderOverlays();
+      if (this.commandMode === 'skill' && this.activeUnit) {
+        const sk = this.getSelectedSkill();
+        if (sk?.aoe || sk?.linePierce) this.renderOverlays();
+      }
     }
     const { x, y } = this.pointer || {};
     const isReady = !!this.getCommandableUnit();
@@ -1881,7 +2002,10 @@ export class SunkenCrownsGame {
       },
       { passive: false }
     );
-    const releaseKeys = () => this.heldKeys.clear();
+    const releaseKeys = () => {
+      this.heldKeys.clear();
+      this.pendingPanKeys.clear();
+    };
     window.addEventListener('keydown', (e) => this.handleKey(e));
     window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', releaseKeys);
@@ -1889,11 +2013,21 @@ export class SunkenCrownsGame {
   }
 
   handleKey(e) {
-    if (e.target.closest?.('dialog, input') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      e.target.closest?.('dialog, input') ||
+      document.querySelector('dialog:modal') ||
+      this.ui.cutscene?.isCurtainMoving ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    ) {
+      return;
+    }
     if (this.dialogueActive) {
+      if (e.repeat && !this.ui.cutscene?.isEndingActive) return;
+      if (this.ui.cutscene.handleKey(e)) return;
       if (e.key === ' ') e.preventDefault();
       if (e.repeat) return;
-      if (this.ui.cutscene.handleKey(e)) return;
       const dKey = e.key.toLowerCase();
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1910,12 +2044,16 @@ export class SunkenCrownsGame {
       return;
     }
     // Whoever leaves for the title in the middle of a story still needs the keys for its buttons.
-    if (this.screen === 'title' || this.screen === 'camp' || this.screen === 'prologue') return;
+    if (this.screen === 'title' || this.screen === 'camp' || this.screen === 'prologue' || this.battleEnded) return;
     if (e.key === ' ') e.preventDefault(); // or it would press the button that was clicked last
     if (e.repeat) return;
     if (this.formationMode) {
       const key = e.key.toLowerCase();
-      if (PAN_KEYS[key]) this.heldKeys.add(key);
+      if (PAN_KEYS[key]) {
+      if (!this.heldKeys.has(key)) this.stage.rig.pan(PAN_KEYS[key][0], PAN_KEYS[key][1], 0.05);
+      this.heldKeys.add(key);
+      this.pendingPanKeys.add(key);
+    }
       else if (key === 'q') this.rotateCamera(-1);
       else if (key === 'e') this.rotateCamera(1);
       else if (key === 't') this.toggleDangerZone();
@@ -1928,7 +2066,11 @@ export class SunkenCrownsGame {
     }
     const u = this.activeUnit;
     const key = e.key.toLowerCase();
-    if (PAN_KEYS[key]) this.heldKeys.add(key);
+    if (PAN_KEYS[key]) {
+      if (!this.heldKeys.has(key)) this.stage.rig.pan(PAN_KEYS[key][0], PAN_KEYS[key][1], 0.05);
+      this.heldKeys.add(key);
+      this.pendingPanKeys.add(key);
+    }
     switch (key) {
       case 'q':
         this.rotateCamera(-1);
@@ -1967,8 +2109,19 @@ export class SunkenCrownsGame {
         if (u?.skills[4]) this.setCommandMode('skill', u.skills[4]);
         break;
       case 'i': {
-        const firstItem = Object.keys(CONSUMABLES).find((cid) => (this.campaign.world.consumables?.[cid] || 0) > 0);
-        if (firstItem) this.setCommandMode('item', firstItem);
+        if (this.commandMode === 'item' || this.ui.pouchOpen) {
+          this.ui.pouchOpen = false;
+          if (this.commandMode === 'item' && u) this.setCommandMode(u.moved ? 'skill' : 'move', u.basicSkill);
+          else this.ui.updateBattleHUD();
+        } else {
+          const firstItem = Object.keys(CONSUMABLES).find(
+            (cid) => this.campaign.isConsumableUnlocked(cid) && (this.campaign.world.consumables?.[cid] || 0) > 0
+          );
+          if (firstItem) {
+            this.ui.pouchOpen = true;
+            this.setCommandMode('item', firstItem);
+          }
+        }
         break;
       }
       case 'z':
@@ -2005,6 +2158,15 @@ export class SunkenCrownsGame {
       right += PAN_KEYS[key][0];
       back += PAN_KEYS[key][1];
     }
+    if (this.pendingPanKeys.size > 0) {
+      for (const key of this.pendingPanKeys) {
+        if (!this.heldKeys.has(key)) {
+          right += PAN_KEYS[key][0];
+          back += PAN_KEYS[key][1];
+        }
+      }
+      this.pendingPanKeys.clear();
+    }
     if (right || back) this.stage.rig.pan(Math.sign(right), Math.sign(back), dt);
   }
 
@@ -2034,31 +2196,36 @@ export class SunkenCrownsGame {
   // =========================================================================
   animate(now) {
     requestAnimationFrame((next) => this.animate(next));
-    const rawDt = Math.min(0.05, Math.max(0.0005, (now - this.lastFrameAt) / 1000));
+    const wallDt = Math.max(0.0005, (now - this.lastFrameAt) / 1000);
+    const rawDt = Math.min(0.1, wallDt);
+    const cameraDt = Math.min(1.0, wallDt);
     this.lastFrameAt = now;
     if (document.hidden) return; // the battle stands still until the player comes back
+    const occluded = this.is3DViewportOccluded();
+    this.stage.setOccluded(occluded);
+    if (occluded) return;
     // Gentle EMA smoothing filters single-frame timer jitter while keeping fast response
     this.smoothDt = this.smoothDt ? this.smoothDt * 0.25 + rawDt * 0.75 : rawDt;
-    const dt = Math.min(0.05, this.smoothDt);
-    // The camp covers the diorama with a blurred panel, so one still frame behind it is enough.
-    if (this.screen === 'camp' && !this.stage.needsRender) return;
+    const dt = Math.min(0.1, this.smoothDt);
     this.elapsed += dt;
 
     if (this.screen === 'title') this.setOrbit(TITLE_ORBIT);
-    if (this.screen === 'battle' && !this.dialogueActive) this.panCamera(dt);
+    if (this.screen === 'battle' && !this.dialogueActive) this.panCamera(rawDt);
     // The battle waits while one of the game's own dialogs asks something.
-    const battleDt = document.querySelector('dialog:modal') ? 0 : this.timeline.update(dt);
-    this.stage.update(dt);
+    const dialogOpen = this.ui?.openDialogCount > 0;
+    const battleDt = dialogOpen ? 0 : this.timeline.update(dt);
+    this.stage.update(cameraDt);
     this.updateHover();
     this.updateThreat();
     this.tileLayers.forEach((layer) => layer.update(dt));
     this.updateUnits(battleDt, dt);
     this.effects.update(battleDt, dt);
     this.world.update(this.elapsed, dt, this.stage.rig.yaw);
-    this.stage.render();
+    this.stage.render(wallDt);
   }
 
   updateUnits(battleDt, realDt = battleDt) {
+    if (!this.unitsGroup.visible || this.units.length === 0) return;
     const { rig } = this.stage;
     const hovered = this.hoveredTile && this.getUnitAt(this.hoveredTile.gx, this.hoveredTile.gz);
     for (const unit of this.units) {

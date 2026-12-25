@@ -690,6 +690,9 @@ class Portrait {
     for (const img of document.querySelectorAll('img')) {
       if (img.src === outdated) img.src = fresh;
     }
+    if (outdated.startsWith('blob:') && typeof URL?.revokeObjectURL === 'function') {
+      setTimeout(() => URL.revokeObjectURL(outdated), 1000);
+    }
   }
 }
 
@@ -739,25 +742,20 @@ async function hangPortraits(file, portraits) {
   }
 }
 
-/** Makes a bank's textures and portraits ahead of their first use. */
-async function warmUp(bank) {
-  for (const entry of Object.values(bank)) {
-    void [entry.right.idle0, entry.left.idle0, entry.portraitUrl]; // reading them makes them
-    await pause();
-  }
-}
-
-/** Runs the jobs one by one. A job that fails, because the connection hiccuped, gets another turn later. */
+/** Runs background jobs one by one with bounded retries on transient connection hiccups. */
 async function workOff(jobs) {
-  for (let failures = 0; jobs.length > 0; ) {
-    const job = jobs.shift();
+  const queue = jobs.map((fn) => ({ fn, tries: 0 }));
+  while (queue.length > 0) {
+    const item = queue.shift();
     try {
-      await job();
+      await item.fn();
     } catch (error) {
       console.warn(error);
-      jobs.push(job);
-      failures++;
-      await pause(failures * 1000);
+      item.tries += 1;
+      if (item.tries < 3) {
+        queue.push(item);
+        await pause(item.tries * 1000);
+      }
     }
   }
 }
@@ -774,21 +772,35 @@ export async function loadOverlordSprites(onProgress = () => {}) {
 
   const sheetJobs = new Map();
   const ensureSheet = (name, onStep) => {
-    if (!sheetJobs.has(name)) sheetJobs.set(name, cutSheet(name, figures, onStep));
+    if (!sheetJobs.has(name)) {
+      const job = cutSheet(name, figures, onStep).catch((err) => {
+        sheetJobs.delete(name);
+        throw err;
+      });
+      sheetJobs.set(name, job);
+    }
     return sheetJobs.get(name);
   };
   const artJobs = new Map();
   const ensureArt = (file) => {
-    if (!artJobs.has(file)) artJobs.set(file, hangPortraits(file, portraits));
+    if (!artJobs.has(file)) {
+      const job = hangPortraits(file, portraits).catch((err) => {
+        artJobs.delete(file);
+        throw err;
+      });
+      artJobs.set(file, job);
+    }
     return artJobs.get(file);
   };
 
+  const requestedKeys = new Set();
   /** Immediately prepares the sheets & painted portraits for the given sprite keys before showing dialogue or combat. */
   Object.defineProperty(bank, 'ensureReady', {
     value: async (spriteKeys = []) => {
       const sheets = new Set();
       const arts = new Set();
       for (const key of spriteKeys) {
+        requestedKeys.add(key);
         const figName = CAST[key]?.figure;
         const sheetName = figName && FIGURES[figName]?.sheet;
         if (sheetName) sheets.add(sheetName);
@@ -800,16 +812,27 @@ export async function loadOverlordSprites(onProgress = () => {}) {
       ]);
     },
   });
+  Object.defineProperty(bank, 'ensureKey', {
+    value: (key) => {
+      if (!key || requestedKeys.has(key) || !CAST[key]) return;
+      requestedKeys.add(key);
+      const figName = CAST[key].figure;
+      const sheetName = figName && FIGURES[figName]?.sheet;
+      if (sheetName && !sheetJobs.has(sheetName)) ensureSheet(sheetName).catch(() => {});
+      const art = PAINTED_PORTRAITS[key]?.art;
+      if (art && !artJobs.has(art)) ensureArt(art).catch(() => {});
+    },
+  });
 
   const later = [
-    () => ensureSheet('old_tomas'),
-    () => ensureArt('portrait_old_tomas.jpg'),
     () => ensureSheet('hybrid'),
     () => ensureSheet('overlord'),
     () => ensureSheet('partyB'),
     () => ensureSheet('vaan'),
     () => ensureSheet('dorian'),
     () => ensureSheet('classic'),
+    () => ensureSheet('old_tomas'),
+    () => ensureArt('portrait_old_tomas.jpg'),
     () => ensureArt('art_kaelen.jpg'),
     () => ensureArt('art_astrid_lucian.jpg'),
     () => ensureArt('art_corvus_elowen.jpg'),
@@ -820,7 +843,6 @@ export async function loadOverlordSprites(onProgress = () => {}) {
     () => ensureArt('portrait_vance.jpg'),
     () => ensureArt('portrait_valerius.jpg'),
     () => ensureArt('portrait_vespera.jpg'),
-    () => warmUp(bank),
   ];
   const talaHangs = ensureArt('art_tala.jpg').catch(() => later.push(() => ensureArt('art_tala.jpg')));
   await ensureSheet('partyA', onProgress);

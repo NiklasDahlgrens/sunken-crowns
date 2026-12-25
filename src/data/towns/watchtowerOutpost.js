@@ -816,12 +816,6 @@ export const WATCHTOWER_OUTPOST = {
   life: {
     workers: [
       {
-        id: 'wt_brenna', name: 'Gate Guard Brenna', spriteKey: 'brenna', x: 20.4, y: 54.3, facing: 'right',
-          job: 'guard',
-        call: 'All quiet at the gate, falconer!',
-        lines: ['Hold on to the rope. The bridge likes to dance.', 'Nine fires, and I lit every one of them myself.'],
-      },
-      {
         id: 'wt_osk', name: 'Lookout Osk', spriteKey: 'osk', x: 90, y: 51, facing: 'right', job: 'guard',
         hours: { night: { call: 'Who goes there? Oh, it is you. Good night!', lines: ['Three mesas, two rivers, no riders. And about a thousand stars.', 'If you see Maud, tell her that my tea is cold.'] } },
         call: 'Best seat in the whole canyon. Good evening!',

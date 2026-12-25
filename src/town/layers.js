@@ -15,12 +15,24 @@ export { LAND, PAINTED, RELIGHT_SKY } from './layerShaders.js';
 // Sets a town up in space from the pieces its painting was cut into (tools/cut-town.mjs): the sky far away, the land,
 // and on it everything that stands upright, each at its own depth.
 
+// The ground lies in perspective, but between its corners a triangle is painted without: with too few of them, a floor shows
+// the wrong part of the painting. This many along each side keep it within a quarter of a pixel.
+export const LAND_CELLS = 56;
 const FAR_AWAY = 10; // things standing further up the painting than this belong to the sky
 const CELLS = [14, 48, 100]; // of a thing's grid: at least, at most, and for the whole sheet
 const NO_SHADOW = 96; // the shadow of what stands this near falls out of the picture
 
-/** The pictures of a cut town, and where each piece lies on them. */
-export async function loadCut(cityId) {
+const cutAssetCache = new Map(); // cityId -> Promise<{ map, pieces, land, sky }>
+const CUT_ASSET_CACHE_MAX = 4;
+
+/** The pictures of a cut town, and where each piece lies on them (LRU-cached across shop/tab revisits). */
+export function loadCut(cityId) {
+  if (cutAssetCache.has(cityId)) {
+    const cached = cutAssetCache.get(cityId);
+    cutAssetCache.delete(cityId);
+    cutAssetCache.set(cityId, cached);
+    return cached;
+  }
   const place = `./assets/towns/${cityId}`;
   const load = async (name) => {
     const image = new Image();
@@ -28,10 +40,17 @@ export async function loadCut(cityId) {
     await image.decode();
     return image;
   };
-  const [map, pieces, land, sky] = await Promise.all([
+  const promise = Promise.all([
     fetch(`${place}.json`).then((answer) => answer.json()), load('pieces'), load('land'), load('sky'),
-  ]);
-  return { map, pieces, land, sky };
+  ]).then(([map, pieces, land, sky]) => ({ map, pieces, land, sky })).catch((err) => {
+    cutAssetCache.delete(cityId);
+    throw err;
+  });
+  cutAssetCache.set(cityId, promise);
+  if (cutAssetCache.size > CUT_ASSET_CACHE_MAX) {
+    cutAssetCache.delete(cutAssetCache.keys().next().value);
+  }
+  return promise;
 }
 
 /**
@@ -130,7 +149,10 @@ function finish(texture, anisotropy) {
   return texture;
 }
 
+let cachedBankCanvas = null;
+
 function paintBank() {
+  if (cachedBankCanvas) return cachedBankCanvas;
   const canvas = createCanvas(256, 160);
   const ctx = canvas.getContext('2d');
   for (let i = 0; i < 46; i++) {
@@ -144,18 +166,19 @@ function paintBank() {
     ctx.fillStyle = glow;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  cachedBankCanvas = canvas;
   return canvas;
 }
 
 /** Banks of cloud that drift past the cliffs, each at its own depth. */
-function addMist({ mist }, light, addMesh, disposables) {
+function addMist({ mist }, light, clock, addMesh, disposables) {
   const texture = new THREE.CanvasTexture(paintBank());
   texture.premultiplyAlpha = true;
   texture.colorSpace = THREE.NoColorSpace;
   texture.flipY = false;
-  disposables.push(texture);
+  disposables.add(texture);
   mist.forEach(({ x, y, size, base, dense = 0.62 }, i) => {
-    const uniforms = { ...light, uPaint: { value: texture }, uDense: { value: dense } };
+    const uniforms = { ...light, uTime: clock, uPaint: { value: texture }, uDense: { value: dense } };
     const material = new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader: MIST_VERTEX, fragmentShader: MIST_FRAGMENT });
     const geometry = new THREE.BufferGeometry();
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -172,19 +195,21 @@ function addMist({ mist }, light, addMesh, disposables) {
 /** Builds all pieces of a town into `scene`. `light` holds the uniforms the whole town shares. */
 export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy) {
   const { sheet, size, pieces } = cut.map;
-  const disposables = [];
+  const disposables = new Set();
   const clock = prefersReducedMotion() ? { value: 0 } : light.uTime;
   const toTexture = (image, scale) => {
     const texture = enhance(renderer, image, { scale, anisotropy });
-    disposables.push(texture);
+    disposables.add(texture);
     return texture;
   };
-  const addMesh = (geometry, material, order) => {
+  const addMesh = (geometry, material, order, { cull = false } = {}) => {
+    if (cull) geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
+    mesh.frustumCulled = cull;
     mesh.renderOrder = order;
     scene.add(mesh);
-    disposables.push(geometry, material);
+    disposables.add(geometry);
+    disposables.add(material);
   };
   const createMaterial = (uniforms, vertexShader, fragmentShader, defines = {}) =>
     new THREE.ShaderMaterial({ ...PAINTED, uniforms, vertexShader, fragmentShader, defines });
@@ -193,6 +218,7 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
   // The sky. Its clouds drift, hardly noticeable.
   const skyUniforms = {
     ...light,
+    uTime: clock,
     uPaint: { value: toTexture(cut.sky, 1) },
     uFlow: { value: new THREE.Vector2(...(plan.sky?.drift ?? [0.016, -0.001])) },
     uSpeed: { value: 0.022 },
@@ -211,14 +237,14 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
   light.uLand.value = toTexture(cut.land, 2);
   light.uLandBox.value.set(-MARGIN, -MARGIN, SPAN, SPAN);
   addMesh(
-    createGrid(whole, sheet, [116, 116], landPoint, whole, sheet, { lamps }),
+    createGrid(whole, sheet, [LAND_CELLS, LAND_CELLS], landPoint, whole, sheet, { lamps }),
     createMaterial({ ...light, uPaint: light.uLand }, LAND_VERTEX, LAND_FRAGMENT), 1
   );
   for (const { shape, flow, speed, glint = 1 } of plan.waters ?? []) {
     const { box, image } = scoop(cut.land, shape, sheet);
     const [, , w, h] = box;
     const texture = finish(new THREE.DataTexture(image.data, w, h, THREE.RGBAFormat), anisotropy);
-    disposables.push(texture);
+    disposables.add(texture);
     const uniforms = {
       ...light,
       uTime: clock,
@@ -233,7 +259,7 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
     addMesh(grid, createMaterial(uniforms, FLAT_VERTEX, FLOW_FRAGMENT), 2);
   }
 
-  // Whatever stands upright.
+  // Whatever stands upright. Its grid is fine enough for the light of a lamp to end where it should.
   const paint = { value: toTexture(cut.pieces, 2) };
   const texel = { value: new THREE.Vector2(1 / size[0], 1 / size[1]) };
   plan.things.forEach((thing, i) => {
@@ -241,6 +267,7 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
     const [ax, ay, w, h, x, y] = pieces[i];
     const footAt = foot ? (px) => heightAlong(foot, px) : () => base;
     const stand = (px, py) => uprightPoint(px, py, footAt(px));
+    const hasMotion = Boolean(thing.sway || thing.swing || thing.rock || spin || thing.float || thing.flutter);
     const uniforms = {
       ...light,
       ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7),
@@ -257,11 +284,13 @@ export function buildLayers(renderer, scene, cut, plan, light, lamps, anisotropy
       const place = turn ? turnAround(spin, (turn * 2 * Math.PI) / repeat, stand) : stand;
       const cells = [w / sheet[0], h / sheet[1]].map((share) => Math.min(CELLS[1], Math.max(CELLS[0], Math.ceil(share * CELLS[2]))));
       const grid = createGrid([x, y, w, h], sheet, cells, place, [ax, ay, w, h], size, { foot: footAt, lamps });
-      addMesh(grid, material, isFar ? 0.5 + base / 1000 : base);
-      if (shadow && !isFar && base <= NO_SHADOW) addMesh(grid, createMaterial(uniforms, SHADE_VERTEX, SHADE_FRAGMENT), 3);
+      addMesh(grid, material, isFar ? 0.5 + base / 1000 : base, { cull: !hasMotion && !isFar });
+      if (shadow && !isFar && base <= NO_SHADOW) {
+        addMesh(grid, createMaterial(uniforms, SHADE_VERTEX, SHADE_FRAGMENT), 3);
+      }
     }
   });
 
-  if (plan.mist) addMist(plan, light, addMesh, disposables);
-  return disposables;
+  if (plan.mist) addMist(plan, light, clock, addMesh, disposables);
+  return [...disposables];
 }

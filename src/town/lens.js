@@ -107,33 +107,37 @@ const LENS_FRAGMENT = /* glsl */ `
   }
 `;
 
-/** A tile of rough watercolour paper, lit from one side. It repeats without a seam. */
+let cachedPaperPixels = null;
+
+/** A tile of rough watercolour paper, lit from one side. It repeats without a seam (pixels cached once). */
 function pressPaper() {
-  let seed = 11;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const height = new Float32Array(PAPER * PAPER);
-  for (const [cells, share] of [[32, 0.5], [64, 0.7], [128, 0.55]]) {
-    const knots = Float32Array.from({ length: cells * cells }, random);
-    const step = PAPER / cells;
+  if (!cachedPaperPixels) {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const height = new Float32Array(PAPER * PAPER);
+    for (const [cells, share] of [[32, 0.5], [64, 0.7], [128, 0.55]]) {
+      const knots = Float32Array.from({ length: cells * cells }, random);
+      const step = PAPER / cells;
+      for (let y = 0; y < PAPER; y++) {
+        for (let x = 0; x < PAPER; x++) {
+          const [cx, cy] = [Math.floor(x / step), Math.floor(y / step)];
+          const [fx, fy] = [x / step - cx, y / step - cy];
+          const at = (dx, dy) => knots[((cy + dy) % cells) * cells + ((cx + dx) % cells)];
+          const top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
+          const bottom = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
+          height[y * PAPER + x] += (top + (bottom - top) * fy) * share;
+        }
+      }
+    }
+    cachedPaperPixels = new Uint8Array(PAPER * PAPER);
     for (let y = 0; y < PAPER; y++) {
       for (let x = 0; x < PAPER; x++) {
-        const [cx, cy] = [Math.floor(x / step), Math.floor(y / step)];
-        const [fx, fy] = [x / step - cx, y / step - cy];
-        const at = (dx, dy) => knots[((cy + dy) % cells) * cells + ((cx + dx) % cells)];
-        const top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
-        const bottom = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
-        height[y * PAPER + x] += (top + (bottom - top) * fy) * share;
+        const next = height[((y + 1) % PAPER) * PAPER + ((x + 1) % PAPER)];
+        cachedPaperPixels[y * PAPER + x] = 128 + (height[y * PAPER + x] - next) * 150 + (random() - 0.5) * 26;
       }
     }
   }
-  const pixels = new Uint8Array(PAPER * PAPER);
-  for (let y = 0; y < PAPER; y++) {
-    for (let x = 0; x < PAPER; x++) {
-      const next = height[((y + 1) % PAPER) * PAPER + ((x + 1) % PAPER)];
-      pixels[y * PAPER + x] = 128 + (height[y * PAPER + x] - next) * 150 + (random() - 0.5) * 26;
-    }
-  }
-  const paper = new THREE.DataTexture(pixels, PAPER, PAPER, THREE.RedFormat);
+  const paper = new THREE.DataTexture(cachedPaperPixels, PAPER, PAPER, THREE.RedFormat);
   paper.wrapS = paper.wrapT = THREE.RepeatWrapping;
   paper.needsUpdate = true;
   return paper;

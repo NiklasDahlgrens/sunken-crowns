@@ -388,7 +388,7 @@ export const TOWNSFOLK = {
       role: 'Anchor Warden',
       spriteKey: 'garrick',
       speed: 4,
-      route: [{ x: 56, y: 31.8, wait: 5 }, { x: 68, y: 31.7, wait: 5 }],
+      route: [{ x: 56, y: 31.8, wait: 5 }, { x: 67.5, y: 32.4, wait: 5 }],
       lines: [
         {
           text: 'Crystal surge! Win a match up here today, and the Anchor itself will pay you.',

@@ -41,21 +41,6 @@ export function createTextures() {
     });
   }
 
-  const moveTile = makeGlowTile(
-    'rgba(78, 246, 232, 0.14)',
-    '#4ef6e8',
-    'rgba(78, 246, 232, 0.38)'
-  );
-  const attackTile = makeGlowTile(
-    'rgba(255, 210, 88, 0.18)',
-    '#ffd45c',
-    'rgba(255, 186, 52, 0.44)'
-  );
-  const aoeTile = makeGlowTile(
-    'rgba(255, 128, 66, 0.24)',
-    '#ff8847',
-    'rgba(255, 114, 48, 0.52)'
-  );
   const cursorTile = makeGlowTile(
     'rgba(255, 255, 255, 0.14)',
     '#ffffff',
@@ -210,32 +195,6 @@ export function createTextures() {
     ctx.restore();
   });
 
-  // Crisp glowing steel/gold sword slash arc texture
-  const slashArcTex = paintTexture(128, 128, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.shadowColor = '#ffe48a';
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(0, 0, 48, -Math.PI * 0.72, Math.PI * 0.22);
-    ctx.arc(4, 4, 34, Math.PI * 0.22, -Math.PI * 0.72, true);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(-48, -48, 48, 48);
-    grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-    grad.addColorStop(0.55, 'rgba(255, 232, 138, 0.92)');
-    grad.addColorStop(1, 'rgba(128, 224, 255, 0)');
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.restore();
-  });
-
-  const healTile = makeGlowTile(
-    'rgba(78, 232, 164, 0.18)',
-    '#5ef2b0',
-    'rgba(78, 232, 164, 0.42)'
-  );
-
   const uoHealTile = makeFiligreeTile(
     'rgba(62, 196, 134, 0.24)',
     '#7cf2ba',
@@ -263,27 +222,6 @@ export function createTextures() {
     ctx.strokeStyle = 'rgba(255, 110, 120, 0.85)';
     ctx.lineWidth = 3;
     ctx.strokeRect(5, 5, w - 10, h - 10);
-  });
-
-  // Crisp directional facing chevron for tactical flanking/backstab clarity
-  const facingChevronTex = paintTexture(64, 64, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.fillStyle = '#fff5cc';
-    ctx.strokeStyle = '#2a1d13';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(14, -8);
-    ctx.lineTo(5, -10);
-    ctx.lineTo(0, -16);
-    ctx.lineTo(-5, -10);
-    ctx.lineTo(-14, -8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
   });
 
   // Fiery Crimson Flare rune circle
@@ -354,22 +292,16 @@ export function createTextures() {
   });
 
   return {
-    moveTile,
-    attackTile,
-    aoeTile,
-    healTile,
     uoMoveTile,
     uoAttackTile,
     uoAoeTile,
     uoHealTile,
     dangerTile,
     cursorTile,
-    facingChevronTex,
     shadowTex,
     paintedShrubTex,
     runeCircleTex,
     fireRuneTex,
     sanctuaryRuneTex,
-    slashArcTex,
   };
 }

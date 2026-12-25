@@ -55,7 +55,7 @@ export const WORLD_SHOPS = {
     greeting: '“Fresh hand-painted Triad cards from travelers passing the arch! Build a stronger hand before challenging Kaelen.”',
     packs: [
       { id: 'aerie_pack', minRep: 0 },
-      { id: 'solis_pack', minRep: 110 },
+      { id: 'solis_pack', minRep: 140 },
     ],
     cards: [
       { id: 'crimson_lancer', minRep: 0 },
@@ -64,7 +64,7 @@ export const WORLD_SHOPS = {
       { id: 'sky_poacher', minRep: 30 },
       { id: 'haribon', minRep: 45 },
       { id: 'banaue_arch', minRep: 45 },
-      { id: 'tala_card', minRep: 110 },
+      { id: 'tala_card', minRep: 200 },
       { id: 'haribon_matriarch', minRep: 340 },
     ],
     items: [],
@@ -104,7 +104,7 @@ export const WORLD_SHOPS = {
     packs: [
       { id: 'aerie_pack', minRep: 0 },
       { id: 'solis_pack', minRep: 0 },
-      { id: 'observatory_pack', minRep: 220 },
+      { id: 'observatory_pack', minRep: 240 },
     ],
     cards: [
       { id: 'synod_mage', minRep: 0 },
@@ -113,8 +113,9 @@ export const WORLD_SHOPS = {
       { id: 'ember_brazier', minRep: 60 },
       { id: 'dock_reaver', minRep: 60 },
       { id: 'dusk_owl', minRep: 80 },
-      { id: 'golden_rose_crest', minRep: 110 },
-      { id: 'astrid_card', minRep: 150 },
+      { id: 'golden_rose_crest', minRep: 140 },
+      { id: 'kaelen_card', minRep: 160 },
+      { id: 'astrid_card', minRep: 180 },
     ],
     items: [],
   },
@@ -184,11 +185,11 @@ export const WORLD_SHOPS = {
       { id: 'rabanastre_vest', minRep: 0 },
     ],
     cards: [
-      { id: 'smuggler_compass', minRep: 0 },
-      { id: 'dorian_ace', minRep: 150 },
+      { id: 'smuggler_compass', minRep: 100 },
+      { id: 'dorian_ace', minRep: 240 },
     ],
     packs: [
-      { id: 'observatory_pack', minRep: 0 },
+      { id: 'observatory_pack', minRep: 240 },
     ],
   },
   watchtower_qm: {
@@ -207,8 +208,11 @@ export const WORLD_SHOPS = {
       { id: 'amber_focus_ring', minRep: 0 },
     ],
     cards: [
-      { id: 'warden_malrik', minRep: 0 },
-      { id: 'lucian_card', minRep: 160 },
+      { id: 'ember_brazier', minRep: 0 },
+      { id: 'dusk_owl', minRep: 0 },
+      { id: 'captain_varo', minRep: 0 },
+      { id: 'warden_malrik', minRep: 180 },
+      { id: 'lucian_card', minRep: 220 },
     ],
     packs: [{ id: 'solis_pack', minRep: 0 }],
     hasUpgradeAnvil: true,
@@ -231,10 +235,11 @@ export const WORLD_SHOPS = {
       { id: 'ash_sovereign_staff', minRep: 220 },
     ],
     cards: [
-      { id: 'elowen_card', minRep: 0 },
       { id: 'lion_templar', minRep: 0 },
-      { id: 'corvus_card', minRep: 220 },
-      { id: 'morning_star_relic', minRep: 320 },
+      { id: 'elowen_card', minRep: 180 },
+      { id: 'corsair_flagship', minRep: 200 },
+      { id: 'corvus_card', minRep: 240 },
+      { id: 'morning_star_relic', minRep: 340 },
     ],
     packs: [{ id: 'observatory_pack', minRep: 0 }],
     hasUpgradeAnvil: true,
@@ -256,9 +261,10 @@ export const WORLD_SHOPS = {
       { id: 'first_falconer_crown', minRep: 340 },
     ],
     cards: [
-      { id: 'morning_star_relic', minRep: 0 },
       { id: 'mist_arcanist_card', minRep: 0 },
-      { id: 'prince_alaric_card', minRep: 280 },
+      { id: 'morning_star_relic', minRep: 240 },
+      { id: 'prince_alaric_card', minRep: 300 },
+      { id: 'vaan_card', minRep: 340 },
     ],
     packs: [{ id: 'observatory_pack', minRep: 0 }],
     hasUpgradeAnvil: true,
@@ -622,7 +628,7 @@ export const QUESTS = {
     cityId: 'port_solis',
     summary: 'A mysterious blonde sky-pirate named Vaan was spotted near Port Solis’s piers after the Corsair commotion! Defeat him in Aerie Triad to recruit him as a hidden playable hero.',
     objectiveText: 'Defeat Vaan in Port Solis Triad & invite him to join your company',
-    rewards: { gold: 170, rep: 85, shards: 2, card: 'vaan_card' },
+    rewards: { gold: 180, rep: 85, shards: 2, card: 'kaelen_card' },
     checkComplete: (camp) => camp.unlockedHeroes.includes('vaan'),
   },
 
@@ -920,6 +926,22 @@ export const WORLD_CITIES = [
         y: 57,
         isHiddenUntil: (camp) => camp.completedChapters.includes(7),
       },
+      {
+        id: 'spot_bayani_terrace',
+        kind: 'npc',
+        name: 'Bayani',
+        role: 'Terrace Wind-Reader',
+        spriteKey: 'banaue_bayani',
+        x: 44,
+        y: 82,
+        challengerId: 'bayani_terrace',
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('bayani_terrace')) {
+            return '“Morning, Tala! I’ve been setting Elemental stones on this terrace table—bring a ★8 Commoner hand and test the mountain wind!”';
+          }
+          return '“Dalisay says I ought to weed the terrace instead of shuffling cards. One more Elemental match first?”';
+        },
+      },
     ],
   },
 
@@ -1131,6 +1153,22 @@ export const WORLD_CITIES = [
           return '“These floating islands beat Rabanastre’s sewers any day! Ready to sail—or deal another round of cards?”';
         },
       },
+      {
+        id: 'spot_nando_pier',
+        kind: 'npc',
+        name: 'Nando',
+        role: 'Harbor Tide-Caller',
+        spriteKey: 'nando',
+        x: 42,
+        y: 86,
+        challengerId: 'nando_pier',
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('nando_pier')) {
+            return '“Pears, limes, and Harbor Tide Triad! Keep your ★10 Commoner hand handy—when the tide drops, the smallest cards flip the table!”';
+          }
+          return '“You’ve got proper harbor sea-legs now, Falconer. Care for another Low-Tide rematch?”';
+        },
+      },
     ],
   },
 
@@ -1264,6 +1302,22 @@ export const WORLD_CITIES = [
           return '“Twice beaten, and the tea is still hot. I may stay for the winter. Deal!”';
         },
       },
+      {
+        id: 'spot_brenna_garrison',
+        kind: 'npc',
+        name: 'Gate Guard Brenna',
+        role: 'Outpost Tactician',
+        spriteKey: 'brenna',
+        x: 64,
+        y: 64,
+        challengerId: 'brenna_garrison',
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('brenna_garrison')) {
+            return '“All quiet on the east plank, Falconer! Warm your hands by the brazier with a ★12 Garrison match—Same and Elemental are live.”';
+          }
+          return '“Nine watch-fires lit and a sharper deck in my pocket. Ready for another garrison round?”';
+        },
+      },
     ],
   },
 
@@ -1382,6 +1436,22 @@ export const WORLD_CITIES = [
         role: 'Chapter III Finale',
         x: 74,
         y: 43,
+      },
+      {
+        id: 'spot_ansel_salon',
+        kind: 'npc',
+        name: 'Ansel',
+        role: 'Circle of Four · Scribe',
+        spriteKey: 'obs_ansel',
+        x: 74,
+        y: 84,
+        challengerId: 'ansel_salon',
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('ansel_salon')) {
+            return '“Shh—the Swan is rising, and the salon tables are set! Bring a ★15 hand and test your wits under Plus and Fallen Ace.”';
+          }
+          return '“Three new stars since supper, and one unforgettable Plus combo. Care to play again?”';
+        },
       },
     ],
   },
@@ -1683,6 +1753,22 @@ export const WORLD_CITIES = [
         x: 84,
         y: 84,
         isHiddenUntil: (camp) => camp.completedChapters.includes(8),
+      },
+      {
+        id: 'spot_signe_rampart',
+        kind: 'npc',
+        name: 'Valkyrie Signe',
+        role: 'Stormwall Vanguard',
+        spriteKey: 'signe',
+        x: 76,
+        y: 84,
+        challengerId: 'signe_rampart',
+        getDialogue: (camp) => {
+          if (!camp.triad.beatenChallengers.includes('signe_rampart')) {
+            return '“Halt—oh, it’s the Falconer! Before you take on Marshal Valerius, test your ★16 hand against Stormwall’s Same Wall deck.”';
+          }
+          return '“The turbines are humming and my hand is freshly shuffled. Ready for another rampart match?”';
+        },
       },
     ],
   },

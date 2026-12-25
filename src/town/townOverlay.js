@@ -72,10 +72,11 @@ class Slip {
     this.shift = null; // how far it had to give way, in pixels
   }
 
-  /** `fill` writes the slip; it runs only when `key` changes. */
+  /** `fill` writes the slip; it runs only when `key` changes (resets shift so reused slots don't jump). */
   write(key, fill) {
     if (key === this.key) return;
     this.key = key;
+    this.shift = null;
     fill();
     this.width = this.root.offsetWidth;
     this.height = this.root.offsetHeight;
@@ -150,33 +151,35 @@ export class TownOverlay {
    * of { name, speech, x, y }. Each x, y is the point a slip belongs to, in stage pixels.
    */
   update(label, prompt, voices, dt, pins = []) {
+    // Batch all Slip text/layout reads BEFORE mutating pin or slip transforms to prevent forced reflows.
+    this.bubbles.forEach((bubble, i) => {
+      const voice = voices[i];
+      if (!voice || voice.speech.age > voice.speech.seconds - 0.25) return;
+      bubble.write(voice.speech, () => {
+        bubble.name.textContent = voice.name;
+        bubble.text.textContent = voice.speech.text;
+      });
+    });
+    if (label) this.plate.write(label.key, () => this.writeLabel(label));
+    if (prompt) {
+      this.prompt.write(prompt.text, () => {
+        this.promptKey.textContent = prompt.button;
+        this.promptText.textContent = prompt.text;
+      });
+    }
+
     this.updatePins(pins);
     const share = 1 - Math.exp(-14 * dt);
     const taken = [...this.fixed];
     this.bubbles.forEach((bubble, i) => {
       const voice = voices[i];
       if (!voice || voice.speech.age > voice.speech.seconds - 0.25) return bubble.hide();
-      bubble.write(voice.speech, () => {
-        bubble.name.textContent = voice.name;
-        bubble.text.textContent = voice.speech.text;
-      });
       return bubble.place(voice.x, voice.y, taken, this.size, share);
     });
-    if (label) {
-      this.plate.write(label.key, () => this.writeLabel(label));
-      this.plate.place(label.x, label.y, taken, this.size, share);
-    } else {
-      this.plate.hide();
-    }
-    if (prompt) {
-      this.prompt.write(prompt.text, () => {
-        this.promptKey.textContent = prompt.button;
-        this.promptText.textContent = prompt.text;
-      });
-      this.prompt.place(prompt.x, prompt.y, taken, this.size, share);
-    } else {
-      this.prompt.hide();
-    }
+    if (label) this.plate.place(label.x, label.y, taken, this.size, share);
+    else this.plate.hide();
+    if (prompt) this.prompt.place(prompt.x, prompt.y, taken, this.size, share);
+    else this.prompt.hide();
   }
 
   writeLabel({ name, role, tag }) {
@@ -216,12 +219,24 @@ export class TownOverlay {
       }
       const x = clamp(pin.x, 34, Math.max(34, this.size.width - 34));
       const y = clamp(pin.y, 78, Math.max(78, this.size.height - 28));
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-      el.classList.add('show');
+      const rx = Math.round(x * 2) / 2;
+      const ry = Math.round(y * 2) / 2;
+      if (el._lastX !== rx || el._lastY !== ry) {
+        el._lastX = rx;
+        el._lastY = ry;
+        el.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px) translate(-50%, -100%)`;
+      }
+      if (!el._shown) {
+        el._shown = true;
+        el.classList.add('show');
+      }
     }
     for (const [id, el] of this.pins) {
       if (active.has(id)) continue;
-      el.classList.remove('show');
+      if (el._shown) {
+        el._shown = false;
+        el.classList.remove('show');
+      }
     }
   }
 

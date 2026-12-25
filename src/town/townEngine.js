@@ -78,11 +78,18 @@ export class TownEngine extends CityWalkEngine {
       },
     });
     loadCut(canvas.dataset.city).then((cut) => {
+      if (this.isDestroyed) return;
       this.cut = cut;
       this.resize();
-    }, () => {});
+    }, (err) => {
+      console.warn('Town cut load failed, falling back to 2D:', err);
+      if (!this.isDestroyed) this.onFallback?.();
+    });
     this.models = new Map(); // sprite image -> FigureModel
     this.puppets = new Map(); // Figure -> Puppet
+    this.secrets = [];
+    this.hoverKey = '';
+    this.lastDpr = window.devicePixelRatio;
     this.scripted = null; // { kind: 'talk' | 'door', target, ... } while the camera has something to show
     this.camera = new TownCamera(this.plan.camera);
     this.depth = new DepthOrder(this.plan.things);
@@ -137,14 +144,18 @@ export class TownEngine extends CityWalkEngine {
   destroy() {
     super.destroy();
     this.glimpse?.dispose();
+    this.glimpse = null;
     this.overlay.remove();
     for (const puppet of this.puppets.values()) puppet.dispose();
     for (const model of this.models.values()) model.dispose();
+    this.puppets.clear();
+    this.models.clear();
     this.stage?.dispose();
+    this.stage = null;
   }
 
-  pause() {
-    super.pause();
+  pause(opts) {
+    super.pause(opts);
     this.camera.wake();
     this.overlay.hideTitle();
     this.overlay.setSilent(false);
@@ -155,22 +166,26 @@ export class TownEngine extends CityWalkEngine {
     super.resume();
     if (this.isDestroyed || !this.scripted) return;
     if (this.scripted.kind === 'door') {
+      this.player.x = this.scripted.target.door.x;
       this.player.y = this.scripted.target.door.y;
       this.player.shownAs = 0;
-      this.stage.indoors = 0;
+      if (this.stage) this.stage.indoors = 0;
       sfx.footstep();
     }
     this.endScene();
   }
 
   endScene() {
-    if (this.scripted?.kind === 'talk') this.trail = this.scripted.trail; // companions go on from where they stand
+    if (this.scripted?.kind === 'talk' && this.scripted.trail?.points?.[0]) {
+      const start = this.scripted.trail.points[0];
+      if (groundDistance(this.player.x, this.player.y, start.x, start.y) < 3) this.trail = this.scripted.trail;
+    }
     this.scripted = null;
   }
 
-  /** People stand still while they listen, and while Tala walks through a door. */
+  /** People stand still while they listen, while Tala walks through a door, or while the 3D stage is loading. */
   isHeld() {
-    return super.isHeld() || !!this.scripted;
+    return super.isHeld() || !!this.scripted || !this.stage;
   }
 
   refresh() {
@@ -178,6 +193,7 @@ export class TownEngine extends CityWalkEngine {
     super.refresh();
     this.pace = PACE;
     this.actors.push(...this.life.figures, ...this.leaving);
+    this.secrets = this.targets.filter((t) => t.kind === 'secret');
     this.game.spriteBank?.ensureReady?.(this.actors.map((a) => a.spriteKey).filter(Boolean));
     this.dropPuppets();
   }
@@ -236,7 +252,9 @@ export class TownEngine extends CityWalkEngine {
     if (this.isDestroyed || width < 10 || height < 10) return;
     if (!this.cut) return;
     if (!this.stage) this.openStage();
-    const view = `${width}x${height}@${window.devicePixelRatio}`;
+    if (!this.stage) return;
+    this.lastDpr = window.devicePixelRatio;
+    const view = `${width}x${height}@${this.lastDpr}`;
     if (view === this.view) return;
     this.view = view;
     this.stage.resize(width, height);
@@ -250,8 +268,9 @@ export class TownEngine extends CityWalkEngine {
     try {
       this.stage = new TownStage(this.canvas, this.cut, this.plan, this.city.id, this.hour);
     } catch (err) {
-      console.warn('TownStage WebGL init failed:', err);
+      console.warn('TownStage WebGL init failed, falling back to 2D:', err);
       this.stage = null;
+      this.onFallback?.();
       return;
     }
     this.stage.shot = this.camera.shot;
@@ -265,10 +284,15 @@ export class TownEngine extends CityWalkEngine {
   /** Nothing hangs in the air here: townOverlay.js writes what is close, and has to know where the buttons are. */
   arrangeSigns() {
     const stage = this.canvas.getBoundingClientRect();
-    const lids = [...this.header.querySelectorAll('button, .event-pill, .city-sub-meta')];
+    const lids = [...this.header.querySelectorAll('button, .event-pill, .city-sub-meta, .city-quest-chip')];
     const bar = this.canvas.parentElement.querySelector('.city-controls-bar');
-    this.overlay.keepClearOf([...lids, bar].map((element) => element.getBoundingClientRect()).filter(({ width }) => width > 0)
-      .map(({ left, top, width, height }) => ({ left: left - stage.left, top: top - stage.top, width, height })));
+    this.overlay.keepClearOf(
+      [...lids, bar]
+        .filter(Boolean)
+        .map((element) => element.getBoundingClientRect())
+        .filter(({ width }) => width > 0)
+        .map(({ left, top, width, height }) => ({ left: left - stage.left, top: top - stage.top, width, height }))
+    );
   }
 
   raiseDust(figure) {
@@ -301,7 +325,7 @@ export class TownEngine extends CityWalkEngine {
   moveCamera(dt) {
     const { player, camera } = this;
     if (this.stage) camera.view = this.stage.view;
-    const isIdle = !this.isHeld() && !this.walk && !player.moving && this.keys.size === 0 && !document.querySelector('dialog[open]');
+    const isIdle = !this.isHeld() && !this.walk && !player.moving && this.keys.size === 0 && !(this.game.ui?.openDialogCount > 0);
     camera.update(dt, player, {
       close: this.getCloseShot(),
       isIdle,
@@ -340,6 +364,10 @@ export class TownEngine extends CityWalkEngine {
   updateHover() {
     if (!this.pointer || !this.stage) return;
     const { x, y } = this.pointer;
+    const { shot } = this.stage;
+    const key = `${Math.round(x)},${Math.round(y)}|${Math.round(shot.x * 20)},${Math.round(shot.y * 20)},${Math.round(shot.zoom * 100)}`;
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
     this.hovered = this.pickTarget(x, y);
     this.canvas.style.cursor = this.hovered ? 'pointer' : 'crosshair';
     const ground = this.stage.toGround(x, y);
@@ -402,12 +430,14 @@ export class TownEngine extends CityWalkEngine {
       if (!player.moving) player.lookAt(partner.x);
       return;
     }
-    this.trail = this.chat.trail; // companions go on from where they stand
+    const start = this.chat.trail?.points?.[0];
+    if (start && groundDistance(player.x, player.y, start.x, start.y) < 3) this.trail = this.chat.trail;
     this.chat = null;
   }
 
   /** The camera moves in, both turn to each other, and the face changes with every line. */
   converse(target) {
+    if (!this.stage) return;
     const { ui, campaign } = this.game;
     this.keys.clear();
     this.walk = null;
@@ -417,6 +447,11 @@ export class TownEngine extends CityWalkEngine {
     const lines = splitLine(target.data.getDialogue(campaign)).map((line) => ({
       speaker: name, title: role, spriteKey, line, mood: getMood(line),
     }));
+    if (lines.length === 0) {
+      this.onInteractSpot(target.data, { fromConverse: true });
+      return;
+    }
+    this.scripted = this.stageTalk(target);
     this.game.dialogueActive = true;
     ui.playDialogue(lines, () => {
       this.game.dialogueActive = false;
@@ -424,7 +459,6 @@ export class TownEngine extends CityWalkEngine {
       this.onInteractSpot(target.data, { fromConverse: true });
       if (!this.paused) this.endScene(); // nothing opened
     });
-    this.scripted = this.stageTalk(target);
   }
 
   /** Gives everybody a place for a conversation: Tala beside the other, her companions behind her back. */
@@ -562,11 +596,12 @@ export class TownEngine extends CityWalkEngine {
     scripted.isOpen = true;
     const open = () => {
       if (this.isDestroyed) return;
-      this.stage.indoors = 1;
+      if (this.stage) this.stage.indoors = 1;
       player.x = target.door.x;
+      player.y = target.door.y;
       this.onInteractSpot(target.data);
-      if (this.paused) return;
-      this.stage.indoors = 0;
+      if (this.paused || this.isDestroyed) return;
+      if (this.stage) this.stage.indoors = 0;
       player.shownAs = 1;
       this.endScene();
     };
@@ -588,7 +623,7 @@ export class TownEngine extends CityWalkEngine {
     const isQuiet = !this.isHeld() && !this.camera.isWide && this.camera.idle < 3.5 && !this.actors.some((actor) => actor.speech);
     this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds);
     this.fadePeople(dt);
-    this.air.glints = this.targets.filter((t) => t.kind === 'secret');
+    this.air.glints = this.secrets;
     this.air.update(dt);
     this.player.shownAs = Math.min(1, (this.player.shownAs ?? 1) + (this.scripted ? 0 : dt * 2.4));
     this.updateArrival(dt);
@@ -596,6 +631,8 @@ export class TownEngine extends CityWalkEngine {
   }
 
   render() {
+    if (!this.stage || this.isDestroyed) return;
+    if (window.devicePixelRatio !== this.lastDpr) this.resize();
     if (!this.stage) return;
     const now = performance.now();
     const frameTime = this.paused ? 0 : now - (this.renderedAt ?? now);
@@ -605,7 +642,7 @@ export class TownEngine extends CityWalkEngine {
     this.poseFigure(this.player, dt); // she is there before anybody else
     for (const actor of this.actors) if (actor instanceof Figure && actor !== this.player) this.poseFigure(actor, dt);
     this.placeMarks();
-    this.stage.render(dt, frameTime);
+    this.stage.render(dt, frameTime, { skipSpeedWatch: this.hasBuiltModel || !this.isComplete });
     this.writeLabels();
   }
 
@@ -615,6 +652,7 @@ export class TownEngine extends CityWalkEngine {
     let puppet = this.puppets.get(figure);
     if (puppet?.image === image && puppet.load === figure.load) return puppet;
     if (!image || image.width < 2) return null;
+    if (figure.plan?.load && !figure.load) return puppet ?? null; // wait for worker load so we only build one FigureModel
     const { load } = figure; // a worker with a basket has a sheet of their own
     let model = this.models.get(load ?? image);
     if (!model) {
@@ -645,7 +683,10 @@ export class TownEngine extends CityWalkEngine {
     uGlow.value = approach(uGlow.value, this.isLit(figure) ? 0.09 : 0, Math.min(1, dt * 10));
     this.lightUp(puppet);
     puppet.body.renderOrder = this.depth.of(figure.x, figure.y, figure.isInFront);
-    if (figure === this.player) this.glimpse.follow();
+    if (figure === this.player) {
+      const covered = this.depth.coverAt(figure.x, figure.y, Math.max(0, figure.y - 12)) > 0;
+      this.glimpse.follow(covered);
+    }
   }
 
   /** The lamps that somebody passes shine on them. */
@@ -753,7 +794,11 @@ export class TownEngine extends CityWalkEngine {
   describePin(item) {
     if (item.kind === 'person' || item.kind === 'secret') return null;
     if (item.kind === 'npc') {
-      if (item.data?.opensShopId) return { icon: '🃏', label: 'Shop', title: item.data.name, tone: 'shop' };
+      if (item.data?.opensShopId) {
+        const shop = WORLD_SHOPS[item.data.opensShopId];
+        const icon = { card: '🃏', equipment: '⚒', specialty: '🧪', secret: '🕯' }[shop?.kind] || '⚒';
+        return { icon, label: 'Shop', title: item.data.name, tone: 'shop' };
+      }
       if (item.data?.opensInnCityId) return { icon: '🛏', label: 'Rest', title: item.data.name, tone: 'shop' };
       if (!item.tag) return null;
       const text = item.tag.text.replace(/^[!✓]\s*/, '');
@@ -810,7 +855,8 @@ export class TownEngine extends CityWalkEngine {
     return null;
   }
 
-  getPromptFor({ kind, data }) {
+  getPromptFor({ kind, data, locked }) {
+    if (locked) return 'Locked';
     if (kind === 'secret') return 'Look closer';
     if (kind === 'person' || kind === 'npc') return 'Talk';
     return { shop: 'Enter', inn: 'Enter', battle: 'March', board: 'Read', exit: 'Leave', examine: 'Examine' }[data.kind] || 'Join';
