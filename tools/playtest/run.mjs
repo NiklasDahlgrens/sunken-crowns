@@ -8,6 +8,7 @@
 //   seed=1            another seed plays other games; the same seed gives the same report
 //   games=4           battles (triad: 40 matches) per line of the table; "deep" plays ten times as many
 //   journeys=3        campaigns per traveler (triad and economy: 4) that the companies, decks and purses are taken from
+//                     Win rates are only as sure as these are many: "winMargin" in the JSON is the 95% margin over campaigns
 //   from=story,normal travelers: novice, story, chooser, normal, thorough (see journey.mjs)
 //   workers=5         threads, five at most
 //   out=<file>        where the JSON goes; default playtest-<report>.json in the folder for temporary files
