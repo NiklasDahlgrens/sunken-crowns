@@ -500,7 +500,7 @@ export class TownLife {
     this.workers = plans.map((plan) => this.employ(this.findLoad(plan), known.get(plan.id), isNew));
     this.gatherChildren(findPlace);
     this.shouts = decorate(this.childrenPlan?.shouts, 'shouts', changes);
-    for (const child of this.children) Object.assign(child, { lines: this.shouts });
+    for (const child of this.children) Object.assign(child, { lines: child.post ? [] : this.shouts }); // no game, no shouts
     this.gatherFlocks(decorate(this.flockPlans, 'flocks', changes));
   }
 
@@ -583,6 +583,6 @@ export class TownLife {
     this.shoutIn -= dt;
     if (this.shoutIn > 0 || !isQuiet || shouts.length === 0) return;
     this.shoutIn = random(9, 16);
-    this.children.find((c) => groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
+    this.children.find((c) => !c.post && groundDistance(c.x, c.y, tala.x, tala.y) < 24)?.say(pick(shouts));
   }
 }

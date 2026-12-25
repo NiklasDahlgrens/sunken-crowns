@@ -514,15 +514,27 @@ export class WorldExplorerUI {
     `;
   }
 
+  /** A story that Tala is in the middle of and that goes on in this city: here it comes before every quest. */
+  findTaleHere(camp, cityId) {
+    const isHere = ({ story, step, isBegun }) => isBegun && getCityOf(getStepScene(story, step) ?? story.cityId) === cityId;
+    const [tale] = getOpenStories(camp)
+      .filter((progress) => isHere(progress) && !(getWait(progress, camp)?.journeys > 0))
+      .sort((a, b) => Boolean(getWait(a, camp)) - Boolean(getWait(b, camp)));
+    return tale;
+  }
+
   buildCityHeaderHTML(camp, city) {
     const evt = camp.getActiveWorldEvent();
     const { done, total } = getCityProgress(camp, city.id).secrets;
     const secrets = done === total ? 'All Secrets' : plural(total - done, 'Secret');
     const news = esc(`${evt.title}: ${evt.desc}`);
     const mainQuest = camp.world.activeQuests.map((id) => QUESTS[id]).find((q) => q?.kind === 'main');
-    const goalText = mainQuest
-      ? `${mainQuest.title}: ${mainQuest.objectiveText}`
-      : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
+    const tale = this.findTaleHere(camp, city.id);
+    const goalText = tale
+      ? tale.step.objective
+      : mainQuest
+        ? `${mainQuest.title}: ${mainQuest.objectiveText}`
+        : `Explore all ${WORLD_CITIES.length} islands & conquer the Mythic Trial`;
     const run = camp.getTournamentRun();
     const rest = camp.getRestInfo(city.id);
     const restPrice = rest.cost > 0 ? `${rest.cost} G` : 'Free';
@@ -540,7 +552,7 @@ export class WorldExplorerUI {
     return `
       <div class="city-header-left">
         <button class="city-quest-chip" id="btn-city-quest-chip" title="${esc(goalText)} — click to open Quest Log">
-          <span class="wh-kicker">${mainQuest ? 'QUEST' : 'ROAM'}</span>
+          <span class="wh-kicker">${tale ? 'STORY' : mainQuest ? 'QUEST' : 'ROAM'}</span>
           <span class="wh-goal">${esc(goalText)}</span>
         </button>
         <span class="city-sub-meta" title="Triad Regional Rules: ${esc(city.regionRules)}">🃏 ${esc(city.regionRules)} · ✦ ${secrets}</span>

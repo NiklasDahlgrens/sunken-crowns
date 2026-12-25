@@ -5,10 +5,11 @@ import { choose, on, say } from './cast.js';
 
 // Runa and Pip in a corner of the lower court. Their game rests as long as Runa’s ankle does.
 const SITTING_CHILDREN = { child_1: { x: 9, y: 90.6, facing: 'right' }, child_0: { x: 6.8, y: 92, facing: 'right' } };
-const SENNA_WITH_THE_CHILDREN = {
+// Hale and Senna where they always stand, but nobody jumps from the big one any more.
+const AFTER_THE_TRUTH = {
   ...SITTING_CHILDREN,
-  wt_senna: { x: 12, y: 88.6, facing: 'left' },
-  wt_hale: { x: 72.8, y: 64.9, facing: 'right' }, // where he always stands, but with nobody to tell it to
+  wt_hale: { x: 72.8, y: 64.9, facing: 'right', job: 'chat', with: 'wt_senna', lines: [] },
+  wt_senna: { x: 78.2, y: 64.9, facing: 'left', job: 'chat', with: 'wt_hale', lines: [] },
 };
 
 const BIG_ONE = {
@@ -53,7 +54,11 @@ const BIG_ONE = {
       id: 'the_little_one',
       objective: 'Have a word with Dragoon Hale.',
       at: { person: 'wt_hale' },
-      people: SENNA_WITH_THE_CHILDREN,
+      people: {
+        ...SITTING_CHILDREN,
+        wt_senna: { x: 12, y: 88.6, facing: 'left', lines: ['The ankle will be fine.'] },
+        wt_hale: { x: 72.8, y: 64.9, facing: 'right' }, // where he always stands, but with nobody to tell it to
+      },
       scene: [
         say('hale', 'happy', 'Falconer! Back for the long version?'),
         say('tala', 'thoughtful', 'Runa jumped off the gate wall. With both eyes shut. Like you.'),
@@ -72,7 +77,7 @@ const BIG_ONE = {
       id: 'nine_parts_landing',
       objective: 'Ask Lucian what a real jump needs.',
       at: { person: 'spot_lucian' },
-      people: SENNA_WITH_THE_CHILDREN,
+      people: AFTER_THE_TRUTH, // Senna has gone back up, so that nobody has to run after her in the next step
       scene: [
         say('lucian', 'neutral', 'From the big mesa? I’ve done it. Once. With my eyes open, and I wish that I had missed it.'),
         say('lucian', 'thoughtful', 'A jump is nine parts landing. We don’t tell the children that, because nobody ever cheered for a landing.'),
@@ -86,7 +91,7 @@ const BIG_ONE = {
       id: 'three_times',
       objective: 'Ask Dragoon Senna how she came down from the big mesa.',
       at: { person: 'wt_senna' },
-      people: SITTING_CHILDREN,
+      people: AFTER_THE_TRUTH,
       scene: [
         say('senna', 'neutral', 'The ankle will be fine. Runa wanted to know if I had ever jumped. What did Lucian tell you?'),
         say('tala', 'thoughtful', 'That you went up three times.'),
@@ -117,8 +122,8 @@ const BIG_ONE = {
       at: { person: 'wt_hale' },
       people: {
         ...SITTING_CHILDREN,
-        wt_hale: { x: 11.8, y: 88.2, facing: 'left' },
-        wt_senna: { x: 14.8, y: 87, facing: 'left' },
+        wt_hale: { x: 11.8, y: 88.2, facing: 'left', lines: [] },
+        wt_senna: { x: 14.8, y: 87, facing: 'left', lines: [] },
       },
       scene: [
         say('hale', 'thoughtful', 'Runa. Pip. It was the little one. And I didn’t jump. I fell.'),
@@ -149,8 +154,8 @@ const BIG_ONE = {
       people: {
         ...SITTING_CHILDREN,
         spot_lucian: { x: 7.4, y: 50.2, facing: 'right' },
-        wt_hale: { x: 10.6, y: 49.8, facing: 'left' },
-        wt_senna: { x: 13.8, y: 49.2, facing: 'left' },
+        wt_hale: { x: 10.6, y: 49.8, facing: 'left', lines: [] },
+        wt_senna: { x: 13.8, y: 49.2, facing: 'left', lines: [] },
         tf_teo: { x: 22.6, y: 54.8, facing: 'left' }, // his path ends where the three of them stand
       },
       scene: [
@@ -184,7 +189,7 @@ const BIG_ONE = {
           x: 17.2, y: 79.4, facing: 'right', job: 'wave', with: null,
           lines: ['Nobody jumps off anything until they can fall off a blanket.', 'Eyes open! Knees soft!'],
         },
-        wt_senna: { x: 22.8, y: 81.3, facing: 'left', job: 'guard', with: null, lines: [] },
+        wt_senna: { x: 22.8, y: 81.3, facing: 'left', job: 'guard', with: null, lines: ['From the little one.'] },
       },
     },
     {

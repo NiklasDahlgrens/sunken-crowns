@@ -52,7 +52,7 @@ const approach = (from, to, rate) => from + (to - from) * rate;
 
 /** Splits what somebody says into beats of one or two sentences, without the quotation marks. */
 export function splitLine(text) {
-  const sentences = text.replace(/[“”]/g, '').match(/[^.!?…]+(?:[.!?…]+|$)\s*/g) || [text];
+  const sentences = text.replace(/[“”]/g, '').match(/…?[^.!?…]+(?:[.!?…]+|$)\s*/g) || [text];
   const beats = [];
   for (const sentence of sentences) {
     const last = beats.at(-1);
@@ -550,10 +550,11 @@ export class TownEngine extends CityWalkEngine {
   // =========================================================================
   // SCENES OF A STORY: a conversation with several people
   // =========================================================================
-  beginStory(mark, target, spriteKeys) {
-    super.beginStory(mark, target, spriteKeys);
+  beginStory(mark, askedFor, spriteKeys) {
+    const target = super.beginStory(mark, askedFor, spriteKeys);
     sfx.select();
     this.scripted = this.stageStory(target);
+    return target;
   }
 
   /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
@@ -591,11 +592,6 @@ export class TownEngine extends CityWalkEngine {
       const isResting = !person.attends && person.waitLeft > 0 && person.stops.length > 1;
       if (isResting && isBetween(person)) person.waitLeft = 0.01;
     }
-  }
-
-  /** Where somebody is going to stand: whom a story calls may still be on the way, or comes up later. */
-  getGoal(figure) {
-    return this.comingUp?.get(figure) ?? figure.path?.at(-1) ?? { x: figure.x, y: figure.y };
   }
 
   listenTo(spriteKey) {
