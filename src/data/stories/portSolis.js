@@ -12,6 +12,10 @@ const AT_THE_STALL = {
   solis_buyer: { x: 19.4, y: 89, facing: 'right' },
   solis_trader: { x: 28.2, y: 88.4, facing: 'left' },
 };
+const HAGGLING = {
+  solis_buyer: { ...AT_THE_STALL.solis_buyer, job: 'haggle', with: 'solis_trader' },
+  solis_trader: { ...AT_THE_STALL.solis_trader, job: 'haggle', with: 'solis_buyer' },
+};
 const MARISOL_ON_THE_PIER = { x: 82.4, y: 77.4, facing: 'right' };
 const BENNO_BESIDE_HER = { x: 86.9, y: 78.8, facing: 'left' };
 const BENNO_ON_THE_STEPS = { x: 68.8, y: 73, facing: 'right' };
@@ -36,7 +40,7 @@ const NINE_COINS = {
       id: 'argument',
       objective: 'Marisol and Old Benno need somebody with an honest face.',
       at: { person: 'solis_buyer' },
-      people: AT_THE_STALL,
+      people: HAGGLING,
       scene: [
         say('marisol', 'fierce', 'You, with the eagle! You have an honest face. What is this lamp worth?'),
         say('benno', 'neutral', 'Nine coins. The wick is extra.'),
@@ -134,7 +138,7 @@ const NINE_COINS = {
       when: 'told',
       objective: 'Marisol wants to talk to Old Benno. She would like you to stand nearby.',
       at: { person: 'solis_buyer' },
-      people: AT_THE_STALL,
+      people: HAGGLING,
       scene: [
         say('benno', 'neutral', 'Before you say anything: the teapots are not for sale.'),
         say('marisol', 'thoughtful', 'What do I owe you, Benno?'),
@@ -156,7 +160,7 @@ const NINE_COINS = {
       objective: 'Slip Marisol the wick, and stay to watch.',
       at: { person: 'solis_buyer' },
       carries: 'Lysa’s braided wick',
-      people: AT_THE_STALL,
+      people: HAGGLING,
       scene: [
         say('marisol', 'fierce', 'Nine coins, for a lamp without a wick? Look here, Benno. I’ve brought my own.'),
         say('benno', 'surprised', 'Where did you get that? Nobody has those!'),

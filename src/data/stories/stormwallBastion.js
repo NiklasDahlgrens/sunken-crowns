@@ -254,7 +254,7 @@ const ONE_BED = {
       at: { person: 'sb_ansgar' },
       hours: ['morning'],
       waiting: { who: 'ansgar', text: 'Come in the morning, before I’ve swept it. One can still see it then.' },
-      people: { sb_ansgar: { x: 57, y: 79.6, facing: 'left' } },
+      people: { sb_ansgar: { x: 57, y: 79.6, facing: 'left', job: 'sweep' } },
       scene: [
         say('ansgar', 'neutral', 'Leaves on every step of the Vault stair, every morning. Except for one place, on the lowest step. That one is dry and clean.'),
         say('ansgar', 'thoughtful', 'It’s about as long as a person lying down.'),
