@@ -45,7 +45,7 @@ const OTHER_WICK = {
       hours: ['evening'],
       waiting: { who: 'wick_s', text: 'In the evening, Miss. By day there is nobody of my name here, only somebody asleep.' },
       carries: 'A short letter to a brother',
-      people: { tf_wick: { x: 14.5, y: 79, facing: 'right' } },
+      people: { tf_wick: { x: 16, y: 84, facing: 'right' } }, // farther up the wall hides whoever talks to him
       scene: [
         say('wick_s', 'happy', 'From the Observatory? Thank you, Miss. I’ll read it when the lamps are lit. I always save them.'),
         say('tala', 'neutral', 'He said that it’s short. He’s coming to live here. With you.'),

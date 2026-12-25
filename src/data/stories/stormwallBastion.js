@@ -228,6 +228,7 @@ const TELL_HIM = {
   ],
 };
 
+const QUIET_SQUARE = { child_0: null, child_1: null }; // they would run right through her
 const OVER_THE_LETTERS = { tf_lyra: { x: 50, y: 90, facing: 'right' }, spot_vespera_npc: { x: 53.8, y: 89.6, facing: 'left' } };
 const VESPERA_IN_THE_INN = { spot_vespera_npc: { cast: 'vespera', x: 56, y: 66, facing: 'right' } };
 const BY_THE_KETTLE = { cast: 'vespera', x: 67.2, y: 75.4, facing: 'left' };
@@ -268,6 +269,7 @@ const ONE_BED = {
       at: { person: 'spot_vespera_npc' },
       hours: ['evening'],
       waiting: { who: 'vespera', text: 'I am reading. In the evening I shall have finished.' },
+      people: QUIET_SQUARE,
       scene: [
         say('vespera', 'neutral', 'It’s quite adequate. The stair is dry on the western side.'),
         say('tala', 'neutral', 'There’s an inn. One can see it from here.'),
@@ -298,6 +300,7 @@ const ONE_BED = {
       at: { person: 'spot_vespera_npc' },
       hours: ['evening'],
       waiting: { who: 'vespera', text: 'In the evening, please. I read aloud then. You are welcome to listen.' },
+      people: QUIET_SQUARE,
       scene: [
         say('tala', 'thoughtful', 'Do you remember an archivist called Edda?'),
         say('vespera', 'neutral', 'Number two hundred and six. The third desk, by the window. She hummed.'),

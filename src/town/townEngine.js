@@ -686,8 +686,8 @@ export class TownEngine extends CityWalkEngine {
   /** How much of somebody at a spot is hidden by the painting, 0 to 1: by a post in front of one shoulder as well. */
   getCover(spot) {
     const head = this.headOf(spot);
-    const parts = [-1.7, 0, 1.7].map((side) => this.depth.coverAt(spot.x + side, spot.y, head));
-    return (parts[0] + parts[1] + parts[2]) / 3;
+    const parts = [-1.7, -0.6, 0.6, 1.7].map((side) => this.depth.coverAt(spot.x + side, spot.y, head));
+    return parts.reduce((sum, part) => sum + part, 0) / parts.length;
   }
 
   /** The y of the top of the head of somebody who stands at a spot. */
