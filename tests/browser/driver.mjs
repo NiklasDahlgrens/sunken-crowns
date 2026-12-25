@@ -4,7 +4,7 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28,10 +28,30 @@ export function findBrowser() {
   return CANDIDATES.find((bin) => bin && existsSync(bin)) || null;
 }
 
+const PROFILE = 'sunken-crowns-'; // the folders in which browsers keep their things while a test runs
+const OLD = 2 * 60 * 60 * 1000; // milliseconds after which nobody can still be using one
+
+/** Removes a few of the profiles that earlier runs had to leave behind. Nobody waits for it. */
+async function sweepProfiles() {
+  try {
+    const names = (await readdir(tmpdir())).filter((name) => name.startsWith(PROFILE));
+    let left = 4;
+    for (const name of names) {
+      const folder = path.join(tmpdir(), name);
+      if (Date.now() - (await stat(folder)).mtimeMs < OLD) continue;
+      await rm(folder, { recursive: true, force: true });
+      if (--left === 0) return;
+    }
+  } catch {
+    // somebody else was quicker
+  }
+}
+
 export async function launchBrowser({ width = 1366, height = 820, args = [] } = {}) {
   const bin = findBrowser();
   if (!bin) throw new Error('No Chrome, Edge or Chromium found. Set BROWSER_BIN to its path.');
-  const profile = await mkdtemp(path.join(tmpdir(), 'sunken-crowns-'));
+  sweepProfiles();
+  const profile = await mkdtemp(path.join(tmpdir(), PROFILE));
   const extraEnvArgs = process.env.BROWSER_ARGS ? process.env.BROWSER_ARGS.split(/\s+/).filter(Boolean) : [];
   const linuxGlArgs =
     process.platform === 'linux' && !args.some((a) => a.startsWith('--use-gl')) && !extraEnvArgs.some((a) => a.startsWith('--use-gl'))
@@ -115,7 +135,9 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
       send('Browser.close').catch(() => {}); // it may be gone before it answers
       await Promise.race([exited, sleep(4000).then(killChild)]);
       process.removeListener('exit', killChild);
-      await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {});
+      // Windows holds on to a few files for a while after the browser is gone. Nobody should wait for that: what is left
+      // over goes when another browser starts.
+      await Promise.race([rm(profile, { recursive: true, force: true }).catch(() => {}), sleep(1500)]);
     },
   };
 }
