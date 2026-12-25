@@ -15,6 +15,7 @@ import { getHoursBetween, getHoursOf, getLight, gradePicture } from './hourLight
 import { lampAt } from './lamplight.js';
 import { loadCut } from './layers.js';
 import { UP, groundPoint, toPainting } from './perspective.js';
+import { findPlaceAside, findPlaceNear, findPlaceToTalk } from './standingRoom.js';
 import { TownAir } from './townAir.js';
 import { TownCamera, fitView, frameOf } from './townCamera.js';
 import { TownLife } from './townLife.js';
@@ -33,7 +34,6 @@ const DOOR_REACH = 20;
 const GLINTS = 4; // as many as townAir.js can show
 const GESTURE = 1.7; // seconds in which somebody underlines the beginning of a line with hand and head
 const AT_EASE = { arm: 0, nod: 0, bend: 0 };
-const ELBOW_ROOM = 3.6; // percent between two people who listen to a third
 const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
@@ -306,6 +306,10 @@ export class TownEngine extends CityWalkEngine {
     for (const figure of this.listFigures()) {
       if (figure.shownAs < 1) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
     }
+    for (const companion of this.companions) {
+      const step = this.scripted?.absent?.has(companion) ? -dt : dt;
+      companion.shownAs = clamp((companion.shownAs ?? 1) + (step * 2) / FADE, 0, 1);
+    }
     const gone = this.leaving.filter((figure) => figure.shownAs <= 0);
     if (gone.length === 0) return;
     this.leaving = this.leaving.filter((figure) => !gone.includes(figure));
@@ -555,22 +559,28 @@ export class TownEngine extends CityWalkEngine {
   /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
   stageStory(target) {
     const { layout, player } = this;
-    const cast = [...this.storyCast.values()];
+    const cast = [...this.storyCast.values()].filter((figure) => !this.companions.includes(figure));
     const isPlace = !(target instanceof Figure);
-    const others = cast.filter((figure) => figure !== target).map((figure) => this.getGoal(figure));
-    const spot = isPlace ? this.getStandingRoom(cast) : this.standAside(this.getTalkSpot(target, others), [this.getGoal(target), ...others]);
+    const sight = { layout, headOf: (place) => this.headOf(place), getCover: (place) => this.getCover(place) };
+    const goals = cast.map((figure) => this.getGoal(figure));
+    const bystanders = this.listFigures().filter((figure) => !cast.includes(figure) && !figure.moving).map((figure) => this.getGoal(figure));
+    const wanted = isPlace ? player : target.data?.talkSpot; // somebody behind a counter is talked to in front of it
+    const spot = wanted
+      ? findPlaceNear(wanted, goals, bystanders, sight)
+      : findPlaceToTalk(player, this.getGoal(target), cast.filter((figure) => figure !== target).map((figure) => this.getGoal(figure)), bystanders, sight);
     const facing = target.x > spot.x ? 'right' : 'left';
     const trail = Trail.leadingTo(layout, spot, facing);
     const ways = new Map([[player, isPlace ? findPath(layout, player, spot) : this.goAround(target, spot)]]);
-    const taken = [spot, ...cast.map((figure) => this.getGoal(figure))];
+    const absent = new Set();
     for (const [i, companion] of this.companions.entries()) {
-      const place = this.standAside(trail.sample(trail.points[0], GAPS[i]), taken);
-      taken.push(place);
-      ways.set(companion, findPath(layout, companion, place));
+      const place = findPlaceAside(trail.sample(trail.points[0], GAPS[i]), [spot, ...goals], bystanders, sight);
+      if (!place && !this.storyCast.has(companion.spriteKey)) absent.add(companion);
+      ways.set(companion, place ? findPath(layout, companion, place) : []);
+      if (place) bystanders.push(place);
     }
     const isPart = (point) => groundDistance(point.x, point.y, spot.x, spot.y) < 30;
-    const points = [spot, ...cast.map((figure) => this.getGoal(figure)).filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : [])];
-    return { kind: 'talk', target, facing, trail, ways, points, shot: this.getGroupShot(points) };
+    const points = [spot, ...goals.filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : [])];
+    return { kind: 'talk', target, facing, trail, ways, absent, points, shot: this.getGroupShot(points) };
   }
 
   /** Somebody who stops between two who talk goes on with his stroll. */
@@ -583,28 +593,9 @@ export class TownEngine extends CityWalkEngine {
     }
   }
 
-  /** Where somebody is going to stand: whom a story calls may still be on the way. */
+  /** Where somebody is going to stand: whom a story calls may still be on the way, or comes up later. */
   getGoal(figure) {
-    return figure.path?.at(-1) ?? { x: figure.x, y: figure.y };
-  }
-
-  /** Where Tala is, or a step beside it if somebody else stands there. */
-  getStandingRoom(cast) {
-    return this.standAside(this.player, cast.map((figure) => this.getGoal(figure)));
-  }
-
-  /** The free place closest to a point where nobody hides anybody. */
-  standAside({ x, y }, taken) {
-    const steps = [[0, 0], [0, 3], [0, -3], [-4, 1], [4, 1], [-4, -4], [4, -4], [-7, 2], [7, 2], [0, -7], [-10, 0], [10, 0], [0, 8]];
-    const places = steps.map(([right, down]) => nearestGround(this.layout, x + right, y + down));
-    const isFree = (place) => taken.every((other) => groundDistance(other.x, other.y, place.x, place.y) >= ELBOW_ROOM && !this.isHiding(place, other));
-    return places.find(isFree) ?? places[0];
-  }
-
-  /** True if somebody at `place` stands right in front of somebody at `other`. */
-  isHiding(place, other) {
-    const [front, back] = place.y > other.y ? [place, other] : [other, place];
-    return Math.abs(front.x - back.x) < 2.6 && this.headOf(front) < back.y - 1;
+    return this.comingUp?.get(figure) ?? figure.path?.at(-1) ?? { x: figure.x, y: figure.y };
   }
 
   listenTo(spriteKey) {
@@ -668,10 +659,9 @@ export class TownEngine extends CityWalkEngine {
 
   /**
    * Where Tala stands to talk: an arm's length to the side, where neither hides the other and nothing hides her.
-   * The side she comes from is best, and a little in front or behind does no harm. `company` are the places of others who
-   * have a part in the talk: she neither covers them nor vanishes behind them.
+   * The side she comes from is best, and a little in front or behind does no harm.
    */
-  getTalkSpot(target, company = []) {
+  getTalkSpot(target) {
     const { player, layout } = this;
     const { x, y } = target;
     if (target.data?.talkSpot) return nearestGround(layout, target.data.talkSpot.x, target.data.talkSpot.y);
@@ -685,8 +675,7 @@ export class TownEngine extends CityWalkEngine {
         const across = (spot.x - x) * side;
         if (across < TALK_DISTANCE * 0.62) continue;
         const crowd = others.reduce((sum, { x: ax, y: ay }) => sum + clamp(1 - groundDistance(ax, ay, spot.x, spot.y) / 4.8, 0, 1), 0);
-        const hidden = company.filter((other) => this.isHiding(spot, other)).length;
-        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(groundDistance(x, y, spot.x, spot.y) - TALK_DISTANCE) + crowd * 14 + hidden * 12 + (side === ownSide ? 0 : 5)
+        const cost = Math.abs(spot.y - y - 0.6) + Math.abs(groundDistance(x, y, spot.x, spot.y) - TALK_DISTANCE) + crowd * 14 + (side === ownSide ? 0 : 5)
           + this.getCover(spot) * 12;
         if (cost < lowest) [best, lowest] = [spot, cost];
       }
