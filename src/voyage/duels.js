@@ -1,20 +1,25 @@
 // A card table of the voyage as `startGuestMatch` of src/triadUI.js wants it.
 
+import { HERO_DEFS } from '../data/roster.js';
 import { REGIONS } from '../data/voyage/battlefields.js';
 import { FALCONER } from '../data/voyage/bosses.js';
 import { DUEL_TIERS, VOYAGE_DUELISTS } from '../data/voyage/duelists.js';
 import { getThread, hasKeepsake, isDuelHand } from './cargo.js';
+import { getCaptain } from './crew.js';
 import { openStream } from './random.js';
 import { getStopNumber } from './route.js';
 
-const MIRROR = {
-  name: 'Yourself, More or Less', spriteKey: 'dorian', quote: '‘I never lose to him.’',
-};
 const MIRROR_RULES = DUEL_TIERS[1].rules;
 const ONE_THREAD = [1, 1, 1, 1];
 
 const getThreadsOf = (run, cards) =>
   Object.fromEntries(cards.map((id) => [id, getThread(run, id)]).filter(([, thread]) => thread.some(Boolean)));
+
+/** The captain plays for the company. */
+const getPlayer = (run) => ({ name: HERO_DEFS[getCaptain(run)].name, spriteKey: getCaptain(run) });
+
+/** In the mirror sits whoever looks into it. */
+const getMirror = (run) => ({ name: 'Yourself, More or Less', spriteKey: getCaptain(run), quote: '‘I never lose to him.’' });
 
 /** The rules of a table with everything the keepsakes and the embroidery of the company change. */
 function getTableRules(run, rules, hand, rivalThreads) {
@@ -36,7 +41,8 @@ export function setDuelTable(run, hand) {
   const rules = isMirror ? MIRROR_RULES : DUEL_TIERS[run.region].rules;
   const rivalThreads = isMirror ? getThreadsOf(run, hand) : stop.sewn ? { [stop.sewn]: ONE_THREAD } : {};
   return {
-    challenger: isMirror ? MIRROR : { name: duelist.name, spriteKey: duelist.speaker, quote: duelist.quote },
+    player: getPlayer(run),
+    challenger: isMirror ? getMirror(run) : { name: duelist.name, spriteKey: duelist.speaker, quote: duelist.quote },
     hand: [...hand],
     deck: isMirror ? [...hand] : [...stop.deck],
     rules: getTableRules(run, rules, hand, rivalThreads),
@@ -54,6 +60,7 @@ export function setFalconerTable(run, hand) {
   const { duel, dialogue } = FALCONER;
   const { speaker: name, title, spriteKey } = dialogue[0];
   return {
+    player: getPlayer(run),
     challenger: { name, title, spriteKey, quote: '‘I have not sat across from anyone in six hundred years. Do you play?’' },
     hand: [...hand],
     deck: [...duel.deck],

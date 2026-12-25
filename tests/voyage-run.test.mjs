@@ -439,6 +439,7 @@ describe('duels', () => {
     const hand = ['village_sparrow', 'cloud_koi', 'sky_poacher', 'lantern_moth', 'terrace_hound'];
     const table = setDuelTable(run, hand);
     assert.deepEqual(table.hand, hand);
+    assert.deepEqual(table.player, { name: 'Tala', spriteKey: 'tala' }, 'the captain plays');
     assert.equal(table.deck.length, 5);
     assert.deepEqual(table.deck.map((id) => TRIAD_CARDS[id].level), [1, 1, 1, 2, 2]);
     assert.equal(table.difficulty, 2, 'one star better at Wind VI');

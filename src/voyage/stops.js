@@ -114,8 +114,7 @@ function drawBattle(run, isElite, random) {
     run: quirks.run,
     stop: {
       kind: isElite ? 'elite' : 'battle', battlefield: field.drawn, roster: Number(roster.drawn.split('/')[1]), goal,
-      twist: twist.drawn, weather,
-      isElite, boss: null, name: elite.drawn, quirks: quirks.drawn,
+      twist: twist.drawn, weather, isElite, boss: null, name: elite.drawn, quirks: quirks.drawn,
     },
   };
 }
