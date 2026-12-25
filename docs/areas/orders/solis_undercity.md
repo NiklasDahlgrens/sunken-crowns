@@ -2,12 +2,11 @@
 
 # Old Undercity
 
-Port Solis · `solis_undercity` · number 12 of 17
+Port Solis · `solis_undercity` · number 12 of 12
 
 - Save as `assets/areas/solis_undercity.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_solis.jpg`
 - Image 2, floor plan: `docs/areas/guides/solis_undercity.png`
-- There is no way here from the city itself: one of `solis_docks`, `solis_lantern` has to be in the game first.
 
 ![Floor plan](../guides/solis_undercity.png)
 
@@ -128,7 +127,7 @@ For `src/data/areas/`, see step 4 in the [README](../README.md). Move the number
   summary: 'Vaults under the harbor, with a ship that never sailed again.',
   plan: { x: 50, y: 90 },
   paths: [ // each way only once: leave out those that the other area’s file has already
-    { to: 'solis_docks', here: { x: 1.5, y: 90 }, there: { x: 28.5, y: 67.5 } },
+    { to: 'solis_docks', here: { x: 1.5, y: 90 }, there: [50, 50] }, // set `there`: a free spot at an edge or arch of Airship Docks
     { to: 'solis_lantern', here: { x: 98.5, y: 82 }, there: { x: 83, y: 63.5 } },
   ],
   // in scene: people: [[66, 0.86], [94, 0.95]],

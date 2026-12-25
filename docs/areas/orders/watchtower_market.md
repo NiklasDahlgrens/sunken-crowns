@@ -2,7 +2,7 @@
 
 # Canyon Market
 
-Weeping Watchtower · `watchtower_market` · number 8 of 17
+Weeping Watchtower · `watchtower_market` · number 8 of 12
 
 - Save as `assets/areas/watchtower_market.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_watchtower.jpg`

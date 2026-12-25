@@ -23,24 +23,20 @@ An area is there as soon as its painting is: nothing else waits for it, and a pa
 | 4 | [Upper Rice Terraces](orders/banaue_terraces.md) | `banaue_terraces` | Banaue Aerie | early afternoon, minutes after a summer shower |  |
 | 5 | [Garrison Yard](orders/watchtower_yard.md) | `watchtower_yard` | Weeping Watchtower | an hour after sunrise |  |
 | 6 | [Lower Town](orders/stormwall_lower.md) | `stormwall_lower` | Stormwall Bastion | late afternoon, the rain has just stopped |  |
-| 7 | [Great Library](orders/observatory_library.md) | `observatory_library` | Observatory Quarter | evening; time hardly matters in here | only with `observatory_steps` or `observatory_gardens` |
+| 7 | [Great Library](orders/observatory_library.md) | `observatory_library` | Observatory Quarter | evening; time hardly matters in here |  |
 | 8 | [Canyon Market](orders/watchtower_market.md) | `watchtower_market` | Weeping Watchtower | high noon |  |
-| 9 | [Lighthouse Hill](orders/solis_lighthouse.md) | `solis_lighthouse` | Port Solis | noon, a fresh wind | only with `solis_docks` |
+| 9 | [Lighthouse Hill](orders/solis_lighthouse.md) | `solis_lighthouse` | Port Solis | noon, a fresh wind |  |
 | 10 | [Turbine Works](orders/stormwall_turbines.md) | `stormwall_turbines` | Stormwall Bastion | a stormy afternoon |  |
-| 11 | [Star Gardens](orders/observatory_gardens.md) | `observatory_gardens` | Observatory Quarter | a clear midnight, bright with stars | only with `observatory_steps` or `observatory_library` |
-| 12 | [Old Undercity](orders/solis_undercity.md) | `solis_undercity` | Port Solis | day; two shafts of sunlight fall through gratings | only with `solis_docks` or `solis_lantern` |
-| 13 | [Airship Docks](orders/solis_docks.md) | `solis_docks` | Port Solis | early morning, the first ship is in | may come from an existing picture |
-| 14 | [Citadel Steps](orders/observatory_steps.md) | `observatory_steps` | Observatory Quarter | dawn | may come from an existing picture |
-| 15 | [Drowned Chapel](orders/mist_chapel.md) | `mist_chapel` | Mist-Hollow Shrine | late morning | may come from an existing picture |
-| 16 | [Moonlit Sanctum](orders/mist_sanctum.md) | `mist_sanctum` | Mist-Hollow Shrine | a night with a full moon | may come from an existing picture |
-| 17 | [Anchor Terrace](orders/watchtower_anchor.md) | `watchtower_anchor` | Weeping Watchtower | a quarter of an hour after sunset | may come from an existing picture |
+| 11 | [Star Gardens](orders/observatory_gardens.md) | `observatory_gardens` | Observatory Quarter | a clear midnight, bright with stars |  |
+| 12 | [Old Undercity](orders/solis_undercity.md) | `solis_undercity` | Port Solis | day; two shafts of sunlight fall through gratings |  |
 <!-- list: end -->
 
 Why like this:
 
 - **1 to 6** have no other picture to start from, open directly from their city, and give each of five cities something that it does not have: height, night, stillness, fields, soldiers at home, families. Banaue comes first and twice, because every player begins there. The planned side stories would play in the roost, the terraces, the lantern quarter, the fen and the yard.
-- **7 to 12** make good cities bigger. The library is the strongest of them, but the library and the gardens hang on the Citadel Steps, the lighthouse on the docks, and the undercity on the docks or the lantern quarter.
-- **13 to 17** may be made from story pictures that exist already, by painting out the people. Look into `assets/areas` first. Paint one of these new only if the other version does not hold up.
+- **7 to 12** make good cities bigger. The library and the gardens open from the Citadel Steps, the lighthouse and the undercity from the Airship Docks, which exist already.
+
+Eight areas are built, from paintings that the game had already: Wayfarers’ Ledge (Banaue), Airship Docks (Port Solis), Citadel Steps (Observatory), Drowned Chapel and Moonlit Sanctum (Mist-Hollow), Anchor Terrace (Watchtower), Vault Causeway and Hall of the Sky-Vault (Stormwall).
 
 One rule for the whole list: two neighbors in a city must never look alike. If a painting comes out in another light than ordered, compare it with the paintings of its neighbors before you keep it.
 
@@ -73,7 +69,7 @@ All positions are percent of the painting, x from the left and y from the top. F
 4. **Layout.** `ground`: generous outlines along the real edges. `holes`: the feet of solid things, not their whole height. `paths`: each way is written once, in one of the two files, and works in both directions; `here` and `there` lie at an edge or in an archway, less than 6 beside the ground, and more than 7 away from every other spot. A way to an area that does not exist yet does no harm, it is left out until that area is there. `spawn` is where Tala stands when nothing else is known. `lamps`, `fires`, `covers` and `glows` are for the flat stage without WebGL 2.
 5. **Scene.** `ground` is everything that is not sky. `rim` is the front edge of the land; without a cliff in front it runs along below the painting: `[[-8, 108], [108, 108]]`. `things` are all that stand upright, from the front to the back, each with a tight outline and `base`, the height at which it touches the ground. What moves gets `sway`, `swing`, `rock`, `float`, `spin` or `flutter`. Then `waters`, `windows`, `air`, `mist`, `chimneys`, `evening` (light and shadow of this hour), `camera`.
 6. **Size.** `people` in the scene file sets how large a figure is at which height of the painting. The start block has values for a painting that follows the order. They count for the painted body, about nine tenths of a figure's picture: check them against a door, not by calculation.
-7. **Cut.** `node tools/cut-town.mjs <id> --look=<folder>`, about half a minute, writes `assets/towns/<id>.json` and three pictures. Look at `<id>_land.webp` and `<id>_sky.webp`: nothing may be left of a thing that was cut out, no smear, no double. `erase` and `patches` repair it. Cut again after every change of `ground`, `rim`, `things`, `waters`, `erase` or `patches`; a test reminds you.
+7. **Cut.** `node tools/cut-town.mjs <id> --look=<folder>`, about half a minute, writes `assets/towns/<id>.json` and three pictures. Look at `<id>_land.webp` and `<id>_sky.webp`: nothing may be left of a thing that was cut out, no smear, no double. `erase` and `patches` repair it. Cut again after every change of `ground`, `rim`, `things`, `waters`, `erase`, `patches` or `clouds`; a test reminds you.
 8. **Look.** `node tools/look-at-town.mjs <id> <folder> bare put,30,85 wait,600 shot,a` takes pictures in the real game, and `?preview=area&id=<id>` opens the area in the browser. Put Tala in front of and behind every thing, at every way out, and at the front and back edge. Nobody may float, sink or disappear; no holes, halos or seams. `fps` as a step shows the time for a frame: 16.7 ms is the limit.
 9. **People.** `people` stroll, `scene.life.workers` work, `spots` are used with E. Everybody wears a figure that nobody else in this city wears, and nobody is in the city's first painting at the same time. If nobody is free, leave the area emptier rather than doubling somebody. `figures.md` lists who is missing.
 10. **Finds.** `secrets` like `extraSecrets` in `src/data/worldData.js`: `id`, `name`, `x`, `y`, `hint`, `discoveryTitle`, `discoveryText`, `rewards`. Something to examine at two or three spots, and one or two remarks of companions in `banter`. Every id is new in the whole game and stays what it is, because saves keep it.

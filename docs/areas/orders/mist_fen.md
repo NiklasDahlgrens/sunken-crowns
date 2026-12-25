@@ -2,7 +2,7 @@
 
 # Lantern Fen
 
-Mist-Hollow Shrine · `mist_fen` · number 3 of 17
+Mist-Hollow Shrine · `mist_fen` · number 3 of 12
 
 - Save as `assets/areas/mist_fen.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_mist_hollow.jpg`
@@ -133,8 +133,8 @@ For `src/data/areas/`, see step 4 in the [README](../README.md). Move the number
   plan: { x: 18, y: 52 },
   paths: [ // each way only once: leave out those that the other area’s file has already
     { to: 'mist_hollow', here: { x: 98.5, y: 84 }, there: { x: 0.8, y: 80 } },
-    { to: 'mist_chapel', here: { x: 1.5, y: 80.5 }, there: { x: 98.5, y: 93 } },
-    { to: 'mist_sanctum', here: { x: 44, y: 98.5 }, there: { x: 1.5, y: 92 } },
+    { to: 'mist_chapel', here: { x: 1.5, y: 80.5 }, there: [50, 50] }, // set `there`: a free spot at an edge or arch of Drowned Chapel
+    { to: 'mist_sanctum', here: { x: 44, y: 98.5 }, there: [50, 50] }, // set `there`: a free spot at an edge or arch of Moonlit Sanctum
   ],
   // in scene: people: [[62, 0.83], [94, 0.9]],
 ```

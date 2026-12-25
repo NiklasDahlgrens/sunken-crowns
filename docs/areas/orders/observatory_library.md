@@ -2,12 +2,11 @@
 
 # Great Library
 
-Observatory Quarter · `observatory_library` · number 7 of 17
+Observatory Quarter · `observatory_library` · number 7 of 12
 
 - Save as `assets/areas/observatory_library.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_observatory.jpg`
 - Image 2, floor plan: `docs/areas/guides/observatory_library.png`
-- There is no way here from the city itself: one of `observatory_steps`, `observatory_gardens` has to be in the game first.
 
 ![Floor plan](../guides/observatory_library.png)
 
@@ -130,7 +129,7 @@ For `src/data/areas/`, see step 4 in the [README](../README.md). Move the number
   summary: 'The hall behind the citadel gate, with every sky that was ever drawn.',
   plan: { x: 60, y: 18 },
   paths: [ // each way only once: leave out those that the other area’s file has already
-    { to: 'observatory_steps', here: { x: 50, y: 98.5 }, there: { x: 50, y: 49.5 } },
+    { to: 'observatory_steps', here: { x: 50, y: 98.5 }, there: [50, 50] }, // set `there`: a free spot at an edge or arch of Citadel Steps
     { to: 'observatory_gardens', here: { x: 1.5, y: 88 }, there: { x: 36, y: 60.5 } },
   ],
   // in scene: people: [[62, 0.89], [94, 0.99]],

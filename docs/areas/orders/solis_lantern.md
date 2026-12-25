@@ -2,7 +2,7 @@
 
 # Lantern Quarter
 
-Port Solis · `solis_lantern` · number 2 of 17
+Port Solis · `solis_lantern` · number 2 of 12
 
 - Save as `assets/areas/solis_lantern.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_solis.jpg`

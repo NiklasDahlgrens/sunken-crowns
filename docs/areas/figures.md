@@ -297,16 +297,14 @@ Reject it if: she looks like Wren, who also wears goggles: Liv’s are toy-like,
 | Figure | Worn by |
 | --- | --- |
 | `child_boy`, `child_girl` | the two children of five towns: Isko and Luz (Banaue), Pip and Alma (Port Solis), Nilo and Wisp (Mist-Hollow), Bo and Liv (Stormwall), Pip and Runa (Watchtower). With the fifteen, only Banaue and Mist-Hollow still share them |
-| `halberdier` | Captain Varo, Warden Malrik, Storm Halberdier, Warlord Hadrik in his contract, Aether Valkyrie |
+| `halberdier` | Captain Varo, Warden Malrik, Storm Halberdier, Aether Valkyrie |
 | `arcanist` | Magister Orsolo, Arch-Mage Ignis, Synod Pyromancer, Mist Arcanist, Sky-Alchemist |
 | `knight` | The Sovereign Core, Drowned Guard, Anchor Sentinel, Forge-Guard Captain |
-| `hooded_sage` | Synod Acolyte, Chrono Monk, Elder Mateo in two contracts |
+| `hooded_sage` | Synod Acolyte, Chrono Monk |
 | `ranger` | Echo of the First Falconer, Sky Poacher, Imperial Marksman |
-| `huntress` | Tempest Harpy, Captain Reyna in her contract |
 | `sorceress` | the drowned Queen Ysolde, Tide Sorceress |
 | `pikeman` | Dock Reaver, Stormwall Sapper |
 | `soldier` | Crimson Lancer, Captain Brass |
-| `lion_knight` | Lion Templar, Sir Aldric in his contract |
 
 ## Who has no painted portrait
 
@@ -322,14 +320,6 @@ They have a figure of their own, and the game shows its head enlarged. In the or
 - Hanna, Nando, Teo the porter, Ines (`hanna`, `nando`, `solis_porter`, `ines`)
 - Signe, Holt, Mirabel (`signe`, `holt`, `mirabel`)
 - the children, and all enemies without a name
-
-## Better without a new picture
-
-These only need a line of code; the picture exists already.
-
-- Captain Reyna, Warlord Hadrik, Sir Aldric: their archetypes in `src/data/roster.js` use `smuggler`, `storm_halberdier` and `lion_knight`, recolored soldiers, although `captain_reyna`, `hadrik` and `sir_aldric` have a figure and a portrait of their own.
-- Elder Mateo speaks in the two terrace contracts of `src/data/contracts.js` as `elder`, a recolored Synod acolyte, instead of `elder_mateo`.
-- Mind that enemies stand on the battlefield with a weapon in motion: check that the attack still looks right with the townspeople’s figures before changing these.
 
 ## After the fifteen
 

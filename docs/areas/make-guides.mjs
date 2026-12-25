@@ -13,11 +13,12 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestDoorstep } from '../../src/data/cityLayouts.js';
+import { AREAS as BUILT } from '../../src/data/areas.js';
 import { getWalkScene } from '../../src/data/cityScenes.js';
 import { UP, groundPoint, toPainting } from '../../src/town/perspective.js';
 import { launchBrowser } from '../../tests/browser/driver.mjs';
 import { AREAS, CITIES } from './order.mjs';
-import { FIGURES, FIGURE_NEGATIVE, FIGURE_STYLE, FIGURE_TAIL, NO_PORTRAIT, RESERVE, SHARED, WIRING } from './figures.mjs';
+import { FIGURES, FIGURE_NEGATIVE, FIGURE_STYLE, FIGURE_TAIL, NO_PORTRAIT, RESERVE, SHARED } from './figures.mjs';
 
 const folder = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(folder, '../..');
@@ -155,7 +156,7 @@ function findProblems(area) {
   });
   for (const exit of area.exits) {
     if (!EDGES[exit.side](exit.at)) problems.push(`the way to ${exit.to} is not at its edge (${exit.side})`);
-    if (!farEnd(area, exit)) problems.push(`the way to ${exit.to} has no other end`);
+    if (!farEnd(area, exit) && !BUILT[exit.to]) problems.push(`the way to ${exit.to} has no other end`);
     if (exit.there) problems.push(...checkHubEnd(area, exit));
   }
   for (const { at: [x, y] } of area.doors) {
@@ -255,7 +256,7 @@ const GENERATED = '<!-- Written by docs/areas/make-guides.mjs from order.mjs and
 
 /** The names of the areas on the way, for a place that the city itself has no way to. */
 function needsFirst(area) {
-  return area.exits.some(({ there }) => there) ? [] : area.exits.map(({ to }) => `\`${to}\``);
+  return area.exits.some(({ to, there }) => there || BUILT[to]) ? [] : area.exits.map(({ to }) => `\`${to}\``);
 }
 
 function writeChecklist(area) {
@@ -290,7 +291,6 @@ function writeOrder(area, place) {
     list([
       `Save as \`assets/areas/${area.id}.jpg\`, ${WIDTH} × ${HEIGHT} pixels, JPEG quality 88 to 92, sRGB.`,
       ...references,
-      ...(area.from ? [`Another version of this place may be made from \`${area.from}\`. If \`assets/areas/${area.id}.jpg\` exists already, look at it first: this painting is only worth making if that one does not hold up.`] : []),
       ...(needs.length > 0 ? [`There is no way here from the city itself: one of ${needs.join(', ')} has to be in the game first.`] : []),
     ]),
     `![Floor plan](../guides/${area.id}.png)\n\nGreen: ground to walk on, stays empty. White dots: places for people. Yellow square: the hidden corner. Arrows: ways out. Gray figures: a grown-up at the back and at the front. Gray-green: land one cannot walk on.`,
@@ -324,7 +324,11 @@ function writeOrder(area, place) {
 }
 
 function writeAreaStart(area) {
-  const ways = area.exits.map((exit) => `    { to: '${exit.to}', here: ${point(exit.at)}, there: ${point(farEnd(area, exit))} },`);
+  const ways = area.exits.map((exit) => {
+    const there = farEnd(area, exit);
+    const note = there ? '' : ` // set \`there\`: a free spot at an edge or arch of ${BUILT[exit.to].name}`;
+    return `    { to: '${exit.to}', here: ${point(exit.at)}, there: ${there ? point(there) : '[50, 50]'} },${note}`;
+  });
   return [
     `  id: '${area.id}',`,
     `  cityId: '${area.city}',`,
@@ -387,7 +391,6 @@ function writeFigures() {
     ])}`,
     `## Who shares a figure today\n\n${table(['Figure', 'Worn by'], SHARED)}`,
     `## Who has no painted portrait\n\nThey have a figure of their own, and the game shows its head enlarged. In the order in which a portrait would help (512 × 512, cream paper, like \`assets/portrait_suri.jpg\`):\n\n${list(NO_PORTRAIT)}`,
-    `## Better without a new picture\n\nThese only need a line of code; the picture exists already.\n\n${list(WIRING)}`,
     `## After the fifteen\n\n${list(RESERVE)}`,
   ].join('\n\n') + '\n';
 }
@@ -440,7 +443,7 @@ function planGuide(area) {
     shapes: shapes.map(({ zone, points }) => ({ points, fill: COLORS[zone?.kind ?? 'walk'], clear: zone?.kind === 'light' })),
     names: shapes.flatMap(({ zone }, i) => (zone && middles[i] ? [{ text: zone.name, ...middles[i], strong: zone.kind === 'landmark' }] : [])),
     doors: area.doors.map(({ at: [x, y] }) => ({ x, y, height: heightAt(area, y) * DOOR })),
-    exits: area.exits.map(({ to, side, at: [x, y] }) => ({ side, x, y, text: `WAY TO ${(AREAS.find(({ id }) => id === to)?.name ?? CITIES[to].name).toUpperCase()}` })),
+    exits: area.exits.map(({ to, side, at: [x, y] }) => ({ side, x, y, text: `WAY TO ${(AREAS.find(({ id }) => id === to)?.name ?? BUILT[to]?.name ?? CITIES[to].name).toUpperCase()}` })),
     places: area.places.map(({ at }) => at),
     secret: area.secret.at,
     figures: area.people.map(([y, height]) => ({ x: findStand(area, layout, y) ?? 50, y, height })),
@@ -609,7 +612,7 @@ const LIST = /<!-- list: start -->[\s\S]*<!-- list: end -->/;
 function writeList() {
   const rows = AREAS.map((area, i) => [
     i + 1, `[${area.name}](orders/${area.id}.md)`, `\`${area.id}\``, CITIES[area.city].name, area.mood.hour,
-    [area.from && 'may come from an existing picture', needsFirst(area).length > 0 && `only with ${needsFirst(area).join(' or ')}`].filter(Boolean).join('; '),
+    needsFirst(area).length > 0 ? `only with ${needsFirst(area).join(' or ')}` : '',
   ]);
   return `<!-- list: start -->\n${table(['', 'Area', 'Id', 'City', 'Hour', 'Note'], rows)}\n<!-- list: end -->`;
 }

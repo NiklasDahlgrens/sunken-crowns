@@ -2,7 +2,7 @@
 
 # Lower Town
 
-Stormwall Bastion · `stormwall_lower` · number 6 of 17
+Stormwall Bastion · `stormwall_lower` · number 6 of 12
 
 - Save as `assets/areas/stormwall_lower.jpg`, 1344 × 756 pixels, JPEG quality 88 to 92, sRGB.
 - Image 1, style: `assets/city_stormwall.jpg`
