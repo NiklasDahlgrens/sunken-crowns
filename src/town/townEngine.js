@@ -558,7 +558,7 @@ export class TownEngine extends CityWalkEngine {
     const target = super.beginStory(mark, askedFor, spriteKeys);
     sfx.select();
     this.callOut(target);
-    this.scripted = this.stageStory(target, mark.wait ? null : mark.step.shows);
+    this.scripted = this.stageStory(target, mark.wait ? {} : mark.step);
     return target;
   }
 
@@ -574,13 +574,18 @@ export class TownEngine extends CityWalkEngine {
     if (this.getCover(goal) > HIDDEN) target.comeTo(findPlaceNear(goal, [], [], this.sight));
   }
 
-  /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all, and `shows`. */
-  stageStory(target, shows = null) {
+  /**
+   * Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all, and `shows`. A place
+   * where somebody will only walk to in the middle of the scene is kept free as if he stood there already.
+   */
+  stageStory(target, { shows = null, scene = [] }) {
     const { layout, player, sight } = this;
     const cast = [...this.storyCast.values()].filter((figure) => !this.companions.includes(figure));
     const isPlace = !(target instanceof Figure);
     const goals = cast.map((figure) => this.getGoal(figure));
     const bystanders = this.listFigures().filter((figure) => !cast.includes(figure) && !figure.moving).map((figure) => this.getGoal(figure));
+    const entrances = scene.flatMap(({ goes = {} }) => Object.values(goes));
+    bystanders.push(...entrances.filter(({ feet, drop }) => feet === undefined && drop === undefined)); // nobody is in the way up there
     const wanted = isPlace ? player : target.data?.talkSpot; // somebody behind a counter is talked to in front of it
     const spot = wanted
       ? findPlaceNear(wanted, goals, bystanders, sight)

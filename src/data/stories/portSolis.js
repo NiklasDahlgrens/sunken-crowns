@@ -174,7 +174,7 @@ const NINE_COINS = {
         say('benno', 'fierce', 'The hook is historical!'),
         say('marisol', 'happy', 'Six, or I’ll tell the whole market that you once said eight and a half.'),
         say('benno', 'thoughtful', '…Six. You’re ruining me.'),
-        meanwhile({ solis_buyer: { x: 14.4, y: 74 } }, say('marisol', 'happy', 'Six! Did you hear that? Grandmother! Six!')),
+        meanwhile({ solis_buyer: { x: 16.6, y: 80 } }, say('marisol', 'happy', 'Six! Did you hear that? Grandmother! Six!')),
         say('benno', 'thoughtful', 'Look at her walk, Falconer. Estrella walked just like that. As if the ground owed her something.'),
       ],
     },
