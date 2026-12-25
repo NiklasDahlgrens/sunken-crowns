@@ -42,6 +42,9 @@ const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear lat
 const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
 const HIDDEN = 0.5; // whoever is covered by more than that comes out of his gate to talk
+const LEAP = 0.85; // seconds from an edge down to where nobody can see it any more
+const LEAP_WAIT = 0.9; // seconds until whoever counts has said “Now!”
+const LEAP_UP = 2.4; // how hard they push off: the jump is highest after a third of the time
 const FADE = 1.6; // seconds in which somebody comes or goes with the hour
 const POINTER_REST = 2.5; // seconds without a mouse movement until the wide view hides the controls again
 
@@ -305,7 +308,7 @@ export class TownEngine extends CityWalkEngine {
       figure.animate(dt, 0, 0);
     }
     for (const figure of this.listFigures()) {
-      if (figure.shownAs < 1 && !figure.climb) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
+      if (figure.shownAs < 1 && !figure.climb && !figure.leap) figure.shownAs = Math.min(1, figure.shownAs + dt / FADE);
     }
     for (const companion of this.companions) {
       const step = this.scripted?.absent?.has(companion) ? -dt : dt;
@@ -617,6 +620,7 @@ export class TownEngine extends CityWalkEngine {
 
   /** Lamps may flare up with a line; the view makes room for them. */
   playBeat(beat) {
+    if ([...(this.jumpers ?? [])].some(({ spriteKey }) => spriteKey === beat.spriteKey)) this.climbBack();
     super.playBeat(beat);
     if (!beat.flares || !this.storyCast) return;
     this.stage.flareUp(beat.flares);
@@ -630,6 +634,7 @@ export class TownEngine extends CityWalkEngine {
    * behind the leaves; the view makes room for him.
    */
   send(figure, place) {
+    if (place.drop) return this.jumpOff(figure, place);
     if (place.feet === undefined) return super.send(figure, place);
     const { x, y, feet } = place;
     const tall = y - this.headOf(place); // of a grown-up of Tala's size, in percent of the painting
@@ -638,6 +643,35 @@ export class TownEngine extends CityWalkEngine {
     this.scripted?.points?.push({ x, y, top: feet - tall });
     this.reframeStory();
     return undefined;
+  }
+
+  /** Off an edge: a hop, down past it and out of sight. They are up again as soon as one of them has something to say. */
+  jumpOff(figure, { x, y, drop }) {
+    const { size } = (this.jumpers ??= new Set());
+    const depth = drop / (y - this.headOf({ x, y }));
+    figure.leap = { from: { x: figure.x, y: figure.y }, to: { x, y }, depth, time: -LEAP_WAIT - size * 0.14 };
+    this.jumpers.add(figure);
+  }
+
+  updateJumpers(dt) {
+    for (const figure of this.jumpers ?? []) {
+      const { leap } = figure;
+      const { from, to, depth } = leap;
+      const wasUp = leap.time <= 0;
+      leap.time += dt;
+      if (leap.time <= 0) continue;
+      if (wasUp) this.raiseDust(figure);
+      const share = Math.min(1, leap.time / LEAP);
+      figure.x = from.x + (to.x - from.x) * share;
+      figure.y = from.y + (to.y - from.y) * share;
+      figure.aloft = prefersReducedMotion() ? 0 : LEAP_UP * share - (LEAP_UP + depth) * share * share;
+      figure.shownAs = clamp((1 - share) * 4, 0, 1);
+    }
+  }
+
+  climbBack() {
+    for (const figure of this.jumpers ?? []) Object.assign(figure, figure.leap.from, { leap: null, aloft: 0, shownAs: 0.01 });
+    this.jumpers = null;
   }
 
   updateClimbers(dt) {
@@ -657,6 +691,7 @@ export class TownEngine extends CityWalkEngine {
   }
 
   callBack() {
+    this.climbBack();
     for (const figure of this.climbers ?? []) Object.assign(figure, figure.climb.from, { climb: null, aloft: 0, shownAs: 0 });
     this.climbers = null;
     return super.callBack();
@@ -918,6 +953,7 @@ export class TownEngine extends CityWalkEngine {
     this.life.update(dt, this.player, this.companions, this.air, isQuiet, this.stage.daylight.now.birds, this.scripted?.points);
     this.updateStory(dt);
     this.updateClimbers(dt);
+    this.updateJumpers(dt);
     this.fadePeople(dt);
     this.air.glints = this.sights;
     this.air.update(dt);

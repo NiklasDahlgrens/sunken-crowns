@@ -1,7 +1,7 @@
 // The side stories of the Weeping Watchtower. The format is described in ../stories.js.
 
 import { cleared } from '../conditions.js';
-import { choose, on, say } from './cast.js';
+import { choose, meanwhile, on, say } from './cast.js';
 
 // Runa and Pip in a corner of the lower court. Their game rests as long as Runa’s ankle does.
 const SITTING_CHILDREN = { child_1: { x: 9, y: 90.6, facing: 'right' }, child_0: { x: 6.8, y: 92, facing: 'right' } };
@@ -169,7 +169,10 @@ const BIG_ONE = {
         say('senna', 'thoughtful', 'My knees say no. I’ve decided to outvote them.'),
         say('hale', 'thoughtful', 'I’m scared, Senna.'),
         say('senna', 'neutral', 'Good. Then there are two of us. On the wind.'),
-        say('lucian', 'fierce', 'Wait. Wait… Now!'),
+        meanwhile(
+          { wt_hale: { x: 10, y: 50.6, drop: 12 }, wt_senna: { x: 12.6, y: 50.4, drop: 12 } },
+          say('lucian', 'fierce', 'Wait. Wait… Now!'),
+        ),
         say('pip', 'happy', 'They did it! They landed! Mostly on their feet!'),
         say('hale', 'surprised', 'Falconer! Did you see that? How high was that?!'),
         say('senna', 'happy', 'Twelve feet, Hale. I measured it.'),

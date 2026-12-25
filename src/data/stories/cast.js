@@ -62,6 +62,7 @@ export const say = (who, mood, line) => ({ ...CAST[who], who, mood, line });
 /**
  * While this line is spoken somebody goes somewhere: `goes` is { '<id of anybody in the town>': { x, y } }. With `feet` as well he
  * leaves the picture and comes up behind the tree or the roof that stands in front of (x, y), with his feet at that height.
+ * With `drop` he jumps off the edge at (x, y), so many percent of the painting down, and is out of sight.
  */
 export const meanwhile = (goes, line) => ({ ...line, goes });
 

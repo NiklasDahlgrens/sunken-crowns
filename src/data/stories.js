@@ -38,7 +38,8 @@
 //                               room for it
 //     carries,                  a few words for the quest log about what Tala has with her: 'Lola Sabel’s rice cakes'
 //     scene: [...],             say(…), at most one choose({…}), on('<option id>', […]); meanwhile({ '<id>': { x, y } }, say(…))
-//                               for a line during which somebody walks away, comes up, or climbs a tree (then with `feet`).
+//                               for a line during which somebody walks away, comes up, climbs a tree (then with `feet`)
+//                               or jumps off an edge (then with `drop`), until one of those who jumped speaks again.
 //                               Whoever was sent somewhere goes back when the scene is over. flare([lamp, …], say(…)) for one
 //                               as which lamps suddenly burn bright; a lamp is given like one of the `windows` below
 //   }],
