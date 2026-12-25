@@ -83,11 +83,14 @@ export default {
       await page.click('[data-camp-tab="map"]');
     };
     await openSave();
-    const purse = () => page.eval(() => {
-      const { gold, heroProgress } = window.__tactics.campaign;
-      return JSON.stringify({ gold, heroProgress });
+    /** All that a save keeps of the campaign, but not the voyage itself. */
+    const describeCampaign = () => page.eval(() => {
+      const { gold, unlockedHeroes, completedChapters, heroes, inventory, triad, world } = window.__tactics.campaign;
+      const { voyage, ...rest } = world;
+      return JSON.parse(JSON.stringify({ gold, unlockedHeroes, completedChapters, heroes, inventory, triad, world: rest }));
     });
-    const before = await purse();
+    const before = await describeCampaign();
+    assert.ok(before.heroes.tala, 'the heroes are among what is compared');
     await page.click('#btn-voyage-fire');
     await page.waitFor(`!!document.querySelector('.vg-page.fireside [data-begin]')`);
     await page.sleep(900);
@@ -111,7 +114,7 @@ export default {
     await page.click('[data-fight]');
     await page.waitFor(onScreen('battle'));
     await winBattle(page);
-    assert.equal(await purse(), before, 'nothing of the campaign has changed');
+    assert.deepEqual(await describeCampaign(), before, 'nothing of the campaign has changed');
     await page.waitFor(isStep('reward'));
     await page.click('[data-take]');
     await page.click('[data-confirm]');

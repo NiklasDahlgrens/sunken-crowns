@@ -2324,6 +2324,24 @@ button.vg-good.chosen {
   color: var(--text-muted);
 }
 
+/* Notices of the campaign slide in at the lower right, just where the voyage has its buttons, and would catch the click. In a tale
+   they keep to the left and let every click through; on the map they come in above, over the name of the city. */
+#screen-camp.mode-voyage .world-notices {
+  right: auto;
+  left: 16px;
+}
+
+#screen-camp.mode-voyage .world-notice {
+  pointer-events: none;
+}
+
+@media (min-width: 981px) {
+  #screen-camp.mode-map .world-notices {
+    top: 66px;
+    bottom: auto;
+  }
+}
+
 /* Her fire on the sky map itself, in the empty clouds below the islands. */
 .map-voyage-fire {
   position: absolute;
