@@ -133,7 +133,7 @@ export async function launchBrowser({ width = 1366, height = 820, args = [] } = 
     async close() {
       const exited = new Promise((resolve) => child.once('exit', resolve));
       send('Browser.close').catch(() => {}); // it may be gone before it answers
-      await Promise.race([exited, sleep(4000).then(killChild)]);
+      await Promise.race([exited, sleep(1200).then(killChild)]);
       process.removeListener('exit', killChild);
       // Windows holds on to a few files for a while after the browser is gone. Nobody should wait for that: what is left
       // over goes when another browser starts.
