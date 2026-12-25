@@ -653,7 +653,7 @@ export const STORMWALL_CAUSEWAY = {
       workers: [
         {
           id: 'vc_hild', name: 'Wallguard Hild', spriteKey: 'brenna', job: 'guard', pause: 7, pace: 3.6, facing: 'right',
-          route: [[49.2, 70.8], [40.2, 84.8]],
+          route: [[47.9, 70.8], [38.8, 84.8]],
           call: 'Stay off the parapet, please!',
           lines: ['Nine hundred paces there. Nine hundred and four back.', 'The wind counts along with me. It cheats.'],
         },
