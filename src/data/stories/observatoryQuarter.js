@@ -233,8 +233,8 @@ const BY_THE_CUSHION = {
   hours: ['evening'],
   people: {
     tf_thessaly: { x: 47.2, y: 72.4, facing: 'right' },
-    tf_linus: { x: 50.9, y: 73.6, facing: 'left' },
-    odile: { x: 42.9, y: 71.4, facing: 'right' },
+    tf_linus: { x: 49.9, y: 73.4, facing: 'left' },
+    odile: { x: 44.4, y: 71.2, facing: 'right' },
     bertram: { x: 60.8, y: 71.2, facing: 'left' },
   },
 };
@@ -251,8 +251,8 @@ const DENTED_MOON = {
       objective: 'Odile and Bertram need somebody without an opinion.',
       at: { person: 'odile' },
       people: {
-        odile: { x: 44, y: 71.6, facing: 'right' },
-        bertram: { x: 49.8, y: 72.9, facing: 'left' },
+        odile: { x: 43.8, y: 71.6, facing: 'right' },
+        bertram: { x: 51.9, y: 72.8, facing: 'left' }, // room for a neutral person in the middle
         tf_linus: LINUS_AT_THE_ORRERY,
       },
       scene: [

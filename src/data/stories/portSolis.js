@@ -6,10 +6,11 @@
 import { cleared } from '../conditions.js';
 import { choose, on, say } from './cast.js';
 
-// The stall where the two of them haggle, and the end of the pier, where the lamp burns in the evening.
+// The stall where the two of them haggle, a step farther apart than usual so that Tala finds room between them, and the end of
+// the pier, where the lamp burns in the evening.
 const AT_THE_STALL = {
-  solis_buyer: { x: 20.4, y: 88.8, facing: 'right' },
-  solis_trader: { x: 26, y: 88.2, facing: 'left' },
+  solis_buyer: { x: 20, y: 88.8, facing: 'right' },
+  solis_trader: { x: 28, y: 88.4, facing: 'left' },
 };
 const MARISOL_ON_THE_PIER = { x: 82.4, y: 77.4, facing: 'right' };
 const BENNO_BESIDE_HER = { x: 86.9, y: 78.8, facing: 'left' };
@@ -246,7 +247,7 @@ const NINE_COINS = {
         solis_trader: { ...BENNO_ON_THE_STEPS, lines: ['Estrella walked just like that. As if the ground owed her something.'] },
       },
     },
-    { hours: ['evening'], people: { solis_porter: { route: [[70.6, 82.6], [78.6, 69.8]] } } },
+    { hours: ['evening'], people: { solis_porter: { route: [[71.4, 82], [78.6, 69.8]], load: 'solis_porter' } } },
   ],
   echoes: [
     { who: 'tf_bram', text: 'A skipper came in two days late last night. He saw a blue light and thought, “Good, somebody’s up.”' },
@@ -440,10 +441,11 @@ const FEATHERS = {
       hours: ['morning'],
       people: {
         tf_bram: { x: 70.4, y: 89.6, facing: 'right', route: null },
+        solis_porter: { route: [[73.4, 82.6], [86.2, 79.6]], load: 'solis_porter' }, // not behind Bram’s back
         tf_nila: { x: 62, y: 67.6, facing: 'right', route: null, lines: ['I have the clipboard. The power is going to my head.'] },
       },
     },
-    { flocks: [{ x: 68.4, y: 94, count: 3, spread: 1.6, kind: 'gull' }] },
+    { flocks: [{ x: 66, y: 94.4, count: 3, spread: 1.6, kind: 'gull' }] },
     { when: 'goose', shouts: ['I’m the Goose! Catch me!', 'The Goose was here!'] },
   ],
   // The last line belongs to Astrid where she stands: she is at home in this city, so she never walks through it with Tala.
