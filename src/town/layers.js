@@ -14,6 +14,9 @@ export { LAND, PAINTED } from './layerShaders.js';
 // Sets a town up in space from the pieces its painting was cut into (tools/cut-town.mjs): the sky far away, the land,
 // and on it everything that stands upright, each at its own depth.
 
+// The ground lies in perspective, but between its corners a triangle is painted without: with too few of them, a floor shows
+// the wrong part of the painting. This many along each side keep it within a quarter of a pixel.
+export const LAND_CELLS = 56;
 const FAR_AWAY = 10; // things standing further up the painting than this belong to the sky
 const NO_SHADOW = 96; // the shadow of what stands this near falls out of the picture
 
@@ -226,8 +229,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     addMesh(createGrid(whole, sheet, [1, 1], paintedSky, whole, sheet), createMaterial(skyUniforms, FLAT_VERTEX, FLOW_FRAGMENT), 0);
   }
 
-  // The land: flat up to its rim, a cliff below it. Flat rooms (rim >= 100) only need 2 triangles instead of 26,912!
-  const isFlatLand = !plan.rim || plan.rim.every(([, y]) => y >= 100);
+  // The land: flat up to its rim, a cliff below it.
   const landPoint = (x, y) => {
     const edge = heightAlong(plan.rim, x);
     return y > edge ? uprightPoint(x, y, edge) : groundPoint(x, y);
@@ -235,7 +237,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
   light.uLand.value = toTexture(cut.land, 2);
   light.uLandBox.value.set(-MARGIN, -MARGIN, SPAN, SPAN);
   addMesh(
-    createGrid(whole, sheet, isFlatLand ? [1, 1] : [56, 56], landPoint, whole, sheet),
+    createGrid(whole, sheet, [LAND_CELLS, LAND_CELLS], landPoint, whole, sheet),
     createMaterial({ uPaint: light.uLand }, FLAT_VERTEX, LAND_FRAGMENT), 1
   );
   for (const { shape, flow, speed, glint = 1 } of plan.waters ?? []) {
@@ -257,7 +259,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     addMesh(grid, createMaterial(uniforms, FLAT_VERTEX, FLOW_FRAGMENT), 2);
   }
 
-  // Whatever stands upright. Static props without vertex motion use a 2-tri quad ([1, 1]) instead of 392 tris ([14, 14]).
+  // Whatever stands upright. Two triangles are enough for a thing that neither moves nor stands at an angle.
   const paint = { value: toTexture(cut.pieces, 2) };
   plan.things.forEach((thing, i) => {
     const { base, foot, spin, repeat = 1, shadow = true } = thing;
@@ -265,7 +267,7 @@ export function buildLayers(renderer, scene, cut, plan, light, anisotropy) {
     const footAt = foot ? (px) => heightAlong(foot, px) : () => base;
     const stand = (px, py) => uprightPoint(px, py, footAt(px));
     const hasMotion = Boolean(thing.sway || thing.swing || thing.rock || spin || thing.float || thing.flutter);
-    const gridDivs = hasMotion ? [14, 14] : foot ? [Math.min(8, Math.max(2, foot.length)), 1] : [1, 1];
+    const gridDivs = hasMotion || foot ? [14, 14] : [1, 1];
     const uniforms = {
       ...light,
       ...getMotion(thing, [toPercent(x + w / 2, sheet[0]), base], i * 1.7),

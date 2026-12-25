@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { LAND_CELLS } from '../src/town/layers.js';
 import { groundPoint, heightAlong, skyPoint, toPainting, uprightPoint } from '../src/town/perspective.js';
 import { FIGURE_RIGS, SPRITE_RIGS, getRig } from '../src/data/figureRigs.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
@@ -22,6 +23,25 @@ test('every place in space lies behind the spot where it was painted', () => {
   assert.ok(uprightPoint(50, 20, 60)[1] > 0, 'a roof is above the ground');
   assert.equal(heightAlong([[0, 10], [10, 20]], 5), 15);
   assert.equal(heightAlong([[0, 10], [10, 20]], 50), 20);
+});
+
+test('the mesh of the ground is fine enough to show every spot of the painting where it lies', () => {
+  const cell = 116 / LAND_CELLS;
+  const cross = (a, b, p) => (b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]);
+  for (let x = 1; x < 100; x += 3.7) {
+    for (let y = 45; y < 100; y += 1.3) {
+      const [left, top] = [x, y].map((v) => Math.floor((v + 8) / cell) * cell - 8);
+      const spot = groundPoint(x, y);
+      const corners = [[left, top + cell], [left + cell, top], [left, top], [left + cell, top + cell]].map((at) => ({ at, point: groundPoint(...at) }));
+      const [a, b] = corners;
+      const isUpper = Math.sign(cross(a.point, b.point, spot)) === Math.sign(cross(a.point, b.point, corners[2].point));
+      const c = corners[isUpper ? 2 : 3];
+      const area = cross(a.point, b.point, c.point);
+      const shares = [cross(b.point, c.point, spot) / area, cross(c.point, a.point, spot) / area, cross(a.point, b.point, spot) / area];
+      const shown = [0, 1].map((i) => shares[0] * a.at[i] + shares[1] * b.at[i] + shares[2] * c.at[i]);
+      assert.ok(Math.hypot(shown[0] - x, shown[1] - y) < 0.05, `at ${x},${y} the ground shows ${shown}`);
+    }
+  }
 });
 
 test('rigs belong to painted figures and stay on their picture', () => {

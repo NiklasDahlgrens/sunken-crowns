@@ -20,7 +20,7 @@ import { serve } from './serve.mjs';
 
 const PREVIEWS = {
   banaue_aerie: 'world_banaue', port_solis: 'world_solis', watchtower_outpost: 'world_watchtower',
-  observatory_quarter: 'world_observatory', mist_hollow: 'world_mist', stormwall_bastion: 'world_stormwall',
+  mina_curios: 'interior_mina', observatory_quarter: 'world_observatory', mist_hollow: 'world_mist', stormwall_bastion: 'world_stormwall',
 };
 const ENGINE = 'window.__tactics.ui.worldUI.walkEngine';
 const [cityId = 'banaue_aerie', folder = '.', ...given] = process.argv.slice(2);
