@@ -555,7 +555,7 @@ export class TownEngine extends CityWalkEngine {
     const target = super.beginStory(mark, askedFor, spriteKeys);
     sfx.select();
     this.callOut(target);
-    this.scripted = this.stageStory(target);
+    this.scripted = this.stageStory(target, mark.wait ? null : mark.step.shows);
     return target;
   }
 
@@ -571,8 +571,8 @@ export class TownEngine extends CityWalkEngine {
     if (this.getCover(goal) > HIDDEN) target.comeTo(findPlaceNear(goal, [], [], this.sight));
   }
 
-  /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all. */
-  stageStory(target) {
+  /** Tala stands beside whoever she came for, her companions out of everybody's way, and the view holds them all, and `shows`. */
+  stageStory(target, shows = null) {
     const { layout, player, sight } = this;
     const cast = [...this.storyCast.values()].filter((figure) => !this.companions.includes(figure));
     const isPlace = !(target instanceof Figure);
@@ -593,7 +593,7 @@ export class TownEngine extends CityWalkEngine {
       if (place) bystanders.push(place);
     }
     const isPart = (point) => groundDistance(point.x, point.y, spot.x, spot.y) < 30;
-    const points = [spot, ...goals.filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : [])];
+    const points = [spot, ...goals.filter(isPart), ...(isPlace ? [{ x: target.x, y: target.y }] : []), ...(shows ? [shows] : [])];
     return { kind: 'talk', target, facing, trail, ways, absent, points, shot: this.getGroupShot(points) };
   }
 

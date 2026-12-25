@@ -127,7 +127,8 @@ test('every story has the fields of the format and no others', () => {
     for (const echo of story.echoes ?? []) allow(echo, ['who', 'banter', 'sceneId', 'when', 'text'], `${story.id} echoes`);
   }
   eachStep((step, story, label) => {
-    allow(step, ['id', 'objective', 'onReturn', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'carries', 'scene'], label);
+    allow(step, ['id', 'objective', 'onReturn', 'at', 'when', 'hours', 'afterJourneys', 'waiting', 'people', 'arrives', 'elsewhere', 'needs', 'endsAt', 'shows', 'carries', 'scene'], label);
+    if (step.shows) assert.ok(step.shows.top < step.shows.y, `${label}: what it shows has a top above its foot`);
     assert.ok(!step.endsAt || (HOURS.includes(step.endsAt) && step.scene), `${label}: ends at ${step.endsAt}`);
     allow(step.waiting ?? {}, ['who', 'text', 'people', 'hours'], `${label} waiting`);
     for (const id of Object.keys(step.arrives ?? {})) {

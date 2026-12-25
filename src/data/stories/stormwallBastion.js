@@ -3,6 +3,7 @@
 import { cleared, hasVisited } from '../conditions.js';
 import { choose, on, say } from './cast.js';
 
+const GOLDEN_ARCH = { x: 49.9, y: 69, top: 39 }; // as far as the shield above it
 const TAM_ON_HIS_WAY = { sb_tam: { x: 69, y: 75.2, facing: 'left' } };
 const TOO_COLD = ['Too cold.', 'Pass me the bread.', '…It hangs like a summer evening, that bread.'];
 const TOO_HOT = ['Too hot.', 'Say please.'];
@@ -76,6 +77,7 @@ const TELL_HIM = {
       id: 'shield',
       objective: 'Take a close look at the golden arch. Haribon can look behind the shield.',
       at: { x: 47.4, y: 69, look: 'The golden arch' },
+      shows: GOLDEN_ARCH,
       scene: [
         say('tala', 'neutral', 'From the left, it’s perfect. From the right, it’s perfect, too. Haribon, what’s behind the shield?'),
         say('tala', 'thoughtful', 'A gap, as wide as a finger. And the wind blows through it. It’s only one note, and it never stops.'),
@@ -162,7 +164,9 @@ const TELL_HIM = {
         sb_osric: { x: 47, y: 70.4, facing: 'right' },
         sb_orin: { cast: 'orin', x: 53, y: 70.4, facing: 'left' },
         sb_tam: { x: 55, y: 74.4, facing: 'left' },
+        sb_ansgar: { x: 63, y: 80, facing: 'left', job: 'sweep' }, // out of the picture
       },
+      shows: GOLDEN_ARCH,
       scene: [
         say('osric', 'neutral', 'Somebody take the other end.'),
         say('orin', 'neutral', 'Somebody has the other end.'),
