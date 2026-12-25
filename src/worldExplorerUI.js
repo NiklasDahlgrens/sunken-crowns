@@ -33,18 +33,23 @@ import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } fr
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine } from './cityWalkEngine.js';
 import { CITY_LAYOUTS, nearestDoorstep } from './data/cityLayouts.js';
-import { HOURS, getHourLook, getNextHour } from './data/townHours.js';
-import { getHoursOf } from './town/hourLight.js';
+import { HOURS, HOUR_LOOKS, getHourLook, getNextHour } from './data/townHours.js';
+import { getHoursBetween, getHoursOf } from './town/hourLight.js';
 import { getShopInterior } from './data/interiors.js';
 import { TOWNSFOLK } from './data/townsfolk.js';
 import { TOWN_SCENES } from './data/townScenes.js';
+import { SkyMap, flyShip } from './world/skyMap.js';
+import { prefersReducedMotion } from './settings.js';
 import { sfx } from './sfx.js';
+import { surroundings } from './surroundings.js';
 import { music } from './music.js';
 import { voice } from './voice.js';
 
 const MAX_UPGRADE_LEVEL = 3;
 const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
 const MAX_VISIBLE_NOTICES = 3;
+const FLIGHT = 2.6; // seconds from one island to another
+const FLIGHT_HOUR = 1.1; // and for every further hour that passes on the way
 
 // Sky-lanes drawn between the islands of the world map.
 const SKY_LANES = [
@@ -72,6 +77,11 @@ const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one :
 const buildStars = (count, max) => '★'.repeat(count) + '☆'.repeat(Math.max(0, max - count));
 const getChallenger = (id) => TRIAD_CHALLENGERS.find((c) => c.id === id);
 const getCity = (id) => WORLD_CITIES.find((c) => c.id === id);
+
+const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+
+/** An hour of the day, wherever there is no town with a name of its own for it. */
+const buildHourLabel = (hour) => `${HOUR_LOOKS[hour].icon} ${HOUR_LOOKS[hour].name}`;
 
 /** Entries with the same key together, in order of appearance: [{ entry, count }]. */
 function groupBy(list, getKey) {
@@ -260,7 +270,18 @@ export class WorldExplorerUI {
     this.focusBeforeModal = '';
     this.waitingNotices = [];
     this.returnFromHotkey = null;
+    this.skyMap = new SkyMap();
+    this.flight = null; // { land } while the airship crosses the map; land() ends it early
     window.addEventListener('keydown', (e) => this.handleKey(e));
+    surroundings.follow(() => this.getWhereabouts());
+  }
+
+  /** Where the company can be heard, for src/surroundings.js: { place, hour, indoors }, or null outside of the towns. */
+  getWhereabouts() {
+    if (this.game.screen !== 'camp' || this.ui.cutscene?.isFullscreenActive) return null;
+    const { currentCityId, hour } = this.game.campaign.world;
+    if (this.mode === 'map') return { place: 'sky', hour, indoors: false };
+    return { place: currentCityId, hour, indoors: this.mode === 'triad_match' || Boolean(this.activeInteriorId) };
   }
 
   destroyWalkEngine() {
@@ -347,6 +368,8 @@ export class WorldExplorerUI {
     const city = camp.getCurrentCity();
     const { gold, world } = camp;
     const { current: rank } = getReputationRank(world.reputation);
+    music.setHour(world.hour);
+    surroundings.look();
     if (this.mode !== 'triad_match') music.play(this.mode === 'map' ? 'map' : `city:${city.id}`, { preserveJukebox: true });
     this.ui.elCamp.classList.toggle('mode-city', this.mode === 'city');
     this.ui.elCamp.classList.toggle('mode-map', this.mode === 'map');
@@ -382,6 +405,7 @@ export class WorldExplorerUI {
     this.shownWorld = camp.world;
     if (this.mode === 'map') {
       swapHTML(this.getPart('map'), this.buildMapHTML(camp));
+      if (!this.flight) this.lightMap(camp.world.hour).then(() => this.prepareNextHour());
     } else {
       swapHTML(this.getPart('city'), sceneCity.isInterior ? this.buildInteriorHeaderHTML(sceneCity, city) : this.buildCityHeaderHTML(camp, city));
       if (this.walkEngine) this.walkEngine.refresh();
@@ -729,6 +753,8 @@ export class WorldExplorerUI {
   // =========================================================================
   buildMapHTML(camp) {
     const evt = camp.getActiveWorldEvent();
+    const airship = (kind) => `
+          <span class="map-airship ${kind}"><img src="./assets/map/sky_airship.png" alt="" draggable="false" data-lit="airship" /></span>`;
     const selected = getCity(this.selectedMapCityId);
     const lanes = SKY_LANES.map(([fromId, toId]) => {
       const { x: x1, y: y1 } = getCity(fromId).mapPos;
@@ -739,7 +765,7 @@ export class WorldExplorerUI {
 
     return `
       <div class="overworld-canvas">
-        <img src="./assets/world_map_sky.jpg" alt="" class="world-map-art-bg" draggable="false" />
+        <img src="./assets/world_map_sky.jpg" alt="" class="world-map-art-bg" draggable="false" data-lit="sky" />
         <div class="map-living-sky" aria-hidden="true">
           <span class="map-sky-cloud cloud-a"></span>
           <span class="map-sky-cloud cloud-b"></span>
@@ -755,8 +781,7 @@ export class WorldExplorerUI {
               <path d="M16,10 Q19,6 22,10 Q25,6 28,10" />
             </g>
           </svg>
-          <img src="./assets/map/sky_airship.png" alt="" class="map-airship ship-main" draggable="false" />
-          <img src="./assets/map/sky_airship.png" alt="" class="map-airship ship-far" draggable="false" />
+          ${airship('ship-main')}${airship('ship-far')}
         </div>
         <svg class="map-routes-svg" width="100%" height="100%" aria-hidden="true">${lanes}</svg>
         <div class="map-compass">N ✦</div>
@@ -766,6 +791,8 @@ export class WorldExplorerUI {
           <span class="ml-key"><i class="ml-dot visited"></i>Visited</span>
           <span class="ml-key"><i class="ml-dot locked"></i>Locked</span>
         </div>
+        <div class="map-hour" title="Time passes when you travel, win a battle or rest">${buildHourLabel(camp.world.hour)}</div>
+        ${airship('ship-flight')}
         ${WORLD_CITIES.map((city) => this.buildIslandHTML(camp, city, city === selected, evt)).join('')}
       </div>
       <aside class="map-detail-panel">
@@ -807,7 +834,7 @@ export class WorldExplorerUI {
         style="left:${city.mapPos.x}%; top:${city.mapPos.y}%;" data-map-city="${city.id}" aria-pressed="${isSelected}">
         ${badges.length ? `<span class="map-badge-row">${badges.join('')}</span>` : ''}
         <span class="island-landmark-wrap">
-          <img class="island-landmark-img" src="${landmarkSrc}" alt="" draggable="false" />
+          <img class="island-landmark-img" src="${landmarkSrc}" alt="" draggable="false" data-lit="${city.id}" />
           ${
             isHere
               ? `<span class="map-here-crest" title="Tala’s company is here">
@@ -1000,12 +1027,33 @@ export class WorldExplorerUI {
     this.render();
   }
 
-  travelTo(cityId) {
+  /** The light of an hour on the map, at once or within some seconds. */
+  async lightMap(hour, seconds = 0) {
+    const map = this.frame.querySelector('.overworld-canvas');
+    if (!map) return;
+    try {
+      await this.skyMap.show(map, hour, seconds);
+    } catch (err) {
+      console.warn('The sky map stays as it was painted:', err);
+      map.dataset.hour = 'day';
+    }
+  }
+
+  /** The next journey will need the light of the next hour. */
+  prepareNextHour() {
+    const map = this.frame.querySelector('.overworld-canvas');
+    if (map?.dataset.hour && !this.flight && !prefersReducedMotion()) this.skyMap.prepare(map, getNextHour(map.dataset.hour));
+  }
+
+  async travelTo(cityId) {
     const camp = this.game.campaign;
-    if (!camp.travelToCity(cityId)) return;
+    const { currentCityId, hour } = camp.world;
+    if (this.flight || !camp.travelToCity(cityId)) return;
     sfx.hawk();
     const { name } = camp.getCurrentCity();
     music.play(`city:${cityId}`);
+    await this.flyAcross(currentCityId, cityId, hour);
+    if (this.game.screen !== 'camp' || this.mode !== 'map') return; // somebody was quicker than the airship
     this.ui.cutscene.playScreenTransition(`Sailing to ${name}`, () => {
       this.ui.showToast(`⛵ Arrived at ${name}!`);
       const arriveLine = voice.pickCityArrival(cityId, camp.unlockedHeroes);
@@ -1014,6 +1062,34 @@ export class WorldExplorerUI {
       this.activeInteriorId = null;
       this.render();
     });
+  }
+
+  /** A journey takes an hour: the airship crosses the map while the light changes. A click or a key lands it at once. */
+  async flyAcross(fromId, toId, hourBefore) {
+    const map = this.frame.querySelector('.overworld-canvas');
+    if (!map || fromId === toId || prefersReducedMotion()) return;
+    const { hour } = this.game.campaign.world;
+    const hours = getHoursBetween(hourBefore, hour);
+    const seconds = FLIGHT + FLIGHT_HOUR * Math.max(0, hours.length - 1);
+    const flight = {};
+    const landed = new Promise((land) => (flight.land = land));
+    this.flight = flight;
+    music.setHour(hour);
+    flyShip(map, getCity(fromId).mapPos, getCity(toId).mapPos, seconds).then(flight.land);
+    this.turnLight(map, hours, seconds / hours.length, flight);
+    await landed;
+    this.flight = null;
+  }
+
+  /** Lets the hours of a flight pass over the map, one after the other. */
+  async turnLight(map, hours, seconds, flight) {
+    for (const hour of hours) {
+      if (this.flight !== flight) return;
+      await this.lightMap(hour, seconds);
+      await wait(seconds / 2);
+      map.querySelector('.map-hour').innerHTML = buildHourLabel(hour); // when the sky looks like it
+      await wait(seconds / 2);
+    }
   }
 
   async watchScene(sceneId) {
@@ -1129,6 +1205,10 @@ export class WorldExplorerUI {
   // INPUT
   // =========================================================================
   handleClick(e) {
+    if (this.flight) {
+      this.flight.land();
+      return;
+    }
     const button = e.target.closest('button');
     if (!button) {
       if (e.target.id === 'world-modal-backdrop') this.closeModal();
@@ -1151,6 +1231,10 @@ export class WorldExplorerUI {
       this.ui.openDialogCount > 0 ||
       this.ui.cutscene?.isCurtainMoving
     ) {
+      return;
+    }
+    if (this.flight) {
+      this.flight.land();
       return;
     }
     const tag = e.target?.tagName;
