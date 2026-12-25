@@ -39,7 +39,7 @@ import { PAGE_COUNT, describeEnding, getDailyState, getPlace, getShareText, isTo
 import { COLUMNS, FIRST_COLUMN, REGION_COUNT, getStopNumber, listNextStops } from './voyage/route.js';
 import {
   answerEvent, beginBattle, buy, canLeave, choose, getFireHealing, leaveStop, listGoods, restAtFire, resumeRun, sailTo, sellCard,
-  settleDuel, startDaily, startRun, turnHome,
+  settleDuel, sitDown, startDaily, startRun, turnHome,
 } from './voyage/run.js';
 import { getRegion, listFoes } from './voyage/stops.js';
 import { describeEvent, describeGain, tellConditions, tellStop } from './voyage/telling.js';
@@ -148,7 +148,7 @@ const CLICKS = {
   goodNight: (ui) => ui.close({ isAgain: false }),
 };
 
-/** The method that builds the page of each step of a run. A battle has none: src/game.js shows it. */
+/** The method that builds the page of each step of a run. A battle has none: src/game.js shows it. A match lies over its page. */
 const STEPS = {
   gift: 'buildGift',
   chart: 'buildChart',
@@ -156,6 +156,7 @@ const STEPS = {
   reward: 'buildReward',
   event: 'buildEvent',
   duel: 'buildDuel',
+  match: 'buildDuel',
   merchant: 'buildMerchant',
   treasure: 'buildTreasure',
   fire: 'buildCampfire',
@@ -274,11 +275,14 @@ export class VoyageUI {
     this.table = null;
   }
 
-  /** Opens a tale where it was left. A battle that nobody finished begins again from its preparation. */
+  /** Opens a tale where it was left. A battle or a game of cards that nobody finished begins again from its preparation. */
   enterTale(kind) {
     this.view = 'tale';
     this.kind = kind;
-    if (this.run?.step === 'battle') this.store(resumeRun(this.run));
+    const { run } = this;
+    if (!run || this.ui.triad.match?.isGuest) return; // while the cards lie on the table nothing is interrupted
+    const resumed = resumeRun(run);
+    if (resumed !== run) this.store(resumed);
   }
 
   goOn(kind) {
@@ -1214,9 +1218,9 @@ export class VoyageUI {
   // =========================================================================
   // STEP: a game of cards
   // =========================================================================
-  /** The five cards for the table, one id for each copy. The strongest five are suggested. */
+  /** The five cards for the table, one id for each copy. The strongest five are suggested, or those of a game that was interrupted. */
   getDuelHand() {
-    this.pick.hand ??= suggestDuelHand(this.run);
+    this.pick.hand ??= this.run.choices?.hand ?? suggestDuelHand(this.run);
     return this.pick.hand;
   }
 
@@ -1284,6 +1288,7 @@ export class VoyageUI {
     const table = setDuelTable(this.run, hand);
     if (!table) return;
     sfx.cardDraw();
+    this.store(sitDown(this.run, hand));
     const settle = ({ outcome, captures }) => this.store(settleDuel(this.run, { outcome, hand, deeds: listDuelDeeds(captures) }));
     this.ui.triad.startGuestMatch({
       ...table,

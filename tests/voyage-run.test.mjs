@@ -23,7 +23,7 @@ import { drawRiddle, listPossibleDoors } from '../src/voyage/riddle.js';
 import { BOSS_COLUMN, FIRE_COLUMN, getStopNumber, listNextStops } from '../src/voyage/route.js';
 import {
   answerEvent, beginBattle, buy, canLeave, choose, getFireHealing, leaveStop, listGoods, meetStop, restAtFire, resumeRun, sailTo,
-  sellCard, settleBattle, settleDuel, startRun, turnHome,
+  sellCard, settleBattle, settleDuel, sitDown, startRun, turnHome,
 } from '../src/voyage/run.js';
 import { getFoeLevel, listFoes } from '../src/voyage/stops.js';
 import { describeEvent, tellConditions, tellStop } from '../src/voyage/telling.js';
@@ -463,6 +463,22 @@ describe('duels', () => {
     const lost = settleDuel(run, { outcome: 'lose' });
     assert.deepEqual([lost.buttons, lost.stop.buttons], [0, -3]);
     assert.equal(leaveStop(lost).step, 'chart');
+  });
+
+  test('a game that was interrupted begins again with the same five cards, and it is counted as a battle is', () => {
+    const run = at('d', { buttons: 3 });
+    const hand = suggestDuelHand(run).reverse();
+    assert.equal(sitDown(run, hand.slice(1)), run, 'four are no hand');
+    const seated = sitDown(run, hand);
+    assert.equal(seated.step, 'match');
+    const resumed = resumeRun(seated);
+    assert.deepEqual([resumed.step, resumed.interruptions, resumed.choices], ['duel', run.interruptions + 1, { hand }]);
+    assert.equal(resumeRun(resumed), resumed, 'nobody sits there now');
+    const again = sitDown(resumed, hand);
+    assert.deepEqual(setDuelTable(again, hand).deck, setDuelTable(run, hand).deck);
+    const settled = settleDuel(again, { outcome: 'win', hand });
+    assert.deepEqual(settled, { ...settleDuel(run, { outcome: 'win', hand }), interruptions: 1 });
+    assert.equal(resumeRun(settled), settled, 'whoever has seen the result cannot take it back');
   });
 
   test('the mirror plays the same five cards, and one of them doubles', () => {

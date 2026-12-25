@@ -16,7 +16,8 @@ const { createDice, pickOne } = await import('../src/voyage/random.js');
 const { createFreshVoyage, repairRun, repairVoyage } = await import('../src/voyage/repairRun.js');
 const { getTakenHome, isTold, rememberTelling } = await import('../src/voyage/results.js');
 const { isVoyageOpen, listSailors } = await import('../src/voyage/entrance.js');
-const { resumeRun, startDaily, turnHome } = await import('../src/voyage/run.js');
+const { suggestDuelHand } = await import('../src/voyage/cargo.js');
+const { resumeRun, sitDown, startDaily, turnHome } = await import('../src/voyage/run.js');
 const { CREW, begin, hearEveryTale, playVoyage } = await import('./helpers/voyage.mjs');
 
 const SLOT = 'sunken_crowns_save_slot_1';
@@ -74,6 +75,18 @@ describe('a tale under way', () => {
     assert.deepEqual(loaded.asleep, run.before.asleep);
     const broken = repairRun(copy({ ...run, before: { nonsense: true } }));
     assert.equal(broken.step, 'prepare', 'without a good copy the battle still begins again');
+  });
+
+  test('begins an interrupted game of cards again and counts it, at a table and at the mirror', () => {
+    for (const isMirror of [false, true]) {
+      const run = findStep(({ step, stop }) => step === 'duel' && (stop.duelist === null) === isMirror);
+      const hand = suggestDuelHand(run).reverse();
+      const loaded = repairRun(copy(sitDown(run, hand)));
+      assert.deepEqual(loaded, { ...run, choices: { hand }, interruptions: run.interruptions + 1 });
+      assert.deepEqual(repairRun(copy(loaded)), loaded, 'only once');
+      const cheated = repairRun(copy({ ...sitDown(run, hand), choices: { hand: Array(5).fill('sky_queen_card') } }));
+      assert.deepEqual([cheated.step, cheated.choices], ['duel', null]);
+    }
   });
 
   test('is given up without its bones', () => {

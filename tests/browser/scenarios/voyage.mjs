@@ -137,6 +137,16 @@ export default {
     await page.waitFor(`!!window.__tactics.ui.triad.match`);
     await page.sleep(500);
     await shot('voyage-table');
+    assert.equal((await readRun(page)).step, 'match', 'a window that is closed now interrupts the tale');
+    await page.eval(() => {
+      const { triad, voyage } = window.__tactics.ui;
+      triad.leaveMatch();
+      voyage.goOn('tale');
+    });
+    const { step, interruptions, choices } = await readRun(page);
+    assert.deepEqual([step, interruptions, choices.hand.length], ['duel', 1, 5]);
+    await page.click('[data-play-duel]');
+    await page.waitFor(`!!window.__tactics.ui.triad.match`);
     await page.eval(async () => {
       const { triad } = window.__tactics.ui;
       const { match } = triad;

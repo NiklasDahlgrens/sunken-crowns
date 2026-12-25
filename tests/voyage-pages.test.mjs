@@ -12,6 +12,9 @@ installStorage();
 const { CampaignState } = await import('../src/state.js');
 const { TriadController } = await import('../src/triadUI.js');
 const { VoyageUI } = await import('../src/voyageUI.js');
+const { suggestDuelHand } = await import('../src/voyage/cargo.js');
+const { createPreviewRun } = await import('../src/voyage/preview.js');
+const { sitDown } = await import('../src/voyage/run.js');
 
 const HOLES = /undefined|NaN|Infinity|\[object|>null<|[{]\w+[}]/;
 
@@ -77,6 +80,20 @@ describe('the pages', () => {
     hearEveryTale(screens.campaign);
     readAll('later');
   });
+});
+
+test('a game of cards goes on under its page, and has been interrupted once nobody sits at the table', (t) => {
+  const screens = openScreens(t);
+  const run = createPreviewRun(new URLSearchParams('step=duel&seed=7'));
+  screens.campaign.world.voyage.run = sitDown(run, suggestDuelHand(run));
+  screens.ui.triad.match = { isGuest: true };
+  screens.settleView();
+  assert.deepEqual([screens.run.step, screens.run.interruptions], ['match', 0]);
+  read(screens, 'under the table');
+  screens.ui.triad.match = null;
+  screens.settleView();
+  screens.settleView();
+  assert.deepEqual([screens.run.step, screens.run.interruptions], ['duel', 1]);
 });
 
 test('nothing on a page can be clicked while the curtain is closing over it', (t) => {

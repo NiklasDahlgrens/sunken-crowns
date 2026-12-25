@@ -17,7 +17,7 @@ import { MERCHANTS, PRICES } from '../data/voyage/merchants.js';
 import { ROSTERS } from '../data/voyage/rosters.js';
 import { ELITE_NAMES, GOALS, QUIRKS, TWISTS } from '../data/voyage/twists.js';
 import { asCount, asList, asRecord, has, isIdIn, isRecord, knownOnly } from '../repair.js';
-import { MOST_BUTTONS, MOST_COPIES, canEmbroider, canLoseCard, countCards } from './cargo.js';
+import { MOST_BUTTONS, MOST_COPIES, canEmbroider, canLoseCard, countCards, isDuelHand } from './cargo.js';
 import { asHp, asMp, canBond } from './crew.js';
 import { MOST_TELLINGS, PAGE_COUNT, createRecords } from './results.js';
 import { BOSS_COLUMN, COLUMNS, FIRST_COLUMN, MIDDLE_LANE, REGION_COUNT, STOP_KINDS, getStopLetter, isGoodRegion } from './route.js';
@@ -26,7 +26,8 @@ import { PILES } from './stops.js';
 import { STRONGEST_WIND, getWhim, getWhimById, getWindRules, isDateKey } from './winds.js';
 
 const SIDES = 4;
-const STEPS = ['gift', 'chart', 'prepare', 'battle', 'reward', 'event', 'duel', 'merchant', 'fire', 'treasure', 'ended'];
+const STEPS = ['gift', 'chart', 'prepare', 'battle', 'reward', 'event', 'duel', 'match', 'merchant', 'fire', 'treasure', 'ended'];
+const PREPARED_AT = { battle: 'prepare', match: 'duel' }; // where that begins again which cannot be saved in its middle
 
 const isCard = (id) => has(TRIAD_CARDS, id);
 const isKeepsake = (id) => has(KEEPSAKES, id);
@@ -140,11 +141,11 @@ function isStepAt(column, step) {
 const isPosition = (region, column, lane) =>
   (column === FIRST_COLUMN && lane === MIDDLE_LANE) || (Number.isInteger(column) && getStopLetter(region, column, lane) !== null);
 
-/** A tale that can be told on, or null. One that was saved in the middle of a battle begins that battle again. */
+/** A tale that can be told on, or null. One that was saved in the middle of a battle or a game of cards begins that again. */
 export function repairRun(raw) {
   if (!hasGoodBones(raw)) return null;
   const run = mendStop(mendSoftParts(raw), raw);
-  if (run.step !== 'battle') return run;
+  if (run.step !== 'battle') return resumeRun(run);
   const before = isRecord(raw.before) && raw.before.step === 'prepare' ? repairRun({ ...raw.before, before: null }) : null;
   return resumeRun({ ...run, before });
 }
@@ -330,7 +331,7 @@ function readStop(run, raw) {
   if (!isRecord(raw) || !has(STOP_FIELDS, raw.kind)) return null;
   const letter = getStopLetter(run.regions[run.region], run.column, run.lane);
   const kinds = run.column === FIRST_COLUMN ? ['gift'] : KINDS_AT[letter];
-  if (!kinds.includes(raw.kind) || getStepOf(raw) !== (run.step === 'battle' ? 'prepare' : run.step)) return null;
+  if (!kinds.includes(raw.kind) || getStepOf(raw) !== (PREPARED_AT[run.step] ?? run.step)) return null;
   const fields = Object.entries(STOP_FIELDS[raw.kind]);
   if (!fields.every(([name, isGood]) => raw[name] !== undefined && isGood(raw[name], run, raw))) return null;
   const stop = { kind: raw.kind, ...Object.fromEntries(fields.map(([name]) => [name, raw[name]])) };
@@ -364,7 +365,8 @@ const ASKS = {
 const isGoodAsk = (run) => (question) => isRecord(question) && has(ASKS, question.kind) && ASKS[question.kind](question, run);
 
 function readChoices(run, raw) {
-  const { party, laid, weather } = asRecord(raw);
+  const { party, laid, weather, hand } = asRecord(raw);
+  if (isListOf(isCard)(hand) && isDuelHand(run, hand)) return { hand };
   if (!isParty(run, asList(party))) return null;
   return { party, laid: asList(laid).filter(isCard), weather: has(BATTLE_WEATHERS, weather) ? weather : null };
 }

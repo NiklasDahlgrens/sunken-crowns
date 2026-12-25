@@ -9,7 +9,8 @@
 //   battle     in it                            settleBattle(run, report)                     then reward, prepare again, or ended
 //   reward     after a battle or a duel         choose(run, …), or leaveStop(run) if nothing is asked    then chart
 //   event                                       answerEvent(run, index), choose(run, …), leaveStop(run)
-//   duel                                        settleDuel(run, { outcome, hand })            then reward
+//   duel       before a game of cards           sitDown(run, hand)                            then match
+//   match      in it                            settleDuel(run, { outcome, hand })            then reward
 //   merchant                                    buy(run, kind, id), sellCard(run, id), leaveStop(run)
 //   treasure                                    choose(run, id)                               then chart
 //   fire                                        restAtFire(run, …), choose(run, …), leaveStop(run)
@@ -29,7 +30,7 @@ import { CARD_BUYBACK, PRICES, SOUP_HEAL } from '../data/voyage/merchants.js';
 import { answerFirstAsk, ask, askCard, askKeepsake } from './asks.js';
 import {
   addButtons, addCard, addKeepsake, addSupply, canEmbroider, canLoseCard, countAwake, embroider, embroiderWeakestSide, getLayLimit,
-  hasKeepsake, putToSleep, removeCard, wakeAll, wakeCard,
+  hasKeepsake, isDuelHand, putToSleep, removeCard, wakeAll, wakeCard,
 } from './cargo.js';
 import { addBond, canBond, getFullVitals, healAll, makeWhole, recoverAfterBattle, refillMp } from './crew.js';
 import { applyEffects, getAnswerBar, getEvent, noteDeed } from './effects.js';
@@ -106,7 +107,7 @@ function setOut({ kind, dateKey = null, whim = null, seed, wind, crew, letter })
     letter, // how the last tale ended: { isWon, boss, lastKeepsake } or null
     seen: { keepsakes: [], events: {} }, // for the book: keepsakes laid eyes on, events with the answers tried
     deeds: [], // for the feats, see data/voyage/feats.js
-    choices: null, // { party, laid, weather } of the battle at this stop
+    choices: null, // { party, laid, weather } of the battle at this stop, or { hand } of its game of cards
     before: null, // the run as it stood before the battle under way
     ending: null, // { isWon } once the tale is told
   }, 0);
@@ -272,10 +273,11 @@ function thankForParcel(run, region) {
   return applyEffects(opened, PARCEL_THANKS.effects, openStream(run.seed, 'offer', getStopNumber(run), 'parcel')).run;
 }
 
-/** The window was closed, or the battle left: it begins again from its preparation. */
+/** The window was closed in a battle or a game of cards, or the battle was left: it begins again from its preparation. */
 export function resumeRun(run) {
-  if (run.step !== 'battle') return run;
   const interruptions = run.interruptions + 1;
+  if (run.step === 'match') return { ...run, step: 'duel', interruptions };
+  if (run.step !== 'battle') return run;
   if (!run.before) return { ...run, step: 'prepare', choices: null, interruptions };
   return { ...run.before, choices: run.choices, interruptions };
 }
@@ -307,14 +309,19 @@ function noteAnswer(run, eventId, index) {
 // ---------------------------------------------------------------------------
 // Duels
 // ---------------------------------------------------------------------------
+/** The five cards lie on the table. Whoever closes the window now has interrupted the tale. */
+export function sitDown(run, hand) {
+  return run.step === 'duel' && isDuelHand(run, hand) ? { ...run, step: 'match', choices: { hand: [...hand] } } : run;
+}
+
 /**
- * How a duel ended. `hand` are the five cards the player brought; `deeds` may hold 'sparrow_queen' (data/voyage/feats.js).
- * Leaving the table counts as 'lose'.
+ * How a duel ended, also one that is only thrown dice for and has no table. `hand` are the five cards the player brought; `deeds`
+ * may hold 'sparrow_queen' (data/voyage/feats.js). Leaving the table counts as 'lose'.
  */
 export function settleDuel(run, { outcome, hand = [], deeds = [] }) {
-  if (run.step !== 'duel' || !['win', 'draw', 'lose'].includes(outcome)) return run;
+  if (!['duel', 'match'].includes(run.step) || !['win', 'draw', 'lose'].includes(outcome)) return run;
   const { stake, prize, deck } = run.stop;
-  const noted = deeds.reduce(noteDeed, run);
+  const noted = deeds.reduce(noteDeed, { ...run, choices: null });
   if (stake) {
     const settled = getReward(noted, 'mirror', 0, outcome);
     const options = [...new Set(hand)].filter((id) => run.hand[id] > 0);
