@@ -1469,7 +1469,8 @@ export class CityWalkEngine {
 
   /** Somebody of this painting as he is at this hour, where a story may have put him, or null if he is not here. */
   findPlace(person) {
-    return placePerson(person, this.hour, this.staging.get(person.id), this.missing.has(person.id));
+    const isAway = this.missing.has(person.id) || this.missing.has(person.isAlso);
+    return placePerson(person, this.hour, this.staging.get(person.id), isAway);
   }
 
   /** Everybody who strolls about at this hour, or stands here because of a story. */

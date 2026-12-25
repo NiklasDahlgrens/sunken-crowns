@@ -113,7 +113,7 @@ export const TOWNSFOLK = {
       spriteKey: 'lola_sabel',
       scale: 0.86,
       speed: 4,
-      hours: { evening: null, night: null }, // she cooks for half the terrace
+      hours: { evening: null, night: null }, // she cooks for half the terrace, and then she tells it stories, see areas/banaueCamp.js
       route: [{ x: 23.4, y: 38.2, wait: 4 }, { x: 33.2, y: 38.4, wait: 4 }],
       lines: [
         {

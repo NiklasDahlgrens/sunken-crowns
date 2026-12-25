@@ -11,7 +11,7 @@
 // townsfolk, other `lines` for workers.
 //
 // Whoever gives quests, trades or plays cards is a spot of the city in worldData.js and always there: no hour takes
-// anything away from the player. But at some hours they stand somewhere else or greet Tala differently; that is in the
+// anything away from the player. (Lola Sabel comes to her fire only in the evening, but her tale waits on the sky map, too.) But at some hours they stand somewhere else or greet Tala differently; that is in the
 // `life.regulars` of the town scene, see town/townLife.js.
 //
 // When the hour changes while the player watches, everybody walks: home through one of the town's `life.ways`, out of it,

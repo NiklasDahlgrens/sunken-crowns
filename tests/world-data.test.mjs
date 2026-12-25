@@ -30,6 +30,7 @@ import { installStorage } from './helpers/browserless.mjs';
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');
+const { hearEveryTale } = await import('./helpers/voyage.mjs');
 
 const SPOTS = WORLD_CITIES.flatMap((city) => city.spots.map((spot) => ({ ...spot, cityId: city.id })));
 const SECRETS = WORLD_CITIES.flatMap((city) => [city.secretSpot, ...city.extraSecrets]);
@@ -261,6 +262,7 @@ describe('a player who does everything', () => {
     t.mock.method(Math, 'random', createRng(7));
     const goals = Object.keys(QUESTS).length + ACHIEVEMENTS.length;
     const isDone = () => camp.world.completedQuests.length + camp.world.achievements.length === goals;
+    hearEveryTale(camp);
     const notes = [];
     for (let round = 0; round < 40 && !isDone(); round++) {
       camp.gold += 4000;

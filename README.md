@@ -89,6 +89,7 @@ tests/                  npm test; tests/browser/ holds the walkthrough
 tools/serve.mjs         the static server behind npm start
 tools/cut-town.mjs      optional: cuts a town painting into the layers in assets/towns
 tools/look-at-town.mjs  optional: takes pictures of a living town, to check changes
+tools/measure-voyages.mjs   optional: tells thousands of tales of The Endless Sky without pictures, to see how hard they are
 ```
 
 ## Adding Content
@@ -96,6 +97,7 @@ tools/look-at-town.mjs  optional: takes pictures of a living town, to check chan
 - **Contract:** add an entry to `CONTRACTS` in `src/data/contracts.js`; the fields are explained at the top. The Bounty Board of its city, veteran terms, records, and result windows pick it up by themselves. Try it with `?preview=contract&id=<contract>`.
 - **Living town:** describe how its painting stands in space in `src/data/towns/`; the fields are explained in `src/data/townScenes.js`. `node tools/cut-town.mjs <city id> --look=<folder> --crop=0,50,25,75` shows part of the painting with a grid to read coordinates from, and without `--crop` cuts it. `npm test` tells when a town has to be cut again. Its hours are set in `src/data/townHours.js`: at which hour it was painted, how its sky is read, and where the moon hangs.
 - **Side story:** write it in the file of its city in `src/data/stories/`; the fields are explained in `src/data/stories.js`. `npm test` plays every story with every choice; look at each step with `?preview=story&id=<story>&step=<step>`.
+- **The Endless Sky, how hard it is:** the dials are in `src/data/voyage/`: `dials.js`, the levels of all foes in `rosters.js`, the health of the bosses in `bosses.js` (their `level` repeats the `boss` of their region in `FOE_LEVELS`; a test compares them), and what each wind changes in `winds.js`. After turning one, `node tools/measure-voyages.mjs voyages --who=plain,newcomer --winds=0,2,8` says how often a tale is told to its end and where it stops; `keepsakes`, `cards` and `wild` in place of `voyages` try single things and random heaps of them.
 - **Triad card:** add it to `TRIAD_CARDS` in `src/data/triad.js` with an element, four ranks (top, right, bottom, left; 10 reads as A), and either the `spriteKey` of a portrait or an `emblem` from `src/triadUI.js`. Then let players win it: from a booster pack, a challenger, a tournament, or as the `card` of a battle. Album, Deck Mastery, and title screen count along.
 - **Music track:** write it in `src/data/score.js`; the notation is explained at the top. A song is a set of bars, a track arranges them for one place. Then call `music.play('<track>')` where its screen opens. A city plays the track `city:<city id>` by itself.
 - **Sound effect:** describe its layers in `src/data/sounds.js` and play it with `sfx.<name>()`.

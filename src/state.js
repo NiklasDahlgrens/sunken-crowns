@@ -58,6 +58,12 @@ import {
   formatRewards,
   getReputationRank,
 } from './data/worldData.js';
+import { TAKEN_HOME } from './data/voyage/dials.js';
+import { VOYAGE_OPENS, WET_PAGE } from './data/voyage/tales.js';
+import { asCount, asList, asRecord, has, isCount, isIdIn, isRecord, knownOnly } from './repair.js';
+import { createFreshVoyage, repairVoyage } from './voyage/repairRun.js';
+import { closeTelling } from './voyage/results.js';
+import { getDateKey } from './voyage/winds.js';
 
 const SAVE_SLOTS = [1, 2, 3];
 const SLOT_PREFIX = 'sunken_crowns_save_slot_';
@@ -76,7 +82,6 @@ const CARD_MOD_REP = 110;
 const ELIXIR_DOSES = 3; // per hero and elixir; a blessing uses up doses of the same stat
 const CONTRACT_EVENT_MULT = 1.5;
 const MATCH_TALLY = { win: 'wins', draw: 'draws', lose: 'losses' };
-const COUNT_LIMIT = 999_999_999;
 
 export const CITY_INNS = {
   banaue_aerie: { name: 'Banaue Hearth', cost: 0 },
@@ -218,6 +223,7 @@ function createFreshWorldState() {
     squadCaptain: 'tala',
     defeatedEnemies: {},
     mvpCounts: {},
+    voyage: createFreshVoyage(), // The Endless Sky: { run, daily, wetPage, records }, see src/voyage
   };
 }
 
@@ -238,15 +244,6 @@ function createFreshCampaign() {
 // =========================================================================
 // SAVE REPAIR: a save can be old, edited by hand or damaged, so nothing in it is taken on trust
 // =========================================================================
-const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const asRecord = (v) => (isRecord(v) ? v : {});
-const asList = (v) => (Array.isArray(v) ? v : []);
-const isCount = (v) => Number.isFinite(v) && v >= 0;
-const asCount = (v, fallback = 0) => (isCount(v) ? Math.min(COUNT_LIMIT, Math.floor(v)) : fallback);
-const has = (catalog, id) => typeof id === 'string' && Object.hasOwn(catalog, id);
-const isIdIn = (list) => (id) => list.some((entry) => entry.id === id);
-const knownOnly = (list, isKnown) => [...new Set(asList(list))].filter(isKnown);
-
 const listAreaSecrets = (city) => getCityAreas(city.id).flatMap((area) => area.secrets ?? []);
 const listSecrets = (city) => [city.secretSpot, ...city.extraSecrets, ...listAreaSecrets(city)];
 export const ALL_SECRETS = WORLD_CITIES.flatMap(listSecrets);
@@ -563,6 +560,7 @@ function repairWorld(raw, unlockedHeroes, ownedNow = []) {
         .filter(([id, n]) => has(HERO_DEFS, id) && asCount(n) > 0)
         .map(([id, n]) => [id, asCount(n)])
     ),
+    voyage: repairVoyage(saved.voyage),
   };
 }
 
@@ -796,6 +794,7 @@ export class CampaignState {
     this.reset(false, target);
     Object.assign(this, stored.campaign);
     this.announceNewQuests(this.startAvailableQuests());
+    this.mentionWetPage();
     rememberActiveSlot(target);
     return true;
   }
@@ -1756,6 +1755,7 @@ export class CampaignState {
     const keepArenaBest = this.world.arenaBestWave || 0;
     const keepArenaClears = this.world.arenaTotalClears || 0;
     const keepArenaMilestones = [...(this.world.arenaMilestonesClaimed || [])];
+    const keepVoyage = structuredClone(this.world.voyage);
     const nextCycle = (this.world.ngPlusCount || 0) + 1;
 
     this.reset(false, slot);
@@ -1767,6 +1767,7 @@ export class CampaignState {
     this.world.arenaBestWave = keepArenaBest;
     this.world.arenaTotalClears = keepArenaClears;
     this.world.arenaMilestonesClaimed = keepArenaMilestones;
+    this.world.voyage = keepVoyage;
     this.world.ngPlusCount = nextCycle;
     this.world.difficulty = 'veteran';
     this.pushNote(`✦ New Game+ Cycle ${nextCycle} begun! Cards, Bonds, Gold & Feats carried over.`, 'unlock');
@@ -1814,6 +1815,40 @@ export class CampaignState {
 
     this.commit();
     return { wave, isNewRecord, milestonesEarned, ...paid };
+  }
+
+  /**
+   * Closes a tale of The Endless Sky that has ended, 'tale' or 'daily': its place is free again, the records know about it and the
+   * campaign gets what it is worth. `cardId` is the card of the hand the player takes home. Returns what was paid, or null.
+   */
+  closeVoyage(kind, cardId = null) {
+    const closed = closeTelling(this.world.voyage, kind, getDateKey());
+    if (!closed) return null;
+    this.world.voyage = closed.voyage;
+    return this.grantVoyageRewards(closed.takenHome, cardId);
+  }
+
+  /** The only door through which a voyage pays the campaign. `takenHome` comes from src/voyage/results.js. */
+  grantVoyageRewards({ gold, shards, sp, crew, cards, rareCards }, cardId = null) {
+    return this.batch(() => {
+      const wished = cards.includes(cardId) && this.canGainCard(cardId) ? cardId : null;
+      const paid = this.grantRewards({ gold, shards, card: wished });
+      const rareCard = rareCards.find((id) => !(this.triad.ownedCards[id] > 0)) ?? null;
+      if (rareCard) this.gainCard(rareCard);
+      const moreShards = rareCards.length > 0 && !rareCard ? TAKEN_HOME.noRareCard.shards : 0;
+      this.world.shards += moreShards;
+      const taught = crew.filter((id) => sp > 0 && this.unlockedHeroes.includes(id));
+      for (const heroId of taught) this.grantSp(heroId, sp);
+      this.commit();
+      return { gold, shards: shards + moreShards, card: paid.trophyCard, rareCard, sp, taught };
+    });
+  }
+
+  /** Once, if the tale in a save could not be read anymore. */
+  mentionWetPage() {
+    if (!this.world.voyage.wetPage) return;
+    this.world.voyage.wetPage = false;
+    this.pushNote(WET_PAGE);
   }
 
   isMaxLevel(heroId) {
@@ -1963,6 +1998,7 @@ export class CampaignState {
     const paid = this.grantRewards(scaledRewards);
     const nextChapter = getNextStoryChapter(chapterId);
     if (nextChapter) this.currentChapterId = nextChapter.id;
+    if (firstClear && chapterId === 3 && this.world.voyage.records.wins === 0) this.pushNote(VOYAGE_OPENS, 'unlock');
     this.rotateWorldEvent();
     this.commit();
     return { firstClear, ...paid };

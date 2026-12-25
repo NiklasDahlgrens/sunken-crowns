@@ -1,0 +1,430 @@
+Vault of the First Crown, seed 409, corvus 139/139, tala 169/169, dorian 156/156, lucian 201/201, kaelen 169/169, enemy_0_inquisitor_vespera 347/347, enemy_1_anchor_golem 206/206, enemy_2_anchor_golem 206/206, enemy_3_chrono_monk 172/172, enemy_4_chrono_monk 172/172, enemy_5_aether_valkyrie 192/192, enemy_6_sky_alchemist 174/174
+1 dorian at 5,11 hp 156 mp 92 valor 0
+  ? d1da3b52
+  walks 5,11 5,10 5,9
+  uses heavenfall_lance on 5,5
+  damage enemy_2_anchor_golem amount=36 hp=170 source=skill tags=🛡 ROSE BULWARK -15%|KNOCKBACK|DRAINS LIFE
+  bond corvus a=dorian amount=1 b=corvus
+  knockback enemy_2_anchor_golem from=5,5 to=5,4
+  exp 5
+  = aa0f7e66
+2 corvus at 5,10 hp 139 mp 112 valor 18
+  ? de4040a6
+  walks 5,10 4,10 4,9 4,8
+  uses gale_vault on 4,5
+  damage enemy_1_anchor_golem amount=21 hp=185 source=skill tags=INFLICTS CHILL
+  status enemy_1_anchor_golem status=chill turns=2
+  mp corvus amount=2 source=basic
+  ground 4,5 frozen 3
+  exp 5
+  = c2723105
+3 kaelen at 2,10 hp 169 mp 65 valor 28
+  ? 54a027a9
+  walks 2,10 3,10 4,10 4,9
+  uses storm_sigil on 4,5
+  damage enemy_1_anchor_golem amount=35 hp=150 source=skill tags=⚡ STORM +20%|♥ BOND A · CHAIN ASSIST|INFLICTS MARK|⚡ CHAIN ARC
+  status enemy_1_anchor_golem status=marked turns=2
+  bond corvus a=kaelen amount=1 b=corvus
+  bond tala a=kaelen amount=1 b=tala
+  bond dorian a=kaelen amount=1 b=dorian
+  assist enemy_1_anchor_golem ally=tala amount=25 hp=125 source=assist tags=♥ CHAIN ASSIST
+  exp 5
+  = e6700026
+4 tala at 4,10 hp 169 mp 67 valor 46
+  ? f16359fb
+  walks 4,10 5,10 5,9 5,8
+  uses storm_sigil on 4,5
+  damage enemy_1_anchor_golem amount=44 hp=81 source=skill tags=⚡ STORM +20%|MARKED +25%|INFLICTS MARK|⚡ CHAIN ARC
+  status enemy_1_anchor_golem status=marked turns=2
+  bond corvus a=tala amount=1 b=corvus
+  bond dorian a=tala amount=1 b=dorian
+  exp 5
+  = c936ebb7
+5 enemy_0_inquisitor_vespera at 4,1 hp 347 mp 117 valor 56
+  ? ee1ce5e9
+  walks 4,1 4,2 4,3 4,4
+  uses eclipse_seal on 4,8
+  damage corvus amount=48 hp=91 source=skill tags=🔮 ARCANE WARD -20%|INFLICTS CHILL|DELAY TURN
+  status corvus status=chill turns=2
+  mp corvus amount=6 source=ward
+  damage tala amount=57 hp=112 source=skill tags=INFLICTS CHILL|DELAY TURN
+  status tala status=chill turns=2
+  damage kaelen amount=57 hp=112 source=skill tags=INFLICTS CHILL|DELAY TURN
+  status kaelen status=chill turns=2
+  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
+  ground 4,8 frozen 3, 5,8 frozen 3, 4,9 frozen 3, 4,7 frozen 3
+  = 08edc5d8
+6 enemy_3_chrono_monk at 1,4 hp 172 mp 68 valor 56
+  ? e7eb7a1f
+  walks 1,4 1,5
+  uses vesper_mend on 4,5
+  heal enemy_1_anchor_golem amount=47 hp=128 source=skill
+  = bb3336cf
+7 enemy_4_chrono_monk at 8,4 hp 172 mp 68 valor 56
+  ? 5636bdfd
+  walks 8,4 8,3 7,3
+  uses vesper_mend on 5,4
+  heal enemy_2_anchor_golem amount=36 hp=206 source=skill
+  = 1d885431
+8 lucian at 6,10 hp 201 mp 67 valor 56
+  ? a5d90e96
+  walks 6,10 5,10 5,9 5,8 5,7
+  uses storm_sigil on 4,5
+  damage enemy_1_anchor_golem amount=49 hp=79 source=skill tags=✦ MOMENTUM +20%|⚡ STORM +20%|MARKED +25%|INFLICTS MARK|⚡ CHAIN ARC|DRAINS LIFE
+  status enemy_1_anchor_golem status=marked turns=2
+  damage enemy_0_inquisitor_vespera amount=15 hp=332 source=chain tags=⚡ ELECTRO-ARC
+  bond tala a=lucian amount=1 b=tala
+  exp 5
+  = ce84034b
+9 enemy_5_aether_valkyrie at 5,2 hp 192 mp 60 valor 66
+  ? f73ae1d2
+  walks 5,2 5,3 5,4 5,5 5,6
+  uses thunder_thrust on 5,8
+  damage lucian amount=59 hp=142 source=skill tags=✦ MOMENTUM +20%|⚡ STORM +20%
+  reaction enemy_5_aether_valkyrie actor=lucian amount=44 hp=148 reactionId=counter_strike source=reaction tags=⚔ COUNTER
+  damage tala amount=66 hp=46 source=skill tags=✦ MOMENTUM +20%|⚡ STORM +20%
+  = 36a1cb1a
+10 enemy_6_sky_alchemist at 4,2 hp 174 mp 66 valor 66
+  ? 5606e328
+  walks 4,2 5,2 5,3
+  uses alchemical_bomb on 5,6
+  damage lucian amount=28 hp=114 source=skill tags=🌧 RAIN -15%|INFLICTS BURN
+  status lucian status=burn turns=2
+  keg gx=6 gz=6 id=keg_1
+  damage enemy_5_aether_valkyrie amount=50 hp=98 source=keg tags=💥 AETHER BLAST
+  status enemy_5_aether_valkyrie status=burn turns=2
+  damage lucian amount=52 hp=62 source=keg tags=💥 AETHER BLAST
+  status lucian status=burn turns=2
+  ground 5,5 burning 3, 5,6 burning 3, 6,6 burning 3, 5,7 burning 3, 6,7 burning 3, 5,6 burning 1, 6,6 burning 1, 4,6 burning 1, 5,7 burning 1, 5,5 burning 1
+  = 6a79d004
+11 enemy_1_anchor_golem at 4,5 hp 79 mp 52 valor 66
+  ? f2688c6a
+  walks 4,5 4,6
+  damage enemy_1_anchor_golem amount=8 hp=71 source=surface tags=🔥 SCORCHED
+  uses quake_slam on 4,7
+  damage lucian amount=33 hp=29 source=skill tags=KNOCKBACK
+  damage corvus amount=38 hp=53 source=skill tags=KNOCKBACK
+  mp corvus amount=4 source=ward
+  damage lucian amount=28 hp=1 source=crush tags=💥 WALL CRUSH
+  damage corvus amount=19 hp=34 source=crush tags=💥 COLLISION
+  damage kaelen amount=24 hp=88 source=crush tags=💥 COLLISION
+  = 852a7072
+12 enemy_2_anchor_golem at 5,4 hp 206 mp 52 valor 66
+  ? b7443179
+  walks 5,4 5,5
+  damage enemy_2_anchor_golem amount=8 hp=198 source=surface tags=🔥 SCORCHED
+  uses quake_slam on 5,6
+  damage lucian amount=33 hp=0 killed source=skill tags=KNOCKBACK
+  = 44c88028
+  the ground changes
+13 dorian at 5,9 hp 156 mp 72 valor 66
+  order formation_rally
+  heal corvus amount=32 buff=aegis cleansed hp=66 source=valor
+  heal tala amount=32 buff=aegis cleansed hp=78 source=valor
+  heal dorian amount=0 buff=aegis cleansed hp=156 source=valor
+  heal kaelen amount=32 buff=aegis cleansed hp=120 source=valor
+  pouch phoenix_feather
+  revive lucian hp=111 mp=51
+  = 1b3e0a1d
+14 kaelen at 4,9 hp 120 mp 49 valor 6
+  ? 9a447a53
+  walks 4,9 3,9 2,9 1,9
+  uses gale_vault on 1,5
+  damage enemy_3_chrono_monk amount=175 crit hp=0 killed source=skill tags=❄ DEEP FREEZE +15%|🔥 VENGEANCE +15%|✦ FLANK +15%|INFLICTS CHILL
+  passive kaelen tag=✦ CORSAIR GAMBIT text=+8 MP · +20 CT
+  ground 1,5 frozen 3
+  exp 11
+  = a663a723
+15 tala at 5,8 hp 78 mp 51 valor 31
+  ? e9600e70
+  walks 5,8 4,8 4,7
+  uses basic_melee on 4,6
+  damage enemy_1_anchor_golem amount=59 hp=12 source=skill tags=MARKED +25%
+  bond corvus a=tala amount=1 b=corvus
+  bond lucian a=tala amount=1 b=lucian
+  mp tala amount=4 source=basic
+  exp 5
+  = 3c87d833
+16 corvus at 4,8 hp 66 mp 112 valor 41
+  ? af16cb66
+  uses storm_sigil on 5,6
+  damage enemy_5_aether_valkyrie amount=183 hp=0 killed source=skill tags=✦ RESONANCE +25%|⚡ STORM +20%|🛡 ROSE BULWARK -15%|INFLICTS MARK|⚡ CHAIN ARC
+  damage enemy_1_anchor_golem amount=55 hp=0 killed source=chain tags=⚡ ELECTRO-ARC
+  damage enemy_2_anchor_golem amount=55 hp=143 source=chain tags=⚡ ELECTRO-ARC
+  bond tala a=corvus amount=1 b=tala
+  mp corvus amount=2 source=basic
+  exp 22
+  = 3c76efe4
+17 enemy_0_inquisitor_vespera at 4,4 hp 332 mp 101 valor 59
+  ? db76f965
+  walks 4,4 5,4 5,5 5,6
+  uses eclipse_seal on 4,7
+  damage tala amount=56 hp=22 source=skill tags=AEGIS -25%|INFLICTS CHILL|DELAY TURN
+  status tala status=chill turns=2
+  damage lucian amount=42 hp=69 source=skill tags=AEGIS -25%|INFLICTS CHILL|DELAY TURN
+  status lucian status=chill turns=2
+  reaction enemy_0_inquisitor_vespera actor=lucian amount=47 hp=285 reactionId=counter_strike source=reaction tags=⚔ COUNTER
+  damage corvus amount=27 hp=39 source=skill tags=🔮 ARCANE WARD -20%|AEGIS -25%|INFLICTS CHILL|DELAY TURN
+  status corvus status=chill turns=2
+  mp corvus amount=6 source=ward
+  ground 4,7 frozen 3, 5,7 frozen 3, 3,7 frozen 3, 4,8 frozen 3, 4,6 frozen 3
+  = b983e5e6
+18 enemy_4_chrono_monk at 7,3 hp 172 mp 58 valor 59
+  ? c0498de8
+  walks 7,3 6,3 5,3 4,3
+  uses chrono_pulse on 4,7
+  damage tala amount=30 hp=0 killed source=skill tags=AEGIS -25%|DELAY TURN
+  ground 4,7 frozen 3
+  = 96ab6d99
+19 dorian at 5,9 hp 156 mp 83 valor 59
+  ? 4c634e36
+  walks 5,9 5,8
+  uses basic_card on 5,5
+  damage enemy_2_anchor_golem amount=84 crit hp=59 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
+  bond corvus a=dorian amount=1 b=corvus
+  bond lucian a=dorian amount=1 b=lucian
+  exp 5
+  = 1d1f8f48
+20 enemy_6_sky_alchemist at 5,3 hp 174 mp 54 valor 84
+  ? a0eaa172
+  walks 5,3 5,2
+  uses vesper_mend on 5,5
+  heal enemy_2_anchor_golem amount=48 hp=107 source=skill
+  = 0ed24c1a
+21 kaelen at 1,9 hp 120 mp 56 valor 84
+  order formation_rally
+  heal corvus amount=32 buff=aegis cleansed hp=71 source=valor
+  heal dorian amount=0 buff=aegis cleansed hp=156 source=valor
+  heal lucian amount=32 buff=aegis cleansed hp=101 source=valor
+  heal kaelen amount=32 buff=aegis cleansed hp=152 source=valor
+  ? b6363dd3
+  walks 1,9 1,8 1,7 1,6
+  uses heavenfall_lance on 5,5
+  damage enemy_2_anchor_golem amount=149 hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ FLANK +15%|KNOCKBACK
+  exp 11
+  = 7e95e7ef
+22 lucian at 5,7 hp 101 mp 51 valor 42
+  order second_wind
+  passive lucian tag=⚡ SECOND WIND text=EXTRA TURN · +5 MP
+  ? ecc2f89b
+  walks 5,7 6,7
+  damage lucian amount=8 hp=93 source=surface tags=🔥 SCORCHED
+  uses gale_vault on 5,6
+  damage enemy_0_inquisitor_vespera amount=119 hp=166 source=skill tags=★ BOSS SLAYER +10%|✦ BACKSTAB +30%|INFLICTS CHILL|DRAINS LIFE
+  status enemy_0_inquisitor_vespera status=chill turns=2
+  heal lucian amount=24 hp=117 source=drain
+  phase enemy_0_inquisitor_vespera phase=Astral Lock
+  summon enemy_12_anchor_golem
+  ground 5,6 frozen 3
+  exp 8
+  = 06343930
+  the ground changes
+23 lucian at 6,7 hp 117 mp 55 valor 12
+  ? 9927ea4f
+  uses basic_lance on 5,6
+  damage enemy_0_inquisitor_vespera amount=79 hp=87 source=skill tags=★ BOSS SLAYER +10%|✦ BACKSTAB +30%|DRAINS LIFE
+  heal lucian amount=16 hp=133 source=drain
+  mp lucian amount=1 source=basic
+  phase enemy_0_inquisitor_vespera phase=Veil of the Midnight Sun
+  summon enemy_13_chrono_monk
+  exp 8
+  = c1e15c34
+24 corvus at 4,8 hp 71 mp 104 valor 22
+  ? 4b81dc87
+  walks 4,8 4,7 4,6
+  uses storm_sigil on 4,2
+  damage enemy_12_anchor_golem amount=150 hp=56 source=skill tags=⚡ STORM +20%|INFLICTS MARK|⚡ CHAIN ARC
+  status enemy_12_anchor_golem status=marked turns=2
+  damage enemy_4_chrono_monk amount=45 hp=127 source=chain tags=⚡ ELECTRO-ARC
+  damage enemy_6_sky_alchemist amount=45 hp=129 source=chain tags=⚡ ELECTRO-ARC
+  mp corvus amount=2 source=basic
+  exp 5
+  = 4b99fae9
+25 enemy_0_inquisitor_vespera at 5,6 hp 87 mp 87 valor 32
+  heal enemy_0_inquisitor_vespera amount=8 hp=95 mp=4 source=shrine
+  ? 0c9967ab
+  uses eclipse_seal on 5,7
+  damage lucian amount=76 hp=57 source=skill tags=❄ DEEP FREEZE +15%|INFLICTS CHILL|DELAY TURN
+  status lucian status=chill turns=2
+  damage dorian amount=38 hp=118 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL|DELAY TURN
+  status dorian status=chill turns=2
+  passive dorian tag=🍃 WIND-STEP text=+15 CT
+  ground 5,7 frozen 3, 6,7 frozen 3, 4,7 frozen 3, 5,8 frozen 3, 5,6 frozen 3
+  = 51cf96a0
+26 enemy_4_chrono_monk at 4,3 hp 127 mp 48 valor 32
+  ? 04d4c0b7
+  walks 4,3 4,2 4,1
+  uses vesper_mend on 4,2
+  heal enemy_12_anchor_golem amount=47 hp=103 source=skill
+  = 2a4a83e2
+27 dorian at 5,8 hp 118 mp 92 valor 32
+  ? a9e70bdd
+  uses basic_card on 5,6
+  damage enemy_0_inquisitor_vespera amount=76 crit hp=19 source=skill tags=🃏 WILD SHUFFLE +15% CRIT|DRAINS LIFE
+  heal dorian amount=8 hp=126 source=drain
+  exp 8
+  = 2cd789db
+28 kaelen at 1,6 hp 152 mp 45 valor 57
+  ? 0d97861b
+  walks 1,6 1,5 1,4
+  uses storm_sigil on 4,2
+  damage enemy_12_anchor_golem amount=39 hp=64 source=skill tags=⚡ STORM +20%|MARKED +25%|INFLICTS MARK|⚡ CHAIN ARC
+  status enemy_12_anchor_golem status=marked turns=2
+  damage enemy_4_chrono_monk amount=12 hp=115 source=chain tags=⚡ ELECTRO-ARC
+  damage enemy_6_sky_alchemist amount=12 hp=117 source=chain tags=⚡ ELECTRO-ARC
+  exp 5
+  = 5fea3cec
+29 enemy_6_sky_alchemist at 5,2 hp 117 mp 46 valor 67
+  ? 258781f8
+  walks 5,2 6,2 6,1
+  uses vesper_mend on 4,2
+  heal enemy_12_anchor_golem amount=48 hp=112 source=skill
+  = 75d46683
+  the ground changes
+30 enemy_0_inquisitor_vespera at 5,6 hp 19 mp 77 valor 67
+  heal enemy_0_inquisitor_vespera amount=8 hp=27 mp=4 source=shrine
+  ? 11d80066
+  uses eclipse_seal on 5,7
+  damage lucian amount=76 hp=0 killed source=skill tags=❄ DEEP FREEZE +15%|INFLICTS CHILL|DELAY TURN
+  damage dorian amount=38 hp=88 source=skill tags=🍃 WIND-STEP -10%|AEGIS -25%|INFLICTS CHILL|DELAY TURN
+  status dorian status=chill turns=2
+  passive dorian tag=🍃 WIND-STEP text=+15 CT
+  ground 5,7 frozen 3, 6,7 frozen 3, 4,7 frozen 3, 5,8 frozen 3, 5,6 frozen 3
+  = f1407e0e
+31 enemy_13_chrono_monk at 5,3 hp 172 mp 68 valor 67
+  ? 8af920cf
+  walks 5,3 4,3 3,3 3,2
+  uses chrono_pulse on 1,4
+  damage kaelen amount=31 hp=121 source=skill tags=AEGIS -25%|DELAY TURN
+  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
+  ground 1,4 frozen 3
+  = 71814824
+32 corvus at 4,6 hp 71 mp 98 valor 67
+  heal corvus amount=8 hp=79 mp=3 source=shrine
+  order second_wind
+  passive corvus tag=⚡ SECOND WIND text=EXTRA TURN · +0 MP
+  ? 264c38b8
+  uses storm_sigil on 4,2
+  damage enemy_12_anchor_golem amount=269 hp=0 killed source=skill tags=✦ RESONANCE +25%|⚡ STORM +20%|MARKED +25%|INFLICTS MARK|⚡ CHAIN ARC
+  damage enemy_4_chrono_monk amount=81 hp=34 source=chain tags=⚡ ELECTRO-ARC
+  damage enemy_13_chrono_monk amount=81 hp=91 source=chain tags=⚡ ELECTRO-ARC
+  mp corvus amount=2 source=basic
+  exp 11
+  = 120e6fd6
+33 corvus at 4,6 hp 79 mp 98 valor 45
+  heal corvus amount=8 hp=87 mp=3 source=shrine
+  ? 8dd29720
+  walks 4,6 4,5 4,4 4,3
+  uses heavenfall_lance on 5,6
+  damage enemy_0_inquisitor_vespera amount=59 hp=0 killed source=skill tags=▲ HIGH GROUND +20%|✦ BACKSTAB +30%|KNOCKBACK
+  mp corvus amount=2 source=basic
+  exp 18
+  = cb9d2e7c
+34 dorian at 5,8 hp 88 mp 92 valor 63
+  ? 7e0a0f62
+  walks 5,8 4,8
+  uses gale_vault on 3,6
+  keg gx=3 gz=6 id=keg_0
+  ground 4,5 burning 3, 3,6 burning 3, 4,6 burning 3, 3,7 burning 3, 4,7 burning 3, 3,6 frozen 3
+  exp 0
+  = 438b8dcc
+35 enemy_4_chrono_monk at 4,1 hp 34 mp 40 valor 63
+  heal enemy_4_chrono_monk amount=8 hp=42 mp=4 source=shrine
+  ? daa8c131
+  walks 4,1 5,1 6,1 7,1
+  uses vesper_mend on 7,1
+  heal enemy_4_chrono_monk amount=47 hp=89 mp=6 source=skill
+  = 7dd8b681
+36 kaelen at 1,4 hp 121 mp 40 valor 63
+  heal kaelen amount=8 hp=129 mp=4 source=shrine
+  ? ea8d61cb
+  walks 1,4 1,3 1,2 2,2
+  uses storm_sigil on 6,1
+  damage enemy_6_sky_alchemist amount=35 hp=82 source=skill tags=⚡ STORM +20%|🔥 VENGEANCE +15%|INFLICTS MARK|⚡ CHAIN ARC
+  status enemy_6_sky_alchemist status=marked turns=2
+  damage enemy_4_chrono_monk amount=11 hp=78 source=chain tags=⚡ ELECTRO-ARC
+  exp 5
+  = 1cfd3524
+37 enemy_6_sky_alchemist at 6,1 hp 82 mp 38 valor 73
+  ? 1171a664
+  walks 6,1 6,0
+  uses vesper_mend on 7,1
+  heal enemy_4_chrono_monk amount=48 hp=126 source=skill
+  = 1cc3aee0
+38 dorian at 4,8 hp 88 mp 80 valor 73
+  ? d0992405
+  walks 4,8 4,7 4,6 4,5 4,4
+  uses gale_vault on 3,2
+  damage enemy_13_chrono_monk amount=39 hp=52 source=skill tags=✦ BACKSTAB +30%|INFLICTS CHILL|DRAINS LIFE
+  status enemy_13_chrono_monk status=chill turns=2
+  bond corvus a=dorian amount=1 b=corvus
+  heal dorian amount=4 hp=92 source=drain
+  ground 3,2 frozen 3
+  exp 5
+  = 3b303fa9
+39 enemy_13_chrono_monk at 3,2 hp 52 mp 56 valor 91
+  ? f60da1a5
+  walks 3,2 3,1
+  uses chrono_pulse on 2,2
+  damage kaelen amount=41 hp=88 source=skill tags=DELAY TURN
+  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
+  ground 2,2 frozen 3
+  = 5aa930e5
+40 enemy_4_chrono_monk at 7,1 hp 126 mp 42 valor 91
+  ? fd8694f7
+  walks 7,1 6,1 5,1
+  uses chrono_pulse on 2,2
+  damage kaelen amount=41 hp=47 source=skill tags=DELAY TURN
+  passive kaelen tag=🔥 VENGEANCE text=+24 CT · +15% NEXT
+  ground 2,2 frozen 3
+  = 8ac108fd
+41 corvus at 4,3 hp 87 mp 94 valor 91
+  order formation_rally
+  heal corvus amount=32 buff=aegis cleansed hp=119 source=valor
+  heal dorian amount=32 buff=aegis cleansed hp=124 source=valor
+  heal kaelen amount=32 buff=aegis cleansed hp=79 source=valor
+  ? bf8b151c
+  walks 4,3 4,2 4,1 4,0
+  uses heavenfall_lance on 6,0
+  damage enemy_6_sky_alchemist amount=68 hp=14 source=skill tags=✦ FLANK +15%|MARKED +25%|KNOCKBACK
+  knockback enemy_6_sky_alchemist from=6,0 to=7,0
+  mp corvus amount=2 source=basic
+  exp 5
+  = f1ecb241
+42 kaelen at 2,2 hp 79 mp 39 valor 41
+  order second_wind
+  passive kaelen tag=⚡ SECOND WIND text=EXTRA TURN · +12 MP
+  ? e0687073
+  walks 2,2 3,2 4,2
+  uses gale_vault on 3,1
+  damage enemy_13_chrono_monk amount=123 hp=0 killed source=skill tags=🔥 VENGEANCE +15%|✦ BACKSTAB +30%|INFLICTS CHILL
+  ground 3,1 frozen 3
+  exp 11
+  = 2f597336
+  the ground changes
+43 kaelen at 4,2 hp 79 mp 50 valor 19
+  ? ba9571fb
+  walks 4,2 5,2 6,2 6,1
+  uses basic_melee on 5,1
+  damage enemy_4_chrono_monk amount=76 hp=50 source=skill tags=✦ BACKSTAB +30%
+  mp kaelen amount=4 source=basic
+  exp 5
+  = 576757cc
+44 dorian at 4,4 hp 124 mp 79 valor 29
+  ? 7e60a069
+  walks 4,4 5,4 6,4 6,3
+  uses storm_sigil on 7,0
+  damage enemy_6_sky_alchemist amount=121 hp=0 killed source=skill tags=🃏 WILD SHUFFLE +15% CRIT|⚡ STORM +20%|INFLICTS MARK|⚡ CHAIN ARC|DRAINS LIFE
+  heal dorian amount=1 hp=125 source=drain
+  exp 11
+  = f43ae7ad
+45 corvus at 4,0 hp 119 mp 87 valor 54
+  ? 86d1b577
+  walks 4,0 5,0 6,0
+  uses heavenfall_lance on 5,1
+  damage enemy_4_chrono_monk amount=53 hp=0 killed source=skill tags=✦ BACKSTAB +30%|KNOCKBACK
+  bond kaelen a=corvus amount=1 b=kaelen
+  mp corvus amount=2 source=basic
+  exp 11
+  = 3e6d9755
+victory

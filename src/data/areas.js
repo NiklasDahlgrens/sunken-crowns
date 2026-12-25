@@ -15,7 +15,9 @@
 //               the way is closed, and `lockText` says why
 //   spots,      what can be used, as in a city: npc, shop, battle, board, examine … (see worldData.js), and `rest`, a fire or a
 //               bench where everybody rests for free. `examineLines` may be a function of the campaign that returns lines,
-//               and `sound` a sound of sounds.js that is heard with them
+//               and `sound` a sound of sounds.js that is heard with them; `getAside(campaign)` of a rest is one more sentence.
+//               An npc who also strolls in the city names that stroller in `isAlso`, and has `hours` as in routines.js:
+//               while a story needs her down there, she is not here
 //   secrets,    hidden finds, as `extraSecrets` of a city
 //   people,     strolling townspeople, as in townsfolk.js
 //   banter,     what companions remark here, as COMPANION_BANTER in townsfolk.js

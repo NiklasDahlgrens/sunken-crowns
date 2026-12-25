@@ -1,5 +1,7 @@
 // Wayfarers’ Ledge: the camp above the terraces of Banaue, where travelers wait for the wind. See ../areas.js.
 
+import { isVoyageOpen } from '../../voyage/entrance.js';
+
 // Sparks painted above the fire. They hang still, so they go, and real ones rise in their place.
 const PAINTED_SPARKS = [
   [48, 44.4], [49.9, 38], [49.5, 41.8], [52, 41.3], [50.1, 45.8], [50.5, 45.6], [49.3, 48.8], [51.1, 48.7], [48.4, 50.4],
@@ -640,6 +642,7 @@ const COVERS = [
 // =========================================================================
 const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes(chapterId);
 const not = (condition) => (campaign) => !condition(campaign);
+const isBright = ({ world }) => world.hour === 'morning' || world.hour === 'day';
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
 const MIST_HOLLOW_IS_FOUND = (campaign) => campaign.isCityUnlocked('mist_hollow') || cleared(6)(campaign);
 
@@ -659,7 +662,34 @@ export const BANAUE_CAMP = {
   // The moon is painted into this sky, so only the stars have to come out.
   hours: { painted: 'evening', sky: [0.45, 0.68, 0.92], nightSky: { stars: { area: [0, 0, 100, 40], amount: 70, shooting: [12, 34] } } },
   spots: [
-    { id: 'spot_camp_rest', kind: 'rest', name: 'A Place by the Fire', role: 'Rest for Free', icon: '🔥', x: 50.6, y: 90.4 },
+    {
+      id: 'spot_camp_rest',
+      kind: 'rest',
+      name: 'A Place by the Fire',
+      role: 'Rest for Free',
+      icon: '🔥',
+      x: 50.6,
+      y: 90.4,
+      getAside: (campaign) =>
+        isVoyageOpen(campaign) && isBright(campaign) ? 'Somebody has put a folded blanket down for Lola Sabel. She comes up when it gets dark.' : '',
+    },
+    // Lola Sabel tells The Endless Sky here in the evening, as soon as the way to it is open. By day she is on her terraces, and
+    // nobody is in two places at once. From the sky map her tale can be heard at every hour.
+    {
+      id: 'spot_camp_voyage',
+      kind: 'npc',
+      name: 'Lola Sabel at the Fire',
+      isAlso: 'tf_sabel',
+      hours: { morning: null, day: null },
+      role: 'Has One More Story',
+      spriteKey: 'lola_sabel',
+      x: 55.4,
+      y: 88.6,
+      facing: 'left',
+      isHiddenUntil: isVoyageOpen,
+      opensVoyage: true,
+      getDialogue: () => '“Sit. Not there, that is where the smoke goes.”',
+    },
     // The old man looks for Mist-Hollow. Once it is found he is gone, and a child from there comes to see the stars.
     {
       id: 'spot_camp_oswin',

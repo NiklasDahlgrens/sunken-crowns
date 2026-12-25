@@ -15,6 +15,7 @@ const { HERO_ORDER } = await import('../src/data/roster.js');
 const { ITEMS } = await import('../src/data/items.js');
 const { TOWNSFOLK } = await import('../src/data/townsfolk.js');
 const { TRIAD_CARD_ORDER, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS } = await import('../src/data/triad.js');
+const { hearEveryTale } = await import('./helpers/voyage.mjs');
 
 const MAX_ROUNDS = 80;
 
@@ -137,7 +138,9 @@ function stillMissing(camp) {
   };
 }
 
-const isComplete = (missing) => Object.values(missing).every((list) => list.length === 0);
+/** Nothing is left but the feats of The Endless Sky, for which somebody has to sit down by the fire. */
+const isAlmostComplete = ({ achievements, ...others }) =>
+  Object.values(others).every((list) => list.length === 0) && achievements.every((id) => id.startsWith('voyage_'));
 
 test('everything in the game can be reached and finished with legitimate moves', (t) => {
   seedRandom(t, 7);
@@ -145,7 +148,7 @@ test('everything in the game can be reached and finished with legitimate moves',
   const camp = new CampaignState();
   camp.startNewGame(1);
   let missing = stillMissing(camp);
-  for (let round = 0; round < MAX_ROUNDS && !isComplete(missing); round++) {
+  for (let round = 0; round < MAX_ROUNDS && !isAlmostComplete(missing); round++) {
     for (const city of WORLD_CITIES) {
       visitCity(camp, city, (spot) => {
         assert.ok(Number.isFinite(camp.gold) && camp.gold >= 0, `gold stays sound at ${spot.id}`);
@@ -154,6 +157,8 @@ test('everything in the game can be reached and finished with legitimate moves',
     }
     missing = stillMissing(camp);
   }
+  hearEveryTale(camp); // last of all, because a tale pays and brings cards
+  missing = stillMissing(camp);
   assert.deepEqual(missing, Object.fromEntries(Object.keys(missing).map((key) => [key, []])));
 });
 

@@ -296,12 +296,12 @@ export function decorate(things, kind, changes) {
   }, [things ?? []].flat());
 }
 
-/** People of a scene who are somewhere else in the same city because a story has put them there. */
+/** People of a scene who are somewhere else in the same city because a story has put them there, or needs them there. */
 export function getMissing(sceneId, campaign) {
   const cityId = getCityOf(sceneId);
   const rooms = Object.values(ROOMS).filter((room) => room.cityId === cityId);
   const others = [cityId, ...getCityAreas(cityId).map(({ id }) => id), ...rooms.map(({ id }) => id)].filter((id) => id !== sceneId);
-  const isPlaced = ([who, place]) => place && (place.x !== undefined || place.route) && !/^child_/.test(who);
+  const isPlaced = ([who, place]) => place && (place.x !== undefined || place.route || place.isCalled) && !/^child_/.test(who);
   const away = others.flatMap((id) => [...getStaging(id, campaign)].filter(isPlaced));
   return new Set(away.map(([who]) => who));
 }
