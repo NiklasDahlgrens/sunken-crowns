@@ -145,7 +145,9 @@ export default {
         const used = await page.eval(async (chapterId) => {
           const game = window.__tactics;
           game.startChapter(chapterId);
+          // Pictures reach the graphics card when they are drawn for the first time. A busy computer needs its time for that.
           await new Promise((resolve) => setTimeout(resolve, 350));
+          for (let i = 0; i < 20; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
           const { memory, programs } = game.stage.renderer.info;
           return { ...memory, programs: programs.length };
         }, id);

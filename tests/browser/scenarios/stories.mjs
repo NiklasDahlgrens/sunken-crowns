@@ -2,7 +2,7 @@
 // right hour, the last page, and that whoever deals cards still does so afterward.
 
 import assert from 'node:assert/strict';
-import { onScreen, winMatch, worldModal } from '../steps.mjs';
+import { onScreen, playBattle, winMatch, worldModal } from '../steps.mjs';
 
 const engine = 'window.__tactics.ui.worldUI.walkEngine';
 const isTalking = 'window.__tactics.dialogueActive';
@@ -132,6 +132,40 @@ export default {
     await read(page);
     await page.waitFor(`!${isTalking}`);
     assert.equal((await getRecord(page, id)).step, 'oswin');
+  },
+
+  /** A step that is a contract: the sign hangs over the board, and the story goes on after the victory. */
+  async storyBattle({ page, url, shot }) {
+    const id = 'st_empty_cots';
+    await openStory(page, url, `id=${id}&step=toll_gate&chosen=guests`);
+    await page.sleep(700);
+    const board = await page.eval(() => {
+      const { walkEngine } = window.__tactics.ui.worldUI;
+      const target = walkEngine.targets.find(({ leadsTo }) => leadsTo?.id === 'st_empty_cots');
+      walkEngine.camera?.wake();
+      walkEngine.approach(target);
+      return target.data.kind;
+    });
+    assert.equal(board, 'board', 'the sign of the story hangs over the bounty board');
+    await page.waitFor(`document.querySelector('[data-open-contract="ctr_canyon_reavers"]')`, { timeout: 30000 });
+    await shot('story-board');
+    await page.click('[data-open-contract="ctr_canyon_reavers"]');
+    await page.waitFor(`document.querySelector('[data-start-contract="ctr_canyon_reavers"]')`);
+    await page.click('[data-start-contract="ctr_canyon_reavers"]');
+    await page.waitFor(onScreen('battle'), { timeout: 60000 });
+    assert.equal((await playBattle(page)).won, true, 'a company of this strength wins');
+    await page.click('#btn-res-camp');
+    await page.waitFor(`${onScreen('camp')} && ${engine}?.hasArrived`, { timeout: 60000 });
+    assert.equal((await getRecord(page, id)).step, 'no_vacancies');
+
+    // The guests are only just unpacking: Ilse says so, and sends Tala traveling.
+    await page.sleep(700);
+    await meet(page, id);
+    await read(page);
+    await page.waitFor(isAsked);
+    assert.match(await getShown(page, '.dlg-choice'), /map/i);
+    await page.press('Escape');
+    await page.waitFor(`!${isTalking}`);
   },
 
   async storyEnd({ page, url, shot }) {
