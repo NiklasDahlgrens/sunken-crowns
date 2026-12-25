@@ -675,6 +675,24 @@ test('every echo can really be heard somewhere', () => {
   }
 });
 
+test('whoever has something new to say about a story walks along, but never pushes anybody out in the middle of a visit', async () => {
+  const { CityWalkEngine } = await import('../src/cityWalkEngine.js');
+  const camp = createVeteran();
+  openStoryAt(camp, 'st_crooked_stripe', 'end', ['straight']);
+  const gather = (companions, lastVisit) => {
+    const engine = {
+      game: { campaign: camp }, city: { id: 'banaue_aerie' }, memory: { places: { banaue_aerie: { companions: lastVisit } } },
+      companions, player: {}, trail: { place() {} }, createCompanion: (id) => ({ id }),
+    };
+    CityWalkEngine.prototype.gatherCompanions.call(engine);
+    return engine.companions.map(({ id }) => id);
+  };
+  assert.deepEqual(gather([], ['lucian', 'corvus']), ['elowen', 'lucian']);
+  assert.deepEqual(gather([{ id: 'lucian' }, { id: 'corvus' }], []), ['lucian', 'corvus']);
+  hearEcho(getBanterEchoes('banaue_aerie', camp)[0], camp);
+  assert.deepEqual(gather([], ['lucian', 'corvus']), ['lucian', 'corvus'], 'the news is no news any more');
+});
+
 // =========================================================================
 // SAVES
 // =========================================================================

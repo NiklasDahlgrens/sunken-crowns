@@ -1700,7 +1700,10 @@ export class CityWalkEngine {
     });
   }
 
-  /** Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands in this city anyway. */
+  /**
+   * Two recruited heroes walk with Tala: the same pair for the whole visit, never someone who stands in this city anyway. Whoever
+   * has something new to say about a finished story comes along first, or it would be left to chance whether Tala ever hears it.
+   */
   gatherCompanions() {
     const { unlockedHeroes } = this.game.campaign;
     const standing = new Set(
@@ -1710,9 +1713,12 @@ export class CityWalkEngine {
     );
     const canCome = (id) => id !== 'tala' && unlockedHeroes.includes(id) && !standing.has(HERO_DEFS[id].spriteKey);
     const lastVisit = this.memory.places[this.city.id]?.companions || [];
-    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : lastVisit;
-    const others = unlockedHeroes.filter((id) => !before.includes(id)).sort(() => Math.random() - 0.5);
-    const heroes = [...before, ...others].filter(canCome).slice(0, COMPANION_GAPS.length);
+    const withNews = getBanterEchoes(this.city.id, this.game.campaign)
+      .filter((echo) => !isEchoHeard(echo, this.game.campaign))
+      .map(({ heroId }) => heroId);
+    const before = this.companions.length > 0 ? this.companions.map((c) => c.id) : [...withNews, ...lastVisit];
+    const others = [...unlockedHeroes].sort(() => Math.random() - 0.5);
+    const heroes = [...new Set([...before, ...others])].filter(canCome).slice(0, COMPANION_GAPS.length);
     this.companions = heroes.map((id, i) => {
       const existing = this.companions.find((c) => c.id === id);
       if (existing) return existing;
