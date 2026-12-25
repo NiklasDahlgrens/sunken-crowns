@@ -1,5 +1,6 @@
 // Who waits at the end of each region of The Endless Sky. Each is a foe of the campaign in a `guise` with one trick of its own, and
-// the dialogue says aloud what answers it. The tricks themselves live in src/battle/tale.js.
+// the dialogue says aloud what answers it. The tricks themselves live in src/battle/tale.js. `lastPhase` is told only at the hardest
+// wind, The Real Ending.
 
 export const REYNA = {
   archetype: 'captain_reyna', level: 8, field: 'corsair_docks', music: 'boss',
@@ -12,6 +13,7 @@ export const REYNA = {
       { hpBelow: 0.33, trick: 'take_back', name: 'And Then My Crew Arrived', line: 'And THEN, and this is my favorite part, my crew arrived.', stats: { atk: 3 }, summon: [{ archetype: 'sky_poacher', gx: 8, gz: 5, level: 7 }] },
     ],
   },
+  lastPhase: { hpBelow: 0.2, trick: 'take_back', witnesses: 3, name: 'The Real Ending', line: 'You have only heard it the way she tells it. THIS is how it ended.' },
   dialogue: [
     { speaker: 'Captain Reyna', title: 'The Other Storyteller', spriteKey: 'captain_reyna', mood: 'happy', side: 'right', line: 'So the old woman is still telling this one! Does she tell you that I lose?' },
     { speaker: 'Tala', title: 'Sky-Falconer · Star-Blade', spriteKey: 'tala', mood: 'neutral', side: 'left', line: 'She says that you exaggerate.' },
@@ -31,6 +33,7 @@ export const HADRIK = {
       { hpBelow: 0.5, name: 'A Quarrel in the Family', line: 'She says I shout too much. SHE says I SHOUT too much!', stats: { atk: 4, spd: 2 } },
     ],
   },
+  lastPhase: { hpBelow: 0.2, trick: 'wheel_for_all', name: 'Her Mother Is Here', line: 'Now look what you have done. She has written to her MOTHER!' },
   wheel: [
     { weather: 'gale', skills: ['thunder_thrust'] },
     { weather: 'rain', skills: ['thunder_thrust', 'undertow'], effects: { chainLightning: true } },
@@ -55,6 +58,7 @@ export const FALCONER = {
       { hpBelow: 0.5, trick: 'duel', name: 'One Hand of Cards', line: 'Wait. Everybody, stop. I have not sat across from anyone in six hundred years. Do you play?', stats: { spd: 1 } },
     ],
   },
+  lastPhase: { hpBelow: 0.2, trick: 'lay_card', name: 'The Card She Kept', line: 'That was a good hand. Too good to put away again.' },
   duel: { stars: 3, rules: { same: true, plus: true }, deck: ['haribon_matriarch', 'aether_valkyrie_card', 'chrono_monk_card', 'haribon', 'first_falconer_card'] },
   dialogue: [
     { speaker: 'The First Falconer', title: 'Who Never Finished the Map', spriteKey: 'first_falconer', mood: 'neutral', side: 'right', line: 'Careful where you step. I have not drawn that part yet.' },

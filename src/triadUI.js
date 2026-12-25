@@ -291,6 +291,7 @@ function createMatch({ rules, hand, deck, starter, random = Math.random, tileEle
     playerHand: [...hand],
     opponentHand: [...deck],
     opponentOriginalDeck: [...deck],
+    lastLaid: {}, // { player, opponent }: the card that each side has laid last
     selectedHandIdx: 0,
     starter,
     turn: starter,
@@ -1328,6 +1329,7 @@ export class TriadController {
     m.board = nextBoard;
     m.turn = rivalOf(owner);
     hand.splice(handIdx, 1);
+    m.lastLaid[owner] = cardId;
     if (owner === 'player') {
       m.underway = true;
       m.selectedHandIdx = Math.min(m.selectedHandIdx, Math.max(0, hand.length - 1));

@@ -201,6 +201,10 @@ export function createTextures() {
     '#fff5c4'
   );
 
+  // In a battle of The Endless Sky: what the goal is about, and what will catch fire next round
+  const goalTile = makeFiligreeTile('rgba(255, 224, 102, 0.34)', '#ffe066', '#ffffff');
+  const emberTile = makeFiligreeTile('rgba(255, 92, 28, 0.34)', '#ff7a3c', '#ffe27a');
+
   // Subtle crimson diagonal-hatched enemy Threat / Danger Zone tile
   const dangerTile = paintTexture(128, 128, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
@@ -296,6 +300,8 @@ export function createTextures() {
     uoAttackTile,
     uoAoeTile,
     uoHealTile,
+    goalTile,
+    emberTile,
     dangerTile,
     cursorTile,
     shadowTex,
