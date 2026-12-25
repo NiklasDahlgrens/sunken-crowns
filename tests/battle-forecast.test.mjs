@@ -36,6 +36,12 @@ function aimAtBoss({ atk, crit = 0, hp = 100 }) {
   return { text, strike, boss, units };
 }
 
+test('the hint names the skill, its damage and the foe', () => {
+  const hint = { skill: SKILLS.sky_jump, target: createFighter({ name: 'Crimson Lancer' }), amount: 141 };
+  const text = GameUI.prototype.formatSkillHint(hint).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  assert.equal(text, `Tip You have the MP for ${SKILLS.sky_jump.name}: it could do 141 damage to Crimson Lancer.`);
+});
+
 describe('the forecast of a blow at a boss', () => {
   test('says where the blow stops and who acts next, and that is what happens', () => {
     const { text, strike, boss, units } = aimAtBoss({ atk: 400 });

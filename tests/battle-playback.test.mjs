@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 
-import { createFighter } from './helpers/battle.mjs';
+import { createGrid } from '../src/battle/rules.js';
+import { createHintMemory } from '../src/battle/skillHint.js';
+import { createFighter, openField } from './helpers/battle.mjs';
 import { installStorage } from './helpers/browserless.mjs';
 
 let SunkenCrownsGame;
@@ -49,5 +51,35 @@ describe('a healing skill', () => {
 
   test('gets no thanks from a hero who heals herself', async () => {
     assert.deepEqual((await heal('tala')).barks, []);
+  });
+});
+
+describe('the hint about a forgotten skill', () => {
+  /** A turn of a hero with MP for Sky-Jump, `distance` tiles away from the only foe. */
+  function takeTurn(distance) {
+    const hero = createFighter({ id: 'hero', team: 'player', gx: 0, gz: 0, mp: 30, skills: ['sky_jump'], stats: { mov: 1 } });
+    const show = createShow();
+    Object.assign(show, {
+      world: createGrid(openField(9, 1)), units: [hero, createFighter({ id: 'foe', gx: distance, gz: 0 })],
+      hintMemory: createHintMemory(), isHintTurn: true,
+    });
+    return { show, hero };
+  }
+
+  test('counts as told once it could be read, and is gone when the hero has acted', () => {
+    const { show, hero } = takeTurn(3);
+    show.updateSkillHint(hero);
+    assert.equal(show.skillHint.skill.id, 'sky_jump');
+    assert.ok(show.hintMemory.told.has('hero'));
+    hero.acted = true;
+    show.updateSkillHint(hero);
+    assert.equal(show.skillHint, null);
+  });
+
+  test('waits for a turn in which the skill reaches somebody', () => {
+    const { show, hero } = takeTurn(8);
+    show.updateSkillHint(hero);
+    assert.equal(show.skillHint, null);
+    assert.ok(!show.hintMemory.told.has('hero'));
   });
 });

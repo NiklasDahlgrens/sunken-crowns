@@ -25,6 +25,7 @@ import {
 import { TileOverlays } from './battle/overlays.js';
 import { pickBodies } from './battle/picking.js';
 import * as rules from './battle/rules.js';
+import { createHintMemory, findSkillHint, isHintDue, noteDeed } from './battle/skillHint.js';
 import { Timeline } from './battle/timeline.js';
 import { cheer, dropIn, knockBack, land, rise, walkPath } from './battle/unitMotion.js';
 import { UnitView } from './battle/unitView.js';
@@ -212,6 +213,9 @@ export class SunkenCrownsGame {
     this.valorUsedCount = 0;
     this.squadCaptainId = 'tala';
     this.battleStats = {}; // heroId -> { damage, healing, kills }
+    this.hintMemory = createHintMemory();
+    this.isHintTurn = false;
+    this.skillHint = null; // what findSkillHint() found for this turn
     this.heroKoCount = 0;
     this.activeUnit = null;
     this.inspectedUnit = null;
@@ -473,6 +477,7 @@ export class SunkenCrownsGame {
     this.valorUsedCount = 0;
     this.heroKoCount = 0;
     this.battleStats = {};
+    this.hintMemory = createHintMemory();
     this.triggeredRivalries.clear();
     this.triggeredBossPhases.clear();
     this.selectedConsumableId = null;
@@ -747,6 +752,8 @@ export class SunkenCrownsGame {
     this.activeUnit = unit;
     this.inspectedUnit = unit;
     this.moveSnapshot = null;
+    this.isHintTurn = isHintDue(this.hintMemory, unit);
+    this.skillHint = null;
     this.focusCameraOnUnit(unit);
 
     const events = rules.startTurn(this.world, unit, this.units);
@@ -919,8 +926,15 @@ export class SunkenCrownsGame {
       mode === 'item' && !u.acted && this.selectedConsumableId
         ? rules.computeConsumableTiles(this.world, this.units, u, this.selectedConsumableId)
         : new Set();
+    this.updateSkillHint(u);
     this.renderOverlays();
     this.ui.updateBattleHUD();
+  }
+
+  /** Works the hint out again after every walk, for the skill may not reach from there. Once shown, it is told. */
+  updateSkillHint(unit) {
+    this.skillHint = this.isHintTurn && !unit.acted ? findSkillHint({ grid: this.world, units: this.units, hero: unit }) : null;
+    if (this.skillHint) this.hintMemory.told.add(unit.id);
   }
 
   getSelectedSkill() {
@@ -1190,6 +1204,9 @@ export class SunkenCrownsGame {
     // Freeze displayed HP bars and record tile hit order BEFORE resolving rules so nothing spoils before impact!
     this.ui.shownHp = new Map(this.units.map((u) => [u.id, u.hp]));
     const beats = new Map(tiles.map(([x, z], i) => [this.getUnitAt(x, z), i]));
+    if (attacker.heroId) {
+      noteDeed(this.hintMemory, { grid: this.world, units: this.units, hero: attacker, skill, target: this.getUnitAt(gx, gz) });
+    }
     const { events, exp, surfaceChanges } = rules.resolveSkill({ grid: this.world, units: this.units, attacker, skill, gx, gz });
     this.prepareArrivals(events); // the cut-in and the wind-up come before the blow
     const enemiesAliveAfter = this.units.filter((u) => u.alive && u.team !== attacker.team).length;

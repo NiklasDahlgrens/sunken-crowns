@@ -2731,6 +2731,8 @@ export class GameUI {
       return;
     }
 
+    const skillHint = u.acted ? null : this.game.skillHint;
+
     // Compact Shared Valor Bar + 3 Tactical Orders
     if (this.elValorBar) {
       const vPct = Math.min(100, Math.max(0, Math.round(valor || 0)));
@@ -2777,7 +2779,9 @@ export class GameUI {
          <span class="si-text">${esc(item.desc)} <em>(Click a highlighted ally tile · Rng ${item.maxRange})</em></span>`
       );
     } else {
-      setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
+      const isPlain = !selected || selected.id === u.basicSkill;
+      if (isPlain && skillHint) setHtml(this.elSkillInfo, this.formatSkillHint(skillHint));
+      else setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
     }
 
     // Battle Pouch Drawer (opens on clicking Pouch or when in item mode; only shows unlocked consumables)
@@ -2823,7 +2827,8 @@ export class GameUI {
       const isRelic = skillId === u.relicSkill;
       const isSpecial = isMaster || isRelic;
       const lacksMp = u.mp < skill.mpCost;
-      const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active'].filter(Boolean).join(' ');
+      const isHinted = skillHint?.skill.id === skill.id;
+      const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active', isHinted && 'cmd-hinted'].filter(Boolean).join(' ');
       const tip = tipAttrs(getSkillTooltipData(skill, { rank, canAfford: !lacksMp, isMaster, isRelic }));
       return `
         <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''} ${tip}>
@@ -2890,6 +2895,13 @@ export class GameUI {
       <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u, this.game.world)}, JMP ${u.stats.jmp})${
         u.acted ? '.' : ' — or click a gold-lit foe to strike!'
       }</span>`;
+  }
+
+  /** Takes the place of the words about moving, so it covers nothing and nobody has to close it. */
+  formatSkillHint({ skill, target, amount }) {
+    return `
+      <span class="si-badge tip">Tip</span>
+      <span class="si-text si-tip" role="status">You have the MP for <b>${esc(skill.name)}</b>: it could do <b>${amount}</b> damage to ${esc(target.name)}.</span>`;
   }
 
   formatSkillInfo(u, skill) {
