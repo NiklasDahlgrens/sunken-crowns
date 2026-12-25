@@ -5,7 +5,6 @@ import {
   SKILLS,
   getHeroPromotion,
   getHeroRole,
-  getHeroSkills,
   getHeroTitle,
   isHeroPromoted,
 } from './data/roster.js';
@@ -64,7 +63,7 @@ import {
   getStatusTooltipData,
   tipAttrs,
 } from './battle/tooltips.js';
-import { getCutInDisplaySrc, getCutInUrl } from './cutins.js';
+import { getCutInDisplaySrc } from './cutins.js';
 import { CutsceneEngine } from './cutsceneEngine.js';
 import { bindFullscreen } from './fullscreen.js';
 import { TriadController } from './triadUI.js';
@@ -158,6 +157,7 @@ const KEY_HELP = [
     ['Shift', 'Run'],
     ['E', 'Talk, enter and inspect'],
     ['M', 'Open the sky map'],
+    ['I', 'Open the items'],
   ]],
 ];
 

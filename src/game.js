@@ -64,8 +64,8 @@ const PREVIEW_ROUTES = {
   ch3: { chapters: [1, 2], heroes: FULL_COMPANY, open: (game) => game.startChapter(3) },
   ch4: { chapters: [1, 2, 3], heroes: FULL_COMPANY, level: 8, open: (game) => game.startChapter(7) },
   ch5: { chapters: [1, 2, 3, 7], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, open: (game) => game.startChapter(8) },
-  ch6: { chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 10, open: (game) => game.startChapter(9) },
-  ch7: { chapters: [1, 2, 3, 7, 8, 9], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, open: (game) => game.startChapter(10) },
+  ch6: { chapters: [1, 2, 3, 7, 8], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 8, open: (game) => game.startChapter(9) },
+  ch7: { chapters: [1, 2, 3, 7, 8, 9], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9, open: (game) => game.startChapter(10) },
   vaan: { chapters: [1], heroes: [...FULL_COMPANY, 'vaan'], level: 4, open: (game) => game.startChapter(4) },
   dorian: {
     chapters: [1, 2, 3, 7], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 9,

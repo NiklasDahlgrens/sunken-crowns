@@ -10,8 +10,7 @@ export const hasWon = (tournamentId) => (camp) => camp.world.tournamentsWon.incl
 export const hasVisited = (cityId) => (camp) => camp.world.visitedCities.includes(cityId);
 export const isHour = (hour) => (camp) => camp.world.hour === hour;
 
-/** A side story was played to its end; `chose` asks which of its answers the player gave, during the story and after it. */
-export const storyDone = (storyId) => (camp) => Boolean(camp.world.stories?.[storyId]?.done);
+/** Whether the player gave this answer in a side story, during the story and after it. */
 export const chose = (storyId, option) => (camp) => Boolean(camp.world.stories?.[storyId]?.chosen.includes(option));
 
 export const not = (condition) => (camp) => !condition(camp);

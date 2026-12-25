@@ -861,7 +861,7 @@ export class Figure {
 }
 
 /** Somebody's way as a list of { x, y, wait }. Whoever only stands somewhere has a single stop. */
-export const getStops = ({ route, x, y }) => (route ? readStops(route) : [{ x, y }]);
+const getStops = ({ route, x, y }) => (route ? readStops(route) : [{ x, y }]);
 
 /** What somebody does and where, as a text: as long as it stays the same he goes on with it. */
 export const getPlaceKey = ({ route, x, y, facing, job, with: friend, load }) =>

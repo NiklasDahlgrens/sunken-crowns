@@ -5,11 +5,13 @@
 An original **Final Fantasy Tactics × Unicorn Overlord × Final Fantasy VIII** open-world HD-2D tactical RPG built with Three.js, Canvas 2D, and Web Audio.
 
 ## Highlights
-- **Open-World Story Mode across 5 Floating Sky-Islands:** Start in **Banaue Aerie** with Tala alone, 65 Gold, humble gear, and 5 starter cards — explore hand-painted cities (**Banaue Aerie**, **Port Solis**, **Weeping Watchtower**, **Observatory Quarter**, and hidden **Mist-Hollow Shrine**), discover secrets, complete **25 Quests** & **29 Achievements**, rank up Reputation, and save across **3 Save Slots**.
+- **Open-World Story Mode across 6 Floating Sky-Islands:** Start in **Banaue Aerie** with Tala alone, 65 Gold, humble gear, and 5 starter cards — explore hand-painted cities (**Banaue Aerie**, **Port Solis**, **Weeping Watchtower**, **Observatory Quarter**, hidden **Mist-Hollow Shrine**, and the **Stormwall Bastion**), discover secrets, complete **37 Quests**, **12 Side Stories** & **40 Achievements**, rank up Reputation, and save across **3 Save Slots**.
 - **60 FPS Living HD-2D Towns:** All six towns are paintings taken apart into layers of a small 3D stage (`src/town/`): the camera follows you between houses, trees and stalls, people walk on moving legs and go about their work. Every town has a morning, a day, an evening and a night (`src/data/townHours.js`), which pass when you travel, win a battle or rest. Without WebGL 2 the towns fall back to a flat stage. Run around with `WASD` / Arrow Keys (`Shift` to sprint) or Click-to-Walk, with recruited companions trailing behind you, strolling townsfolk, warm lantern glows, soaring Haribon, and `[E]` proximity interactions.
-- **Aerie Triad (FF8 Triple Triad Minigame):** **43 collectible cards** (character cards are one of a kind), `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 16 world challengers, **4 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
-- **Deep 3D HD-2D Tactical Battles:** **17 battles on 12 handcrafted 3D dioramas** (4 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 10 repeatable Contracts with veteran terms), **7 playable heroes** (one of them hidden in Port Solis) with a passive trait each, painted ability cut-ins, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
-- **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack: 4 original themes in 13 arrangements, one for every place.
+- **Places Beyond the Towns:** From the towns a path leads into **8 more areas**, such as the camp on the Wayfarers' Ledge, the Airship Docks, or the Drowned Chapel (`src/data/areas/`).
+- **The Endless Sky:** By the campfire, Lola Sabel tells a new tale every time: a voyage through three regions with battles, card games, shops, and odd encounters, with keepsakes to collect and eight winds that make it harder.
+- **Aerie Triad (FF8 Triple Triad Minigame):** **55 collectible cards** (character cards are one of a kind), `Basic`, `Same`, `Plus`, `Elemental`, and `Combo` chain rules, house rules such as `Same Wall`, `Fallen Ace`, and `The Tide`, Booster Packs, 23 world challengers, **5 knockout tournaments** (from the Port Solis Open Cup to the Sunken Crown Championship), company-wide Deck Mastery stat blessings, and an unlockable FF8-style **Card-Mod Forge**.
+- **Deep 3D HD-2D Tactical Battles:** **27 battles on 15 handcrafted 3D dioramas** (7 story chapters, 2 optional Bounties, the Mythic Trial of the First Falconer, and 17 repeatable Contracts with veteran terms), **8 playable heroes** (one of them hidden in Port Solis) with a passive trait each, painted ability cut-ins, pure Speed-based CT Turn Order, Enemy Danger Zone (`T`), `1× / 1.5× / 2×` Battle Speed (`F`), 4-way facing (`Flank +15%`, `Backstab +30%`), elevation bonuses, Sanctuary Shrines, Undo Move, and live Art Style Lab (`Hybrid HD-2D`, `Overlord`, `Classic HD-2D`).
+- **Clear Weapon & Armor Weight Classes & Procedural Soundtrack:** 6 weapon types, 4 armor classes (`Cloth`, `Leather`, `Mail`, `Plate`), Blacksmith `+1/+2/+3` Upgrade Anvil, hover stat previews, `Auto-Equip Best`, and a procedural Web Audio JRPG soundtrack: 4 original themes in 19 arrangements, one for every place.
 
 ## Running Locally
 There is nothing to install and nothing to build. Serve this folder with any static file server, for example the bundled one (Node 22+) or Python's:
@@ -42,11 +44,18 @@ How hard the game is, how that was measured and what was changed because of it: 
 
 | Route | Opens |
 |---|---|
-| `ch2`, `ch3`, `ch4` | Story chapters II, III, and IV |
+| `ch2` to `ch7` | Story chapters II to VII |
 | `bounty1`, `trial` | The Corsair's Cove bounty and the Trial of the First Falconer |
+| `vaan`, `dorian` | The Corsair's Cove bounty with Vaan in the company, and chapter V with Dorian in the party |
+| `bond&pair=<hero>+<hero>` | A bond scene; add `&rank=<rank>` |
+| `ending` | The ending; add `&credits=1` to begin with the epilogues |
 | `cutscene&scene=<scene>` | A painted story scene from `src/data/cutscenes.js` |
 | `contract&id=<contract>` | A contract from `src/data/contracts.js`; add `&veteran=1` for veteran terms |
 | `story&id=<story>` | A side story from `src/data/stories/`; add `&step=<step>`, `&chosen=<option,option>` and `&hour=<hour>`, or `&step=end` for the town afterward |
+| `area&id=<area>` | A walkable area from `src/data/areas.js` |
+| `voyage&seed=7&region=1&column=5` | Any place of The Endless Sky; all parameters are explained in `src/voyage/preview.js` |
+| `guest_match` | A card match as a voyage opens it; add `&rules=<rule>+<rule>` and `&stars=3` |
+| `interior_mina` | Mina's shop from the inside |
 | `world_banaue`, `world_solis`, `world_watchtower`, `world_observatory`, `world_mist`, `world_stormwall` | A city, with the party and purse of that point in the story |
 
 ## What Is Inside
@@ -54,20 +63,22 @@ The title screen counts islands, battles, and cards from the same files.
 
 | Content | Count | File in `src/data/` |
 |---|---|---|
-| Story chapters / landmark bounties / contracts | 4 / 3 / 10 | `chapters.js`, `contracts.js` |
-| Battle maps | 12 | `chapters.js`, `battleMaps.js` |
-| Heroes / kinds of enemies (11 of them bosses) | 6 / 22 | `roster.js` |
-| Weapons / armors / accessories | 21 / 17 / 13 | `items.js` |
-| Cities / shops / quests / achievements | 5 / 9 / 25 / 29 | `worldData.js`, `cityLayouts.js`, `townsfolk.js` |
-| Triad cards / challengers / tournaments | 43 / 16 / 4 | `triad.js` |
+| Story chapters / landmark bounties / contracts | 7 / 3 / 17 | `chapters.js`, `contracts.js` |
+| Battle maps | 15 | `chapters.js`, `battleMaps.js` |
+| Heroes / kinds of enemies (14 of them bosses) | 8 / 32 | `roster.js` |
+| Weapons / armors / accessories | 36 / 23 / 18 | `items.js` |
+| Cities / shops / quests / achievements | 6 / 11 / 37 / 40 | `worldData.js`, `cityLayouts.js`, `townsfolk.js` |
+| Walkable areas beyond the towns | 8 | `areas.js`, `areas/` |
+| Triad cards / challengers / tournaments | 55 / 23 / 5 | `triad.js` |
 | Side stories | 12 | `stories.js`, `stories/` |
-| Songs / arrangements | 4 / 13 | `score.js` |
+| Songs / arrangements | 4 / 19 | `score.js` |
+| The Endless Sky | see its folder | `voyage/` |
 
 ## Project Map
 ```
 index.html              page shell, start-up screen, import map for Three.js
 styles.css              colors, buttons and everything several screens share
-styles/                 one file per area: shell, city, triad, battle
+styles/                 one file per area: shell, city, map, stories, cutscene, triad, voyage, battle
 assets/                 paintings, portraits and sprite sheets
 src/
   game.js               start-up, screens, battle flow, input, main loop
@@ -80,10 +91,12 @@ src/
   storyProgress.js      the side stories: what is open, who stands where because of it, rewards, saves; no graphics
   storyUI.js            plays their scenes and asks their questions
   triadUI.js            Aerie Triad: table, deck, album, forge
+  voyageUI.js, voyageChart.js   The Endless Sky: its pages and its chart
+  voyage/               how a voyage is drawn, told and settled; no graphics
   battle/rules.js       the rules, without any graphics; the tests and the enemies use them too
   battle/encounter.js   how a battle starts and what it pays, shared with the playtest lab
   battle/ai.js          the enemy planner
-  battle/               battle clock, effects, unit figures, tile highlights
+  battle/               battle clock, effects, unit figures, tile highlights, fingers on the battlefield
   stage.js, cameraRig.js, lighting.js, inkPass.js     renderer, camera, light, ink lines
   world.js, world/      builds a diorama from a map
   sprites.js            cuts the illustrated figures out of their sheets

@@ -5,7 +5,7 @@ import { CHAPTERS } from './data/chapters.js';
 import { CONTRACTS } from './data/contracts.js';
 import { renderConsumableIcon, renderItemBadge, renderItemSvg } from './data/itemIcons.js';
 import { ARMOR_TYPES, ITEMS, WEAPON_TYPES, getItemTypeMeta, getUpgradedItemStats } from './data/items.js';
-import { HERO_DEFS, HERO_ORDER, SKILLS } from './data/roster.js';
+import { HERO_DEFS, SKILLS } from './data/roster.js';
 import { AETHER_RUNES, CONSUMABLES, CONSUMABLE_ORDER, GEAR_SETS, RUNE_ORDER } from './data/runes.js';
 import { DECK_MASTERY_TIERS, TRIAD_CHALLENGERS } from './data/triad.js';
 import { QUESTS, WORLD_CITIES, WORLD_SHOPS } from './data/worldData.js';
