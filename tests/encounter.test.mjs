@@ -1,0 +1,175 @@
+// What a battle takes from the campaign and what it gives back: src/battle/encounter.js and the arena waves.
+
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+
+import {
+  bookEvent,
+  createBattleStats,
+  createEncounterUnits,
+  earnExp,
+  finishWalk,
+  gainValor,
+  getPhaseWeather,
+  grantChestLoot,
+  placeParty,
+  settleVictory,
+  tickRound,
+} from '../src/battle/encounter.js';
+import { createGrid } from '../src/battle/rules.js';
+import { createArenaWave } from '../src/data/arena.js';
+import { CHAPTERS } from '../src/data/chapters.js';
+import { CONTRACTS, VETERAN_LEVELS } from '../src/data/contracts.js';
+import { CampaignState } from '../src/state.js';
+import { createFighter, openField } from './helpers/battle.mjs';
+import { installStorage } from './helpers/browserless.mjs';
+
+const [CHAPTER_1] = CHAPTERS;
+let campaign;
+
+beforeEach(() => {
+  installStorage();
+  campaign = new CampaignState();
+  campaign.unlockChapterHeroes(1);
+});
+
+/** A battle that has just begun, as the game keeps it. */
+function startBattle({ def = CHAPTER_1, kind = 'chapter', party = ['tala', 'kaelen'], ...more } = {}) {
+  const encounter = { kind, def, party, ...more };
+  const { units, captainId, valor } = createEncounterUnits(campaign, encounter);
+  return {
+    encounter, units, valor, squadCaptainId: captainId, battleStats: createBattleStats(units),
+    heroKoCount: 0, playerTurns: 0, valorUsedCount: 0, battleExpTotal: 0,
+  };
+}
+
+describe('the start of a battle', () => {
+  test('chapters give heroes the tile that is meant for them, and everybody else a free one', () => {
+    const placed = placeParty(campaign, CHAPTER_1, ['astrid', 'tala']);
+    const spawnOf = (id) => CHAPTER_1.heroSpawns.find((spawn) => spawn.id === id);
+    for (const { id, gx, gz } of placed) if (spawnOf(id)) assert.deepEqual([gx, gz], [spawnOf(id).gx, spawnOf(id).gz]);
+    assert.equal(new Set(placed.map(({ gx, gz }) => `${gx},${gz}`)).size, placed.length);
+  });
+
+  test('contracts fill their spots in the order of the party', () => {
+    const contract = CONTRACTS[0];
+    const placed = placeParty(campaign, contract, ['kaelen', 'tala']);
+    assert.deepEqual(placed, [
+      { id: 'kaelen', ...contract.deploySpots[0] },
+      { id: 'tala', ...contract.deploySpots[1] },
+    ]);
+  });
+
+  test('nobody fights who has not joined, and no more than the map has room for', () => {
+    assert.deepEqual(placeParty(campaign, CHAPTER_1, ['tala', 'corvus']).map(({ id }) => id), ['tala']);
+    campaign.unlockedHeroes = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+    assert.equal(placeParty(campaign, CHAPTER_1, campaign.unlockedHeroes).length, CHAPTER_1.maxParty);
+  });
+
+  test('veteran contracts bring stronger enemies', () => {
+    const [def] = CONTRACTS;
+    const levels = (veteran) => startBattle({ def, kind: 'contract', veteran }).units.filter((u) => !u.heroId).map((u) => u.level);
+    assert.deepEqual(levels(true), levels(false).map((level) => level + VETERAN_LEVELS));
+  });
+});
+
+describe('on the way', () => {
+  test('a round is over when somebody has a second turn', () => {
+    const grid = createGrid(openField(3, 1));
+    const [a, b] = [createFighter({ gx: 0 }), createFighter({ gx: 2 })];
+    grid.surfaces.set('1,0', { kind: 'burning', turns: 1 });
+    const seen = new Set();
+    assert.ok(!tickRound(grid, [a, b], a, seen));
+    assert.ok(!tickRound(grid, [a, b], b, seen));
+    assert.ok(tickRound(grid, [a, b], a, seen), 'the fire has gone out');
+    assert.deepEqual([...seen], [a.id]);
+  });
+
+  test('a walk ends on its last tile and counts its steps', () => {
+    const grid = createGrid(openField(4, 1));
+    const unit = createFighter({ team: 'player' });
+    const found = finishWalk(grid, [unit], unit, [{ gx: 0, gz: 0 }, { gx: 1, gz: 0 }, { gx: 2, gz: 0 }]);
+    assert.deepEqual(found, { chest: null, scorch: null });
+    assert.deepEqual([unit.gx, unit.gz, unit.moved, unit.tilesMovedThisTurn], [2, 0, true, 2]);
+  });
+
+  test('a boss phase only changes a clear sky', () => {
+    assert.equal(getPhaseWeather('rain', 'highland'), null);
+    assert.equal(getPhaseWeather('clear', 'highland'), 'gale');
+    assert.equal(getPhaseWeather('clear', 'citadel'), 'eclipse');
+  });
+
+  test('chests pay gold and shards', () => {
+    const [gold, shards] = [campaign.gold, campaign.world.shards || 0];
+    assert.deepEqual(grantChestLoot(campaign, { gold: 40, shards: 2 }), ['+40 G', '+2 Sky-Shards']);
+    assert.deepEqual([campaign.gold, campaign.world.shards], [gold + 40, shards + 2]);
+  });
+
+  test('Valor stops at its brim', () => {
+    const battle = { valor: 95 };
+    gainValor(battle, 20);
+    assert.equal(battle.valor, 100);
+  });
+
+  test('blows are booked for whoever struck them, and lost heroes are counted', () => {
+    const battle = startBattle();
+    const [tala, kaelen] = battle.units;
+    const foe = battle.units.find((unit) => !unit.heroId);
+    bookEvent(campaign, battle, { type: 'damage', unit: foe, amount: 30, killed: true }, tala);
+    bookEvent(campaign, battle, { type: 'assist', unit: foe, ally: kaelen, amount: 12, killed: false }, tala);
+    bookEvent(campaign, battle, { type: 'heal', unit: tala, amount: 9 }, kaelen);
+    bookEvent(campaign, battle, { type: 'damage', unit: tala, amount: 99, killed: true }, foe);
+    assert.deepEqual(battle.battleStats, {
+      tala: { damage: 30, healing: 0, kills: 1 },
+      kaelen: { damage: 12, healing: 9, kills: 0 },
+    });
+    assert.equal(battle.heroKoCount, 1);
+  });
+
+  test('EXP makes a hero grow in the middle of a battle', () => {
+    const battle = startBattle();
+    const [tala] = battle.units;
+    const { maxHp } = tala.stats;
+    tala.mp = 0;
+    earnExp(campaign, battle, tala, 100);
+    assert.equal(battle.battleExpTotal, 100);
+    assert.equal(tala.level, campaign.heroes.tala.level);
+    assert.ok(tala.level > 1 && tala.stats.maxHp > maxHp);
+    assert.equal(tala.mp, tala.stats.maxMp);
+  });
+});
+
+describe('a victory', () => {
+  test('pays the chapter, skill points and the bonus for losing nobody', () => {
+    const battle = startBattle();
+    battle.battleStats.tala = { damage: 80, healing: 0, kills: 2 };
+    const gold = campaign.gold;
+    const sp = campaign.heroes.kaelen.sp || 0;
+    const rewards = settleVictory(campaign, battle);
+    assert.deepEqual(rewards.spGrants, { tala: 45, kaelen: 25 });
+    assert.equal(rewards.mvp.heroId, 'tala');
+    assert.ok(rewards.bonusObjective);
+    assert.ok(campaign.completedChapters.includes(1));
+    assert.ok(campaign.gold >= gold + rewards.goldEarned);
+    assert.ok(campaign.heroes.kaelen.sp >= sp + 25);
+  });
+
+  test('pays no bonus when a hero fell', () => {
+    const battle = startBattle({ def: { ...CHAPTER_1, bonusObjective: null } });
+    battle.heroKoCount = 1;
+    assert.equal(settleVictory(campaign, battle).bonusObjective, null);
+  });
+});
+
+describe('arena waves', () => {
+  test('grow in level, fit their maps and bring a champion every third time', () => {
+    const waves = Array.from({ length: 12 }, (_, i) => createArenaWave(i + 1));
+    for (const [i, { map, enemies, heroSpawns, maxParty }] of waves.entries()) {
+      assert.ok(maxParty <= heroSpawns.length);
+      for (const { gx, gz } of enemies) assert.ok(map.cells[gz]?.[gx], `wave ${i + 1} at ${gx},${gz}`);
+      if (i > 0) assert.ok(enemies[1].level >= waves[i - 1].enemies[1].level);
+    }
+    const [champion, companion] = waves[2].enemies;
+    assert.equal(champion.level, companion.level + 1);
+  });
+});

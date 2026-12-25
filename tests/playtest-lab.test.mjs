@@ -1,0 +1,234 @@
+// The playtest lab (tools/playtest) is only worth something if it plays by the rules: its battles end like the same
+// battles in the rules of the game, the same seed gives the same result, and no strategy sees or does what a player cannot.
+
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+
+import {
+  advanceClock,
+  applyWaitBonus,
+  computeReachable,
+  createGrid,
+  faceToward,
+  getBattleResult,
+  getEffectiveSkill,
+  resolveSkill,
+  startTurn,
+  tileKey,
+} from '../src/battle/rules.js';
+import { planEnemyTurn } from '../src/battle/ai.js';
+import { createEncounterUnits } from '../src/battle/encounter.js';
+import { DEFAULT_TRIAD_DECK, TRIAD_CHALLENGERS } from '../src/data/triad.js';
+import { Battle, listSkillOrders, playBattle } from '../tools/playtest/battle.mjs';
+import { FIGHTS, deploy, getFight, pickParty } from '../tools/playtest/fights.mjs';
+import { doJob } from '../tools/playtest/jobs.mjs';
+import { Journey } from '../tools/playtest/journey.mjs';
+import { addUp, describeSums, measureBattle } from '../tools/playtest/measure.mjs';
+import { runJobs } from '../tools/playtest/pool.mjs';
+import { createDice } from '../tools/playtest/random.mjs';
+import { loadCampaign, saveCampaign, startCampaign } from '../tools/playtest/saves.mjs';
+import { PLAYERS, createStrategy } from '../tools/playtest/strategies.mjs';
+
+const COMPANY = ['tala', 'kaelen', 'astrid', 'lucian', 'elowen', 'corvus'];
+
+/** A company of the highest level, where no EXP changes anybody in the middle of a battle. */
+function createCompany(level = 12) {
+  const campaign = startCampaign();
+  campaign.unlockedHeroes = [...COMPANY];
+  for (const id of COMPANY) campaign.heroes[id].level = level;
+  return campaign;
+}
+
+function openBattle({ key = 'chapter:3', level, dice = createDice(7), campaign = createCompany(level), ...more } = {}) {
+  const fight = getFight(key);
+  return new Battle(campaign, deploy(campaign, fight, pickParty(campaign, fight)), { dice, ...more });
+}
+
+const describeBoard = ({ units, valor, grid }) =>
+  JSON.stringify([
+    units.map(({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phase }) =>
+      ({ id, gx, gz, hp, mp, ct, alive, moved, acted, statuses, stats, dir, skills, phase })),
+    valor,
+    [...grid.surfaces],
+    grid.objects.map(({ intact }) => intact),
+  ]);
+
+describe('a battle in the lab', () => {
+  test('goes like the same battle in the bare rules, turn by turn', () => {
+    // The harbor has neither chests nor kegs, and the mirror gives no Valor orders: what is left are the rules alone.
+    const key = FIGHTS.find(({ def }) => !JSON.stringify(def.map).match(/chest|keg/) && def.enemies.length >= 4)?.key || 'chapter:1';
+    const lab = [];
+    const battle = openBattle({
+      key,
+      onDeed: ({ unit, kind }) => kind !== 'start' && kind !== 'walk' && lab.push([unit.id, battle.units.map((u) => u.hp)]),
+    });
+    playBattle(battle, createStrategy('mirror'));
+
+    const campaign = createCompany();
+    const fight = getFight(key);
+    const encounter = deploy(campaign, fight, pickParty(campaign, fight));
+    const grid = createGrid(encounter.def.map);
+    const { units } = createEncounterUnits(campaign, encounter);
+    const dice = createDice(7);
+    const bare = [];
+    while (!getBattleResult(units)) {
+      const unit = advanceClock(units);
+      startTurn(grid, unit, units);
+      if (!unit.alive) continue;
+      const { path, skill, tx, tz, face } = planEnemyTurn({ grid, units, unit });
+      if (path.length > 1) {
+        const { gx, gz } = path.at(-1);
+        faceToward(unit, gx, gz);
+        Object.assign(unit, { gx, gz, moved: true, tilesMovedThisTurn: path.length - 1 });
+      }
+      if (skill) {
+        faceToward(unit, tx, tz);
+        resolveSkill({ grid, units, attacker: unit, skill, gx: tx, gz: tz, rng: dice });
+      } else applyWaitBonus(unit);
+      if (face && !unit.heroId) faceToward(unit, face.gx, face.gz);
+      bare.push([unit.id, units.map((u) => u.hp)]);
+    }
+    assert.equal(battle.result, getBattleResult(units));
+    assert.ok(bare.length > 3);
+    assert.deepEqual(lab, bare);
+  });
+
+  test('refuses what the interface would refuse', () => {
+    const battle = openBattle();
+    assert.throws(() => battle.give({ do: 'wait' }), /Not allowed/, 'nobody acts before the battle begins');
+    battle.begin();
+    const { hero, grid, units } = battle;
+    const reachable = computeReachable(grid, units, hero);
+    const foe = units.find((unit) => !unit.heroId);
+    const board = describeBoard(battle);
+    const notAllowed = [
+      { do: 'move', gx: foe.gx, gz: foe.gz },
+      { do: 'move', gx: -1, gz: 0 },
+      { do: 'skill', skillId: 'midnight_toll', gx: foe.gx, gz: foe.gz },
+      { do: 'item', itemId: 'phoenix_feather', gx: hero.gx, gz: hero.gz },
+      { do: 'order', orderId: 'sovereign_union' },
+      { do: 'dance' },
+    ];
+    for (const order of notAllowed) assert.throws(() => battle.give(order), /Not allowed/, JSON.stringify(order));
+    assert.equal(describeBoard(battle), board, 'a refused order changes nothing');
+
+    const [goal] = [...reachable.keys()].filter((key) => key !== tileKey(hero.gx, hero.gz)).map((key) => key.split(',').map(Number));
+    battle.give({ do: 'move', gx: goal[0], gz: goal[1] });
+    assert.throws(() => battle.give({ do: 'move', gx: hero.gx, gz: hero.gz }), /has moved/);
+    assert.throws(() => battle.swap('tala', 'elowen'), /before the battle/);
+  });
+
+  test('takes the MP a skill costs and strikes only once', () => {
+    const battle = openBattle({ key: 'chapter:1' });
+    battle.begin();
+    const { hero } = battle;
+    for (let i = 0; i < 40 && battle.hero && listSkillOrders(battle).length === 0; i++) battle.give({ do: 'wait' });
+    const order = listSkillOrders(battle)[0];
+    assert.ok(order, 'somebody comes into reach');
+    const actor = battle.hero;
+    const { mpCost } = getEffectiveSkill(actor, order.skillId, battle.grid);
+    const { mp } = actor;
+    battle.give(order);
+    assert.ok(actor.mp <= mp && (mpCost === 0 || actor.mp < mp || actor.mp === actor.stats.maxMp));
+    if (battle.hero === actor) assert.throws(() => battle.give(order), /has acted/);
+    assert.ok(hero);
+  });
+});
+
+describe('the players', () => {
+  for (const name of [...PLAYERS, 'mirror']) {
+    test(`${name}: thinking changes nothing on the board, and every order is a legal one`, () => {
+      const battle = openBattle({ key: 'chapter:3', level: 5 });
+      const strategy = createStrategy(name, createDice(3));
+      strategy.arrange?.(battle);
+      battle.begin();
+      for (let i = 0; i < 400 && !battle.result; i++) {
+        const board = describeBoard(battle);
+        const pouch = JSON.stringify(battle.getItems());
+        const order = strategy.decide(battle);
+        assert.equal(describeBoard(battle), board, `after thinking about order ${i}`);
+        assert.equal(JSON.stringify(battle.getItems()), pouch);
+        battle.give(order); // throws when it is not allowed
+      }
+      assert.ok(battle.result, 'the battle ends');
+    });
+  }
+
+  test('nobody can read the dice of the battle', () => {
+    let rolls = 0;
+    const battle = openBattle({ level: 5, dice: () => (rolls++, 0.5) });
+    battle.begin();
+    const strategies = [...PLAYERS, 'mirror'].map((name) => createStrategy(name, createDice(3)));
+    const before = rolls; // foes may have acted already
+    for (const strategy of strategies) strategy.decide(battle);
+    assert.equal(rolls, before);
+    assert.ok(!Object.values(battle).some((value) => typeof value === 'function' && value() === 0.5), 'the dice are private');
+  });
+});
+
+describe('campaigns', () => {
+  let journey;
+  before(() => {
+    journey = new Journey({ from: 'story', seed: 1 }).run();
+  });
+
+  test('a saved company comes back as it was', () => {
+    const campaign = createCompany(6);
+    campaign.gold = 777;
+    const text = saveCampaign(loadCampaign(saveCampaign(campaign))); // opening a save may hand out a new quest, once
+    assert.ok(saveCampaign(loadCampaign(text)) === text);
+    assert.deepEqual([loadCampaign(text).gold, loadCampaign(text).heroes.tala.level], [777, 6]);
+  });
+
+  test('a traveler plays every chapter in turn and never owes money', () => {
+    const chapters = FIGHTS.filter((fight) => fight.isStory).map(({ def }) => def.id).sort((a, b) => a - b);
+    assert.deepEqual(chapters.filter((id) => !journey.camp.completedChapters.includes(id)), []);
+    let gold = startCampaign().gold;
+    for (const entry of journey.ledger) assert.ok((gold += entry.gold) >= 0, `${entry.source} at step ${entry.step}`);
+    assert.equal(gold, journey.camp.gold, 'the ledger explains every coin');
+  });
+
+  test('the same seed travels the same way', () => {
+    const again = new Journey({ from: 'story', seed: 1 }).run();
+    assert.deepEqual(again.steps, journey.steps);
+    assert.ok(saveCampaign(again.camp) === saveCampaign(journey.camp));
+  });
+
+  test('the same seed gives the same report, however the work is shared out', async () => {
+    const moments = [journey.moments['chapter:2'].played];
+    const job = (first, games) => ({ job: 'battles', key: 'chapter:2', moments, player: 'careful', seed: 5, first, games });
+    const whole = describeSums(doJob(job(0, 4)));
+    const parts = describeSums(addUp([doJob(job(0, 2)), doJob(job(2, 2))]));
+    const threads = describeSums(addUp(await runJobs([job(0, 2), job(2, 2)], { workers: 2 })));
+    for (const report of [parts, threads]) {
+      for (const name of ['games', 'winRate', 'rounds', 'heroesLost', 'topSkill']) assert.equal(report[name], whole[name], name);
+    }
+    assert.equal(whole.games, 4);
+  });
+
+  test('the counts of a battle add up', () => {
+    const moment = journey.moments['chapter:2'].played;
+    let blows = 0;
+    const record = measureBattle({
+      key: 'chapter:2', moment, player: 'aggressive', seed: 9,
+      listen: ({ unit, kind, events }) => {
+        if (unit.heroId && kind === 'skill') for (const e of events) if (e.type === 'damage' && !e.unit.heroId) blows += e.amount;
+      },
+    });
+    const bySkill = Object.values(record.skills).reduce((sum, { damage }) => sum + damage, 0);
+    assert.equal(bySkill, blows);
+    assert.ok(record.totals.dealt >= blows);
+    const { hero, heroIdle, heroApproach } = record.turns;
+    assert.ok(heroIdle + heroApproach <= hero);
+  });
+});
+
+describe('card tables', () => {
+  test('the same seed plays the same matches', () => {
+    const [table] = TRIAD_CHALLENGERS;
+    const job = { job: 'matches', table, decks: [DEFAULT_TRIAD_DECK], skill: 'casual', seed: 4, games: 12 };
+    const tally = doJob(job);
+    assert.deepEqual(doJob(job), tally);
+    assert.equal(tally.win + tally.draw + tally.lose, 12);
+  });
+});

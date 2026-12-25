@@ -11,10 +11,11 @@ import { serve } from '../../tools/serve.mjs';
 import { launchBrowser } from './driver.mjs';
 import battle from './scenarios/battle.mjs';
 import openWorld from './scenarios/openWorld.mjs';
+import playtestLab from './scenarios/playtestLab.mjs';
 import triad from './scenarios/triad.mjs';
 
 const PARALLEL = 3;
-const SCENARIOS = { ...openWorld, ...triad, ...battle };
+const SCENARIOS = { ...openWorld, ...triad, ...battle, ...playtestLab };
 
 async function run(browser, name, shotsDir) {
   const server = await serve(0); // its own port, so its own origin and its own save slots
