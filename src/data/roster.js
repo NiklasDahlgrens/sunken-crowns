@@ -2315,8 +2315,8 @@ export const ENEMY_ARCHETYPES = {
         line: 'You hear them too, the bells of my city? Guards! We have guests.',
         stats: { mag: 2 },
         summon: [
-          { archetype: 'drowned_guard', gx: 3, gz: 5, level: 7 },
-          { archetype: 'drowned_guard', gx: 8, gz: 5, level: 7 },
+          { archetype: 'drowned_guard', gx: 3, gz: 5, level: 6 },
+          { archetype: 'drowned_guard', gx: 8, gz: 5, level: 6 },
         ],
       },
       {
@@ -2325,7 +2325,7 @@ export const ENEMY_ARCHETYPES = {
         line: 'She let me sink so that she could shine. Then drown beside me!',
         stats: { mag: 3, spd: 1 },
         skills: ['maelstrom', 'last_embrace', 'sunken_bell'],
-        summon: [{ archetype: 'tide_sorceress', gx: 5, gz: 4, level: 7 }],
+        summon: [{ archetype: 'tide_sorceress', gx: 5, gz: 4, level: 6 }],
       },
     ],
     barks: ['Stay. Everyone stays.', 'It is so quiet down here.', 'Do not look at the crown.'],
