@@ -2040,6 +2040,7 @@ export class TriadController {
     if (m.isGuest) result.innerHTML = this.buildGuestResultHTML();
     else result.innerHTML = m.rewardClaimed ? this.buildSummaryHTML() : this.buildSpoilsHTML();
     result.hidden = false;
+    result.querySelector('.tt-result-box').scrollIntoView(); // in a small window the last card lay far below it
     result.querySelector('.btn-primary, [data-claim-card]').focus({ preventScroll: true });
     if (!m.isGuest) this.refreshHeader();
   }

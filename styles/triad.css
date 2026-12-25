@@ -2040,144 +2040,124 @@ button.triad-card.selected:hover {
    SMALL WINDOWS AND LESS MOTION
    ========================================================================= */
 @media (max-width: 1000px) {
-  .tt-arena {
-    --cell-h: clamp(92px, 19vw, 150px);
-    overflow: visible;
-  }
-
-  .tt-bar {
-    flex-wrap: wrap;
-  }
-
-  .tt-table,
   .deck-builder,
-  .triad-chall-layout {
+  .triad-chall-layout,
+  .cardmod-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tt-side.opponent {
-    order: -1;
-  }
-
-  .tt-hand {
-    grid-template-columns: repeat(5, minmax(0, var(--cell-w)));
-  }
-
-  .tt-slot {
-    width: auto;
-  }
-
-  .tt-slot:last-child {
-    grid-column: auto;
-  }
-
-  .tt-slot .triad-card {
-    --w: min(var(--cell-w), 17vw);
   }
 
   .card-inspector {
     display: none;
   }
-
-  .cardmod-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
-/* A guest match on a phone: the rival above the board, your own hand below it, everything in one view. */
+/* A match on a phone: the rival above the board, your own hand below it, everything in one view. */
 @media (max-width: 1000px) {
-  .tt-arena.guest {
-    --cell-h: clamp(84px, min((100vh - 534px) / 3, 30vw), 150px);
-    overflow: clip;
+  .tt-arena {
+    --cell-h: clamp(84px, min((100vh - 634px) / 3, 30vw), 150px);
   }
 
-  .guest .tt-bar {
+  /* There is no camp frame around a guest match, so the cards may be larger. */
+  .tt-arena.guest {
+    --cell-h: clamp(84px, min((100vh - 534px) / 3, 30vw), 150px);
+  }
+
+  .tt-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 10px;
     padding: 6px 12px 8px;
   }
 
-  .guest .tt-rules {
+  .tt-rules {
     grid-area: 2 / 1 / auto / span 2;
     gap: 5px;
   }
 
-  .guest .rule-chip {
+  .tt-arena .rule-chip {
     padding: 2px 8px;
     font-size: 11px;
   }
 
-  .guest .tt-controls .btn-ghost {
+  .tt-controls .btn-ghost {
     padding: 5px 10px;
     font-size: 12px;
   }
 
-  .guest .tt-table {
+  .tt-table {
+    grid-template-columns: minmax(0, 1fr);
     align-content: space-evenly;
     gap: 8px;
     padding: 8px 12px;
   }
 
-  .guest .tt-center {
+  .tt-center {
     justify-self: center;
     gap: 6px;
   }
 
-  .guest .tt-side {
+  .tt-side {
     gap: 7px;
   }
 
-  .guest .tt-side.player {
+  .tt-side.opponent {
+    order: -1;
+  }
+
+  .tt-side.player {
     order: 1;
     flex-direction: column-reverse;
   }
 
-  .guest .tt-seat {
+  .tt-seat {
     gap: 8px;
     padding: 3px 12px 3px 3px;
   }
 
-  .guest .tt-side.opponent .tt-seat {
+  .tt-side.opponent .tt-seat {
     padding: 3px 3px 3px 12px;
   }
 
-  .guest .tt-seat img {
+  .tt-seat img {
     width: 34px;
     height: 34px;
   }
 
-  .guest .tt-who strong {
+  .tt-who strong {
     font-size: 14px;
   }
 
-  .guest .tt-turn {
+  .tt-turn {
     top: 9px;
   }
 
-  .guest .tt-side.opponent .tt-turn {
+  .tt-side.opponent .tt-turn {
     left: 12px;
   }
 
-  .guest .tt-hand {
+  .tt-hand {
     grid-template-columns: repeat(5, auto);
     justify-content: center;
     gap: 6px;
   }
 
-  .guest .tt-slot,
-  .guest .tt-slot .triad-card {
+  .tt-slot,
+  .tt-slot .triad-card {
     --w: min(var(--cell-w), calc((100vw - 52px) / 5));
     width: var(--w);
     height: calc(var(--w) * 1.2);
   }
 
-  .guest .tt-board {
+  .tt-slot:last-child {
+    grid-column: auto;
+  }
+
+  .tt-board {
     gap: 6px;
     padding: 8px;
   }
 
-  .guest .tt-foot {
+  .tt-foot {
     display: grid;
     place-items: center;
     width: calc(100vw - 24px);
@@ -2185,21 +2165,21 @@ button.triad-card.selected:hover {
     min-height: 56px;
   }
 
-  .guest .tt-foot p {
+  .tt-foot p {
     padding: 4px 12px;
     font-size: 12px;
   }
 
-  .guest .tt-callout {
+  .tt-callout {
     padding: 8px 20px 10px;
     font-size: 27px;
   }
 
-  .guest .tt-result-box {
+  .tt-result-box {
     padding: 20px 18px;
   }
 
-  .guest .tt-result-box h2 {
+  .tt-arena .tt-result-box h2 {
     font-size: 24px;
   }
 }
