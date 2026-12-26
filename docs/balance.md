@@ -13,18 +13,22 @@ Battles won out of 100. Each number comes from 24 simulated campaigns (48 for th
 | Follows the story only, just attacks | before | 100 | 99 | 100 | **80** | **38** | 91 | 98 |
 | | after | 99 | 90 | 100 | **57** | **61** | 94 | 100 |
 | Beginner, mostly basic attacks, *Story* mode | before | 96 | 91 | 98 | **51** | **49** | **59** | **57** |
-| | after | 100 | 99 | 99 | **98** | **97** | **98** | **98** |
+| | after | 100 | 99 | 100 | **99** | **99** | **99** | **99** |
 | Beginner, mostly basic attacks, *Tactical* mode | before | 66 | 65 | 78 | 12 | 13 | 28 | 17 |
-| | after | 59 | 58 | 71 | 15 | 20 | 28 | 17 |
+| | after | 59 | **74** | 76 | 15 | 27 | 22 | 15 |
+
+The beginner's gain in Chapter II does not come from the changes below: with them alone it was 58. It came with the eight areas, whose secrets pay whoever finds some of them early. Part of it is luck: with secrets that pay nothing the same series give 65.
 
 A company that also takes side fights, forges and collects cards wins every chapter, before and after. For it, other things changed:
 
 | well-prepared company | | I | II | III | IV | V | VI | VII |
 |---|---|---|---|---|---|---|---|---|
 | Boss falls before he has done anything, of 100 | before | 17 | 61 | 91 | 60 | 97 | 81 | 99 |
-| | after | 5 | 16 | 30 | 0 | 0 | 0 | 0 |
+| | after | 9 | 9 | 9 | 0 | 0 | 0 | 0 |
 | *Veteran* mode: rounds until it is won | before | 3.1 | 2.9 | 2.3 | 3.3 | 2.1 | 2.2 | 2.1 |
-| | after | 3.2 | 4.4 | 4.0 | 4.6 | 4.1 | 3.2 | 3.1 |
+| | after | 3.2 | 4.5 | 3.7 | 4.4 | 4.4 | 3.1 | 3.1 |
+
+The first of these depends much on the campaigns that happen to be played: for Chapter III single series gave anything from 3 to 40.
 
 Not everything got easier. Bosses now reach their later phases with a turn in hand, so whoever only attacks loses Chapter IV more often. In Tactical mode a beginner still loses most battles from Chapter IV on, about as often as before.
 
