@@ -169,7 +169,7 @@ test('every challenger has a full hand, true rules and something to say', () => 
 test('the stars of a table warn a newcomer, and say nothing about how well the opponent thinks', () => {
   const easiest = TRIAD_CHALLENGERS.filter((ch) => ch.cityId === 'banaue_aerie' && !ch.isUnlocked && ch.rating === 1);
   assert.deepEqual(easiest.map((ch) => ch.id), ['tomas_fisher'], 'the first village has one table to begin with');
-  assert.equal(challenger('kaelen_camp').rating, 3);
+  assert.deepEqual(['kaelen_camp', 'bayani_terrace', 'elder_mateo'].map((id) => challenger(id).rating), [2, 2, 3], 'and gets harder step by step');
   assert.equal(challenger('kaelen_camp').difficulty, 1, 'Kaelen still plays like a beginner');
   const mist = TRIAD_TOURNAMENTS.find((cup) => cup.id === 'mist_sovereign_cup');
   assert.deepEqual(mist.rounds.map((_, i) => getTournamentRound(mist, i).rating), [4, 4, 4]);

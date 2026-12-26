@@ -40,6 +40,7 @@ Not everything got easier. Bosses now reach their later phases with a turn in ha
 - **Veteran mode,** from Chapter II on: 120% more HP, 50% more damage, +4 speed (it was 20%, 18% and none).
 - **The Watchtower,** and with it Chapter II, opens after a card match against Astrid or Dorian, won or lost. The starter deck beats Astrid in 1 to 3 matches of 100.
 - **Low tide** lasts two cards instead of three. With the strongest hand a casual player beats Ysolde in about 5 matches of 10; it was 2 to 3.
+- **Kaelen’s first card table** in Banaue has a lighter hand. With the five starter cards a casual player wins 29 matches of 100 and draws 37; it was 13 and 27. Whoever has beaten him meets Bayani with a better hand, and wins there 41 of 100 instead of 32. (`triad`, `journeys=40 games=400`, seeds 3, 4 and 5; give or take 3.)
 - **A tip** names the skill a hero has MP for after two basic attacks in a row.
 
 ## The lab
