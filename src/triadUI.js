@@ -235,6 +235,12 @@ const OUTCOMES = {
 const rivalOf = (side) => (side === 'player' ? 'opponent' : 'player');
 const cardName = (cardId) => TRIAD_CARDS[cardId].name;
 const cityName = (cityId) => WORLD_CITIES.find((city) => city.id === cityId)?.name || 'the city';
+
+/** Where a challenger sits: the city, and before it the area if it is outside the first painting. */
+function getSeatName({ id, cityId }) {
+  const scene = getCityScenes(cityId).find(({ spots }) => spots.some((spot) => spot.challengerId === id));
+  return !scene || scene.id === cityId ? cityName(cityId) : `${scene.name}, ${cityName(cityId)}`;
+}
 const rankSum = (cardId) => TRIAD_CARDS[cardId].ranks.reduce((sum, rank) => sum + rank, 0);
 const byStrength = (a, b) => rankSum(b) - rankSum(a) || TRIAD_CARDS[b].level - TRIAD_CARDS[a].level;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -863,7 +869,7 @@ export class TriadController {
       .filter((pack) => visiblePackIds.has(pack.id) && holds(pack.pool))
       .map((pack) => pack.name);
     const tables = TRIAD_CHALLENGERS.filter((ch) => ch.deck.includes(cardId) && this.isChallengerKnown(ch))
-      .map((ch) => `Won from ${ch.name}, ${cityName(ch.cityId)}`);
+      .map((ch) => `Won from ${ch.name}, ${getSeatName(ch)}`);
     const cups = TRIAD_TOURNAMENTS.filter((cup) => cup.prizeCard === cardId && this.isOpen(cup))
       .map((cup) => `Prize of the ${cup.name}`);
     const battles = [...CHAPTERS, ...CONTRACTS]
@@ -978,7 +984,7 @@ export class TriadController {
         <img src="${this.getPortrait(ch.spriteKey)}" alt="" />
         <div class="olr-main">
           <strong>${esc(ch.name)} ${buildStars(ch.rating)}</strong>
-          <span>${esc(ch.title)} · ${esc(cityName(ch.cityId))}</span>
+          <span>${esc(ch.title)} · ${esc(getSeatName(ch))}</span>
           <div class="olr-rules">${this.buildCapChipHTML(ch.maxStars)}${this.buildRuleChipsHTML(ch.rules)}</div>
           <div class="chip-row">${hand.join('')}</div>
         </div>

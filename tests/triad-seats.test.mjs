@@ -69,6 +69,9 @@ test('the deck hall knows who is hidden behind the story, in an area as well as 
   assert.equal(isKnown(beforeTheSiege, 'valerius_table'), false);
   beforeTheSiege.completeChapter(8);
   assert.equal(isKnown(beforeTheSiege, 'valerius_table'), true);
+  const hall = new TriadController({ game: { campaign: beforeTheSiege }, getPortraitUrl: () => '' });
+  assert.match(hall.buildLedgerRowHTML(challenger('valerius_table')), /Vault Causeway, Stormwall Bastion/);
+  assert.match(hall.buildLedgerRowHTML(challenger('astrid_table')), /· Port Solis</);
   // Nobody else changed: what the spot says is what the hall says.
   const camp = begin(1, 4, 2);
   for (const { spot, city } of SEATS) {
