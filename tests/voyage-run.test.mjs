@@ -674,7 +674,7 @@ describe('the winds', () => {
       startButtons: 30, duelStars: 0, retellings: 1, lastPhase: false,
     });
     assert.deepEqual(getWindRules(8), {
-      foeLevel: 2, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, bossHp: 1.6, bossCompany: 0, bossHaste: true, prices: 1.3,
+      foeLevel: 2, restHeal: 0.25, twistChance: 1, quirks: 2, eliteHp: 1.8, bossHp: 1.8, bossCompany: 0, bossHaste: true, prices: 1.3,
       startButtons: 15, duelStars: 1, retellings: 0, lastPhase: true,
     });
     assert.equal(begin(1, { wind: 5 }).buttons, 15);

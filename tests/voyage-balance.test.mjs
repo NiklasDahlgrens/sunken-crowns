@@ -103,7 +103,7 @@ describe('the dials', () => {
   });
 
   test('the lines of the winds say what the numbers do', () => {
-    const shares = { 'a quarter': 1.25, '1.6 times': 1.6 };
+    const shares = { 'a quarter': 1.25, '1.8 times': 1.8 };
     for (const { name, text, rules } of WINDS.slice(1)) {
       if (rules.bossHp > 1) assert.ok(Object.entries(shares).some(([words, factor]) => text.toLowerCase().includes(words) && factor === rules.bossHp), name);
       if (rules.eliteHp) assert.match(text, new RegExp(`${rules.eliteHp} times`), name);

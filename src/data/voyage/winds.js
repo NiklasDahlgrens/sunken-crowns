@@ -38,7 +38,7 @@ export const WINDS = [
     rules: { foeLevel: 2, duelStars: 1 },
   },
   { name: 'No Second Telling', text: 'A lost battle cannot be taken back.', rules: { retellings: 0 } },
-  { name: 'The Real Ending', text: 'Every boss has one more phase and 1.6 times the usual health.', rules: { lastPhase: true, bossHp: 1.6 } },
+  { name: 'The Real Ending', text: 'Every boss has one more phase and 1.8 times the usual health.', rules: { lastPhase: true, bossHp: 1.8 } },
 ];
 
 /**
