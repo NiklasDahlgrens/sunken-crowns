@@ -2,15 +2,17 @@ import { cutFigure } from './figureCut.js';
 import { createCanvas } from './fill.js';
 
 // Every figure is cut apart once and kept for the next visit. That takes a tenth of a second or more, and people come into a
-// town while Tala walks through it, so a worker does it. Where a worker cannot paint, the cut is made on the spot.
+// town while Tala walks through it, so a few workers do it. Where a worker cannot paint, the cut is made on the spot.
 
 const KEPT = 48; // figures
-const WORKER_IDLE_MS = 10000;
+const CREW_SIZE = Math.min(3, Math.ceil((globalThis.navigator?.hardwareConcurrency ?? 1) / 4)); // seventeen people wait at the gate of a town
+const CREW_IDLE_MS = 10000;
 
 const cuts = new Map(); // key -> { canvas, rows }, the one used last at the end
-const waiting = new Set(); // keys of those that the worker has
+const waiting = new Set(); // keys of those that the workers have
 let canWorkerPaint = typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function';
-let worker = null;
+const crew = [];
+let nextInCrew = 0;
 let idleTimer = null;
 
 const ids = new WeakMap(); // picture or rig -> a number that is its name in the keys
@@ -28,36 +30,35 @@ function keep(key, cut) {
   return cut;
 }
 
-function endWorker() {
-  worker?.terminate();
-  worker = null;
+function dismissCrew() {
+  for (const worker of crew.splice(0)) worker?.terminate(); // the next one may have begun in the middle
 }
 
-/** From now on every figure is cut on the spot, also those that the worker still owes. */
-function giveUpOnWorker(reason) {
-  console.warn('Figures are cut without a worker:', reason);
+/** From now on every figure is cut on the spot, also those that the workers still owe. */
+function giveUpOnWorkers(reason) {
+  console.warn('Figures are cut without workers:', reason);
   canWorkerPaint = false;
   waiting.clear();
-  endWorker();
+  dismissCrew();
 }
 
 function receive({ data: { id: key, error, rows, width, height, buffer } }) {
   if (!waiting.delete(key)) return;
   if (error) {
-    giveUpOnWorker(error);
+    giveUpOnWorkers(error);
     return;
   }
   const canvas = createCanvas(width, height);
   canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buffer), width, height), 0, 0);
   keep(key, { canvas, rows });
-  if (waiting.size === 0) idleTimer = setTimeout(endWorker, WORKER_IDLE_MS);
+  if (waiting.size === 0) idleTimer = setTimeout(dismissCrew, CREW_IDLE_MS);
 }
 
 function startWorker() {
-  const started = new Worker(new URL('./figureCutWorker.js', import.meta.url), { type: 'module' });
-  started.addEventListener('message', receive);
-  started.addEventListener('error', ({ message }) => giveUpOnWorker(message));
-  return started;
+  const worker = new Worker(new URL('./figureCutWorker.js', import.meta.url), { type: 'module' });
+  worker.addEventListener('message', receive);
+  worker.addEventListener('error', ({ message }) => giveUpOnWorkers(message));
+  return worker;
 }
 
 async function order(key, source, rig, load) {
@@ -66,10 +67,11 @@ async function order(key, source, rig, load) {
   try {
     const pictures = await Promise.all([source, load].map((picture) => picture && createImageBitmap(picture)));
     if (!waiting.has(key)) return;
-    worker ??= startWorker();
-    worker.postMessage({ id: key, source: pictures[0], rig, load: pictures[1] }, pictures.filter(Boolean));
+    nextInCrew = (nextInCrew + 1) % CREW_SIZE;
+    crew[nextInCrew] ??= startWorker();
+    crew[nextInCrew].postMessage({ id: key, source: pictures[0], rig, load: pictures[1] }, pictures.filter(Boolean));
   } catch (err) {
-    giveUpOnWorker(err?.message);
+    giveUpOnWorkers(err?.message);
   }
 }
 
