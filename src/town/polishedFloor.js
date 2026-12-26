@@ -80,12 +80,13 @@ const VEIN_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uUnrest;
   uniform vec3 uColor;
+  uniform float uWindows; // these lines are lamps, too: they burn brighter after dark
   varying vec3 vVein;
   void main() {
     float behind = fract((uTime * ${SPEED.toFixed(1)} - vVein.y) / ${PAUSE.toFixed(1)}) * ${PAUSE.toFixed(1)}; // percent behind the gleam
     float gleam = smoothstep(0.0, 1.2, behind) * exp(-behind * 0.11) * uUnrest;
     float across = exp(-vVein.x * vVein.x * 5.0) - 0.0067;
-    float a = across * vVein.z * (0.1 + 0.9 * gleam);
+    float a = across * vVein.z * (0.1 * uWindows * uWindows * uWindows + 0.9 * gleam);
     gl_FragColor = vec4(uColor * a, a * 0.5 * gleam);
   }
 `;
@@ -125,7 +126,7 @@ export class PolishedFloor {
     const geometry = createVeins(veins);
     const material = new THREE.ShaderMaterial({
       ...PAINTED, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime: light.uTime, uUnrest: { value: prefersReducedMotion() ? 0 : 1 }, uColor: { value: new THREE.Vector3(...color) } },
+      uniforms: { uTime: light.uTime, uWindows: light.uWindows, uUnrest: { value: prefersReducedMotion() ? 0 : 1 }, uColor: { value: new THREE.Vector3(...color) } },
       vertexShader: VEIN_VERTEX, fragmentShader: VEIN_FRAGMENT,
     });
     const mesh = new THREE.Mesh(geometry, material);

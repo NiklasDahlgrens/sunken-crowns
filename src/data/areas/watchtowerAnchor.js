@@ -304,6 +304,7 @@ const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes
 const not = (condition) => (campaign) => !condition(campaign);
 const both = (first, second) => (campaign) => first(campaign) && second(campaign);
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
+const isHour = (...hours) => (campaign) => hours.includes(campaign.world.hour);
 
 /** The newest thing there is to say: `news` are [condition, words], the latest first; `otherwise` is for before. */
 const tell = (news, otherwise) => (campaign) => news.find(([isTrue]) => isTrue(campaign))?.[1] ?? otherwise;
@@ -324,6 +325,12 @@ export const WATCHTOWER_ANCHOR = {
       lockText: 'Malrik’s siphon cables fill the whole archway. Clear Chapter II (The Weeping Watchtower) to get through.',
     },
   ],
+  hours: {
+    painted: 'evening',
+    sky: [0.45, 0.68, 0.98],
+    nightSky: { moon: [27, 25, 5], stars: { area: [0, 0, 100, 34], amount: 70, shooting: [14, 32] } },
+    night: { skyHigh: [0.34, 0.46, 0.66], rim: [0.12, 0.17, 0.26], beams: null },
+  },
   spots: [
     { id: 'spot_anchor_rest', kind: 'rest', name: 'The Warm Stone', role: 'Rest for Free', icon: '🪨', x: 56.4, y: 95.8 },
     {
@@ -500,6 +507,8 @@ export const WATCHTOWER_ANCHOR = {
       role: 'Inspecting the Horizon',
       spriteKey: 'obs_wick',
       speed: 3.6,
+      hours: { morning: null },
+      bye: 'Roll call. Forty recruits, and forty excuses.',
       route: [{ x: 96, y: 86.8, wait: 10 }, { x: 74.8, y: 96.8, wait: 5 }],
       lines: [
         {
@@ -514,6 +523,7 @@ export const WATCHTOWER_ANCHOR = {
           text: 'Forty recruits think that I am inspecting the horizon. It is still there. I checked twice.',
           when: not(cleared(5)),
         },
+        { text: 'So many stars, and not one of them belongs to a general. I like the night shift.', when: isHour('night') },
         { text: 'You did not see me here, and I did not see you. That is how this terrace works.' },
         { text: 'Ten minutes of silence, that is all I ask. This is my fourth try today.' },
         { text: 'It is the only spot in the garrison where nobody salutes. So please do not start.' },
@@ -586,7 +596,12 @@ export const WATCHTOWER_ANCHOR = {
       { x: 78, y: 76, size: 16, base: 60, dense: 0.4 },
       { x: 91, y: 62, size: 13, base: 60, dense: 0.35 },
     ],
-    windows: [{ x: 50.3, y: 16, w: 3, h: 20, base: 62.05, kind: 'crystal', glow: 0.9, reach: 14 }],
+    windows: [
+      { x: 50.3, y: 16, w: 3, h: 20, base: 62.05, kind: 'crystal', glow: 0.9, reach: 14, shine: 80 },
+      // Garrick’s lantern in the gate, and his window.
+      { x: 46.05, y: 59.4, w: 1.6, h: 4.6, base: 61.55, late: true, glow: 0.8 },
+      { x: 53.85, y: 47.8, w: 0.45, h: 1.3, base: 61.55, late: true },
+    ],
     air: {
       wind: 0.8, dust: [0.9, 0.78, 0.62],
       spray: [
@@ -597,13 +612,20 @@ export const WATCHTOWER_ANCHOR = {
       ],
       sparkles: { x: 50.3, y: 16, w: 9, h: 24, base: 62.1, amount: 22, color: [0.62, 0.97, 1] },
       lightning: {
-        places: [[50, 8, 13], [43, 14, 11], [58, 13, 11], [44, 30, 10], [57, 28, 10]], every: [4, 9], color: [0.4, 0.95, 1.1],
+        places: [[50, 8, 13], [43, 14, 11], [58, 13, 11], [44, 30, 10], [57, 28, 10]], every: [4, 9], color: [0.4, 0.95, 1.1], byDay: 0.3,
       },
       motes: [
         { kind: 'mote', area: [42, 60, 100, 98], amount: 16, colors: [[0.62, 0.95, 1], [1, 0.86, 0.6]] },
         { kind: 'firefly', area: [88, 70, 100, 90], amount: 6 },
       ],
       birds: { count: 5, x: 26, y: [16, 34], color: [0.42, 0.3, 0.38], size: 0.8 },
+    },
+    life: {
+      ways: { stairs: [[97.4, 92.4], [110, 92.4]] },
+      regulars: {
+        spot_anchor_birk: { hours: { morning: { greeting: 'Is it morning already? I only wanted to find one more word.' } } },
+        spot_anchor_halvar: { hours: { night: { greeting: 'There, Garrick has lit his lantern. At night I always wave twice.' } } },
+      },
     },
     evening: {
       sun: [1.05, 0.84, 0.68], shade: [0.6, 0.52, 0.74], shadow: [0.16, 0.1, 0.24, 0.42], cast: [0.4, 0.6],

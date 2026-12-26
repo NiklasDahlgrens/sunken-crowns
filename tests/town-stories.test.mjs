@@ -12,6 +12,7 @@ import { CHAPTERS } from '../src/data/chapters.js';
 import { CITY_LAYOUTS, groundDistance, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { atHour } from '../src/data/routines.js';
 import { STORIES } from '../src/data/stories.js';
+import { HOURS } from '../src/data/townHours.js';
 import { TOWN_SCENES } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
@@ -134,6 +135,29 @@ describe('the people of a story', () => {
       assert.equal(findPerson(town, step.at.person), person, label);
       if (place.x !== undefined) assert.ok(groundDistance(person.x, person.y, place.x, place.y) < 0.5, label);
     }
+  });
+
+  test('are never in two places: Lola Sabel is at her fire in the evening, unless a story needs her on the terraces', () => {
+    const FIRE = 'banaue_camp';
+    const isAt = (sceneId, id, campaign) => Boolean(findPerson(enterTown(sceneId, campaign), id));
+    for (const hour of HOURS) {
+      const campaign = travelAt(hour);
+      assert.equal(isAt(FIRE, 'spot_camp_voyage', campaign), hour === 'evening' || hour === 'night', hour);
+      assert.notEqual(isAt(FIRE, 'spot_camp_voyage', campaign), isAt('banaue_aerie', 'tf_sabel', campaign), hour);
+      for (const { id } of STORIES.find((story) => story.id === 'st_crooked_stripe').steps) {
+        openStoryAt(campaign, 'st_crooked_stripe', id);
+        campaign.world.hour = hour;
+        assert.ok(!(isAt(FIRE, 'spot_camp_voyage', campaign) && isAt('banaue_aerie', 'tf_sabel', campaign)), `${id}, ${hour}`);
+      }
+    }
+    const campaign = travelAt('day');
+    const camp = enterTown(FIRE, campaign);
+    turnTo(camp, 'evening'); // as the fire where everybody rests does it
+    watch(camp, 'evening');
+    assert.ok(findPerson(camp, 'spot_camp_voyage'), 'she has come up the path');
+    turnTo(camp, 'morning');
+    watch(camp, 'morning');
+    assert.equal(findPerson(camp, 'spot_camp_voyage'), undefined);
   });
 
   test('walk to their new places when a scene is over, without waiting for the hour', () => {
@@ -341,9 +365,10 @@ describe('lamps that stories change', () => {
 });
 
 describe('stories in the areas', () => {
-  test('every path leads out of sight, and begins on the ground', () => {
+  test('where no ways are named, every path leads out of sight, and begins on the ground', () => {
     for (const { id } of Object.values(AREAS)) {
       const town = enterTown(id, travelAt('day'));
+      town.life.ways = null; // the named ones are checked in town-days.test.mjs
       for (const [name, [at, into]] of Object.entries(town.getWays())) {
         const label = `${id}: ${name}`;
         assert.ok(isWalkable(CITY_LAYOUTS[id], ...at), label);

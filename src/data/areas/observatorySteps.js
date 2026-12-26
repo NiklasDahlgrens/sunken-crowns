@@ -1,5 +1,7 @@
 // The Citadel Steps: the great marble stairs to the empty throne of Aurelia and the crystal behind it. See ../areas.js.
 
+import { HOME_AT_NIGHT } from '../routines.js';
+
 // =========================================================================
 // THE TWO HANDRAILS
 // =========================================================================
@@ -104,8 +106,9 @@ const HANDRAILS = [
     ],
   },
   {
-    // The pale rim that the painter left around the right rail. It has to move with the rail, or it stays on the rock as a line.
-    ...NEAR, name: 'rightRailRim', base: 51.9, edge: 0, foot: RIGHT_FOOT,
+    // The pale rim that the painter left around the right rail. It is cut away and never drawn, or it stays on the rock as a
+    // line; moving along with the rail, it would catch the light of the evening.
+    ...NEAR, name: 'rightRailRim', base: 51.9, edge: 0, foot: RIGHT_FOOT, repeat: 0,
     shape: [
       [84.4, 62.5], [82.2, 60], [80, 58], [78.2, 55.7], [76.2, 53], [75.2, 51.6], [74.2, 50.1], [73.2, 48.4], [72.2, 46.5], [71.2, 44.5],
       [70.8, 45.6], [71.8, 47.8], [72.8, 49.8], [73.8, 51.6], [74.8, 53.1], [75.8, 54.5], [77.8, 57.2], [79.8, 59.7], [81.8, 61.7], [83.8, 64],
@@ -126,15 +129,23 @@ const HALL = [
     ],
   },
   {
-    // With the old root that holds it.
     ...FAR, name: 'crystal', base: 44.1, edge: 5, glow: { color: [0.5, 0.95, 1], amount: 0.13 },
     shape: [
-      [64, 3.5], [65.2, 6.2], [66.95, 10.6], [67.12, 12.5], [67.4, 18], [67.75, 23], [67.95, 22.9], [68.45, 23.9], [69, 25.8], [69.25, 27.2],
-      [69.15, 28], [69.45, 29.4], [69.1, 31], [68.75, 32], [68.6, 33.2], [68.85, 34.2], [69.2, 33.6], [69.6, 32], [69.75, 33.2], [69.5, 34.4],
-      [69, 35.2], [68.9, 38.5], [68, 38.6], [67.9, 43], [66.9, 43.1], [66.85, 44], [65.5, 44.1], [61, 44.3], [61, 36.5], [60.4, 33.4],
+      [64, 3.5], [65.2, 6.2], [66.95, 10.6], [67.12, 12.5], [67.4, 18], [67.75, 23], [67.95, 26], [68.08, 28.4], [68.3, 30.4], [68.4, 33],
+      [68.3, 35.6], [67.4, 37.6], [66.2, 39], [65.2, 40], [65.2, 42], [61, 42], [61, 36.5], [60.4, 33.4],
       [60, 30.2], [59.93, 28.2], [60.1, 25], [60.3, 21], [60.5, 16], [60.7, 12], [62.2, 7.6],
     ],
-    holes: [[[67.85, 26], [68.3, 26.8], [68.5, 27.8], [68.35, 29], [68.05, 29.8], [67.95, 28]]],
+  },
+  {
+    // The old root that holds it. A thing of its own, because it does not shine: at night it is as dark as any other wood.
+    ...FAR, name: 'root', base: 44.12, edge: 3,
+    shape: [
+      [67.75, 23], [67.95, 22.9], [68.45, 23.9], [69, 25.8], [69.25, 27.2], [69.15, 28], [69.45, 29.4], [69.1, 31], [68.75, 32], [68.6, 33.2],
+      [68.85, 34.2], [69.2, 33.6], [69.6, 32], [69.75, 33.2], [69.5, 34.4], [69, 35.2], [68.9, 38.5], [68, 38.6], [67.9, 43], [66.9, 43.1],
+      [66.85, 44], [65.5, 44.1], [64.9, 42], [64.9, 38.6], [65.45, 36.7], [65.95, 35.4], [66.6, 34.8], [66.95, 33.7], [66.95, 32.4], [67.02, 31.5],
+      [67.3, 31], [67.8, 30.6], [68.2, 29.9], [68.45, 28.8], [68.5, 27.8], [68.3, 26.8], [67.9, 26], [67.85, 24.4],
+    ],
+    holes: [[[68.05, 33.4], [68.2, 34.2], [68.1, 35], [67.75, 35.6], [67.5, 35.4], [67.6, 34.5]]],
   },
   {
     ...FAR, name: 'leftTerrace', base: 44, edge: 4, shape: [
@@ -254,6 +265,7 @@ const cleared = (chapterId) => (campaign) => campaign.completedChapters.includes
 const not = (condition) => (campaign) => !condition(campaign);
 const hasFound = (secretId) => (campaign) => campaign.world.discoveredSecrets.includes(secretId);
 const both = (first, second) => (campaign) => first(campaign) && second(campaign);
+const isHour = (hour) => (campaign) => campaign.world.hour === hour;
 
 /** The newest thing there is to say: `news` are [condition, words], the latest first; `otherwise` is for before. */
 const tell = (news, otherwise) => (campaign) => news.find(([isTrue]) => isTrue(campaign))?.[1] ?? otherwise;
@@ -271,6 +283,26 @@ export const OBSERVATORY_STEPS = {
   music: 'lanterns_remember',
   skyGradient: 'linear-gradient(180deg, #d9a48f 0%, #f3cf9b 55%, #cfa79c 100%)',
   plan: { x: 72, y: 34 },
+  // The sun has just come up behind the crystal. Below in the quarter the brightest hour is a blue one, with the first stars
+  // still out, and up here it is the same sky.
+  hours: {
+    painted: 'morning',
+    sky: [0.56, 0.8, 0.97],
+    names: { day: 'Blue Hour' },
+    nightSky: { stars: { area: [0, 0, 100, 42], amount: 80, shooting: [14, 32] } },
+    day: {
+      lit: [0.86, 0.96, 1.21], dim: [0.84, 0.97, 1.24], pale: 0.6, skyLow: [0.24, 0.43, 0.76], skyMiddle: [0.58, 0.73, 0.91], skyHigh: [0.92, 0.95, 1],
+      skyTop: [0.54, 0.7, 1], windows: 0.7, stars: 0.4, beams: null,
+    },
+    evening: {
+      lit: [0.93, 0.75, 0.74], dim: [0.58, 0.51, 0.81], skyLow: [0.4, 0.36, 0.65], skyMiddle: [0.84, 0.54, 0.6], skyHigh: [1, 0.78, 0.64], rim: [0.28, 0.17, 0.1],
+    },
+    // As lilac as the night over the quarter below. The moon is painted there, and there is only one.
+    night: {
+      lit: [0.56, 0.55, 0.86], dim: [0.38, 0.37, 0.68], skyLow: [0.13, 0.13, 0.32], skyMiddle: [0.37, 0.29, 0.5], skyHigh: [0.7, 0.54, 0.7],
+      skyTop: [0.58, 0.64, 0.95], mist: [[0.66, 0.57, 0.76], [0.35, 0.29, 0.52]], rim: [0.13, 0.18, 0.3], windows: 1.01, lamplight: 0.82, bloom: 0.8,
+    },
+  },
   paths: [
     {
       to: 'observatory_quarter', here: { x: 50, y: 98.6 }, there: { x: 68.2, y: 46.7 }, when: cleared(3),
@@ -289,6 +321,8 @@ export const OBSERVATORY_STEPS = {
       facing: 'right',
       getDialogue: tell([
         [both(FOUND_THE_BOATS, cleared(10)), '“The little boats are on my windowsill now, and they all point at the door. I did not do that. …All right, I did.”'],
+        [both(FOUND_THE_BOATS, isHour('night')), '“Boats? He told me that he threw the peel away! …One moment, dear. It is only the night air.”'],
+        [both(FOUND_THE_BOATS, isHour('day')), '“Boats? He told me that he threw the peel away! …One moment, dear. It is a little windy up here.”'],
         [FOUND_THE_BOATS, '“Boats? He told me that he threw the peel away! …One moment, dear. The sun is right in my eyes.”'],
         [cleared(10), '“I pack three cups these days. There is always somebody up here who needs to sit down. And now they may!”'],
         [cleared(7), '“Two cups, dear. One is mine, and one is for whoever arrives out of breath. Today that is you.”'],
@@ -472,6 +506,7 @@ export const OBSERVATORY_STEPS = {
       role: 'Student, Counting',
       spriteKey: 'teo',
       speed: 4,
+      hours: { day: null }, // he counts when it is quiet, and sleeps when there are lectures
       route: [
         { x: 47, y: 93.6, wait: 3 }, { x: 49.4, y: 82.6 }, { x: 50.6, y: 74.2, wait: 2 }, { x: 50.4, y: 65.4 }, { x: 54.6, y: 52.8, wait: 5 },
         { x: 50.4, y: 65.4 }, { x: 50.6, y: 74.2 }, { x: 49.4, y: 82.6 },
@@ -480,6 +515,8 @@ export const OBSERVATORY_STEPS = {
         { text: 'One hundred and twelve! The mason had one step out for repairs! All this time, ONE STEP OUT!', when: cleared(10) },
         { text: 'One hundred and eleven again. I even went up backward. My professor calls that a result.', when: both(cleared(7), BEFORE_THE_DAWN) },
         { text: 'The guard says one hundred and twelve steps. I get one hundred and eleven. One of us is lying.', when: not(cleared(7)) },
+        { text: 'I count before breakfast and after supper. The lectures in between are good for sleeping.', when: isHour('evening') },
+        { text: 'At night nobody says good morning. Ninety-four, ninety-fi… You did that on purpose.', when: isHour('night') },
         { text: 'Ninety-seven, ninety-eight, ninety… good morning! …One. Two. Three.' },
         { text: 'The Magister wakes us at four to look at the dawn. I look at it through my eyelids.' },
         { text: 'Please do not say any numbers.' },
@@ -492,6 +529,7 @@ export const OBSERVATORY_STEPS = {
       spriteKey: 'child_boy',
       scale: 0.7,
       speed: 7,
+      hours: HOME_AT_NIGHT,
       route: [
         { x: 73, y: 78, wait: 3 }, { x: 62, y: 74 }, { x: 60, y: 65, wait: 2 }, { x: 61, y: 55, wait: 4 }, { x: 60, y: 65 }, { x: 62, y: 74 },
       ],
@@ -499,6 +537,7 @@ export const OBSERVATORY_STEPS = {
         { text: 'We have peace now, so the army has the afternoon off. The army would like some soup.', when: cleared(10) },
         { text: 'The mason let me hold her hammer. The army is very proud today.', when: both(cleared(7), BEFORE_THE_DAWN) },
         { text: 'My sister is queen up there, and I am the army. Could you be the enemy for a minute?', when: not(cleared(7)) },
+        { text: 'The army has to be in bed when it gets dark. It has asked for five more minutes.', when: isHour('evening') },
         { text: 'Halt! Who goes there? …Sorry. You may go there.' },
         { text: 'The queen lives upstairs, so the army has to run. That is not fair.' },
         { text: 'I ran all the way up without a break! Two breaks. They were short.' },
@@ -567,8 +606,10 @@ export const OBSERVATORY_STEPS = {
       { x: 38.5, y: 47.4, size: 9, base: 43, dense: 0.5 },
     ],
     windows: [
-      { x: 63.9, y: 18, w: 4, h: 22, base: 44.1, kind: 'crystal', glow: 0.55, reach: 7 },
-      { x: 66.4, y: 29, w: 1.4, h: 9, base: 44.1, kind: 'crystal', glow: 0.4, reach: 3 },
+      { x: 63.9, y: 18, w: 4, h: 22, base: 44.1, kind: 'crystal', glow: 0.55, reach: 7, shine: 6 },
+      { x: 66.4, y: 29, w: 1.4, h: 9, base: 44.1, kind: 'crystal', glow: 0.4, reach: 3, shine: 3 },
+      // What the crystal throws on the stairs at night. The light itself is behind the throne.
+      { x: 63, y: 42, w: 2, h: 2, base: 44.1, kind: 'crystal', glow: 0.6, reach: 1, pool: 17, late: true },
     ],
     air: {
       wind: 0.6, dust: [0.98, 0.93, 0.84],
@@ -587,13 +628,35 @@ export const OBSERVATORY_STEPS = {
       workers: [
         {
           id: 'steps_perpetua', name: 'Perpetua', spriteKey: 'rhea', x: 64.8, y: 67, facing: 'right', job: 'chat', with: 'steps_konrad',
+          hours: {
+            evening: { lines: ['Motion nine: we all go home.', 'Who is against it? …Konrad!', 'Then we vote again. On Thursday.'], bye: 'The meeting is closed! Somebody write that down.' },
+            night: null,
+          },
           lines: ['Motion one: we sell the throne and mend the roofs.', 'Motion two: we make it a fountain.', 'Motion three: we plant beans in it.', 'Motion four: lunch.'],
         },
         {
           id: 'steps_konrad', name: 'Konrad', spriteKey: 'ansgar', x: 70.8, y: 66.8, facing: 'left', job: 'chat', with: 'steps_perpetua',
+          hours: { evening: { lines: ['I second that. My feet second that.', 'I only wanted to see what happens.', 'It is always Thursday with you.'] }, night: null },
           lines: ['And who would buy it? It does not go under any table.', 'And who mops the stairs then? Me.', 'Beans! Now that is a government.', 'Carried! I have always said that this council can work.'],
         },
       ],
+      ways: { quarter: [[50, 98.6], [50, 148]] }, // down the stairs
+      regulars: {
+        spot_steps_cosima: {
+          hours: {
+            evening: { greeting: 'The last cup of the day, dear. By now it is mostly sugar.' },
+            night: { greeting: 'You are up late, dear. I am only up very early.' },
+          },
+        },
+        spot_steps_brida: {
+          hours: {
+            morning: { greeting: 'I come before the feet do. Stone listens better then.' },
+            night: { greeting: 'No hammering after dark, says the council. So I only look at it sternly.' },
+          },
+        },
+        spot_steps_ambrose: { hours: { night: { greeting: 'At night I read my chapters to the throne. It has not interrupted me once.' } } },
+        spot_steps_lotte: { hours: { night: { greeting: 'There is a law that I may stay up. I made it myself, just before bedtime.' } } },
+      },
       flocks: [{ x: 73, y: 88.4, count: 4, spread: 4.4, kind: 'dove' }, { x: 60.6, y: 48, count: 3, spread: 2, kind: 'dove' }],
     },
     people: [[45, 0.68], [53, 0.9], [75, 1.6], [100, 2.3]],

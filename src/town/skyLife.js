@@ -106,8 +106,10 @@ const CLOUD_FRAGMENT = /* glsl */ `
  * who are sensitive to light; TownAir leaves it out when they asked for less motion.
  */
 export class Lightning {
-  constructor(stage, { places, every = [9, 20], color = [0.85, 0.88, 1.15] }) {
+  constructor(stage, { places, every = [9, 20], color = [0.85, 0.88, 1.15], byDay = 1 }) {
     this.lens = stage.lens;
+    this.daylight = stage.daylight;
+    this.byDay = byDay;
     this.places = places;
     this.every = every;
     this.wait = random(3, every[0]);
@@ -142,7 +144,9 @@ export class Lightning {
       const t = this.age - from;
       return t < 0 ? 0 : t < rise ? Math.sin((t / rise) * Math.PI * 0.5) : Math.exp(-(t - rise) / fall);
     };
-    const strength = Math.min(1, swell(0, 0.3, 0.3) * 0.6 + swell(0.55, 0.35, 0.45) * 0.75);
+    const isDark = THREE.MathUtils.smoothstep(this.daylight.now.windows, 0.6, 1); // the lamps know it best
+    const swollen = Math.min(1, swell(0, 0.3, 0.3) * 0.6 + swell(0.55, 0.35, 0.45) * 0.75);
+    const strength = swollen * (this.byDay + (1 - this.byDay) * isDark);
     const isOver = this.age > 2.6;
     this.uniforms.uStrength.value = strength;
     this.lens.flash(isOver ? 0 : strength);
