@@ -257,6 +257,7 @@ export class SunkenCrownsGame {
     // In a voyage: what the goal is about, and what will burn. Drawn after puddles, which would hide it.
     this.taleOverlays = new TileOverlays(scene, { order: 20.5, pulse: 2.2 });
     this.overlays = new TileOverlays(scene); // where the active hero can go or strike
+    this.overlays.getLayer(this.textures.uoMoveTile, 0.026); // there from the start, so that Stage.warmUp finds its shader
     this.dangerOverlays = new TileOverlays(scene, { order: 1 }); // every tile the enemies can reach
     this.threatOverlays = new TileOverlays(scene, { order: 2 }); // the reach of one enemy
     this.targetOverlays = new TileOverlays(scene, { order: 3, pulse: 11 }); // what an enemy is about to strike
