@@ -7,6 +7,7 @@ import { createCanvas } from './fill.js';
 const KEPT = 48; // figures
 const CREW_SIZE = Math.min(3, Math.ceil((globalThis.navigator?.hardwareConcurrency ?? 1) / 4)); // seventeen people wait at the gate of a town
 const CREW_IDLE_MS = 10000;
+const PATIENCE_MS = 6000; // without an answer, while the crew has something to do
 
 const cuts = new Map(); // key -> { canvas, rows }, the one used last at the end
 const waiting = new Set(); // keys of those that the workers have
@@ -14,6 +15,7 @@ let canWorkerPaint = typeof Worker === 'function' && typeof OffscreenCanvas === 
 const crew = [];
 let nextInCrew = 0;
 let idleTimer = null;
+let lastNews = 0; // when the crew answered, or got its first order after a rest
 
 const ids = new WeakMap(); // picture or rig -> a number that is its name in the keys
 let lastId = 0;
@@ -44,6 +46,7 @@ function giveUpOnWorkers(reason) {
 
 function receive({ data: { id: key, error, rows, width, height, buffer } }) {
   if (!waiting.delete(key)) return;
+  lastNews = performance.now();
   if (error) {
     giveUpOnWorkers(error);
     return;
@@ -62,6 +65,7 @@ function startWorker() {
 }
 
 async function order(key, source, rig, load) {
+  if (waiting.size === 0) lastNews = performance.now();
   waiting.add(key);
   clearTimeout(idleTimer);
   try {
@@ -79,6 +83,7 @@ async function order(key, source, rig, load) {
 export function getFigureCut(source, rig, load) {
   const key = `${idOf(source)}:${idOf(rig)}:${idOf(load)}`;
   if (cuts.has(key)) return keep(key, cuts.get(key));
+  if (waiting.size > 0 && performance.now() - lastNews > PATIENCE_MS) giveUpOnWorkers('no answer');
   if (!canWorkerPaint) return keep(key, cutFigure(source, rig, load));
   if (!waiting.has(key)) order(key, source, rig, load);
   return null;

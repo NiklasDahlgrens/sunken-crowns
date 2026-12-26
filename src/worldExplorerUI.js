@@ -360,7 +360,7 @@ export class WorldExplorerUI {
           .filter(({ story, step }) => getStepScene(story, step) === sceneCity?.id)
           .flatMap(({ step }) => (step.scene ?? []).map((beat) => beat.spriteKey).filter(Boolean)),
       ]);
-      this.readyWorkers(sceneCity.id);
+      this.readyWorkers(sceneCity.id).catch(() => {}); // startWalking() says so if the scene cannot be loaded
     } else {
       this.game.spriteBank?.ensureReady?.(camp.unlockedHeroes);
     }
@@ -477,7 +477,11 @@ export class WorldExplorerUI {
     const isPaintedHour = this.game.campaign.world.hour === getHoursOf(city.id).painted;
     if (isPaintedHour) canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`;
     else canvas.style.backgroundColor = `rgb(${CITY_LAYOUTS[city.id].shade})`;
-    Promise.all([loadTownScene(city.id), this.canLive() ? import('./town/townEngine.js') : {}]).then(([scene, { TownEngine }]) => {
+    const arriving = Promise.all([loadTownScene(city.id), this.canLive() ? import('./town/townEngine.js') : {}]).catch((err) => {
+      console.warn('Living town could not be loaded, the stage stays flat:', err);
+      return [null, {}];
+    });
+    arriving.then(([scene, { TownEngine }]) => {
       if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
       const start = (Engine, stage, extra) => {
         this.createWalkEngine(Engine, stage, city, extra);
@@ -1135,7 +1139,13 @@ export class WorldExplorerUI {
   /** Sits down by Lola Sabel's fire. Her tales are loaded with the first visit. */
   async visitVoyage(where) {
     const { mode } = this;
-    await this.game.loadVoyage();
+    try {
+      await this.game.loadVoyage();
+    } catch (err) {
+      console.warn('The Endless Sky could not be loaded:', err);
+      this.ui.showToast('The wind carried the tale away. Check your connection and sit down again.');
+      return;
+    }
     if (this.game.screen === 'camp' && this.mode === mode) this.ui.voyage.visit(where); // unless the player went elsewhere meanwhile
   }
 

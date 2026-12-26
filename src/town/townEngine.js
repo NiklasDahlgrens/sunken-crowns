@@ -43,6 +43,7 @@ const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
 const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4] }; // the last steps along a path, in percent
 const LAST_FIGURE = 2.5; // seconds; whose picture has not come by then may appear later
+const LONGEST_WAIT = 12; // seconds; then the town is shown as it is
 const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
 const HIDDEN = 0.5; // whoever is covered by more than that comes out of his gate to talk
@@ -539,7 +540,7 @@ export class TownEngine extends CityWalkEngine {
     if (!this.isComplete) {
       this.waited = (this.waited ?? 0) + dt;
       const isEverybodyThere = this.actors.every((actor) => !(actor instanceof Figure) || this.puppets.has(actor));
-      if (!isEverybodyThere && (this.waited < LAST_FIGURE || isCutting())) return;
+      if (!isEverybodyThere && (this.waited < LAST_FIGURE || (isCutting() && this.waited < LONGEST_WAIT))) return;
       if (!this.isEverybodyIn) this.stage.prepareShaders(); // now also those of the figures
       this.isEverybodyIn = true;
       if (!this.isDrawn) return;
@@ -1114,7 +1115,7 @@ export class TownEngine extends CityWalkEngine {
     this.poseFigure(this.player, dt); // she is there before anybody else
     for (const actor of this.actors) if (actor instanceof Figure && actor !== this.player) this.poseFigure(actor, dt);
     this.placeMarks();
-    this.isDrawn ||= this.isEverybodyIn && this.stage.areShadersReady();
+    this.isDrawn ||= this.isEverybodyIn && (this.stage.areShadersReady() || this.waited > LONGEST_WAIT);
     if (this.isDrawn) this.stage.render(dt, frameTime, { skipSpeedWatch: this.hasBuiltModel || !this.isComplete });
     this.writeLabels();
   }
