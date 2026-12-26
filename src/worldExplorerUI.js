@@ -32,9 +32,9 @@ import { BOND_PAIR_LIST, getBondProgress } from './data/bonds.js';
 import { VETERAN_LEVELS, VETERAN_REWARD_MULT, getCityContracts, getContract } from './data/contracts.js';
 import { CUTSCENE_ORDER, STORY_CUTSCENES } from './data/cutscenes.js';
 import { CityWalkEngine, getMemory } from './cityWalkEngine.js';
-import { getCityAreas, getPaths } from './data/areas.js';
+import { findWay, getCityAreas, getPaths } from './data/areas.js';
 import { CITY_LAYOUTS, nearestDoorstep } from './data/cityLayouts.js';
-import { getCityScenes, getCitySpots, getWalkScene } from './data/cityScenes.js';
+import { getCityScenes, getCitySpots, getWaitingOpponents, getWalkScene } from './data/cityScenes.js';
 import { HOURS, HOUR_LOOKS, getHourLook, getNextHour } from './data/townHours.js';
 import { getHoursBetween, getHoursOf } from './town/hourLight.js';
 import { getShopInterior } from './data/interiors.js';
@@ -691,6 +691,8 @@ export class WorldExplorerUI {
     const summary = isKnown ? (scene.summary ?? scene.subtitle) : 'You have not been there yet. Follow the path on foot.';
     const mark = isHere ? 'You are here' : isKnown && secrets.length > 0 ? `✦ ${found} / ${secrets.length} secrets` : '';
     const [tale] = getStoriesOnStreet(scene.id, camp);
+    const opponents = findWay(currentCityId, scene.id, camp) ? getWaitingOpponents(scene.id, camp) : [];
+    const names = opponents.length > 2 ? `${opponents.length} card opponents` : opponents.map(({ name }) => name).join(' · ');
     return `
       <button class="plan-card ${isHere ? 'here' : ''} ${isKnown ? '' : 'unknown'}" style="left:${x}%; top:${y}%"
         data-walk-to="${scene.id}" ${isHere || !isKnown ? 'disabled' : ''}>
@@ -698,6 +700,7 @@ export class WorldExplorerUI {
         <strong>${esc(scene.name)}</strong>
         <small>${esc(summary)}</small>
         ${mark ? `<em>${mark}</em>` : ''}
+        ${names ? `<em class="plan-duel" title="Triad matches you have not won yet">🃏 ${esc(names)}</em>` : ''}
         ${tale ? `<em class="plan-story">📖 ${esc(tale.story.title)}</em>` : ''}
       </button>
     `;

@@ -611,6 +611,24 @@ export const SOLIS_DOCKS = {
       ], '“She is called the Punctual. She was due in spring. Of which year, I am not allowed to say.”'),
     },
     {
+      id: 'spot_nando_pier',
+      kind: 'npc',
+      name: 'Nando',
+      role: 'Harbor Tide-Caller',
+      spriteKey: 'nando',
+      x: 24,
+      y: 84.6,
+      facing: 'right',
+      talkSpot: { x: 30.6, y: 85.6 }, // far enough that Haribon does not sit in front of his face
+      challengerId: 'nando_pier',
+      getDialogue: (camp) => {
+        if (!camp.triad.beatenChallengers.includes('nando_pier')) {
+          return '“Pears, limes, and Harbor Tide Triad! Keep your ★10 Commoner hand handy—when the tide drops, the smallest cards flip the table!”';
+        }
+        return '“You’ve got proper harbor sea-legs now, Falconer. Care for another Low-Tide rematch?”';
+      },
+    },
+    {
       id: 'spot_docks_frida',
       kind: 'npc',
       name: 'Frida',
@@ -889,6 +907,7 @@ export const SOLIS_DOCKS = {
       ways: { town: [[1.6, 48.4], [-6, 48.4]], marigold: [[26, 37.4], [23.4, 35]] },
       regulars: {
         spot_docks_paz: { hours: { morning: { greeting: 'Good morning! We cast off any minute now. That is what we say in the morning.' } } },
+        spot_nando_pier: { hours: { morning: { greeting: 'These came in on the first boat. Still cold! Feel!' } } },
         spot_docks_frida: { hours: { night: { greeting: 'At night the ships bring their own lights. That is half of my work done.' } } },
       },
       workers: [

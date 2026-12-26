@@ -440,6 +440,27 @@ export const STORMWALL_CAUSEWAY = {
       ], '“These gates have not stood open in my lifetime, falconer. Keep to the middle, and do not look down. I did.”'),
     },
     {
+      id: 'spot_valerius_npc',
+      kind: 'npc',
+      name: 'Archon Valerius',
+      role: 'Storm-Marshal',
+      spriteKey: 'archon_valerius',
+      x: 35.6,
+      y: 92.4,
+      facing: 'left',
+      challengerId: 'valerius_table',
+      isHiddenUntil: cleared(8),
+      getDialogue: (camp) => {
+        if (!camp.triad.beatenChallengers.includes('valerius_table')) {
+          return '“Stormwall’s turbines turn for free skies now, Tala. Care to test your tactics across a Same Wall Triple Triad board?”';
+        }
+        if (!camp.completedChapters.includes(10)) {
+          return '“Vespera waits in the First Vault—and something older stirs above it. Keep your company sharp!”';
+        }
+        return '“The First Anchor sings in harmony again. Sit down anytime, Sovereign—my deck is always ready.”';
+      },
+    },
+    {
       id: 'spot_causeway_isaura',
       kind: 'npc',
       name: 'Isaura',
@@ -678,6 +699,8 @@ export const STORMWALL_CAUSEWAY = {
       ways: { gates: [[31.2, 97.6], [31.2, 120]] },
       regulars: {
         spot_causeway_ylva: { hours: { night: { greeting: 'At night I keep the gates alone. Hild is soaking her feet. All nine hundred paces of them.' } } },
+        // At night the painter comes down to the fires, and the two change places.
+        spot_valerius_npc: { hours: { night: { x: 38.4, y: 88.4, facing: 'right', greeting: 'Ylva has the gates, so I have taken the stars. None of them has deserted yet.' } } },
         spot_causeway_isaura: {
           hours: {
             morning: { greeting: 'In the morning the light holds still for exactly as long as I need to find my brush.' },

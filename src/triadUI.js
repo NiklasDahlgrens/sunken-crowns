@@ -34,8 +34,9 @@ import {
   isLowTide,
   settleTriadBoard,
 } from './data/triad.js';
+import { findWay } from './data/areas.js';
 import { CHAPTERS } from './data/chapters.js';
-import { getCitySpots } from './data/cityScenes.js';
+import { getCityScenes, getCitySpots } from './data/cityScenes.js';
 import { CONTRACTS } from './data/contracts.js';
 import { ITEMS } from './data/items.js';
 import { HERO_DEFS } from './data/roster.js';
@@ -845,8 +846,7 @@ export class TriadController {
   /** Whether the player can have met this challenger: the region is open, and nothing keeps them from their seat. */
   isChallengerKnown(challenger) {
     if (!this.isOpen(challenger)) return false;
-    const { spots } = WORLD_CITIES.find((city) => city.id === challenger.cityId);
-    const seat = spots.find((spot) => spot.challengerId === challenger.id);
+    const seat = getCitySpots(challenger.cityId).find((spot) => spot.challengerId === challenger.id);
     return !seat?.isHiddenUntil || seat.isHiddenUntil(this.camp);
   }
 
@@ -873,9 +873,9 @@ export class TriadController {
       .filter((q) => q.rewards?.card === cardId && (!q.cityId || this.camp.isCityUnlocked(q.cityId)))
       .map((q) => `Quest “${q.title}” (${cityName(q.cityId)})`);
     const secrets = WORLD_CITIES.filter((city) => this.camp.isCityUnlocked(city.id))
-      .flatMap((city) => [city.secretSpot, ...(city.extraSecrets || [])].filter(Boolean).map((s) => ({ s, city })))
-      .filter(({ s }) => s.rewards?.card === cardId)
-      .map(({ city }) => `Hidden discovery in ${city.name}`);
+      .flatMap((city) => getCityScenes(city.id).filter((scene) => findWay(city.id, scene.id, this.camp)))
+      .filter((scene) => this.camp.getSceneSecrets(scene.id).some((secret) => secret.rewards.card === cardId))
+      .map((scene) => `Hidden discovery in ${scene.name}`);
     const sources = [...packs, ...stalls, ...tables, ...cups, ...battles, ...quests, ...secrets];
     return sources.length > 0 ? sources.slice(0, 5) : ['Somewhere beyond the islands you know'];
   }

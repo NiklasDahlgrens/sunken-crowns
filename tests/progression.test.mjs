@@ -10,6 +10,7 @@ const { CampaignState } = await import('../src/state.js');
 const { findWay, getCityAreas } = await import('../src/data/areas.js');
 const { ACHIEVEMENTS, QUESTS, WORLD_CITIES, WORLD_SHOPS } = await import('../src/data/worldData.js');
 const { CHAPTERS } = await import('../src/data/chapters.js');
+const { getCityScenes } = await import('../src/data/cityScenes.js');
 const { CONTRACTS, getCityContracts } = await import('../src/data/contracts.js');
 const { HERO_ORDER } = await import('../src/data/roster.js');
 const { ITEMS } = await import('../src/data/items.js');
@@ -41,6 +42,9 @@ function gainExperience(camp) {
 }
 
 const VISIT = {
+  examine() {}, // something to look at, and a fire to rest at: only the areas have them, and nothing hangs on them
+  rest() {},
+
   npc(camp, spot, city) {
     if (spot.questId) camp.acceptQuest(spot.questId);
     if (spot.recruitHeroId && (!spot.recruitRequires || spot.recruitRequires(camp))) camp.recruitHero(spot.recruitHeroId);
@@ -107,7 +111,8 @@ function visitCity(camp, city, afterEachStep) {
     if (isVisible(secret, camp)) camp.discoverSecret(city.id, secret.id);
   }
   for (const person of getPeople(camp, city)) camp.meetTownsfolk(person.id);
-  for (const spot of city.spots) {
+  const scenes = getCityScenes(city.id).filter((scene) => findWay(city.id, scene.id, camp));
+  for (const spot of scenes.flatMap((scene) => scene.spots)) {
     if (!isVisible(spot, camp) || !isOpen(spot, camp)) continue;
     assert.ok(VISIT[spot.kind], `${spot.id} has a known kind`);
     VISIT[spot.kind](camp, spot, city);

@@ -47,7 +47,9 @@ export default {
       for (const id of heavy) if (campaign.canGainCard(id)) campaign.gainCard(id);
       campaign.selectTriadDeckSlot(0);
       campaign.setTriadDeck(heavy);
-      const spot = campaign.getCurrentCity().spots.find((s) => s.challengerId === 'nando_pier');
+      campaign.walkToScene('solis_docks');
+      ui.worldUI.render();
+      const spot = campaign.getCurrentScene().spots.find((s) => s.challengerId === 'nando_pier');
       ui.worldUI.handleSpotInteraction(spot);
       return spot.name;
     });
@@ -78,6 +80,52 @@ export default {
     await page.eval(() => window.__tactics.campaign.travelToCity('banaue_aerie'));
     await page.click('[data-camp-tab="deck"]');
     assert.equal(await banner(), null, 'nobody is sent back to a table in another town');
+  },
+
+  /** An opponent outside the town: his card on the city plan, the way there on foot, a match, and back to where he sits. */
+  async triadAway({ page, url, shot }) {
+    await openPreview(page, url, 'world_solis');
+    const isWalking = `window.__tactics.ui.worldUI.walkEngine?.isHeld() === false`;
+    const engine = (what) => `window.__tactics.ui.worldUI.walkEngine.${what}`;
+    await page.waitFor(isWalking);
+    const planOf = () => page.eval(() => {
+      const { worldUI } = window.__tactics.ui;
+      worldUI.openModal('plan');
+      const text = document.querySelector('[data-walk-to="solis_docks"]').innerText;
+      return text;
+    });
+    assert.match(await planOf(), /🃏 Nando/, 'the city plan says where he is before Tala has been there');
+    await shot('triad-away-plan');
+    await page.eval(() => window.__tactics.ui.worldUI.closeModal());
+    await page.waitFor(isWalking);
+
+    /** The same as a click on the badge over a spot. */
+    const goUpTo = (id) => page.eval((spotId) => {
+      const { walkEngine } = window.__tactics.ui.worldUI;
+      walkEngine.approach(walkEngine.targets.find((target) => target.id === spotId));
+    }, id);
+    assert.match(await page.eval(engine(`describePin(${engine(`targets.find(({ id }) => id === 'path_solis_docks')`)}).label`)), /🃏/);
+    await goUpTo('path_solis_docks');
+    await page.waitFor(`window.__tactics.campaign.getCurrentScene().id === 'solis_docks' && ${isWalking}`, { timeout: 60000 });
+    await goUpTo('spot_nando_pier');
+    await page.waitFor(`window.__tactics.dialogueActive`, { timeout: 60000 });
+    while (await page.eval(`window.__tactics.dialogueActive`)) {
+      await page.press('Enter');
+      await page.sleep(30);
+    }
+    await page.waitFor(`!!document.querySelector('[data-duel-npc]')`);
+    await shot('triad-away-table');
+    await page.click('[data-duel-npc]');
+    await page.waitFor(`!!window.__tactics.ui.triad.match`);
+    assert.equal(await winMatch(page), 'win');
+    await page.eval(() => window.__tactics.ui.triad.closeMatch());
+    await page.waitFor(`!!${engine('stage')} && ${isWalking}`, { timeout: 60000 });
+    assert.equal(await page.eval(() => window.__tactics.campaign.getCurrentScene().id), 'solis_docks', 'after the match she stands on the docks again');
+    const nando = engine(`targets.find(({ id }) => id === 'spot_nando_pier')`);
+    assert.match(await page.eval(`${nando}.tag.text`), /TRIAD/, 'he is marked as beaten');
+    assert.ok(await page.eval(`(() => { const { player } = window.__tactics.ui.worldUI.walkEngine; const him = ${nando}; return Math.hypot(player.x - him.x, player.y - him.y); })()`) < 15);
+    await page.eval(() => window.__tactics.ui.worldUI.openModal('plan'));
+    assert.doesNotMatch(await page.eval(() => document.querySelector('.city-plan').innerText), /Nando/);
   },
 
   /** A whole cup: entry fee, the question before forfeiting, a friendly duel in between, a reload, the title. */

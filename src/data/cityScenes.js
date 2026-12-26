@@ -29,6 +29,13 @@ export function getCityScenes(cityId) {
   return [CITIES[cityId], ...getCityAreas(cityId)];
 }
 
+/** Who waits at a card table in one painting: everybody who can be challenged there now and has not been beaten yet. */
+export function getWaitingOpponents(sceneId, campaign) {
+  const isTrue = (condition) => !condition || condition(campaign);
+  return findScene(sceneId).spots.filter(({ challengerId, isHiddenUntil, challengerRequires }) =>
+    challengerId && isTrue(isHiddenUntil) && isTrue(challengerRequires) && !campaign.triad.beatenChallengers.includes(challengerId));
+}
+
 /** Everything that can be used anywhere in a city, except in its rooms. */
 export function getCitySpots(cityId) {
   return getCityScenes(cityId).flatMap((scene) => scene.spots);

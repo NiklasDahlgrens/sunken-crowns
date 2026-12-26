@@ -1351,10 +1351,11 @@ export class TownEngine extends CityWalkEngine {
     }
     if (data.kind === 'rest') return { icon: data.icon ?? '🔥', label: 'Rest', title: data.name, tone: 'shop' };
     if (data.kind === 'path') {
+      const hasDuel = !locked && tag?.text.includes('DUEL');
       return {
         icon: locked ? '🔒' : item.icon,
-        label: data.name,
-        title: locked ? data.lockText : `Walk to ${data.name}`,
+        label: hasDuel ? `${data.name} 🃏` : data.name,
+        title: locked ? data.lockText : `Walk to ${data.name}${hasDuel ? ', where somebody waits with a deck of cards' : ''}`,
         tone: locked ? 'locked' : 'path',
       };
     }

@@ -1159,22 +1159,6 @@ export const WORLD_CITIES = [
           return '“These floating islands beat Rabanastre’s sewers any day! Ready to sail—or deal another round of cards?”';
         },
       },
-      {
-        id: 'spot_nando_pier',
-        kind: 'npc',
-        name: 'Nando',
-        role: 'Harbor Tide-Caller',
-        spriteKey: 'nando',
-        x: 42,
-        y: 86,
-        challengerId: 'nando_pier',
-        getDialogue: (camp) => {
-          if (!camp.triad.beatenChallengers.includes('nando_pier')) {
-            return '“Pears, limes, and Harbor Tide Triad! Keep your ★10 Commoner hand handy—when the tide drops, the smallest cards flip the table!”';
-          }
-          return '“You’ve got proper harbor sea-legs now, Falconer. Care for another Low-Tide rematch?”';
-        },
-      },
     ],
   },
 
@@ -1710,26 +1694,6 @@ export const WORLD_CITIES = [
         y: 74,
         isUnlocked: (camp) => camp.completedChapters.includes(9),
         lockText: 'Clear Chapter VI (Vault of the First Crown) to ascend the Summit of Dawn!',
-      },
-      {
-        id: 'spot_valerius_npc',
-        kind: 'npc',
-        name: 'Archon Valerius',
-        role: 'Storm-Marshal',
-        spriteKey: 'archon_valerius',
-        x: 34,
-        y: 88,
-        challengerId: 'valerius_table',
-        isHiddenUntil: (camp) => camp.completedChapters.includes(8),
-        getDialogue: (camp) => {
-          if (!camp.triad.beatenChallengers.includes('valerius_table')) {
-            return '“Stormwall’s turbines turn for free skies now, Tala. Care to test your tactics across a Same Wall Triple Triad board?”';
-          }
-          if (!camp.completedChapters.includes(10)) {
-            return '“Vespera waits in the First Vault—and something older stirs above it. Keep your company sharp!”';
-          }
-          return '“The First Anchor sings in harmony again. Sit down anytime, Sovereign—my deck is always ready.”';
-        },
       },
       {
         id: 'spot_vespera_npc',

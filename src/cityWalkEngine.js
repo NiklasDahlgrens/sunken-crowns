@@ -7,8 +7,9 @@
 // hidden tab stops it.
 
 import { WORLD_SHOPS } from './data/worldData.js';
+import { AREAS } from './data/areas.js';
 import { CHAPTERS } from './data/chapters.js';
-import { getCitySpots } from './data/cityScenes.js';
+import { getCitySpots, getWaitingOpponents } from './data/cityScenes.js';
 import { getCityContracts } from './data/contracts.js';
 import { HERO_DEFS } from './data/roster.js';
 import {
@@ -1215,7 +1216,8 @@ function getBeaconLook(spot, locked, city, camp) {
     return { icon: '📖', color: '#ffcf5c', tag: null };
   }
   if (spot.kind === 'path') {
-    return { icon: getPathArrow(spot), color: '#ffe066', tag: locked ? TAGS.locked : null };
+    const tag = locked ? TAGS.locked : Object.hasOwn(AREAS, spot.to) && getWaitingOpponents(spot.to, camp).length > 0 ? TAGS.duel : null;
+    return { icon: getPathArrow(spot), color: '#ffe066', tag };
   }
   return { icon: '📜', color: '#ffc978', tag: getBoardTag(city.cityId ?? city.id, camp) };
 }

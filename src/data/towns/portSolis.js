@@ -956,7 +956,6 @@ export const PORT_SOLIS = {
     },
     regulars: {
       spot_astrid_solis: { hours: { night: { greeting: 'Still awake? Good. I was about to sharpen the same sword a third time.' } } },
-      spot_nando_pier: { hours: { morning: { greeting: 'These came in on the first boat. Still cold! Feel!' } } },
     },
     flocks: [
       { x: 87.6, y: 82, count: 3, spread: 2, kind: 'gull' },

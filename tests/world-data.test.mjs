@@ -6,6 +6,7 @@ import { beforeEach, describe, test } from 'node:test';
 
 import { findWay, getCityAreas } from '../src/data/areas.js';
 import { CHAPTERS } from '../src/data/chapters.js';
+import { getCityScenes, getCitySpots } from '../src/data/cityScenes.js';
 import { CONTRACTS, getCityContracts } from '../src/data/contracts.js';
 import { ITEMS } from '../src/data/items.js';
 import { HERO_DEFS, HERO_ORDER } from '../src/data/roster.js';
@@ -32,7 +33,7 @@ installStorage();
 const { CampaignState } = await import('../src/state.js');
 const { hearEveryTale } = await import('./helpers/voyage.mjs');
 
-const SPOTS = WORLD_CITIES.flatMap((city) => city.spots.map((spot) => ({ ...spot, cityId: city.id })));
+const SPOTS = WORLD_CITIES.flatMap((city) => getCitySpots(city.id).map((spot) => ({ ...spot, cityId: city.id })));
 const SECRETS = WORLD_CITIES.flatMap((city) => [city.secretSpot, ...city.extraSecrets]);
 const spotsOf = (kind) => SPOTS.filter((spot) => spot.kind === kind);
 const isKnown = (table, id) => Object.hasOwn(table, id);
@@ -78,7 +79,7 @@ describe('references', () => {
   });
 
   test('every shop, duel, cup and battle has exactly one place, in its own city', () => {
-    const placed = (kind, key) => spotsOf(kind).map((spot) => [spot[key], spot.cityId]).sort();
+    const placed = (kind, key) => spotsOf(kind).filter((spot) => spot[key]).map((spot) => [spot[key], spot.cityId]).sort();
     const expected = (list) => list.map(({ id, cityId }) => [id, cityId]).sort();
     assert.deepEqual(placed('shop', 'shopId'), expected(Object.values(WORLD_SHOPS)));
     assert.deepEqual(placed('npc', 'challengerId'), expected(TRIAD_CHALLENGERS));
@@ -238,7 +239,8 @@ describe('a player who does everything', () => {
     camp.travelToCity(city.id);
     for (const { id } of getPeople(camp, city)) camp.meetTownsfolk(id);
     for (const { id } of camp.getCitySecrets(city.id)) camp.discoverSecret(city.id, id);
-    for (const spot of city.spots.filter((s) => isOpen(s, camp))) {
+    const open = getCityScenes(city.id).filter((scene) => findWay(city.id, scene.id, camp));
+    for (const spot of open.flatMap((scene) => scene.spots).filter((s) => isOpen(s, camp))) {
       if (spot.recruitHeroId) camp.recruitHero(spot.recruitHeroId);
       if (spot.questId) camp.acceptQuest(spot.questId);
       if (spot.shopId) shop(WORLD_SHOPS[spot.shopId]);
