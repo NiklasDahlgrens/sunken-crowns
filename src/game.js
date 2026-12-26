@@ -12,6 +12,7 @@ import { TRIAD_CARDS } from './data/triad.js';
 import { LAID_CARDS } from './data/voyage/laidCards.js';
 import { getSkillElement, getWeatherDef } from './data/battleWeather.js';
 import { HOURS, getPaintedHour } from './data/townHours.js';
+import { loadTownScene } from './data/townScenes.js';
 import { planEnemyTurn } from './battle/ai.js';
 import { BattleEffects, HIT_BEAT } from './battle/effects.js';
 import { createEffectTextures } from './battle/effectTextures.js';
@@ -48,11 +49,7 @@ import { ALL_SECRETS, CampaignState } from './state.js';
 import { createTextures } from './textures.js';
 import { openGuestPreview } from './triadUI.js';
 import { GameUI } from './ui.js';
-import { buildBattle, openBattleDice } from './voyage/battleBuilder.js';
 import { suggestDuelHand } from './voyage/cargo.js';
-import { listDuelDeeds, setFalconerTable } from './voyage/duels.js';
-import { VoyageLedger } from './voyage/ledger.js';
-import { createPreviewRun } from './voyage/preview.js';
 import { beginBattle } from './voyage/run.js';
 import { DioramaWorld } from './world.js';
 
@@ -127,8 +124,9 @@ const PREVIEW_ROUTES = {
   // ?preview=voyage&seed=7&region=1&column=5[&wind=][&step=][&keepsakes=][&cards=]: any place of The Endless Sky, see voyage/preview.js
   voyage: {
     chapters: [1, 2, 3], heroes: FULL_COMPANY,
-    open: (game, params) => {
-      game.campaign.world.voyage.run = createPreviewRun(params);
+    open: async (game, params) => {
+      await game.loadVoyage();
+      game.campaign.world.voyage.run = game.voyageKit.createPreviewRun(params);
       if (!game.startVoyageBattle()) game.openVoyage();
     },
   },
@@ -147,7 +145,7 @@ const PREVIEW_ROUTES = {
   story: {
     chapters: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], heroes: [...FULL_COMPANY, 'vaan', 'dorian'], level: 11, gold: 980, shards: 9, reputation: 720,
     keyItems: ['mist_hollow_chart'],
-    open: (game, params) => {
+    open: async (game, params) => {
       const { campaign, ui } = game;
       const chosen = (params.get('chosen') ?? '').split(',').filter(Boolean);
       // Whoever takes part in a story, or opens it, may be there only after a battle or a find.
@@ -163,6 +161,7 @@ const PREVIEW_ROUTES = {
       Object.assign(campaign.world, { currentCityId: cityId, currentAreaId: area?.id ?? null, visitedAreas: area ? [area.id] : [] });
       campaign.world.visitedCities = [...new Set([...campaign.world.visitedCities, story.cityId, cityId])];
       if (HOURS.includes(params.get('hour'))) campaign.world.hour = params.get('hour');
+      await loadTownScene(sceneId); // it knows who works where
       const { x, y } = findStepPlace(story, step) ?? {};
       if (x !== undefined) ui.worldUI.placeTala(sceneId, { x: x + (x < 50 ? 8 : -8), y });
       game.openCamp('city');
@@ -358,7 +357,7 @@ export class SunkenCrownsGame {
     this.applyOverlordStyle();
     this.loadMap(CHAPTERS[0].map); // the title screen floats over the first battlefield
     const params = new URLSearchParams(window.location.search);
-    if (!this.openPreview(params.get('preview'), params)) {
+    if (!(await this.openPreview(params.get('preview'), params))) {
       this.ui.showTitle();
     }
     this.stage.setOccluded(this.is3DViewportOccluded());
@@ -377,7 +376,7 @@ export class SunkenCrownsGame {
     );
   }
 
-  openPreview(route, params) {
+  async openPreview(route, params) {
     const preview = Object.hasOwn(PREVIEW_ROUTES, route ?? '') ? PREVIEW_ROUTES[route] : null;
     if (!preview) return false;
     const camp = this.campaign;
@@ -413,7 +412,7 @@ export class SunkenCrownsGame {
     camp.syncDiscoveredItems();
     if (preview.city) camp.world.currentCityId = preview.city;
     camp.world.hour = HOURS.includes(params.get('hour')) ? params.get('hour') : getPaintedHour(camp.world.currentCityId);
-    if (preview.open) preview.open(this, params);
+    if (preview.open) await preview.open(this, params);
     else this.openCamp();
     return true;
   }
@@ -552,10 +551,20 @@ export class SunkenCrownsGame {
   }
 
   /**
+   * Whoever opens a voyage waits for this: its pages, and what its battles are made of, are not loaded with the game. Nothing that
+   * runs in the middle of a voyage has to ask again.
+   */
+  async loadVoyage() {
+    this.voyageKit ??= await import('./voyageKit.js');
+    this.ui.voyage ??= new this.voyageKit.VoyageUI(this.ui);
+  }
+
+  /**
    * The battle for which `beginBattle` (src/voyage/run.js) has just been called on the voyage in the save. `kind` is 'tale' or
    * 'daily'. Returns false if that voyage is not at a battle.
    */
   startVoyageBattle(kind = 'tale') {
+    const { VoyageLedger, buildBattle, openBattleDice } = this.voyageKit;
     const ledger = new VoyageLedger(this.campaign, kind);
     const { run } = ledger;
     if (run?.step !== 'battle') return false;
@@ -1823,6 +1832,7 @@ export class SunkenCrownsGame {
 
   /** The First Falconer sits down at a card table in the middle of the battle. Everybody waits, and then something comes of it. */
   async playPhaseDuel(unit) {
+    const { listDuelDeeds, setFalconerTable } = this.voyageKit;
     const { run } = this.ledger;
     const session = this.battleSessionId;
     if (!unit.alive || rules.getBattleResult(this.units, this.world)) return; // nobody is left to sit down

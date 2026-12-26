@@ -10,7 +10,7 @@ import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestGround } fro
 import { atHour, whoIsOut } from '../src/data/routines.js';
 import { CAST } from '../src/data/spriteCast.js';
 import { HOURS } from '../src/data/townHours.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { Passage, findWay, isOverEdge } from '../src/town/comings.js';
@@ -18,6 +18,8 @@ import { PEOPLE_SIZE, getPeopleFactor } from '../src/town/figureModel.js';
 import { LampRound, findLamp, isRound, readStops } from '../src/town/lampRound.js';
 import { UP, groundPoint, toPainting } from '../src/town/perspective.js';
 import { TownLife } from '../src/town/townLife.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');

@@ -5,12 +5,14 @@ import { readdirSync } from 'node:fs';
 import { CAST, FIGURES, PAINTED_PORTRAITS, SHEETS } from '../src/data/spriteCast.js';
 import { FIGURE_RIGS } from '../src/data/figureRigs.js';
 import { TOWNSPEOPLE_PORTRAITS, TOWNSPEOPLE_SHEETS } from '../src/data/townspeopleArt.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { CONTRACTS } from '../src/data/contracts.js';
 import { ENEMY_ARCHETYPES } from '../src/data/roster.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { WORLD_CITIES, WORLD_SHOPS } from '../src/data/worldData.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 const DATA_DIR = new URL('../src/data/', import.meta.url);
 const assets = new Set(readdirSync(new URL('../assets/', import.meta.url)));

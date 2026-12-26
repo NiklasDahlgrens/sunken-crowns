@@ -5,7 +5,7 @@
 // are cut from the painting by tools/cut-town.mjs: run that again after changing `ground`, `rim`, `things`, `waters`,
 // `erase`, `patches` or `clouds`. Everything but `ground`, `rim`, `things` and `evening` may be left out.
 //
-// TOWN_SCENES[cityId] = {
+// The scene of a town, TOWN_SCENES[cityId] = {
 //   ground,   the outline of everything that is land or water; the rest is sky, far away
 //   rim,      the edge of the land from left to right: what is painted below it hangs down as a cliff
 //   things,   whatever stands upright, each at its own depth: [{
@@ -74,23 +74,29 @@
 // }
 
 import { collectFromAreas } from './areas.js';
-import { BANAUE_AERIE } from './towns/banaueAerie.js';
-import { PORT_SOLIS } from './towns/portSolis.js';
-import { MIST_HOLLOW } from './towns/mistHollow.js';
-import { STORMWALL_BASTION } from './towns/stormwallBastion.js';
-import { WATCHTOWER_OUTPOST } from './towns/watchtowerOutpost.js';
-import { OBSERVATORY_QUARTER } from './towns/observatoryQuarter.js';
-import { INTERIOR_MINA_CURIOS } from './towns/interiorMinaCurios.js';
-import { EXTRA_INTERIOR_SCENES } from './towns/interiorsAll.js';
 
-export const TOWN_SCENES = {
-  banaue_aerie: BANAUE_AERIE,
-  port_solis: PORT_SOLIS,
-  mist_hollow: MIST_HOLLOW,
-  stormwall_bastion: STORMWALL_BASTION,
-  watchtower_outpost: WATCHTOWER_OUTPOST,
-  observatory_quarter: OBSERVATORY_QUARTER,
-  interior_mina_curios: INTERIOR_MINA_CURIOS,
-  ...EXTRA_INTERIOR_SCENES,
-  ...collectFromAreas('scene'),
+const TOWNS = {
+  banaue_aerie: () => import('./towns/banaueAerie.js').then((file) => file.BANAUE_AERIE),
+  port_solis: () => import('./towns/portSolis.js').then((file) => file.PORT_SOLIS),
+  mist_hollow: () => import('./towns/mistHollow.js').then((file) => file.MIST_HOLLOW),
+  stormwall_bastion: () => import('./towns/stormwallBastion.js').then((file) => file.STORMWALL_BASTION),
+  watchtower_outpost: () => import('./towns/watchtowerOutpost.js').then((file) => file.WATCHTOWER_OUTPOST),
+  observatory_quarter: () => import('./towns/observatoryQuarter.js').then((file) => file.OBSERVATORY_QUARTER),
+  interior_mina_curios: () => import('./towns/interiorMinaCurios.js').then((file) => file.INTERIOR_MINA_CURIOS),
 };
+const loadRooms = () => import('./towns/interiorsAll.js').then((file) => file.EXTRA_INTERIOR_SCENES);
+
+/** The areas, and every town and room that Tala has been in since the game was started; see loadTownScene(). */
+export const TOWN_SCENES = collectFromAreas('scene');
+
+/** The scene of a town, an area or a room. A town is loaded with the first visit: together they would be a tenth of the game's code. */
+export async function loadTownScene(sceneId) {
+  TOWN_SCENES[sceneId] ??= TOWNS[sceneId] ? await TOWNS[sceneId]() : (await loadRooms())[sceneId];
+  return TOWN_SCENES[sceneId];
+}
+
+/** For tests and tools, which want to see them all. */
+export async function loadAllTownScenes() {
+  await Promise.all(Object.keys(TOWNS).map(loadTownScene));
+  return Object.assign(TOWN_SCENES, await loadRooms());
+}

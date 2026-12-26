@@ -18,7 +18,7 @@ import { CAST } from '../src/data/stories/cast.js';
 import { CAST as FIGURES } from '../src/data/spriteCast.js';
 import { HOURS } from '../src/data/townHours.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS } from '../src/data/triad.js';
 import { QUESTS, WORLD_CITIES } from '../src/data/worldData.js';
 import {
@@ -26,6 +26,8 @@ import {
   getProgress, getSceneNow, getStaging, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryAhead, getStoryMarks, getStoryRewards, getStoryScene, getWait, hearEcho, isEchoHeard,
   findStepPlace, openStoryAt, placePerson, repairEchoes, repairLatestStory, repairStories,
 } from '../src/storyProgress.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');

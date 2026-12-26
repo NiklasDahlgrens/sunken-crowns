@@ -5,12 +5,14 @@ import { existsSync, statSync } from 'node:fs';
 import { AREAS, findWay, getCityAreas, getPaths } from '../src/data/areas.js';
 import { getCityScenes, getCitySpots, getWalkScene } from '../src/data/cityScenes.js';
 import { CITY_LAYOUTS, findPath, groundDistance, isWalkable, nearestDoorstep } from '../src/data/cityLayouts.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK, getAllTownsfolk } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { OST_TRACKS } from '../src/music.js';
 import { CampaignState } from '../src/state.js';
 import { installStorage } from './helpers/browserless.mjs';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 const ALL = Object.values(AREAS);
 const FINISHED = { completedChapters: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], world: { completedQuests: [], keyItems: ['mist_hollow_chart'] } };

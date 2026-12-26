@@ -8,7 +8,7 @@ import { CITY_LAYOUTS, findPath, nearestGround } from '../src/data/cityLayouts.j
 import { SHOP_INTERIORS } from '../src/data/interiors.js';
 import { atHour, whoIsOut } from '../src/data/routines.js';
 import { HOURS, LIGHT_FROM, TOWN_HOURS, getHourLook, getNextHour, getPaintedHour } from '../src/data/townHours.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK, getAllTownsfolk } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { blendLight, getHoursBetween, getHoursOf, getLight, relight } from '../src/town/hourLight.js';
@@ -16,6 +16,8 @@ import { findLamps, lampAt } from '../src/town/lamplight.js';
 import { groundPoint, uprightPoint } from '../src/town/perspective.js';
 import { pickGlass } from '../src/town/windowGlass.js';
 import { installStorage } from './helpers/browserless.mjs';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');

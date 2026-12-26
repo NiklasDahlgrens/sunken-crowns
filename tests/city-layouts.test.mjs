@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { WORLD_CITIES, WORLD_SHOPS } from '../src/data/worldData.js';
 import { ALL_INTERIORS, INN_INTERIORS, SHOP_INTERIORS } from '../src/data/interiors.js';
 import { AREAS } from '../src/data/areas.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import {
   CITY_LAYOUTS,
@@ -16,6 +16,8 @@ import {
   nearestGround,
   stepOnGround,
 } from '../src/data/cityLayouts.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 const LAYOUTS = Object.entries(CITY_LAYOUTS);
 

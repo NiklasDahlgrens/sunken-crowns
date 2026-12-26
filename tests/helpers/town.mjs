@@ -5,11 +5,13 @@ import { Figure, Trail, getMemory } from '../../src/cityWalkEngine.js';
 import { CITY_LAYOUTS } from '../../src/data/cityLayouts.js';
 import { getWalkScene } from '../../src/data/cityScenes.js';
 import { ALL_INTERIORS } from '../../src/data/interiors.js';
-import { TOWN_SCENES } from '../../src/data/townScenes.js';
+import { loadAllTownScenes } from '../../src/data/townScenes.js';
 import { Comings } from '../../src/town/comings.js';
 import { DepthOrder } from '../../src/town/depthOrder.js';
 import { TownEngine } from '../../src/town/townEngine.js';
 import { TownStage } from '../../src/town/townStage.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 const FRAME = 1 / 30;
 

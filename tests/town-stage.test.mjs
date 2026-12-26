@@ -7,10 +7,12 @@ import { LAND_CELLS, UPRIGHT_CELLS } from '../src/town/layers.js';
 import { groundPoint, heightAlong, skyPoint, toPainting, uprightPoint } from '../src/town/perspective.js';
 import { TownStage } from '../src/town/townStage.js';
 import { FIGURE_RIGS, SPRITE_RIGS, getRig } from '../src/data/figureRigs.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { CITY_LAYOUTS, findPath, isWalkable, nearestGround } from '../src/data/cityLayouts.js';
 import { CAST, FIGURES } from '../src/data/spriteCast.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${a} is not ${b}`));
 

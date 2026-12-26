@@ -67,6 +67,3 @@ export const SHOP_ROOMS = {
 
 /** At a merchant, when a card is let go. */
 export const HOT_SOUP = { name: 'Hot soup', text: 'For everybody at once. Nobody asks what is in it.' };
-
-/** On the card of the sky map before Chapter III. */
-export const NOT_YET = 'Opens after the lantern feast (Chapter III).';

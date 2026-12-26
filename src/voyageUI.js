@@ -16,7 +16,7 @@ import { TRIAD_CARDS, getActiveRules } from './data/triad.js';
 import { BOSSES } from './data/voyage/bosses.js';
 import { BENCH_HEAL, CREW_SIZE, SMALLEST_HAND, TEA_PRICE } from './data/voyage/dials.js';
 import { VOYAGE_EVENTS } from './data/voyage/events.js';
-import { FIRST_TIME, GREETING, HOT_SOUP, INTERRUPTIONS, NOT_YET, SHOP_ROOMS, STOP_WORDS } from './data/voyage/fireside.js';
+import { FIRST_TIME, GREETING, HOT_SOUP, INTERRUPTIONS, SHOP_ROOMS, STOP_WORDS } from './data/voyage/fireside.js';
 import { KEEPSAKES } from './data/voyage/keepsakes.js';
 import { LAID_CARDS, isOnlyWeather } from './data/voyage/laidCards.js';
 import { CARD_BUYBACK, MERCHANTS, SOUP_HEAL } from './data/voyage/merchants.js';
@@ -47,6 +47,7 @@ import { describeEvent, describeGain, tellConditions, tellStop } from './voyage/
 import { getSailorVitals } from './voyage/tellersStats.js';
 import { formatDateKey, formatWind, getDateKey, getWhim, getWhimById, getWindRules } from './voyage/winds.js';
 import { getWayTo, layOutChart, renderInk, renderSign, renderTrail, toPath } from './voyageChart.js';
+import { ROMAN, esc, formatPoints, refreshFaces, renderFace } from './voyageSign.js';
 
 const CAMPFIRE = { painting: './assets/cg_campfire_bonds.jpg', at: '100% 100%' };
 const FINALE = { painting: './assets/cg_finale_free_skies.jpg', at: '50% 20%' };
@@ -57,7 +58,6 @@ const SHAKY = 0.35; // below this share of health the children worry
 const WORN = 0.7;
 const STOP_COUNT = REGION_COUNT * COLUMNS;
 const MOST_STARS = 4;
-const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 const RARITY_WORDS = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', great: 'Great' };
 const BARS = {
   buttons: 'Not enough buttons', cards: `The last ${SMALLEST_HAND} cards stay with you`, enough: 'That is enough of that',
@@ -65,11 +65,8 @@ const BARS = {
 /** What a decision sounds like, by the kind of question (src/voyage/asks.js). */
 const ASK_SOUNDS = { keepsake: 'secret', card: 'cardPlace', thread: 'equip', lose: 'cardPlace', bond: 'levelUp', double: 'cardDraw' };
 
-const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
-const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (char) => ESCAPES[char]);
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const toPercent = (share) => `${Math.round(share * 100)}%`;
-const formatPoints = (points) => `${points.toLocaleString('en-US')} points`;
 const firstName = (heroId) => HERO_DEFS[heroId].name.split(' ')[0];
 const getRank = (heroId) => HERO_DEFS[heroId].title.split(' · ')[0];
 const faceOf = (heroId) => HERO_DEFS[heroId].spriteKey;
@@ -209,43 +206,6 @@ export class VoyageUI {
   // =========================================================================
   // COMING AND GOING
   // =========================================================================
-  /** The card of the sky map that opens all this. */
-  buildMapCardHTML() {
-    const heading = '<div class="panel-heading">✦ The Endless Sky</div>';
-    if (!isVoyageOpen(this.campaign)) {
-      return `<div class="arena-card voyage-card locked">${heading}<div class="arena-sub">${NOT_YET}</div></div>`;
-    }
-    const { run } = this.campaign.world.voyage;
-    const { pages, openWind, dailyLast } = this.records;
-    const tonight = {
-      new: 'not heard yet', 'under way': 'half told', old: 'an old one is still open', told: `heard, ${formatPoints(dailyLast?.points ?? 0)}`,
-    }[this.dailyState];
-    const told = run
-      ? `${PAUSE.welcomeBack}<br /><b>${esc(getRegion(run).name)}, stop ${Math.max(1, getStopNumber(run))}</b>`
-      : `Lola Sabel has one more story.<br />Pages found: <b>${pages} of ${PAGE_COUNT}</b>${openWind > 0 ? ` · Strongest wind: <b>${ROMAN[openWind]}</b>` : ''}`;
-    return `
-      <div class="arena-card voyage-card unlocked">
-        ${heading}
-        <div class="voyage-card-told">${this.renderFace('lola_sabel')}<div class="arena-sub">${told}</div></div>
-        ${run ? '<button class="btn-primary btn-sm" id="btn-voyage" data-voyage="tale">Go on with the tale</button>' : ''}
-        <button class="${run ? 'btn-secondary' : 'btn-primary'} btn-sm" id="btn-voyage-fire" data-voyage="fire">Sit down by the fire</button>
-        <div class="voyage-card-tonight">Tonight’s tale: ${tonight}</div>
-      </div>`;
-  }
-
-  /** Her fire on the sky map itself, for whoever looks there and not at the panel beside it. */
-  buildMapFireHTML() {
-    if (!isVoyageOpen(this.campaign)) return '';
-    this.game.spriteBank?.ensureReady?.(['lola_sabel']).then(() => this.refreshFaces(document)); // on the map she may be early
-    const { run, records } = this.campaign.world.voyage;
-    const words = run ? 'The tale goes on' : 'One more story';
-    return `
-      <button class="map-voyage-fire ${records.voyages === 0 && !run ? 'new' : ''}" data-voyage="${run ? 'tale' : 'fire'}">
-        ${this.renderFace('lola_sabel')}
-        <span class="island-caption"><strong>Lola Sabel’s Fire</strong><span>✦ ${words}</span></span>
-      </button>`;
-  }
-
   /** From the sky map or from the camp. `where` is 'fire', or 'tale' to go on at once. */
   visit(where = 'fire') {
     if (!isVoyageOpen(this.campaign)) return;
@@ -439,18 +399,14 @@ export class VoyageUI {
 
   /** Portraits are cut out of their sheets when they are first needed, and until then their place is empty. */
   refreshFaces(host = this.root) {
-    for (const face of host?.querySelectorAll('img[data-face]:not([src])') ?? []) {
-      const url = this.ui.getPortraitUrl(face.dataset.face, face.dataset.mood);
-      if (url) face.src = url;
-    }
+    refreshFaces(this.ui, host);
   }
 
   // =========================================================================
   // PARTS OF MANY PAGES
   // =========================================================================
-  renderFace(spriteKey, { cls = '', mood = 'neutral' } = {}) {
-    const url = this.ui.getPortraitUrl(spriteKey, mood);
-    return `<img class="vg-face ${cls}" data-face="${spriteKey}" data-mood="${mood}" ${url ? `src="${url}"` : ''} alt="" draggable="false" />`;
+  renderFace(spriteKey, options) {
+    return renderFace(this.ui, spriteKey, options);
   }
 
   /** Somebody at the fire says something. */

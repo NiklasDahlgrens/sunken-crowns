@@ -39,7 +39,7 @@ import { HOURS, HOUR_LOOKS, getHourLook, getNextHour } from './data/townHours.js
 import { getHoursBetween, getHoursOf } from './town/hourLight.js';
 import { getShopInterior } from './data/interiors.js';
 import { TOWNSFOLK } from './data/townsfolk.js';
-import { TOWN_SCENES } from './data/townScenes.js';
+import { loadTownScene } from './data/townScenes.js';
 import { getPlaceOfSounds } from './data/surroundings.js';
 import { SkyMap, flyShip } from './world/skyMap.js';
 import { prefersReducedMotion } from './settings.js';
@@ -49,6 +49,7 @@ import { music } from './music.js';
 import { StoryUI } from './storyUI.js';
 import { getCityOf, getFinishedStories, getObjective, getOpenStories, getStepScene, getStoriesBehind, getStoriesIn, getStoriesOnStreet, getStoryAhead, getWait } from './storyProgress.js';
 import { voice } from './voice.js';
+import { buildMapCardHTML, buildMapFireHTML } from './voyageSign.js';
 
 const MAX_UPGRADE_LEVEL = 3;
 const GEAR_SLOTS = ['weapon', 'armor', 'accessory'];
@@ -215,7 +216,7 @@ const CLICKS = {
   'btn-modal-rest-city': (ui) => ui.restAtCurrentCity(),
   'btn-inn-rest': (ui) => ui.restAtCurrentCity(),
   'btn-enter-arena': (ui) => ui.enterSkyArena(),
-  voyage: (ui, where) => ui.ui.voyage.visit(where),
+  voyage: (ui, where) => ui.visitVoyage(where),
   'btn-start-ngplus': (ui) => ui.startNewGamePlus(),
   'btn-open-cup': (ui) => ui.openModal('tournament', { tournamentId: ui.game.campaign.getTournamentRun().tournament.id }),
   'btn-goto-map': (ui) => ui.openMap(),
@@ -349,19 +350,17 @@ export class WorldExplorerUI {
     const camp = this.game.campaign;
     if (this.mode === 'city') {
       const sceneCity = this.getActiveSceneCity(camp);
-      const sceneLife = TOWN_SCENES[sceneCity?.id]?.life;
       this.game.spriteBank?.ensureReady?.([
         ...camp.unlockedHeroes,
         ...(sceneCity?.spots || []).map((s) => s.spriteKey).filter(Boolean),
         ...(sceneCity?.spots || []).map((s) => s.shopId && WORLD_SHOPS[s.shopId]?.spriteKey).filter(Boolean),
         ...TRIAD_CHALLENGERS.filter((c) => c.cityId === sceneCity?.id).map((c) => c.spriteKey).filter(Boolean),
         ...(TOWNSFOLK[sceneCity?.id] || []).map((p) => p.spriteKey).filter(Boolean),
-        ...(sceneLife?.workers || []).map((w) => w.spriteKey).filter(Boolean),
-        ...(sceneLife?.children?.spriteKeys || []),
         ...getOpenStories(camp)
           .filter(({ story, step }) => getStepScene(story, step) === sceneCity?.id)
           .flatMap(({ step }) => (step.scene ?? []).map((beat) => beat.spriteKey).filter(Boolean)),
       ]);
+      this.readyWorkers(sceneCity.id);
     } else {
       this.game.spriteBank?.ensureReady?.(camp.unlockedHeroes);
     }
@@ -385,6 +384,12 @@ export class WorldExplorerUI {
       }
     }
     if (this.mode !== 'triad_match') this.notify(camp.popNotifications());
+  }
+
+  /** The pictures of those who work and play in a town, as soon as it is known who they are. */
+  async readyWorkers(sceneId) {
+    const { workers = [], children } = (await loadTownScene(sceneId))?.life ?? {};
+    this.game.spriteBank?.ensureReady?.([...workers.map(({ spriteKey }) => spriteKey).filter(Boolean), ...(children?.spriteKeys ?? [])]);
   }
 
   /** Music, the readouts of the slim top bar, badge counts and active tabs. */
@@ -465,10 +470,6 @@ export class WorldExplorerUI {
 
   startWalking(city) {
     const canvas = this.frame.querySelector('#city-walk-canvas');
-    if (!this.canLiveIn(city)) {
-      this.createWalkEngine(CityWalkEngine, canvas, city);
-      return;
-    }
     if (canvas.dataset.city) return; // its engine is on the way
     const epoch = ++this.walkEpoch;
     canvas.dataset.city = city.id;
@@ -476,9 +477,17 @@ export class WorldExplorerUI {
     const isPaintedHour = this.game.campaign.world.hour === getHoursOf(city.id).painted;
     if (isPaintedHour) canvas.style.backgroundImage = `url("${CITY_LAYOUTS[city.id].image}")`;
     else canvas.style.backgroundColor = `rgb(${CITY_LAYOUTS[city.id].shade})`;
-    import('./town/townEngine.js').then(({ TownEngine }) => {
+    Promise.all([loadTownScene(city.id), this.canLive() ? import('./town/townEngine.js') : {}]).then(([scene, { TownEngine }]) => {
       if (epoch !== this.walkEpoch || !canvas.isConnected) return; // left or restarted before it arrived
-      const fallback = (err) => {
+      const start = (Engine, stage, extra) => {
+        this.createWalkEngine(Engine, stage, city, extra);
+        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) this.walkEngine.pause({ render: false });
+      };
+      if (!scene || !TownEngine) {
+        start(CityWalkEngine, canvas);
+        return;
+      }
+      const onFallback = (err) => {
         if (epoch !== this.walkEpoch || !canvas.isConnected) return;
         console.warn('Living town renderer unavailable, falling back to 2D stage:', err);
         this.hasWebGL2 = false;
@@ -488,25 +497,18 @@ export class WorldExplorerUI {
         const fresh = canvas.cloneNode(false);
         delete fresh.dataset.city;
         canvas.replaceWith(fresh);
-        this.createWalkEngine(CityWalkEngine, fresh, city);
-        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
-          this.walkEngine.pause({ render: false });
-        }
+        start(CityWalkEngine, fresh);
       };
       try {
-        this.createWalkEngine(TownEngine, canvas, city, { onFallback: fallback });
-        if (this.modal || this.ui.openDialogCount > 0 || this.ui.cutscene?.isFullscreenActive) {
-          this.walkEngine.pause({ render: false });
-        }
+        start(TownEngine, canvas, { onFallback });
       } catch (err) {
-        fallback(err);
+        onFallback(err);
       }
     });
   }
 
-  /** Uses the living 3D town engine automatically for cities with a scene in TOWN_SCENES when WebGL 2 is available. */
-  canLiveIn(city) {
-    if (!Object.hasOwn(TOWN_SCENES, city.id)) return false;
+  /** Whether this browser can draw a living town. Without WebGL 2 it stays flat. */
+  canLive() {
     if (this.hasWebGL2 === undefined) {
       const context = document.createElement('canvas').getContext('webgl2');
       this.hasWebGL2 = !!context;
@@ -833,7 +835,7 @@ export class WorldExplorerUI {
     } else if (spot.kind === 'npc' && spot.opensInnCityId) {
       this.openModal('inn', { cityId: spot.opensInnCityId, spot });
     } else if (spot.kind === 'npc' && spot.opensVoyage) {
-      this.ui.voyage.visit();
+      this.visitVoyage();
     } else if (spot.kind === 'tournament') {
       this.openModal('tournament', { tournamentId: spot.tournamentId });
     } else if (spot.kind === 'npc' && options.fromConverse && !this.hasNpcAction(spot)) {
@@ -927,7 +929,7 @@ export class WorldExplorerUI {
         <div class="map-hour" title="Time passes when you travel, win a battle or rest">${buildHourLabel(camp.world.hour)}</div>
         ${airship('ship-flight')}
         ${WORLD_CITIES.map((city) => this.buildIslandHTML(camp, city, city === selected, evt)).join('')}
-        ${this.ui.voyage.buildMapFireHTML()}
+        ${buildMapFireHTML(this.ui)}
       </div>
       <aside class="map-detail-panel">
         ${camp.isCityUnlocked(selected.id) ? this.buildIslandDetailHTML(camp, selected) : this.buildLockedIslandHTML(selected)}
@@ -1064,7 +1066,7 @@ export class WorldExplorerUI {
         </div>
       </div>
       ${this.buildArenaCardHTML(camp)}
-      ${this.ui.voyage.buildMapCardHTML()}
+      ${buildMapCardHTML(this.ui)}
     `;
   }
 
@@ -1128,6 +1130,13 @@ export class WorldExplorerUI {
     this.mode = 'city';
     this.render();
     this.ui.showToast(`✦ New Game+ Cycle ${camp.world.ngPlusCount} started! Cards, Bonds & Gold preserved.`);
+  }
+
+  /** Sits down by Lola Sabel's fire. Her tales are loaded with the first visit. */
+  async visitVoyage(where) {
+    const { mode } = this;
+    await this.game.loadVoyage();
+    if (this.game.screen === 'camp' && this.mode === mode) this.ui.voyage.visit(where); // unless the player went elsewhere meanwhile
   }
 
   openMap(cityId = this.game.campaign.world.currentCityId) {

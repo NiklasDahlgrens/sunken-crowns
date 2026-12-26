@@ -13,11 +13,13 @@ import { CITY_LAYOUTS, groundDistance, isWalkable, nearestGround } from '../src/
 import { atHour } from '../src/data/routines.js';
 import { STORIES } from '../src/data/stories.js';
 import { HOURS } from '../src/data/townHours.js';
-import { TOWN_SCENES } from '../src/data/townScenes.js';
+import { loadAllTownScenes } from '../src/data/townScenes.js';
 import { TOWNSFOLK } from '../src/data/townsfolk.js';
 import { WORLD_CITIES } from '../src/data/worldData.js';
 import { findWayOut, isOverEdge } from '../src/town/comings.js';
 import { finishScene, getStaging, getStoryScene, openStoryAt } from '../src/storyProgress.js';
+
+const TOWN_SCENES = await loadAllTownScenes();
 
 installStorage();
 const { CampaignState } = await import('../src/state.js');

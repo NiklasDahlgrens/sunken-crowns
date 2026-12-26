@@ -96,6 +96,7 @@ src/
   storyProgress.js      the side stories: what is open, who stands where because of it, rewards, saves; no graphics
   storyUI.js            plays their scenes and asks their questions
   triadUI.js            Aerie Triad: table, deck, album, forge
+  voyageSign.js         The Endless Sky on the sky map; everything else of it is loaded with the first visit (voyageKit.js)
   voyageUI.js, voyageChart.js   The Endless Sky: its pages and its chart
   voyage/               how a voyage is drawn, told and settled; no graphics
   battle/rules.js       the rules, without any graphics; the tests and the enemies use them too

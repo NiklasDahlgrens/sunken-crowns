@@ -11,6 +11,7 @@ import { begin, hearEveryTale, playVoyage } from './helpers/voyage.mjs';
 installStorage();
 const { CampaignState } = await import('../src/state.js');
 const { TriadController } = await import('../src/triadUI.js');
+const { buildMapCardHTML, buildMapFireHTML } = await import('../src/voyageSign.js');
 const { VoyageUI } = await import('../src/voyageUI.js');
 const { buildBattle } = await import('../src/voyage/battleBuilder.js');
 const { suggestDuelHand } = await import('../src/voyage/cargo.js');
@@ -76,7 +77,7 @@ describe('the pages', () => {
         screens.pick = { tab };
         read(screens, `${tab}, ${when}`);
       }
-      for (const html of [screens.buildMapCardHTML(), screens.buildMapFireHTML()]) assert.doesNotMatch(html, HOLES, when);
+      for (const html of [buildMapCardHTML(screens.ui), buildMapFireHTML(screens.ui)]) assert.doesNotMatch(html, HOLES, when);
     };
     readAll('at first');
     hearEveryTale(screens.campaign);
