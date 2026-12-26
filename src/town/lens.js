@@ -186,6 +186,17 @@ export class Lens {
     this.screenScene = new THREE.Scene().add(this.screen);
   }
 
+  /** See TownStage.prepareShaders(). Returns the materials. */
+  prepareShaders(camera) {
+    const { renderer, targets, blur, glass, screen, screenScene } = this;
+    return [[blur, targets.softA], [glass, null]].map(([material, target]) => {
+      screen.material = material;
+      renderer.setRenderTarget(target);
+      renderer.compile(screenScene, camera);
+      return material;
+    });
+  }
+
   /** In device pixels. */
   resize(width, height) {
     this.targets.sharp.setSize(width, height);

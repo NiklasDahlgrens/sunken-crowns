@@ -10,6 +10,7 @@ import { sfx } from '../sfx.js';
 import { decorate } from '../storyProgress.js';
 import { Comings, findWayOut } from './comings.js';
 import { DepthOrder } from './depthOrder.js';
+import { getFigureCut, isCutting } from './figureCutter.js';
 import { FigureModel, PEOPLE_SIZE, Puppet, getPeopleFactor } from './figureModel.js';
 import { Glimpse } from './glimpse.js';
 import { getHoursBetween, getHoursOf, getLight, gradePicture } from './hourLight.js';
@@ -41,7 +42,7 @@ const TALK_DISTANCE = 6.4;
 const TALK_ZOOM = [1, 1.75];
 const DOOR_SECONDS = 0.75;
 const OUTWARD = { '←': [-5, 0], '→': [5, 0], '↑': [0, -2.5], '↓': [0, 4] }; // the last steps along a path, in percent
-const LAST_FIGURE = 2.5; // seconds; whoever is not drawn by then may appear later
+const LAST_FIGURE = 2.5; // seconds; whose picture has not come by then may appear later
 const HOUR_SECONDS = 3.2; // for one hour of the day to turn into the next
 const COVER_WIDTH = 800; // pixels of the painting that covers the stage at another hour than its own
 const HIDDEN = 0.5; // whoever is covered by more than that comes out of his gate to talk
@@ -468,6 +469,7 @@ export class TownEngine extends CityWalkEngine {
     this.startLampRound(false);
     this.marks = { hover: this.stage.createRing(), near: this.stage.createRing(), door: this.stage.createRing() };
     this.rippleRings = this.ripples.map(() => this.stage.createRing());
+    this.stage.prepareShaders(); // they take their time, so they begin before the figures come
     this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal: this.listeners.signal });
   }
 
@@ -537,7 +539,10 @@ export class TownEngine extends CityWalkEngine {
     if (!this.isComplete) {
       this.waited = (this.waited ?? 0) + dt;
       const isEverybodyThere = this.actors.every((actor) => !(actor instanceof Figure) || this.puppets.has(actor));
-      if (!isEverybodyThere && this.waited < LAST_FIGURE) return;
+      if (!isEverybodyThere && (this.waited < LAST_FIGURE || isCutting())) return;
+      if (!this.isEverybodyIn) this.stage.prepareShaders(); // now also those of the figures
+      this.isEverybodyIn = true;
+      if (!this.isDrawn) return;
       this.isComplete = true;
       overlay.fadePainting();
     }
@@ -1109,7 +1114,8 @@ export class TownEngine extends CityWalkEngine {
     this.poseFigure(this.player, dt); // she is there before anybody else
     for (const actor of this.actors) if (actor instanceof Figure && actor !== this.player) this.poseFigure(actor, dt);
     this.placeMarks();
-    this.stage.render(dt, frameTime, { skipSpeedWatch: this.hasBuiltModel || !this.isComplete });
+    this.isDrawn ||= this.isEverybodyIn && this.stage.areShadersReady();
+    if (this.isDrawn) this.stage.render(dt, frameTime, { skipSpeedWatch: this.hasBuiltModel || !this.isComplete });
     this.writeLabels();
   }
 
@@ -1124,8 +1130,11 @@ export class TownEngine extends CityWalkEngine {
     let model = this.models.get(load ?? image);
     if (!model) {
       if (this.hasBuiltModel) return puppet ?? null; // one per frame, or a town would open with a long pause
+      const rig = getRig(figure.spriteKey, CAST[figure.spriteKey].figure);
+      const cut = getFigureCut(image, rig, load?.picture);
+      if (!cut) return puppet ?? null; // on its way
       this.hasBuiltModel = true;
-      model = new FigureModel(image, getRig(figure.spriteKey, CAST[figure.spriteKey].figure), this.stage.anisotropy, load);
+      model = new FigureModel(cut, rig, this.stage.anisotropy, load);
       this.models.set(load ?? image, model);
     }
     puppet?.dispose();

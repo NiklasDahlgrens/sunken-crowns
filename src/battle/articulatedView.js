@@ -60,7 +60,7 @@ function isReadyImage(image) {
 }
 
 // =========================================================================
-// PART SLICING (ported cleanly from town/figureModel.js into per-part textures)
+// PART SLICING (ported cleanly from town/figureCut.js into per-part textures)
 // =========================================================================
 
 /** Moves pixels under `mask` into a new ImageData while removing them from `image` (watertight under alphaTest). */

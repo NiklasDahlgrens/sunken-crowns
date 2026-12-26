@@ -295,6 +295,23 @@ export class TownStage {
   // =========================================================================
   // ONE FRAME
   // =========================================================================
+  /**
+   * Asks for the shaders of everything that hangs in the scene, also of what nobody sees yet. The driver makes them beside the
+   * game; one that is first met in the middle of a walk stops the picture, for up to a second.
+   */
+  prepareShaders() {
+    const { renderer, scene, camera, lens } = this;
+    renderer.setRenderTarget(lens.targets.sharp); // a shader is made for the place that it draws to
+    this.awaited = [...renderer.compile(scene, camera), ...lens.prepareShaders(camera)];
+    renderer.setRenderTarget(null);
+  }
+
+  /** Whether all of them are there. A material that is gone by now has no program. */
+  areShadersReady() {
+    const { properties } = this.renderer;
+    return this.awaited.every((material) => properties.get(material).currentProgram?.isReady() ?? true);
+  }
+
   render(dt, frameTime, { skipSpeedWatch = false } = {}) {
     if (!skipSpeedWatch) this.watchSpeed(frameTime); // before anything is drawn: another resolution empties the canvas
     this.light.uTime.value += dt;

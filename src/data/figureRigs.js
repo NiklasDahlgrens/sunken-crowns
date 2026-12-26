@@ -1,5 +1,5 @@
-// Where the painted figures bend. The pictures themselves never change: town/figureModel.js cuts them into parts
-// while the game loads, and moves the parts.
+// Where the painted figures bend. The pictures themselves never change: town/figureCut.js cuts them into parts
+// and town/figureModel.js moves the parts.
 //
 // All coordinates are percent of the figure's square picture, facing right, from its top left corner.
 //
@@ -612,8 +612,11 @@ export const SPRITE_RIGS = {
   },
 };
 
+const spriteRigs = new Map(); // sprite key -> its rig, made once so that it stays the same object
+
 /** The rig of a sprite, or null for a figure that has none and glides as one piece. */
 export function getRig(spriteKey, figure) {
   const rig = FIGURE_RIGS[figure];
-  return rig ? { ...rig, ...SPRITE_RIGS[spriteKey] } : null;
+  if (rig && !spriteRigs.has(spriteKey)) spriteRigs.set(spriteKey, { ...rig, ...SPRITE_RIGS[spriteKey] });
+  return spriteRigs.get(spriteKey) ?? null;
 }
