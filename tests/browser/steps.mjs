@@ -113,6 +113,8 @@ export const winMatch = (page) =>
     match.rules = { same: false, plus: false, elemental: false };
     for (let i = 0; i < 800 && !match.finished; i++) {
       if (match.turn === 'player' && !match.busy) {
+        // An opponent who begins could still reach a draw now and then, so every card on the table goes over to the player.
+        match.board = match.board.map((cell) => cell && { ...cell, owner: 'player' });
         triad.playCardAt('player', 0, match.board.findIndex((cell) => !cell));
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
