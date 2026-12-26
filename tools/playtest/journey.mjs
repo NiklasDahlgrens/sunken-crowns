@@ -5,6 +5,8 @@
 // What a traveler does is an assumption, so it is written down in TRAVELERS and in the comments below. What it earns,
 // pays and becomes is not: that is all counted by the game itself.
 
+import { findWay } from '../../src/data/areas.js';
+import { getCityScenes } from '../../src/data/cityScenes.js';
 import { TOWNSFOLK } from '../../src/data/townsfolk.js';
 import { TRIAD_CARDS, TRIAD_CHALLENGERS, TRIAD_TOURNAMENTS, getTournamentRound } from '../../src/data/triad.js';
 import { WORLD_CITIES, WORLD_SHOPS } from '../../src/data/worldData.js';
@@ -214,15 +216,22 @@ export class Journey {
   visitTown(city) {
     const { camp } = this;
     this.book('travel', () => camp.travelToCity(city.id));
-    for (const secret of camp.getCitySecrets(city.id)) {
+    for (const scene of getCityScenes(city.id)) {
+      if (findWay(city.id, scene.id, camp)) this.visitScene(scene, city); // an area may open later than its city
+    }
+  }
+
+  visitScene(scene, city) {
+    const { camp } = this;
+    for (const secret of camp.getSceneSecrets(scene.id)) {
       if ((secret.isHiddenUntil?.(camp) ?? true) && this.comesAcross(secret.id)) {
         this.book('secret', () => camp.discoverSecret(city.id, secret.id));
       }
     }
-    for (const person of TOWNSFOLK[city.id] || []) {
+    for (const person of TOWNSFOLK[scene.id] || []) {
       if (this.comesAcross(person.id)) this.book('people', () => camp.meetTownsfolk(person.id));
     }
-    for (const spot of city.spots) {
+    for (const spot of scene.spots) {
       const isThere = (spot.isHiddenUntil?.(camp) ?? true) && (spot.isUnlocked?.(camp) ?? true);
       if (!isThere) continue;
       if (spot.questId) this.book('quest', () => camp.acceptQuest(spot.questId));
