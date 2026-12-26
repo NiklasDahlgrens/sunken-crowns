@@ -33,7 +33,7 @@ An area is there as soon as its painting is: nothing else waits for it, and a pa
 
 Why like this:
 
-- **1 to 6** have no other picture to start from, open directly from their city, and give each of five cities something that it does not have: height, night, stillness, fields, soldiers at home, families. Banaue comes first and twice, because every player begins there. The planned side stories would play in the roost, the terraces, the lantern quarter, the fen and the yard.
+- **1 to 6** have no other picture to start from, open directly from their city, and give each of five cities something that it does not have: height, night, stillness, fields, soldiers at home, families. Banaue comes first and twice, because every player begins there.
 - **7 to 12** make good cities bigger. The library and the gardens open from the Citadel Steps, the lighthouse and the undercity from the Airship Docks, which exist already.
 
 Eight areas are built, from paintings that the game had already: Wayfarers’ Ledge (Banaue), Airship Docks (Port Solis), Citadel Steps (Observatory), Drowned Chapel and Moonlit Sanctum (Mist-Hollow), Anchor Terrace (Watchtower), Vault Causeway and Hall of the Sky-Vault (Stormwall).
@@ -81,4 +81,4 @@ A room behind one of the doors is a separate matter: rooms are in `src/data/inte
 
 - No painting has been made from these prompts. They are written after the existing paintings and checked for length (under 4000 characters) and for walkable plans, but the first two or three pictures will show what a generator misunderstands. Change `STYLE`, `TAIL` or `NEGATIVE` in `make-guides.mjs` then: that corrects all orders at once.
 - The large outlines in the plans are simple on purpose. Trees, ships and rocks should not become as angular as they are drawn there.
-- The Great Library is meant as a hall that fills the painting. All rooms of the game so far are small and cut open; how a hall without sky looks in the living stage has not been tried.
+- The Great Library is meant as a hall that fills the painting. The Hall of the Sky-Vault and the Drowned Chapel show how that works, but both have a window or a gap to the sky; a hall that is closed on all sides has not been tried.
