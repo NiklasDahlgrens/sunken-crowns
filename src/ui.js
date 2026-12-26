@@ -572,6 +572,9 @@ export class GameUI {
     ).join('');
     const camp = this.game.campaign;
     const currentDiff = camp.getDifficulty().id;
+    // On the title no adventure is open yet: an adventure that waits in a slot keeps the difficulty it has.
+    const isForNewAdventure = this.game.screen === 'title' && !camp.persist;
+    const describeDifficulty = () => `${isForNewAdventure ? 'For the next new adventure. ' : ''}${camp.getDifficulty().blurb}`;
     const diffPills = Object.values(DIFFICULTY_MODES)
       .map(
         (d) => `
@@ -616,7 +619,7 @@ export class GameUI {
             <span>Difficulty</span>
             <span class="set-pills">${diffPills}</span>
           </div>
-          <p class="set-diff-blurb" id="set-diff-blurb">${esc(camp.getDifficulty().blurb)}</p>
+          <p class="set-diff-blurb" id="set-diff-blurb">${esc(describeDifficulty())}</p>
           <div class="set-row" role="radiogroup" aria-label="Battle speed">
             <span>Battle speed</span>
             <span class="set-pills">${speedPills}</span>
@@ -638,7 +641,7 @@ export class GameUI {
       if (target.dataset.difficulty) {
         camp.setDifficulty(target.value);
         const blurb = dialog.querySelector('#set-diff-blurb');
-        if (blurb) blurb.textContent = camp.getDifficulty().blurb;
+        if (blurb) blurb.textContent = describeDifficulty();
         return;
       }
       const key = target.dataset.setting;
@@ -685,7 +688,13 @@ export class GameUI {
     document.querySelectorAll('[data-count]').forEach((el) => {
       el.textContent = CONTENT_COUNTS[el.dataset.count];
     });
+    // A key held down presses a button once. The browser would press it again and again, and spend all the gold in a shop.
+    document.addEventListener('keydown', (e) => {
+      if (e.repeat && e.key === 'Enter' && e.target.closest?.('button, summary')) e.preventDefault();
+    }, true);
+
     this.elBtnNew.addEventListener('click', async () => {
+      if (this.game.screen !== 'title') return; // it keeps the focus while the title fades
       sfx.select();
       const slot = await this.findSlotForNewGame();
       if (slot) this.game.startNewCampaign(slot);
