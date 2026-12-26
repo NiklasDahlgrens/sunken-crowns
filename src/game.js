@@ -163,6 +163,7 @@ const AILMENTS = {
 export class SunkenCrownsGame {
   constructor() {
     this.campaign = new CampaignState();
+    this.campaign.awaitAdventure();
     this.screen = 'title'; // 'title' | 'camp' | 'battle'
 
     this.stage = new Stage(document.getElementById('viewport'));
@@ -287,8 +288,7 @@ export class SunkenCrownsGame {
     const preview = Object.hasOwn(PREVIEW_ROUTES, route ?? '') ? PREVIEW_ROUTES[route] : null;
     if (!preview) return false;
     const camp = this.campaign;
-    camp.reset(false);
-    camp.persist = false;
+    camp.awaitAdventure();
     camp.unlockedHeroes = [...preview.heroes];
     camp.completedChapters = [...preview.chapters];
     camp.seenRecruitChapters = CHAPTERS.map((c) => c.id);

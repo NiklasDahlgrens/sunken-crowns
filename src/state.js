@@ -799,15 +799,23 @@ export class CampaignState {
   // Start with almost nothing — earn everything through exploration, quests & Triad!
   reset(clearStorage = true, slot = this.activeSlot) {
     this.activeSlot = slot;
-    this.persist = true; // preview routes switch autosave off so they can never overwrite a real slot
+    this.persist = true; // off for whatever is not the adventure in the slot: a preview, or what stands behind the title
     this.pendingNotifications = [];
     Object.assign(this, createFreshCampaign());
     if (clearStorage) this.deleteSlot(slot);
   }
 
-  /** Starts a fresh campaign in a slot, replacing whatever was saved there. */
+  /** A fresh campaign that is not an adventure yet: nothing of it is saved until one is loaded or begun. */
+  awaitAdventure() {
+    this.reset(false);
+    this.persist = false;
+  }
+
+  /** Starts a fresh campaign in a slot, replacing whatever was saved there. A difficulty chosen on the title goes along. */
   startNewGame(slot = this.activeSlot) {
+    const { difficulty } = this.persist ? createFreshWorldState() : this.world;
     this.reset(false, slot);
+    this.world.difficulty = difficulty;
     return this.save();
   }
 
