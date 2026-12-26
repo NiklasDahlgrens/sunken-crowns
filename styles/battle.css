@@ -856,6 +856,11 @@
 .si-badge.move { background: rgba(73, 227, 212, 0.22); color: #8ff7ed; }
 .si-badge.skill { background: rgba(223, 179, 90, 0.24); color: #ffe38e; }
 .si-badge.heal { background: rgba(77, 224, 148, 0.22); color: #96f7c2; }
+.si-badge.tip { background: rgba(255, 224, 102, 0.22); color: #ffe066; }
+
+.si-tip {
+  font-size: 12px;
+}
 
 .si-text {
   line-height: 1.3;
@@ -899,6 +904,11 @@
   translate: 0 -2px;
   border-color: var(--gold);
   background: var(--navy-hover);
+}
+
+.cmd-btn.cmd-hinted:not(.active) {
+  border-color: #ffe066;
+  box-shadow: 0 0 10px rgba(255, 224, 102, 0.55);
 }
 
 .cmd-btn.active {

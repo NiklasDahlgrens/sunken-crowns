@@ -28,11 +28,14 @@ Then open **http://127.0.0.1:8123/** in your browser.
 ## Tests
 ```bash
 npm test                                 # rules, enemy planner, saves, economy, content, music
+node tools/playtest/run.mjs battles      # plays every fight many times and reports how fair it is; also: triad, economy
 npm run test:browser                     # plays every screen and battle in a real browser
 npm run test:browser -- title party      # only these scenarios; --list names them all
 ```
 
 The browser walkthrough uses the Chrome, Edge, or Chromium on your computer, or the one in `BROWSER_BIN`.
+
+How hard the game is, how that was measured and what was changed because of it: [docs/balance.md](docs/balance.md).
 
 ## Preview Routes
 `?preview=<route>` jumps straight into a scene with a throwaway campaign. It never touches your saves. Example: http://127.0.0.1:8123/?preview=ch3
@@ -78,6 +81,7 @@ src/
   storyUI.js            plays their scenes and asks their questions
   triadUI.js            Aerie Triad: table, deck, album, forge
   battle/rules.js       the rules, without any graphics; the tests and the enemies use them too
+  battle/encounter.js   how a battle starts and what it pays, shared with the playtest lab
   battle/ai.js          the enemy planner
   battle/               battle clock, effects, unit figures, tile highlights
   stage.js, cameraRig.js, lighting.js, inkPass.js     renderer, camera, light, ink lines
@@ -88,6 +92,7 @@ src/
 tests/                  npm test; tests/browser/ holds the walkthrough
 tools/serve.mjs         the static server behind npm start
 tools/cut-town.mjs      optional: cuts a town painting into the layers in assets/towns
+tools/playtest/         optional: plays battles, card matches and whole campaigns without a browser, to find unfair or dull spots
 tools/look-at-town.mjs  optional: takes pictures of a living town, to check changes
 ```
 

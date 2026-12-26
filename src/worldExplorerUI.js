@@ -324,6 +324,7 @@ export class WorldExplorerUI {
     this.mode = initialMode;
     this.activeInteriorId = null;
     this.modal = null;
+    this.ui.triad.targetTable = null; // it may belong to another save
     this.selectedMapCityId = this.game.campaign.world.currentCityId;
     this.render();
   }
@@ -1593,7 +1594,7 @@ export class WorldExplorerUI {
     return `
       <div class="npc-duel-box">
         <div class="ndb-top">
-          <strong>🃏 Aerie Triad Challenge · ${buildStars(challenger.difficulty, 4)}</strong>
+          <strong>🃏 Aerie Triad Challenge · ${buildStars(challenger.rating, 4)}</strong>
           <span class="ndb-rules">${esc(challenger.rulesLabel)}</span>
         </div>
         <div class="ndb-rewards">${capPill}${buildRewardChips(pay)}<span class="loot-pill">🃏 Pick 1 card</span></div>
@@ -2608,6 +2609,7 @@ export class WorldExplorerUI {
         targetTable = {
           label: ch.name,
           maxStars: ch.maxStars || null,
+          cityId: camp.world.currentCityId,
           returnModal: { kind: 'npc', data: { spot } },
         };
       }
@@ -2617,6 +2619,7 @@ export class WorldExplorerUI {
         targetTable = {
           label: t.name,
           maxStars: t.maxStars || null,
+          cityId: camp.world.currentCityId,
           returnModal: { kind: 'tournament', data: { tournamentId: t.id } },
         };
       }
@@ -2699,14 +2702,14 @@ export class WorldExplorerUI {
     const run = camp.getTournamentRun();
     const isRunning = run?.tournament.id === t.id;
     const rounds = t.rounds.map((_, index) => {
-      const { challenger, rulesLabel, difficulty } = getTournamentRound(t, index);
+      const { challenger, rulesLabel, rating } = getTournamentRound(t, index);
       const { name, spriteKey } = getChallenger(challenger);
       const state = !isRunning || index > run.round ? '' : index < run.round ? 'done' : 'current';
       return `
         <div class="tourney-round ${state}">
           <span class="tr-num">Round ${index + 1}</span>
           <img src="${this.getPortrait(spriteKey)}" alt="" />
-          <div><strong>${esc(name)}</strong><span>${buildStars(difficulty, 4)} · ${esc(rulesLabel)}</span></div>
+          <div><strong>${esc(name)}</strong><span>${buildStars(rating, 4)} · ${esc(rulesLabel)}</span></div>
           <span class="tr-status">${{ done: '✓ Won', current: 'NEXT' }[state] || ''}</span>
         </div>
       `;

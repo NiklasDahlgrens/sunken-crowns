@@ -38,6 +38,48 @@ export default {
     await page.waitFor(`!window.__tactics.ui.triad.match`);
   },
 
+  /** A hand too heavy for a table: to the deck hall and back, out of a running match, and away on a journey. */
+  async deckHall({ page, url, shot }) {
+    await openPreview(page, url, 'world_solis');
+    const table = await page.eval(() => {
+      const { campaign, ui } = window.__tactics;
+      const heavy = ['sky_queen_card', 'prince_alaric_card', 'corvus_card', 'lucian_card', 'elowen_card'];
+      for (const id of heavy) if (campaign.canGainCard(id)) campaign.gainCard(id);
+      campaign.selectTriadDeckSlot(0);
+      campaign.setTriadDeck(heavy);
+      const spot = campaign.getCurrentCity().spots.find((s) => s.challengerId === 'nando_pier');
+      ui.worldUI.handleSpotInteraction(spot);
+      return spot.name;
+    });
+    assert.equal(await page.eval(() => document.querySelectorAll('[data-duel-npc]').length), 0, 'no duel with a heavy hand');
+    const banner = () => page.eval(() => document.querySelector('.deck-target-banner')?.className ?? null);
+    await page.click('[data-edit-deck-for]');
+    await page.waitFor(`!!document.querySelector('.deck-target-banner')`);
+    assert.match(await banner(), /over/);
+    await page.click('[data-loadout-slot="1"]');
+    assert.match(await banner(), /legal/);
+    await shot('deck-hall-for-a-table');
+    await page.click('[data-return-table]');
+    await page.waitFor(`!!document.querySelector('[data-duel-npc]')`);
+
+    await page.click('[data-duel-npc]');
+    await page.waitFor(`(() => { const m = window.__tactics.ui.triad.match; return m && m.turn === 'player' && !m.busy; })()`);
+    await page.click('[data-pick-hand]');
+    await page.click('[data-place-cell]');
+    const losses = () => page.eval(() => window.__tactics.campaign.triad.losses);
+    const before = await losses();
+    await page.click('[data-camp-tab="deck"]');
+    await page.waitFor(`!!document.querySelector('.deck-builder')`);
+    assert.equal(await page.eval(() => window.__tactics.ui.triad.match), null, 'the deck hall opens only once the match is given up');
+    assert.equal(await losses(), before + 1);
+
+    await page.eval((id) => window.__tactics.ui.worldUI.openDeckBuilderForTable(id), 'npc:spot_nando_pier');
+    assert.ok(await banner(), `a hand for ${table}`);
+    await page.eval(() => window.__tactics.campaign.travelToCity('banaue_aerie'));
+    await page.click('[data-camp-tab="deck"]');
+    assert.equal(await banner(), null, 'nobody is sent back to a table in another town');
+  },
+
   /** A whole cup: entry fee, the question before forfeiting, a friendly duel in between, a reload, the title. */
   async cup({ page, url, shot }) {
     await openPreview(page, url, 'world_solis');

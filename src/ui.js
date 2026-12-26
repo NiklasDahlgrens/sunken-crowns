@@ -249,7 +249,7 @@ function countUp(el) {
 }
 
 /** Modifiers and effects of a skill on one target, as tags. `events` holds the target's events by type. */
-function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }) {
+function listForecastTags(skill, outcome, { damage, heal, buff, status, knockback, phase }, phaseByCrit) {
   const nameStatus = (id) => `${STATUS_META[id].icon} ${STATUS_META[id].label}`;
   const survives = damage && !damage.killed;
   const effects = [
@@ -261,7 +261,8 @@ function listForecastTags(skill, outcome, { damage, heal, buff, status, knockbac
     heal?.mp && `+${heal.mp} MP`,
     survives && skill.knockback && (knockback ? 'Pushed back' : 'Holds its ground'),
     survives && skill.delayCt && 'Turn delayed',
-    phase && '♛ Next phase',
+    phase && `♛ ${damage?.stopped ? 'Blow stops at next phase' : 'Next phase'} · acts next`,
+    !phase && phaseByCrit && '♛ Crit: next phase · acts next',
   ].filter(Boolean);
   return [
     ...outcome.tags.filter((tag) => tag.endsWith('%')).map((tag) => `<span>${esc(tag)}</span>`),
@@ -2753,6 +2754,8 @@ export class GameUI {
       return;
     }
 
+    const skillHint = u.acted ? null : this.game.skillHint;
+
     // Compact Shared Valor Bar + 3 Tactical Orders
     if (this.elValorBar) {
       const vPct = Math.min(100, Math.max(0, Math.round(valor || 0)));
@@ -2799,7 +2802,9 @@ export class GameUI {
          <span class="si-text">${esc(item.desc)} <em>(Click a highlighted ally tile · Rng ${item.maxRange})</em></span>`
       );
     } else {
-      setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
+      const isPlain = !selected || selected.id === u.basicSkill;
+      if (isPlain && skillHint) setHtml(this.elSkillInfo, this.formatSkillHint(skillHint));
+      else setHtml(this.elSkillInfo, selected ? this.formatSkillInfo(u, selected) : this.formatMoveInfo(u));
     }
 
     // Battle Pouch Drawer (opens on clicking Pouch or when in item mode; only shows unlocked consumables)
@@ -2845,7 +2850,8 @@ export class GameUI {
       const isRelic = skillId === u.relicSkill;
       const isSpecial = isMaster || isRelic;
       const lacksMp = u.mp < skill.mpCost;
-      const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active'].filter(Boolean).join(' ');
+      const isHinted = skillHint?.skill.id === skill.id;
+      const cls = [isSupport && 'cmd-heal', isSpecial && 'cmd-master', selected?.id === skill.id && 'active', isHinted && 'cmd-hinted'].filter(Boolean).join(' ');
       const tip = tipAttrs(getSkillTooltipData(skill, { rank, canAfford: !lacksMp, isMaster, isRelic }));
       return `
         <button class="cmd-btn ${cls}" data-cmd-skill="${skill.id}" ${u.acted || lacksMp || busy ? 'disabled' : ''} ${tip}>
@@ -2912,6 +2918,13 @@ export class GameUI {
       <span class="si-text">Click a glowing <b>teal tile</b> to move (MOV ${getMoveRange(u, this.game.world)}, JMP ${u.stats.jmp})${
         u.acted ? '.' : ' — or click a gold-lit foe to strike!'
       }</span>`;
+  }
+
+  /** Takes the place of the words about moving, so it covers nothing and nobody has to close it. */
+  formatSkillHint({ skill, target, amount }) {
+    return `
+      <span class="si-badge tip">Tip</span>
+      <span class="si-text si-tip" role="status">You have the MP for <b>${esc(skill.name)}</b>: it could do <b>${amount}</b> damage to ${esc(target.name)}.</span>`;
   }
 
   formatSkillInfo(u, skill) {
@@ -3020,9 +3033,8 @@ export class GameUI {
     if (targets.length === 0 && hitKegs.length === 0 && !freezesWater) return '';
 
     const events = this.rehearseSkill(attacker, skill, tile, 1);
-    const critHits = this.rehearseSkill(attacker, skill, tile, 0).filter(
-      (event) => event.type === 'damage' && event.source === 'skill'
-    );
+    const critEvents = this.rehearseSkill(attacker, skill, tile, 0);
+    const critHits = critEvents.filter((event) => event.type === 'damage' && event.source === 'skill');
     const rows = targets.map(({ unit, isSplash }) => {
       const outcome = this.game.computeCombatOutcome(attacker, skill, unit, { isSplash });
       const unitEvents = events.filter((e) => e.unit?.id === unit.id);
@@ -3031,7 +3043,8 @@ export class GameUI {
       if (mainDmg) own.damage = mainDmg;
       const bonusDmg = unitEvents.filter((e) => e.type === 'damage' && e.source !== 'skill');
       const critHit = critHits.find((event) => event.unit?.id === unit.id);
-      const tags = listForecastTags(skill, outcome, own);
+      const phaseByCrit = critEvents.some((event) => event.type === 'phase' && event.unit.id === unit.id);
+      const tags = listForecastTags(skill, outcome, own, phaseByCrit && outcome.critChance > 0);
       for (const b of bonusDmg) {
         if (b.tags?.[0]) tags.push(`<span class="effect">${esc(b.tags[0])} -${b.amount}</span>`);
       }
@@ -3305,13 +3318,21 @@ export class GameUI {
       <div class="res-kicker">${esc(def.code)}</div>
       <h2 class="res-title">Company Fallen</h2>
       <p class="res-sub">${esc(def.title)}</p>
-      <div class="res-note">${esc(hint.text)}</div>`,
+      <div class="res-note">${esc(hint.text)}</div>
+      ${this.formatEasierMode()}`,
       [
         { id: 'retry', label: '↺ Retry Battle', run: () => this.game.restartEncounter() },
         ...(hint.gear ? [{ id: 'party', label: '🛡 Party & Gear', run: () => this.game.openCamp('party') }] : []),
         { id: 'camp', label: '🗺 Return to Open World', run: () => this.game.openCamp() },
       ]
     );
+  }
+
+  /** Only the settings name the modes, and whoever has just lost is the one who should hear of the easier one. */
+  formatEasierMode() {
+    const { story } = DIFFICULTY_MODES;
+    if (this.game.campaign.getDifficulty() === story) return '';
+    return `<p class="res-sub">Here for the story? Pick <b>${esc(story.name)}</b> under Difficulty in the settings: foes are weaker, and you can change back at any time.</p>`;
   }
 
   /** The most useful thing to try before the next attempt: gear, then levels, then tactics. */
